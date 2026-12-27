@@ -1,50 +1,67 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> Temporärer Funktionstest, keine Stable-Freigabe. Die Testversion ist kostenlos. Vor einer produktiven Nutzung ist eine praktische Abnahme erforderlich.
+> **HA-Test 1.1.8 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
-Der lokale 2D-/3D-Planer visualisiert eine modellierte raumweise Heizlast, Heizkörper, Temperaturen, Wärmeflüsse, Fensterkontakte und Lüftung. Er steuert keine Heizgeräte oder anderen HA-Entitäten. Das Projektmodell wird lokal in Home Assistant gespeichert; nur Administratoren erhalten Zugriff auf den Editor und das gespeicherte Modell. Die integrierte Wärmeberechnung ersetzt keine geprüfte Fachplanung.
+ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
-## Installation (Home Assistant 2026.12.x)
+## Installation – Home Assistant 2026.12.x
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
-2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration wählen, falls erforderlich.
-3. ThermoBuilder-Testintegration installieren und Home Assistant Core zu einem geeigneten Zeitpunkt neu starten.
-4. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder. Als Administrator öffnet sich die Planer-Seitenleiste.
-5. Zunächst mit einem neutralen Testprojekt prüfen, dann erst private Projekte importieren.
+2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.8 wählen.
+4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
+5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
-## Dashboard
+## Zwei native Dashboardkarten – keine manuelle Ressource
 
-### Native Live-Karte (empfohlen, kein manueller Datei-Upload)
+Ab 1.1.8 lädt die Integration beide Karten automatisch. Eine bereits manuell hinzugefügte native Ressource unter /thermobuilder-assets/native-card.js kann bewusst entfernt werden, damit die automatisch geladene Version eindeutig ist. Fremde Karten bleiben unverändert.
 
-Im Planer Sensoren zuordnen und das Modell ausdrücklich in HA speichern. In Einstellungen → Dashboards → Ressourcen (ggf. erweiterter Modus) die folgende Ressource als JavaScript-Modul registrieren: /thermobuilder-assets/native-card.js?v=1.1.7. Danach Browser neu laden und eine manuelle Karte hinzufügen:
+### 3D-Zuhause und Aktivität
+
+In der Kartenauswahl nach ThermoBuilder suchen oder eine manuelle Karte hinzufügen:
 
     type: custom:thermobuilder-live-card
-    title: ThermoBuilder – Wärmeströme
+    title: Zuhause
 
-### Alternative: manuell exportierte statische Karte
+Lokale WebGL2-Szene mit Beleuchtung, Schatten, illustrativen Bodenmaterialien, transparenten Fenstern und tatsächlicher Modellgeometrie. Maus oder ein Finger drehen/neigen, rechte/mittlere Maustaste oder zwei Finger verschieben, Mausrad/Pinch zoomen. Raum antippen oder Meldung anklicken: sanfter Raumfokus. Gesamtansicht, Innen-/Außenansicht und Wärmeströme per Symbol. Bei fehlendem WebGL2 bleibt die interaktive SVG-Ansicht verfügbar (optional renderer: svg). Keine Fototexturen oder erfundenen Möbel.
 
-1. JavaScript-Modul aus dem Planer exportieren.
-2. Im File Editor zum Konfigurationsordner wechseln (technisch /config/, häufig als homeassistant/ angezeigt). Im www/community/-Ordner den eigenen Unterordner thermobuilder-manual anlegen.
-3. thermoplan-card.js in homeassistant/www/community/thermobuilder-manual/ ablegen. Die passende Ressourcen-URL lautet /local/community/thermobuilder-manual/thermoplan-card.js (Typ JavaScript-Modul).
-4. Frontend neu laden und folgende manuelle Karte anlegen:
+Aktivitätsfeed mit offenen/geschlossenen Fenstern/Türen, laufender/gestoppter Lüftung und zugeordneten nicht verfügbaren/wieder verfügbaren Sensoren (maximal 20 Meldungen seit Öffnen der Karte). Die historische 24-Stunden-Zeitleiste ist als spätere Stable-Funktion geplant, nicht Teil dieser Testversion.
+
+### Wärmedaten
+
+    type: custom:thermobuilder-thermal-card
+    title: Wärmedaten
+
+Raum wählen und Außen-/Raum-/Thermostat-Isttemperatur, Sollwert, Feuchte sowie berechneten Wärmebedarf anzeigen. Beide Karten nutzen dieselbe gespeicherte Planung. Fehlende Sensorwerte bleiben leer.
+
+### Alternative: manuelle statische Exportkarten
+
+JavaScript-Datei im Planer exportieren. Der File Editor zeigt /config/ häufig als homeassistant/ an; unter www/community/ ein eigenes Verzeichnis thermobuilder-manual anlegen. thermoplan-card.js in homeassistant/www/community/thermobuilder-manual/ ablegen. Einmalig /local/community/thermobuilder-manual/thermoplan-card.js als JavaScript-Modul registrieren. Die folgenden beiden Kartentypen einzeln hinzufügen:
 
     type: custom:thermoplan-card
-    title: ThermoBuilder – Wärmeströme
+    title: Zuhause
 
-Die Datei enthält das private Modell; nicht öffentlich teilen. Bei Geometrieänderungen erneut exportieren, die Datei ersetzen und Browser neu laden. Vorhandene Ressourcen unter anderen Pfaden bleiben nutzbar, wenn die Datei dort liegt. Native und statische Karte haben unterschiedliche Kartentypen und Ressourcen-URLs.
+    type: custom:thermoplan-thermal-card
+    title: Wärmedaten
 
-## Datenschutz und Testhinweise
+Diese SVG-Alternative enthält das private Modell in der Datei: nicht öffentlich teilen. Erneuter Export bei Geometrieänderung, Browser neu laden. Native Karten brauchen weder dieses Verzeichnis noch einen Datei-Upload.
 
-Dieses Repository enthält ausschließlich die Integrationsdateien und ihre notwendigen Bibliotheken. Kein gespeicherter echter Grundriss, keine Zugangsdaten, keine realen Sensorzuordnungen und keine Entwicklungstests. Private Projektdateien und HA-Konfigurationen nicht in öffentliche Issues hochladen. Keine automatische Routerfreigabe. Der Editor benötigt Adminrechte; die angezeigten Modellwerte sind keine Messdaten.
+## Versionsupdates
 
-PDF.js: beiliegende unveränderte Vendor-Dateien, Lizenzhinweise im Verzeichnis custom_components/thermobuilder/www/pdfjs/.
+Der HA-Marketplace verwaltet Updates und Neustart-Reparaturmeldungen. Neue Testversionen werden mit einem GitHub-Pre-Release und zur Manifestversion passendem Tag veröffentlicht. Für dieses externe Repository ist eine verbundene GitHub-Anmeldung zur periodischen Prüfung nötig; HA aktualisiert Metadaten beim Start und alle 48 Stunden. Sofortige Prüfung: Repository-Menü → Informationen aktualisieren. Siehe [HA Marketplace](https://www.home-assistant.io/integrations/marketplace/) und [Release-Dokumentation](https://contributors.home-assistant.io/marketplace/guides/releases/). Updates und Neustarts werden nicht durch ThermoBuilder selbst erzwungen.
 
-Version: 1.1.7 (isolierter Teststand, keine Freigabe zur produktiven Nutzung).
+## Änderungen 1.1.8 – experimenteller Test
 
-## Änderungen 1.1.6
+- Räume direkt als Rechtecke oder freie geschlossene Kontur im Grundriss zeichnen: sichtbare Maß-/Flächenvorschau, Raster, Magnet, Konfliktprüfung, Abbruch und Undo.
+- Zwei native Dashboardkarten mit intuitivem Raumfokus, Aktivitätsfeed und getrennten Wärmedaten.
+- Echte WebGL2-Szene mit lokalen, verifizierten Three.js-Bibliotheken, Licht/Schatten/Glas und statischer SVG-Rückfallansicht.
+- Automatische HA-Kartenregistrierung; nummerierte Marketplace-Vorabversion mit Aktualisierungsanleitung.
+- Keine Änderung von Benutzermodellen durch Installation. Keine Stable-Freigabe; praktische HA-Abnahme der Karten, gespeicherten Modelle, Live-Zustände und Updates erforderlich.
 
-- Korrigiert die Höhe des eingebetteten HA-Panels (vorher nur 85 % der Fensterhöhe). Nutzt den verfügbaren sichtbaren Bereich in Desktop- und Mobilansicht. Die Browserprüfung und die bestehenden HA-Frontend-Prüfungen waren erfolgreich. Keine Modelländerung.
+## Datenschutz und Bibliotheken
 
-## Änderungen 1.1.7
+Dieses Repository enthält ausschließlich die Testintegration, die notwendigen Bibliotheken und allgemeine Dokumentation. Keine echten Grundrisse, Zugangsdaten, realen Sensorzuordnungen oder Entwicklungs-Tests. Private Projektdateien und HA-Konfigurationen nicht in öffentliche Issues hochladen. Keine externe Laufzeit-CDN oder Telemetrie.
 
-- Anleitung für native und statische Karte korrigiert: eigener Unterordner für manuellen Export und passende Ressourcen-URL. Die native Karte benötigt keinen zusätzlichen Datei-Upload. Keine Berechnungs- oder Modelländerung.
+PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
+
+Version: **1.1.8** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).

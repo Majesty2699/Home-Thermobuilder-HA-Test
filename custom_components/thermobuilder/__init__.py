@@ -5,6 +5,7 @@ import asyncio
 from datetime import timedelta
 import logging
 from pathlib import Path
+from urllib.parse import quote
 
 import probatio
 from homeassistant.components import frontend, panel_custom, websocket_api
@@ -15,10 +16,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.loader import async_get_integration
 from .model import validate, calculate
 from .live_data import gather
 
 DOMAIN = "thermobuilder"
+STATIC_URL = "/thermobuilder-assets"
 PLATFORMS = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _LOGGER = logging.getLogger(__name__)
@@ -29,6 +32,7 @@ class Runtime:
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}", private=True)
         self.model = None
         self.revision = 0
+        self.frontend_script_url: str | None = None
         self.lock = asyncio.Lock()
         self.coordinator = DataUpdateCoordinator(
             hass, _LOGGER, config_entry=entry, name=DOMAIN,
@@ -50,33 +54,54 @@ class Runtime:
 async def async_setup(hass: HomeAssistant, config):
     hass.data[DOMAIN] = {}
     await hass.http.async_register_static_paths([
-        StaticPathConfig("/thermobuilder-assets", str(Path(__file__).parent / "www"), False),
+        StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "www"), False),
     ])
     websocket_api.async_register_command(hass, ws_get)
     websocket_api.async_register_command(hass, ws_save)
     return True
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
+    entries = hass.data[DOMAIN]
+    previous = entries.get(entry.entry_id)
+    if previous is not None and previous.frontend_script_url is not None:
+        return True
+    # Use the manifest HA loaded for this process, not the next version on disk.
+    integration = await async_get_integration(hass, DOMAIN)
+    version = quote(integration.manifest["version"], safe="")
+    script_url = f"{STATIC_URL}/native-card.js?v={version}"
     runtime = Runtime(hass, entry)
     stored = await runtime.store.async_load()
     if stored:
         runtime.model = validate(stored["model"])
         runtime.revision = int(stored["revision"])
     entry.runtime_data = runtime
-    hass.data[DOMAIN][entry.entry_id] = runtime
+    entries[entry.entry_id] = runtime
     await runtime.coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await panel_custom.async_register_panel(hass, frontend_url_path=DOMAIN,
-        webcomponent_name="thermobuilder-panel", module_url="/thermobuilder-assets/panel.js?v=1.1.7",
+        webcomponent_name="thermobuilder-panel", module_url=f"{STATIC_URL}/panel.js?v={version}",
         sidebar_title="ThermoBuilder", sidebar_icon="mdi:floor-plan",
         require_admin=True, config_panel_domain=DOMAIN)
+    # Native card definitions contain no project; HA serves them on the next
+    # frontend load. No edits to user-managed dashboard resources or YAML.
+    frontend.add_extra_js_url(hass, script_url)
+    runtime.frontend_script_url = script_url
     return True
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
+    entries = hass.data[DOMAIN]
+    runtime = entries.get(entry.entry_id)
+    if runtime is None:
+        return True
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     frontend.async_remove_panel(hass, DOMAIN)
-    hass.data[DOMAIN].pop(entry.entry_id, None)
+    entries.pop(entry.entry_id, None)
+    script_url = runtime.frontend_script_url
+    if script_url is not None and not any(
+        other.frontend_script_url == script_url for other in entries.values()
+    ):
+        frontend.remove_extra_js_url(hass, script_url)
     return True
 
 def get_runtime(hass):

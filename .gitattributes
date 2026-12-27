@@ -1,2 +1,3 @@
-* text=auto eol=lf
 custom_components/thermobuilder/www/pdfjs/** -text
+
+custom_components/thermobuilder/www/three/** -text
