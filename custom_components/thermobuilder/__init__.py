@@ -67,7 +67,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     await runtime.coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await panel_custom.async_register_panel(hass, frontend_url_path=DOMAIN,
-        webcomponent_name="thermobuilder-panel", module_url="/thermobuilder-assets/panel.js?v=1.1.6",
+        webcomponent_name="thermobuilder-panel", module_url="/thermobuilder-assets/panel.js?v=1.1.7",
         sidebar_title="ThermoBuilder", sidebar_icon="mdi:floor-plan",
         require_admin=True, config_panel_domain=DOMAIN)
     return True
