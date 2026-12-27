@@ -19,6 +19,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.loader import async_get_integration
 from .model import validate, calculate
 from .live_data import gather
+from .resource_maintenance import ResourceMaintenance
 
 DOMAIN = "thermobuilder"
 STATIC_URL = "/thermobuilder-assets"
@@ -33,6 +34,7 @@ class Runtime:
         self.model = None
         self.revision = 0
         self.frontend_script_url: str | None = None
+        self.resource_maintenance: ResourceMaintenance | None = None
         self.lock = asyncio.Lock()
         self.coordinator = DataUpdateCoordinator(
             hass, _LOGGER, config_entry=entry, name=DOMAIN,
@@ -83,9 +85,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         sidebar_title="ThermoBuilder", sidebar_icon="mdi:floor-plan",
         require_admin=True, config_panel_domain=DOMAIN)
     # Native card definitions contain no project; HA serves them on the next
-    # frontend load. No edits to user-managed dashboard resources or YAML.
+    # frontend load. Only our redundant native references are eligible for maintenance; no YAML edits.
     frontend.add_extra_js_url(hass, script_url)
     runtime.frontend_script_url = script_url
+    runtime.resource_maintenance = ResourceMaintenance(hass, script_url)
+    runtime.resource_maintenance.start()
     return True
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
@@ -95,6 +99,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         return True
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    if runtime.resource_maintenance is not None:
+        runtime.resource_maintenance.stop()
     frontend.async_remove_panel(hass, DOMAIN)
     entries.pop(entry.entry_id, None)
     script_url = runtime.frontend_script_url

@@ -1,6 +1,6 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.8 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.9 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
@@ -8,7 +8,7 @@ ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und mo
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
 2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
-3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.8 wählen.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.9 wählen.
 4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
 5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
@@ -23,7 +23,7 @@ In der Kartenauswahl nach ThermoBuilder suchen oder eine manuelle Karte hinzufü
     type: custom:thermobuilder-live-card
     title: Zuhause
 
-Lokale WebGL2-Szene mit Beleuchtung, Schatten, illustrativen Bodenmaterialien, transparenten Fenstern und tatsächlicher Modellgeometrie. Maus oder ein Finger drehen/neigen, rechte/mittlere Maustaste oder zwei Finger verschieben, Mausrad/Pinch zoomen. Raum antippen oder Meldung anklicken: sanfter Raumfokus. Gesamtansicht, Innen-/Außenansicht und Wärmeströme per Symbol. Bei fehlendem WebGL2 bleibt die interaktive SVG-Ansicht verfügbar (optional renderer: svg). Keine Fototexturen oder erfundenen Möbel.
+Neon ist die Standard-Darstellung; über das Moduswechsel-Symbol oben kann die plastische Architekturansicht gewählt werden, ohne Kamera/Fokus oder Daten zu verändern. Lokale WebGL2-Szene mit Beleuchtung, Schatten, illustrativen Bodenmaterialien, transparenten Fenstern und tatsächlicher Modellgeometrie. Maus oder ein Finger drehen/neigen, rechte/mittlere Maustaste oder zwei Finger verschieben, Mausrad/Pinch zoomen. Raum antippen oder Meldung anklicken: sanfter Raumfokus. Gesamtansicht, Innen-/Außenansicht und Wärmeströme per Symbol. Bei fehlendem WebGL2 bleibt die interaktive SVG-Ansicht verfügbar (optional renderer: svg). Keine Fototexturen oder erfundenen Möbel. Eine begrenzte automatische Wiederherstellung behebt Kontextverlust und erneutes Einhängen der Karte ohne manuelles F5.
 
 Aktivitätsfeed mit offenen/geschlossenen Fenstern/Türen, laufender/gestoppter Lüftung und zugeordneten nicht verfügbaren/wieder verfügbaren Sensoren (maximal 20 Meldungen seit Öffnen der Karte). Die historische 24-Stunden-Zeitleiste ist als spätere Stable-Funktion geplant, nicht Teil dieser Testversion.
 
@@ -50,6 +50,13 @@ Diese SVG-Alternative enthält das private Modell in der Datei: nicht öffentlic
 
 Der HA-Marketplace verwaltet Updates und Neustart-Reparaturmeldungen. Neue Testversionen werden mit einem GitHub-Pre-Release und zur Manifestversion passendem Tag veröffentlicht. Für dieses externe Repository ist eine verbundene GitHub-Anmeldung zur periodischen Prüfung nötig; HA aktualisiert Metadaten beim Start und alle 48 Stunden. Sofortige Prüfung: Repository-Menü → Informationen aktualisieren. Siehe [HA Marketplace](https://www.home-assistant.io/integrations/marketplace/) und [Release-Dokumentation](https://contributors.home-assistant.io/marketplace/guides/releases/). Updates und Neustarts werden nicht durch ThermoBuilder selbst erzwungen.
 
+## Änderungen 1.1.9 – experimenteller Test
+
+- **Neon als Grundansicht**, mit Moduswechselknopf oben zur plastischen Architekturansicht. Kamera, Zoom, ausgewählter Raum und Live-Zustände bleiben beim Wechsel erhalten. Optional appearance: architectural in der Karten-YAML.
+- **Weißer Grundriss behoben:** Das Wiedereinhängen einer unveränderten HA-Karte erzeugt den Renderer erneut. Beim Kontextverlust wird automatisch auf die bedienbare Vektoransicht gewechselt und einmalig WebGL wiederhergestellt. Verborgene Karten behalten die letzte gültige Auflösung und rendern beim Wiedererscheinen erneut.
+- **Automatische, begrenzte Wartung:** Nach erfolgreicher nativer Kartenregistrierung und wenn HA die Storage-Ressourcen geladen hat, werden nur ältere oder gleich versionierte redundante ThermoBuilder-native Modul-URLs entfernt. Die vorherige URL und der Typ werden zuvor im privaten HA-Store thermobuilder.resource_maintenance gespeichert. Bei unklarer Kompatibilität, fehlender Neuregistrierung oder Sicherungsfehler bleibt alles erhalten. Keine Änderung an fremden Karten, neuerer manueller Ressource, YAML, statischen Kartenexporten, Projektmodellen oder Backups.
+- Keine Stable-Freigabe. Die praktischen Tests der HA-Installation, Datenzuordnungen und Kartenfunktionen bleiben erforderlich.
+
 ## Änderungen 1.1.8 – experimenteller Test
 
 - Räume direkt als Rechtecke oder freie geschlossene Kontur im Grundriss zeichnen: sichtbare Maß-/Flächenvorschau, Raster, Magnet, Konfliktprüfung, Abbruch und Undo.
@@ -64,4 +71,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.8** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.9** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
