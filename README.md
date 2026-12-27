@@ -14,7 +14,7 @@ Der lokale 2D-/3D-Planer visualisiert eine modellierte raumweise Heizlast, Heizk
 
 ## Dashboard
 
-Ressource als JavaScript-Modul: /thermobuilder-assets/native-card.js?v=1.1.5
+Ressource als JavaScript-Modul: /thermobuilder-assets/native-card.js?v=1.1.6
 
     type: custom:thermobuilder-live-card
     title: ThermoBuilder – Wärmeströme
@@ -25,4 +25,8 @@ Dieses Repository enthält ausschließlich die Integrationsdateien und ihre notw
 
 PDF.js: beiliegende unveränderte Vendor-Dateien, Lizenzhinweise im Verzeichnis custom_components/thermobuilder/www/pdfjs/.
 
-Version: 1.1.5 (isolierter Teststand, keine Freigabe zur produktiven Nutzung).
+Version: 1.1.6 (isolierter Teststand, keine Freigabe zur produktiven Nutzung).
+
+## Änderungen 1.1.6
+
+- Korrigiert die Höhe des eingebetteten HA-Panels (vorher nur 85 % der Fensterhöhe). Nutzt den verfügbaren sichtbaren Bereich in Desktop- und Mobilansicht. Die Browserprüfung und die bestehenden HA-Frontend-Prüfungen waren erfolgreich. Keine Modelländerung.
