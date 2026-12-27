@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ThermoBuilder",
+        "description": "Set up the local heat load editor and calculated sensors."
+      }
+    },
+    "abort": {
+      "already_configured": "ThermoBuilder is already configured."
+    }
+  }
+}

@@ -1,0 +1,573 @@
+"""Pure thermal model; geometry and equations parallel the editor's Core.calc."""
+import math
+import base64
+import binascii
+import json
+import re
+
+KINDS={"window","balcony","door","shutter","radiator","ventilation"}
+ID=re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+ENTITY=re.compile(r"^(sensor|climate)\.[a-z0-9_]+$")
+
+def finite(*values):
+    return all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) for v in values)
+
+def cross(a,b,c):
+    return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+
+
+def dot(a,b):
+    return a[0]*b[0]+a[1]*b[1]
+
+
+def on_segment(a,b,c):
+    return abs(cross(a,b,c))<1e-8 and min(a[0],b[0])-1e-8<=c[0]<=max(a[0],b[0])+1e-8 and min(a[1],b[1])-1e-8<=c[1]<=max(a[1],b[1])+1e-8
+
+
+def segments_intersect(a,b,c,d):
+    x,y,z,t=cross(a,b,c),cross(a,b,d),cross(c,d,a),cross(c,d,b)
+    return (x*y<0 and z*t<0) or on_segment(a,b,c) or on_segment(a,b,d) or on_segment(c,d,a) or on_segment(c,d,b)
+
+
+def edges(points):
+    return list(zip(points,points[1:]+points[:1]))
+
+
+def signed_area(points):
+    return sum(a[0]*b[1]-b[0]*a[1] for a,b in edges(points))/2
+
+
+def valid_polygon(points):
+    if not isinstance(points,list) or not 3<=len(points)<=60:
+        return False
+    if any(not isinstance(p,list) or len(p)!=2 or not finite(*p) or any(abs(v)>1000 for v in p) for p in points):
+        return False
+    es=edges(points)
+    if abs(signed_area(points))<.0001 or any(math.dist(a,b)<.0099 for a,b in es):
+        return False
+    for i,(a,b) in enumerate(es):
+        for j,(c,d) in enumerate(es[i+1:],i+1):
+            if j==i+1 or (i==0 and j==len(es)-1):
+                continue
+            if segments_intersect(a,b,c,d):
+                return False
+    return True
+
+
+def polygons(r):
+    if "points" in r:
+        return [r["points"]]
+    return [[[x,y],[x+w,y],[x+w,y+h],[x,y+h]] for x,y,w,h in r["rects"]]
+
+
+def scan_intervals(points,y):
+    xs=sorted(a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]) for a,b in edges(points) if min(a[1],b[1])<y<max(a[1],b[1]))
+    return list(zip(xs[::2],xs[1::2]))
+
+
+def polygon_overlap(p,q):
+    # Between vertices and proper edge crossings, horizontal edge order cannot change.
+    ys={a[1] for a in p+q}
+    for a,b in edges(p):
+        for c,d in edges(q):
+            x,y=b[0]-a[0],b[1]-a[1];u,v=d[0]-c[0],d[1]-c[1]
+            den=x*v-y*u
+            if abs(den)<1e-10:continue
+            t=((c[0]-a[0])*v-(c[1]-a[1])*u)/den
+            z=((c[0]-a[0])*y-(c[1]-a[1])*x)/den
+            if 0<t<1 and 0<z<1:ys.add(a[1]+t*y)
+    ys=sorted(ys)
+    for lo,hi in zip(ys,ys[1:]):
+        if hi-lo<=.002:continue
+        y=(lo+hi)/2
+        if any(min(b,d)-max(a,c)>.002 for a,b in scan_intervals(p,y) for c,d in scan_intervals(q,y)):
+            return True
+    return False
+
+
+# B16: three independent outdoor-air paths; absent settings keep the legacy formula.
+def validate_ventilation(r):
+    if "ventilation" not in r:
+        return
+    cfg=r["ventilation"]
+    def valid(p):
+        return isinstance(p,dict) and all(finite(p.get(k)) and lo<=p[k]<=hi for k,lo,hi in (
+            ("infiltration",0,50),("window",0,50),("mechanicalFlow",0,50000),("recovery",0,100)))
+    if not isinstance(cfg,dict) or not valid(cfg.get("design")) or ("actual" in cfg and not valid(cfg["actual"])):
+        raise ValueError("Invalid detailed ventilation")
+
+def ventilation_details(r,volume,T,ext,design):
+    def loss(flow,eta=0):
+        return .34*flow*(1-eta/100)*(T-ext) if finite(flow,T,ext) else None
+    if "ventilation" not in r:
+        return {"air":volume*(.34*r["air"])*(T-ext) if finite(volume,r["air"],T,ext) else None}
+    try:
+        validate_ventilation(r)
+    except ValueError:
+        return {"air":None}
+    cfg=r["ventilation"];p=cfg["design"] if design else cfg.get("actual",cfg["design"])
+    return {"air_infiltration":loss(volume*p["infiltration"]),
+            "air_window":loss(volume*p["window"]),
+            "air_mechanical":loss(p["mechanicalFlow"],p["recovery"])}
+
+def validate_component_live(c):
+    contact=c["type"] in ("window","balcony","door")
+    vent=c["type"]=="ventilation"
+    for key,domains in (("contactSensor",("binary_sensor",)),("ventStatus",("fan","switch","binary_sensor")),("ventDirectionSensor",("sensor",)),("ventTempSensor",("sensor",))):
+        if key not in c:continue
+        value=c[key]
+        if not (contact if key=="contactSensor" else vent) or not isinstance(value,str) or len(value)>255 or (value and (not any(re.fullmatch(re.escape(d)+r"\.[a-z0-9_]+",value) for d in domains) or value.startswith("sensor.thermobuilder_"))):
+            raise ValueError("Invalid live component entity: "+key)
+    for key,choices in (("hinge",("left","right")),("openDirection",("inward","outward")),("ventDirection",("supply","exhaust","unknown"))):
+        if key in c and (not (vent if key=="ventDirection" else contact) or c[key] not in choices):
+            raise ValueError("Invalid component direction: "+key)
+
+
+def jpeg_dimensions(value):
+    if not isinstance(value,str) or len(value)>250000 or not re.fullmatch(r"data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}",value):return None
+    try:data=base64.b64decode(value[23:],validate=True)
+    except (ValueError,binascii.Error):return None
+    if len(data)<8 or not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):return None
+    i=2
+    while i<len(data)-4:
+        if data[i]!=255:return None
+        i+=1
+        while i<len(data) and data[i]==255:i+=1
+        if i>=len(data):return None
+        marker=data[i];i+=1
+        if marker in (217,218):return None
+        if marker==1 or 208<=marker<=215:continue
+        size=int.from_bytes(data[i:i+2],"big")
+        if size<2 or i+size>len(data):return None
+        if marker in (192,193,194,195,197,198,199,201,202,203,205,206,207):
+            if size<8:return None
+            return int.from_bytes(data[i+5:i+7],"big"),int.from_bytes(data[i+3:i+5],"big")
+        i+=size
+    return None
+
+def validate_underlay(u):
+    if not isinstance(u,dict):raise ValueError("Invalid underlay")
+    def n(key,lo,hi):return finite(u.get(key)) and lo<=u[key]<=hi
+    dim=jpeg_dimensions(u.get("data"))
+    if not dim or any(isinstance(u.get(k),bool) or not isinstance(u.get(k),int) for k in ("pixelWidth","pixelHeight")) or dim!=(u.get("pixelWidth"),u.get("pixelHeight")) or not n("pixelWidth",1,2200) or not n("pixelHeight",1,2200) or dim[0]*dim[1]>4000000 or not n("x",-1000,1000) or not n("y",-1000,1000) or not n("metersPerPixel",.00001,1) or max(dim)*u["metersPerPixel"]>300 or not n("rotation",-180,180) or not n("opacity",.05,1) or not isinstance(u.get("visible"),bool) or not isinstance(u.get("calibrated"),bool):
+        raise ValueError("Invalid or oversized underlay")
+    if "calibration" in u:
+        c=u["calibration"]
+        def point(p):return isinstance(p,list) and len(p)==2 and finite(*p) and 0<=p[0]<=dim[0] and 0<=p[1]<=dim[1]
+        if not u["calibrated"] or not isinstance(c,dict) or not point(c.get("p1")) or not point(c.get("p2")) or not finite(c.get("distance")) or not .01<=c["distance"]<=200 or abs(math.hypot(c["p2"][0]-c["p1"][0],c["p2"][1]-c["p1"][1])*u["metersPerPixel"]-c["distance"])>.00001:
+            raise ValueError("Invalid underlay calibration")
+
+def validate(m):
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+        raise ValueError("Invalid or oversized ThermoBuilder model")
+    if "underlay" in m:validate_underlay(m["underlay"])
+    if "geometryLocked" in m and not isinstance(m["geometryLocked"],bool):
+        raise ValueError("Invalid geometry lock")
+    rooms,components=m.get("rooms"),m.get("components")
+    if not isinstance(rooms,list) or not isinstance(components,list) or len(rooms)>50 or len(components)>500:
+        raise ValueError("Maximum 50 rooms and 500 components")
+    def num(obj,key,lo,hi,default=None):
+        value=obj.get(key,default)
+        if not finite(value) or not lo<=value<=hi:raise ValueError("Invalid "+key)
+    def ident(value):
+        if not isinstance(value,str) or not ID.fullmatch(value):raise ValueError("Invalid identifier")
+    def entity(value):
+        if value and (not isinstance(value,str) or not ENTITY.fullmatch(value) or value.startswith("sensor.thermobuilder_")):raise ValueError("Invalid temperature entity")
+    seen=set()
+    for r in rooms:
+        ident(r["id"])
+        if r["id"] in seen or r["id"]=="__total__" or not isinstance(r.get("name"),str) or len(r["name"])>200:raise ValueError("Invalid room")
+        seen.add(r["id"]); entity(r.get("sensor"));entity(r.get("thermostat"));entity(r.get("targetSensor"));entity(r.get("humiditySensor"))
+        if r.get("humiditySensor") and not r["humiditySensor"].startswith("sensor."):raise ValueError("Invalid humidity entity")
+        if "points" in r:
+            if m["version"]<3 or not valid_polygon(r["points"]):raise ValueError("Invalid polygon or project format")
+        else:
+            rects=r["rects"]
+            if not isinstance(rects,list) or not 1<=len(rects)<=30:raise ValueError("Invalid rectangles")
+            for a in rects:
+                if not isinstance(a,list) or len(a)!=4 or not finite(*a) or any(abs(v)>1000 for v in a) or min(a[2:])<=.01:raise ValueError("Invalid rectangle")
+        for k,lo,hi in [("h",.1,20),("temp",-50,60),("actual",-50,60),("air",0,50),("ceilU",0,20),("floorU",0,20),("ceilT",-60,70),("floorT",-60,70)]:
+            num(r,k,lo,hi)
+        validate_ventilation(r)
+        if not isinstance(r["walls"],dict) or len(r["walls"])>200:raise ValueError("Invalid walls")
+        for w in r["walls"].values():
+            num(w,"u",0,20);num(w,"neighborT",-60,70)
+            if "thickness" in w:
+                if m["version"]<3:raise ValueError("Wall thickness requires model format 3")
+                num(w,"thickness",.01,3)
+            if not isinstance(w.get("boundary"),str):raise ValueError("Invalid wall boundary")
+    roomids=set(seen)
+    if m["version"] not in (2,3,4) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
+    for r in rooms:
+        if r.get("kind","heated") not in ("heated","shaft","chimney"):raise ValueError("Invalid zone type")
+        if "zoneTempConfirmed" in r and not isinstance(r["zoneTempConfirmed"],bool):raise ValueError("Invalid reference confirmation")
+    for i,r in enumerate(rooms):
+        for b in rooms[i+1:]:
+            if r.get("kind","heated")==b.get("kind","heated")=="heated":continue
+            if any(polygon_overlap(a,v) for a in polygons(r) for v in polygons(b)):raise ValueError("Overlapping reference zone")
+    for c in components:
+        ident(c["id"]);ident(c["wall"])
+        if c["id"] in seen or c["room"] not in roomids or c["type"] not in KINDS:raise ValueError("Invalid component")
+        if c["type"] in ("radiator","ventilation") and next(r for r in rooms if r["id"]==c["room"]).get("kind","heated")!="heated":raise ValueError("Radiator or ventilation device in reference zone")
+        validate_component_live(c)
+        validate_heating(c)
+        seen.add(c["id"])
+        for k,lo,hi,default in [("width",.01,100,None),("height",.01,100,None),("offset",-100,100,None),("sill",0,100,None),("u",0,20,0),("qn",0,100000,0),("n",.1,5,1)]:
+            num(c,k,lo,hi,default)
+        for k,hi in [("glassW",100),("glassH",100),("glassLeft",100),("glassBottom",100),("ug",20),("uf",20),("psi",5)]:
+            if k in c:num(c,k,0,hi)
+        validate_opening_thermal(c)
+    for k,lo,hi in [("outside",-80,70),("currentOutside",-80,70),("flow",0,150),("return",0,150)]:num(m,k,lo,hi)
+    entity(m.get("outsideSensor"))
+    validate_thermal_areas(m)
+    # Format 4 prevents older readers silently dropping new thermal fields.
+    def has(obj,keys):
+        return isinstance(obj,dict) and any(k in obj for k in keys)
+    if m["version"]<4 and ("underlay" in m or "thermalZones" in m or any(r.get("targetSensor") or r.get("humiditySensor") or has(r,("ceilRef","floorRef","ceilPatches","floorPatches","ceilConstruction","floorConstruction","ventilation")) or any(has(w,("patches","uConstruction")) for w in r.get("walls",{}).values()) for r in rooms) or any(c["type"]=="ventilation" or has(c,("panes","shutterThermal","uConstruction","radiatorReference","fanCurve","hydraulic","contactSensor","hinge","openDirection","ventStatus","ventDirectionSensor","ventDirection","ventTempSensor")) for c in components)):
+        raise ValueError("New thermal data requires model format 4")
+    return m
+
+
+def validate_heating(c):
+    ref=c.get("radiatorReference")
+    if "radiatorReference" in c:
+        if c["type"]!="radiator" or not isinstance(ref,dict) or ref.get("type") not in ("11","21S","22","33") or not finite(ref.get("height"),ref.get("length")) or not .3<=ref["height"]<=.95 or not .4<=ref["length"]<=3:raise ValueError("Invalid radiator reference")
+    if "fanCurve" in c:
+        f=c["fanCurve"]
+        if c["type"]!="radiator" or not isinstance(f,dict) or not isinstance(f.get("enabled"),bool) or not finite(f.get("extraQN"),f.get("n")) or not 0<=f["extraQN"]<=100000 or not .1<=f["n"]<=5 or not isinstance(f.get("source"),str) or len(f["source"])>200:raise ValueError("Invalid radiator fan curve")
+    if "hydraulic" in c:
+        h=c["hydraulic"]
+        if c["type"]!="radiator" or not isinstance(h,dict) or not isinstance(h.get("valve"),str) or len(h["valve"])>200 or "dpKPa" not in h or h.get("dpKPa") is not None and (not finite(h.get("dpKPa")) or not .1<=h["dpKPa"]<=300) or not isinstance(h.get("curve"),list) or len(h["curve"])>30:raise ValueError("Invalid hydraulic data")
+        mode=h.get("mode","kv")
+        if mode not in ("kv","flow"):raise ValueError("Invalid valve mode")
+        seen=set()
+        for row in h["curve"]:
+            if not isinstance(row,list) or len(row)!=(4 if mode=="flow" else 2) or not isinstance(row[0],str) or not row[0].strip() or len(row[0])>40 or row[0] in seen or not finite(*row[1:]) or (not (.1<=row[1]<=10000 and .1<=row[2]<=row[3]<=300) if mode=="flow" else not .0001<=row[1]<=20):raise ValueError("Invalid valve preset")
+            seen.add(row[0])
+
+
+def radiator_power(c,flow,ret,temp,include_fan=True):
+    qn,n=c.get("qn",0),c.get("n",1)
+    if not finite(flow,ret,temp,qn,n):return None
+    d=max(0,((flow+ret)/2-temp)/50)
+    f=c.get("fanCurve",{})
+    return qn*d**n+(f["extraQN"]*d**f["n"] if include_fan and f.get("enabled") is True else 0)
+
+
+def geometry(r):
+    # JS Math.round semantics (used by the editor's 1 mm quantization).
+    q=lambda x: math.floor(x*1000+.5)/1000
+    if "points" in r:
+        points=r["points"]
+        area=signed_area(points);sign=1 if area>0 else -1
+        walls=[]
+        for i,(p,end) in enumerate(edges(points)):
+            dx,dy=end[0]-p[0],end[1]-p[1]
+            length=math.hypot(dx,dy)
+            normal=(sign*dy/length,-sign*dx/length)
+            a,b=(p,end) if tuple(p)<tuple(end) else (end,p)
+            tangent=((b[0]-a[0])/length,(b[1]-a[1])/length)
+            lo=dot(a,tangent)
+            side=("e" if normal[0]>0 else "w") if abs(normal[0])>abs(normal[1]) else ("s" if normal[1]>0 else "n")
+            walls.append(dict(id="p"+str(i),side=side,f=dot(a,normal),lo=lo,hi=lo+length,length=length,a=a,b=b,normal=normal,tangent=tangent))
+        return round(abs(area),6),walls
+    rects=r["rects"]
+    xs=sorted({q(x) for a in rects for x in (a[0],a[0]+a[2])})
+    ys=sorted({q(y) for a in rects for y in (a[1],a[1]+a[3])})
+    def inside(x,y):return any(a[0]-1e-8<x<a[0]+a[2]+1e-8 and a[1]-1e-8<y<a[1]+a[3]+1e-8 for a in rects)
+    area=0; groups={}
+    def add(side,f,a,b):groups.setdefault((side,f),[]).append((a,b))
+    for i,(x,x2) in enumerate(zip(xs,xs[1:])):
+        for j,(y,y2) in enumerate(zip(ys,ys[1:])):
+            mx,my=(x+x2)/2,(y+y2)/2
+            if not inside(mx,my):continue
+            area+=(x2-x)*(y2-y)
+            if j==0 or not inside(mx,(ys[j-1]+y)/2):add("n",y,x,x2)
+            if j==len(ys)-2 or not inside(mx,(y2+ys[j+2])/2):add("s",y2,x,x2)
+            if i==0 or not inside((xs[i-1]+x)/2,my):add("w",x,y,y2)
+            if i==len(xs)-2 or not inside((x2+xs[i+2])/2,my):add("e",x2,y,y2)
+    walls=[];counts={}
+    for (side,f),parts in sorted(groups.items()):
+        merged=[]
+        for a,b in sorted(parts):
+            if merged and abs(merged[-1][1]-a)<1e-6:merged[-1][1]=b
+            else:merged.append([a,b])
+        for lo,hi in merged:
+            index=counts.get(side,0);counts[side]=index+1
+            normal={"n":(0,-1),"s":(0,1),"w":(-1,0),"e":(1,0)}[side]
+            tangent=(1,0) if side in ("n","s") else (0,1)
+            a,b=((lo,f),(hi,f)) if side in ("n","s") else ((f,lo),(f,hi))
+            walls.append(dict(id=side+str(index),side=side,f=f,lo=lo,hi=hi,length=q(hi-lo),a=a,b=b,normal=normal,tangent=tangent))
+    return round(area,6),walls
+
+def validate_opening_thermal(c):
+    if "panes" in c:
+        panes=c["panes"]
+        vals=(c.get("ug"),c.get("uf"),c.get("psi"))
+        if c["type"] not in ("window","balcony") or not isinstance(panes,list) or not 1<=len(panes)<=24 or not finite(*vals) or not (0<=vals[0]<=20 and 0<=vals[1]<=20 and 0<=vals[2]<=5):
+            raise ValueError("Invalid multi-pane window data")
+        for i,p in enumerate(panes):
+            if not isinstance(p,dict) or not finite(*(p.get(k) for k in ("left","bottom","width","height"))):
+                raise ValueError("Invalid glass rectangle")
+            x,z,w,h=(p[k] for k in ("left","bottom","width","height"))
+            if x<0 or z<0 or w<.01-1e-8 or h<.01-1e-8 or x+w>c["width"]+1e-8 or z+h>c["height"]+1e-8:
+                raise ValueError("Pane outside window")
+            for k,high in (("ug",20),("psi",5)):
+                if k in p and (not finite(p[k]) or not 0<=p[k]<=high):
+                    raise ValueError("Invalid pane conductance")
+            for a in panes[:i]:
+                dx=min(x+w,a["left"]+a["width"])-max(x,a["left"])
+                dz=min(z+h,a["bottom"]+a["height"])-max(z,a["bottom"])
+                if (dx>1e-8 and dz>-.001+1e-8) or (dz>1e-8 and dx>-.001+1e-8):
+                    raise ValueError("Overlapping panes or bars narrower than 1 mm")
+    if "shutterThermal" in c:
+        t=c["shutterThermal"]
+        if c["type"]!="shutter" or not isinstance(t,dict):
+            raise ValueError("Invalid shutter thermal model")
+        vals=tuple(t.get(k) for k in ("rMaterial","rsi","rse"))
+        if not finite(*vals) or any(v<0 or v>100 for v in vals) or sum(vals)<.05:
+            raise ValueError("Invalid shutter resistance")
+
+
+def uw(c):
+    A=c["width"]*c["height"]
+    if "panes" in c:
+        validate_opening_thermal(c)
+        ag=sum(p["width"]*p["height"] for p in c["panes"])
+        glass=sum(p["width"]*p["height"]*p.get("ug",c["ug"]) for p in c["panes"])
+        edge=sum(2*(p["width"]+p["height"])*p.get("psi",c["psi"]) for p in c["panes"])
+        return (glass+max(0,A-ag)*c["uf"]+edge)/A
+    if "shutterThermal" in c:
+        validate_opening_thermal(c)
+        return 1/sum(c["shutterThermal"][k] for k in ("rMaterial","rsi","rse"))
+    gw,gh,ug,uf,psi=(c.get(k) for k in ("glassW","glassH","ug","uf","psi"))
+    if c["type"] in ("window","balcony") and finite(gw,gh,ug,uf,psi) and 0<gw<=c["width"] and 0<gh<=c["height"]:
+        ag=gw*gh
+        return (ag*ug+(A-ag)*uf+2*(gw+gh)*psi)/A
+    return c.get("u",0)
+
+def wall_contact(r,w,other,a,legacy=False):
+    if dot(w["normal"],a["normal"])>=-.99999:
+        return False
+    distance=dot((a["a"][0]-w["a"][0],a["a"][1]-w["a"][1]),w["normal"])
+    own=r["walls"].get(w["id"],{}).get("thickness")
+    remote=other["walls"].get(a["id"],{}).get("thickness")
+    if abs(distance)<=.0005:return True
+    if distance>=-.0005 and any(finite(t) and abs(distance-t)<=.005 for t in (own,remote)):return True
+    return legacy and own is None and remote is None and -.001<=distance<=.22 and min(a["hi"],w["hi"])-max(a["lo"],w["lo"])>=w["length"]-.02
+
+
+def wall_sections(r,w,rooms,geos):
+    contacts=[]
+    for other in rooms.values():
+        if other["id"]==r["id"]:continue
+        for a in geos[other["id"]][1]:
+            if not wall_contact(r,w,other,a):continue
+            lo=max(w["lo"],a["lo"]);hi=min(w["hi"],a["hi"])
+            if hi-lo>.001:contacts.append((lo,hi,other,a))
+    contacts.sort(key=lambda c:(c[0],c[1],c[2]["id"]))
+    bounds=sorted({w["lo"],w["hi"],*(x for c in contacts for x in c[:2])})
+    sections=[]
+    for lo,hi in zip(bounds,bounds[1:]):
+        mid=(lo+hi)/2
+        matching=[c for c in contacts if c[0]<mid<c[1]]
+        if not matching:
+            sections.append(dict(lo=lo,hi=hi,z0=0,z1=r["h"]))
+            continue
+        _,_,other,a=matching[0]
+        h=min(r["h"],other["h"])
+        own=r["walls"].get(w["id"],{}).get("u");remote=other["walls"].get(a["id"],{}).get("u")
+        t1=r["walls"].get(w["id"],{}).get("thickness");t2=other["walls"].get(a["id"],{}).get("thickness")
+        conflict=len(matching)>1 or (finite(own,remote) and abs(own-remote)>.0005) or (finite(t1,t2) and abs(t1-t2)>.0005)
+        u=None if conflict else own if own is not None else remote if remote is not None else 1
+        sections.append(dict(lo=lo,hi=hi,z0=0,z1=h,contact=other,wall=a,u=u,conflict=conflict))
+        if r["h"]>h+.001:sections.append(dict(lo=lo,hi=hi,z0=h,z1=r["h"]))
+    return sections
+
+def section_openings(m,r,w,s):
+    def source(rr,ww):
+        out=[]
+        for c in m["components"]:
+            if c["room"]!=rr["id"] or c["wall"]!=ww["id"] or c["type"] in ("radiator","ventilation"):continue
+            lo=ww["lo"]+c["offset"]
+            out.append(dict(c,lo=lo,hi=lo+c["width"],z0=c["sill"],z1=c["sill"]+c["height"],_r=rr,_w=ww))
+        return out
+    all_openings=source(r,w)
+    if s.get("contact"):all_openings+=source(s["contact"],s["wall"])
+    out=[]
+    conflict=any(c["lo"]<c["_w"]["lo"]-.001 or c["hi"]>c["_w"]["hi"]+.001 or c["z0"]<0 or c["z1"]>c["_r"]["h"]+.001 for c in all_openings)
+    for c in all_openings:
+        lo=max(s["lo"],c["lo"]);hi=min(s["hi"],c["hi"]);z0=max(s["z0"],c["z0"]);z1=min(s["z1"],c["z1"])
+        if hi-lo<=.0005 or z1-z0<=.0005:continue
+        a=dict(c,lo=lo,hi=hi,z0=z0,z1=z1,area=(hi-lo)*(z1-z0))
+        duplicate=next((b for b in out if all(abs(a[k]-b[k])<.0005 for k in ("lo","hi","z0","z1"))),None)
+        if duplicate and duplicate["room"]!=a["room"] and duplicate["type"]==a["type"] and abs(uw(duplicate)-uw(a))<.0005:continue
+        if any(min(a["hi"],b["hi"])-max(a["lo"],b["lo"])>.0005 and min(a["z1"],b["z1"])-max(a["z0"],b["z0"])>.0005 for b in out):conflict=True
+        out.append(a)
+    return out,conflict
+
+
+
+# Independent thermal references (no added heated area) and opaque U patches.
+def thermal_range(n,lo,hi):
+    return finite(n) and lo<=n<=hi
+
+def patch_rect(p):
+    return p["x"],p["y"],p["width"],p["height"]
+
+def rectangle_intersection(a,b):
+    return max(0,min(a[0]+a[2],b[0]+b[2])-max(a[0],b[0]))*max(0,min(a[1]+a[3],b[1]+b[3])-max(a[1],b[1]))
+
+def patch_coverage(r,p):
+    # Clip horizontal scan intervals and integrate the exact union. Geometry
+    # consists of one simple polygon or a union of axis-aligned rectangles.
+    ps=polygons(r);points=[a for poly in ps for a in poly]
+    x=min(a[0] for a in points)+p["x"];y=min(a[1] for a in points)+p["y"]
+    x2=x+p["width"];y2=y+p["height"]
+    ys={y,y2}|{a[1] for a in points if y<a[1]<y2}
+    for poly in ps:
+        for a,b in edges(poly):
+            if a[0]==b[0]:continue
+            for xx in (x,x2):
+                t=(xx-a[0])/(b[0]-a[0])
+                if 0<t<1:
+                    yy=a[1]+t*(b[1]-a[1])
+                    if y<yy<y2:ys.add(yy)
+    ys=sorted(ys);area=0
+    for lo,hi in zip(ys,ys[1:]):
+        if hi-lo<1e-10:continue
+        ranges=sorted((max(a,x),min(b,x2)) for poly in ps for a,b in scan_intervals(poly,(hi+lo)/2) if min(b,x2)>max(a,x))
+        merged=[]
+        for a,b in ranges:
+            if merged and a<=merged[-1][1]:merged[-1][1]=max(merged[-1][1],b)
+            else:merged.append([a,b])
+        area+=(hi-lo)*sum(b-a for a,b in merged)
+    return area
+
+def check_patches(r,patches,wall=None):
+    if not isinstance(patches,list) or len(patches)>30:raise ValueError("Invalid thermal patches")
+    for i,p in enumerate(patches):
+        if not isinstance(p,dict) or not isinstance(p.get("name"),str) or len(p["name"])>100 or not all(thermal_range(p.get(k),lo,hi) for k,lo,hi in [("x",0,2000),("y",0,2000),("width",.01,2000),("height",.01,2000),("u",0,20)]):
+            raise ValueError("Invalid thermal patch")
+        if wall:
+            if p["x"]+p["width"]>wall["length"]+1e-6 or p["y"]+p["height"]>r["h"]+1e-6:raise ValueError("Thermal patch outside wall")
+        elif abs(patch_coverage(r,p)-p["width"]*p["height"])>1e-5:raise ValueError("Thermal patch outside room")
+        if any(rectangle_intersection(patch_rect(p),patch_rect(q))>1e-8 for q in patches[:i]):raise ValueError("Overlapping thermal patches")
+
+def validate_thermal_areas(m):
+    zones=m.get("thermalZones",[])
+    if not isinstance(zones,list) or len(zones)>30:raise ValueError("Invalid thermal reference zones")
+    ids={a["id"] for a in m["rooms"]+m["components"]};zoneids=set()
+    for z in zones:
+        if not isinstance(z,dict) or not isinstance(z.get("id"),str) or not z["id"].startswith("ref-") or len(z["id"])<=4 or not ID.fullmatch(z["id"]) or z["id"] in ids or not isinstance(z.get("name"),str) or not z["name"].strip() or len(z["name"])>100 or z.get("kind") not in ("attic","cellar","stairwell","other") or z.get("mode") not in ("fixed","sensor","balance"):
+            raise ValueError("Invalid thermal reference zone")
+        if any(k not in z or (z[k] is not None and not thermal_range(z[k],lo,hi)) for k,lo,hi in [("temp",-60,70),("actual",-60,70),("outdoorH",0,100000)]):raise ValueError("Invalid thermal reference temperature or conductance")
+        sensor=z.get("sensor")
+        if not isinstance(sensor,str) or (sensor and (not re.fullmatch(r"sensor\.[a-z0-9_]+",sensor) or sensor.startswith("sensor.thermobuilder_"))):raise ValueError("Invalid thermal reference sensor")
+        ids.add(z["id"]);zoneids.add(z["id"])
+    rooms={r["id"]:r for r in m["rooms"]};geos={r["id"]:geometry(r) for r in m["rooms"]}
+    for rid,r in rooms.items():
+        walls=geos[rid][1]
+        for key in ("ceil","floor"):
+            ref=r.get(key+"Ref","")
+            if ref!="" and ref not in zoneids:raise ValueError("Missing thermal reference zone")
+            if r.get("kind","heated")!="heated" and (ref or r.get(key+"Patches")):raise ValueError("Horizontal thermal patches require heated room")
+            if key+"Patches" in r:check_patches(r,r[key+"Patches"])
+        for wid,p in r["walls"].items():
+            if p["boundary"].startswith("ref-") and p["boundary"] not in zoneids:raise ValueError("Missing thermal reference zone")
+            if "patches" not in p:continue
+            wall=next((w for w in walls if w["id"]==wid),None)
+            if wall is None:raise ValueError("Thermal patch missing wall")
+            check_patches(r,p["patches"],wall)
+            if p["patches"] and any(s.get("contact") for s in wall_sections(r,wall,rooms,geos)):raise ValueError("Thermal patches on shared wall not supported")
+
+def calculate(m,temps,thermostats,outside):
+    geos={r["id"]:geometry(r) for r in m["rooms"]}
+    rooms={r["id"]:r for r in m["rooms"]}
+    def special(r):return r.get("kind","heated")!="heated"
+    temps={**temps,**{r["id"]:r["actual"] for r in rooms.values() if special(r) and not r.get("sensor")}}
+    zones={z["id"]:z for z in m.get("thermalZones",[])}
+    def one(r,ts,ext,refs,links=None,design=False):
+        rid=r["id"];T=ts.get(rid);area,walls=geos[rid];details={}
+        def heat(a,u,t,zone=None,invalid=False):
+            q=a*u*(T-t) if not invalid and finite(a,u,T,t) else None
+            if links is not None and zone in links:
+                if q is None:links[zone][2]=True
+                else:
+                    links[zone][0]+=a*u
+                    links[zone][1]+=a*u*T
+            return q
+        def heat_parts(key,net,u,ref,zone,patches,holes,invalid=False):
+            if not patches:
+                details[key]=heat(net,u,ref,zone,invalid);return
+            parts=[max(0,p["width"]*p["height"]-sum(rectangle_intersection(patch_rect(p),h) for h in holes)) for p in patches]
+            residual=net-sum(parts);invalid=invalid or residual< -1e-6
+            details[key]=heat(max(0,residual),u,ref,zone,invalid)
+            for i,(p,a) in enumerate(zip(patches,parts)):details[key+"-patch-"+str(i)]=heat(a,p["u"],ref,zone,invalid)
+        for w in walls:
+            adjacent=None
+            for other in m["rooms"]:
+                if other["id"]==rid:continue
+                if any(wall_contact(r,w,other,a,legacy=True) and min(a["hi"],w["hi"])-max(a["lo"],w["lo"])>=w["length"]-.02 for a in geos[other["id"]][1]):
+                    adjacent=other["id"];break
+            props={"u":1 if adjacent else .76,"boundary":adjacent or "outside","neighborT":20}|r["walls"].get(w["id"],{})
+            b=props["boundary"];zone=b if b in zones else None;ref=ext if b=="outside" else ts.get(b) if b in rooms else refs.get(b) if zone else T if b=="adiabatic" else props["neighborT"]
+            cs=[c for c in m["components"] if c["room"]==rid and c["wall"]==w["id"] and c["type"] not in ("radiator","ventilation")]
+            bad=any(c["offset"]<-.001 or c["offset"]+c["width"]>w["length"]+.001 or c["sill"]<0 or c["sill"]+c["height"]>r["h"]+.001 for c in cs)
+            for i,a in enumerate(cs):
+                for c in cs[i+1:]:
+                    if min(a["offset"]+a["width"],c["offset"]+c["width"])-max(a["offset"],c["offset"])>.001 and min(a["sill"]+a["height"],c["sill"]+c["height"])-max(a["sill"],c["sill"])>.001:bad=True
+            sections=wall_sections(r,w,rooms,geos)
+            if not any(s.get("contact") for s in sections):
+                net=w["length"]*r["h"]-sum(c["width"]*c["height"] for c in cs)
+                bad=bad or net<0
+                patches=r["walls"].get(w["id"],{}).get("patches",[])
+                heat_parts(w["id"],net,props["u"],ref,zone,patches,[(c["offset"],c["sill"],c["width"],c["height"]) for c in cs],bad)
+                for c in cs:details[c["id"]]=heat(c["width"]*c["height"],uw(c),ref,zone,bad)
+            else:
+                for i,s in enumerate(sections):
+                    openings,conflict=section_openings(m,r,w,s)
+                    contact=s.get("contact")
+                    is_automatic=(w["id"] not in r["walls"] and any(x.get("contact",{}).get("id")==b for x in sections))
+                    u=s["u"] if contact else .76 if is_automatic else props["u"]
+                    target=ts.get(contact["id"]) if contact else ext if is_automatic else ref
+                    net=(s["hi"]-s["lo"])*(s["z1"]-s["z0"])-sum(c["area"] for c in openings)
+                    mixed=bool(r["walls"].get(w["id"],{}).get("patches")) or bool(contact and contact["walls"].get(s["wall"]["id"],{}).get("patches"))
+                    invalid=bad or s.get("conflict",False) or conflict or net<-.001 or mixed
+                    target_zone=zone if not contact else None
+                    suffix="@"+str(i) if len(sections)>1 else ""
+                    details[w["id"]+suffix]=heat(max(0,net),u,target,target_zone,invalid)
+                    for c in openings:details[c["id"]+suffix+"@"+w["id"]]=heat(c["area"],uw(c),target,target_zone,invalid)
+        if not special(r):
+            for key in ("ceil","floor"):
+                zone=r.get(key+"Ref") or None
+                ref=refs.get(zone) if zone else r[key+"T"]
+                heat_parts(key,area,r[key+"U"],ref,zone,r.get(key+"Patches",[]),[])
+            details.update(ventilation_details(r,area*r["h"],T,ext,design))
+        total=sum(details.values()) if finite(*details.values()) else None
+        return total,details
+    def reference_temps(ts,ext,design):
+        refs={};links={}
+        for zid,z in zones.items():
+            if z["mode"]=="balance":
+                refs[zid]=0;h=z["outdoorH"]
+                invalid=not thermal_range(h,0,100000)
+                h=h if not invalid else 0
+                links[zid]=[h,h*ext if h>0 and finite(ext) else 0,invalid or (h>0 and not finite(ext))]
+            elif design:refs[zid]=z["temp"]
+            elif z["mode"]=="sensor":refs[zid]=ts.get(zid) if z["sensor"] and thermal_range(ts.get(zid),-60,70) else None
+            else:refs[zid]=z["actual"]
+        if links:
+            for r in rooms.values():one(r,ts,ext,refs,links,design)
+            for zid,(h,s,bad) in links.items():refs[zid]=s/h if not bad and h>0 and thermal_range(s/h,-80,80) else None
+        return refs
+    setpoints={r["id"]:r["temp"] for r in m["rooms"]}
+    current_refs=reference_temps(temps,outside,False);design_refs=reference_temps(setpoints,m["outside"],True)
+    result={}
+    for rid,r in rooms.items():
+        current,details=one(r,temps,outside,current_refs);design,_=one(r,setpoints,m["outside"],design_refs,design=True)
+        rad_power=sum(radiator_power(c,m["flow"],m["return"],temps[rid]) for c in m["components"] if c["type"]=="radiator" and c["room"]==rid) if not special(r) and finite(temps.get(rid)) else None
+        result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":{k:round(v,2) if v is not None else None for k,v in details.items()}}
+    loads=[r["load"] for r in result.values() if not r["reference_zone"]];designs=[r["design_w"] for r in result.values() if not r["reference_zone"]]
+    result["__total__"]={"name":"Gesamt","load":round(sum(loads),2) if finite(*loads) else None,"design_w":round(sum(designs),2) if finite(*designs) else None}
+    return result

@@ -1,0 +1,16 @@
+data/
+projects/
+backup/
+backups/
+*.env
+*.pem
+*.key
+*.pfx
+*.xlsx
+*.csv
+*.log
+*.zip
+*.pyc
+__pycache__/
+thermoplan-card.js
+ThermoPlan_Projekt*

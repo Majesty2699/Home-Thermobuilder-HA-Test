@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ThermoBuilder",
+        "description": "Lokalen Heizlastplaner und berechnete Sensoren einrichten."
+      }
+    },
+    "abort": {
+      "already_configured": "ThermoBuilder ist bereits eingerichtet."
+    }
+  }
+}

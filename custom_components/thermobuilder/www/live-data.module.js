@@ -1,0 +1,68 @@
+/* C20: shared read-only, whitelisted HA readings. No HA services or storage. */
+const LiveData=(()=>{
+ const domains={temperature:['sensor','climate'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
+ const validEntity=(id,k)=>typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
+ const invalid=reason=>({status:'invalid',reason,value:null}),unbound=()=>({status:'unbound',reason:'Nicht verknüpft',value:null}),valid=(value,at)=>({status:'valid',reason:'Verfügbar',value,at});
+ const numeric=x=>typeof x==='number'?x:typeof x==='string'&&x.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(x.trim())?Number(x):NaN;
+ function read(hass,id,kind,attribute){
+   if(!id)return unbound();
+   if(!validEntity(id,kind))return invalid('Unpassender Entitätstyp');
+   if(hass?.connected===false||hass?.connection?.connected===false)return invalid('HA-Verbindung unterbrochen');
+   const s=hass?.states?.[id];if(!s)return invalid('Entität nicht vorhanden');
+   if(['unavailable','unknown'].includes(s.state))return invalid(s.state==='unavailable'?'Offline / unavailable':'Zustand unbekannt');
+   const a=s.attributes??{},climate=id.startsWith('climate.'),raw=climate&&kind==='temperature'?a[attribute||'current_temperature']:s.state;
+   const stamp=Date.parse(s.last_updated||s.last_changed||'');const at=Number.isFinite(stamp)?stamp:undefined;
+   if(kind==='contact'||kind==='running')return ['on','off'].includes(raw)?valid(raw==='on',at):invalid('Erwartet on/off');
+   if(kind==='direction')return ['supply','exhaust'].includes(raw)?valid(raw,at):invalid('Erwartet supply/exhaust');
+   let n=numeric(raw);if(!Number.isFinite(n))return invalid('Messwert fehlt oder ist keine Zahl');
+   const unit=a.unit_of_measurement||(climate?hass?.config?.unit_system?.temperature:null);
+   if(kind==='temperature'){
+     if(['°F','F'].includes(unit))n=(n-32)*5/9;else if(!['°C','C'].includes(unit))return invalid('Temperatureinheit fehlt oder ist unplausibel');
+     if(n< -80||n>80)return invalid('Temperatur außerhalb −80…80 °C');
+   }else if(unit!=='%'||n<0||n>100)return invalid('Luftfeuchte außerhalb 0…100 % oder falsche Einheit');
+   return valid(n,at);
+ }
+ function mapping(m){
+   return {outsideSensor:m?.outsideSensor||'',rooms:[...(m?.rooms||[]).map(r=>({id:r.id,sensor:r.sensor,thermostat:r.thermostat,targetSensor:r.targetSensor,humiditySensor:r.humiditySensor})),...(m?.thermalZones||[]).filter(z=>z.mode==='sensor').map(z=>({id:z.id,sensor:z.sensor}))],components:(m?.components||[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)).map(c=>({id:c.id,type:c.type,contactSensor:c.contactSensor,ventStatus:c.ventStatus,ventDirectionSensor:c.ventDirectionSensor,ventDirection:c.ventDirection,ventTempSensor:c.ventTempSensor}))};
+ }
+ const keyOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id);
+ function collect(hass,m){
+   const data={outside:null,temps:Object.create(null),thermostats:Object.create(null),targets:Object.create(null),humidity:Object.create(null),components:Object.create(null),status:{outside:null,rooms:Object.create(null)},sampleTimes:{temps:Object.create(null),thermostats:Object.create(null),targets:Object.create(null),humidity:Object.create(null)}};
+   const out=read(hass,m?.outsideSensor,'temperature');data.outside=out.value;data.status.outside=out;
+   for(const r of (Array.isArray(m?.rooms)?m.rooms.slice(0,200):[])){
+     if(!keyOk(r?.id))continue;
+     const readings={temps:read(hass,r.sensor,'temperature'),thermostats:read(hass,r.thermostat,'temperature'),targets:r.targetSensor?read(hass,r.targetSensor,'temperature','temperature'):r.thermostat?.startsWith?.('climate.')?read(hass,r.thermostat,'temperature','temperature'):unbound(),humidity:read(hass,r.humiditySensor,'humidity')};
+     data.status.rooms[r.id]=readings;
+     for(const [k,v] of Object.entries(readings)){data[k][r.id]=v.value;if(v.at!==undefined)data.sampleTimes[k][r.id]=v.at;}
+   }
+   for(const c of (Array.isArray(m?.components)?m.components.slice(0,800):[])){
+     if(!keyOk(c?.id))continue;
+     if(['window','balcony','door'].includes(c.type)){const q=read(hass,c.contactSensor,'contact');data.components[c.id]={status:q.status,reason:q.reason,open:q.status==='valid'?q.value:undefined};}
+     else if(c.type==='ventilation'){
+       const run=read(hass,c.ventStatus,'running'),dir=c.ventDirectionSensor?read(hass,c.ventDirectionSensor,'direction'):valid(['supply','exhaust'].includes(c.ventDirection)?c.ventDirection:null),temp=read(hass,c.ventTempSensor,'temperature');
+       const bad=run.status!=='valid'?run:dir.status==='invalid'?dir:temp.status==='invalid'?{...temp,reason:'Lufttemperatur: '+temp.reason}:temp.status==='valid'&&temp.value< -50?invalid('Lufttemperatur außerhalb −50…80 °C'):null;
+       data.components[c.id]={status:bad?.status||'valid',reason:bad?.reason||'Betrieb verfügbar',running:bad?undefined:run.value,direction:dir.value,temperature:temp.value,tempStatus:temp.status};
+     }
+   }
+   return data;
+ }
+ function candidates(hass){
+   if(hass?.user?.is_admin!==true)return [];
+   return Object.entries(hass.states||{}).filter(([id])=>Object.keys(domains).some(k=>validEntity(id,k))).slice(0,4000).map(([id,s])=>({id,name:String(s?.attributes?.friendly_name||id).slice(0,120),unit:String(s?.attributes?.unit_of_measurement||'').slice(0,10)}));
+ }
+ function assertMapping(model){
+   const check=(v,k)=>{if(v!==undefined&&v!==''&&!validEntity(v,k))throw Error('Ungültige HA-Entität ('+k+').');};
+   check(model.outsideSensor,'temperature');
+   for(const r of model.rooms){check(r.sensor,'temperature');check(r.thermostat,'temperature');check(r.targetSensor,'temperature');check(r.humiditySensor,'humidity');}
+ }
+ function statusMarkup(s,label,esc){
+   const status=s?.status??'unbound',color=status==='invalid'?'#ff8b86':status==='unbound'?'#eeca66':'#7cdbad';
+   return '<span style="color:'+color+'" title="'+esc(s?.reason||'Nicht verknüpft')+'">'+esc(label)+': '+esc(s?.reason||'Nicht verknüpft')+'</span>';
+ }
+ function roomStatus(live,r,esc){
+   const s=live?.status?.rooms?.[r.id]||{};
+   return [statusMarkup(live?.status?.outside,'Außen',esc),statusMarkup(s.temps,'Raum-Ist',esc),statusMarkup(s.thermostats,'Thermostat-Ist',esc),statusMarkup(s.targets,'Soll',esc),statusMarkup(s.humidity,'Feuchte',esc)].join(' · ');
+ }
+ return {validEntity,read,mapping,collect,candidates,assertMapping,statusMarkup,roomStatus};
+})();
+export {LiveData};
