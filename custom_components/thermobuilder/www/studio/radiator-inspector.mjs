@@ -153,7 +153,7 @@ export function estimateRadiatorOutput(component,readings,roomTempC){
  return out;
 }
 const units=['°C','C','°F','F','celsius','fahrenheit'];
-function catalogOptions(field,catalog){
+function catalogOptions(field,catalog,{roomClimate,areaId}={}){
  if(!Array.isArray(catalog))return [];
  const seen=new Set(),rows=[];
  for(const q of catalog){
@@ -161,9 +161,9 @@ function catalogOptions(field,catalog){
   if(field==='valvePosition'&&q.unit!=='%')continue;
   if(field==='flowRate'&&!has(flowFactors,q.unit))continue;
   if(!['climate','valvePosition','flowRate'].includes(field)&&q.deviceClass!=='temperature'&&!units.includes(q.unit))continue;
-  seen.add(q.id);rows.push({id:q.id,name:typeof q.name==='string'?q.name.slice(0,200):q.id});
+  seen.add(q.id);const name=typeof q.name==='string'?q.name.slice(0,200):q.id,preferred=field==='climate'&&q.id===roomClimate,areaMatch=!!areaId&&q.areaId===areaId;rows.push({id:q.id,name:(preferred?'✓ Raumthermostat · ':areaMatch?'✓ HA-Bereich · ':'')+(field==='climate'&&q.deviceName?q.deviceName+' · '+name:name),rank:preferred?0:areaMatch?1:2});
  }
- return rows.sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true})||a.id.localeCompare(b.id));
+ return rows.sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,'de',{numeric:true})||a.id.localeCompare(b.id));
 }
 const fmt=(n,unit='',digits=1)=>finite(n)?n.toLocaleString('de-DE',{maximumFractionDigits:digits})+(unit?' '+unit:''):'—';
 const modes={off:'Aus',heat:'Heizen',cool:'Kühlen',heat_cool:'Heizen/Kühlen',auto:'Automatik',dry:'Entfeuchten',fan_only:'Lüften'};
@@ -239,12 +239,12 @@ export function renderRadiatorInspector(host,props){
  const bindings=validateRadiatorBinding(props.bindings??{}),selects={};
  const bindEditable=typeof props.onBind==='function',manualBindings=props.manualBindings===true||!Array.isArray(props.entityCatalog);
  if(bindEditable){
-  const grid=el('div','ri-grid ri-bindings');
-  for(const [field,meta] of Object.entries(radiatorBindingFields)){const select=el(manualBindings?'input':'select');select.dataset.riBinding=field;selects[field]=select;if(manualBindings){select.type='text';select.placeholder=meta.domains[0]+'.…';select.maxLength=200;select.spellcheck=false;select.autocomplete='off';select.value=bindings[field]??'';}grid.append(labeled(meta.label,select));}
+  const grid=el('div','ri-grid ri-bindings'),advanced=el('details','ri-bindings-advanced'),optional=el('div','ri-grid ri-bindings');advanced.append(el('summary','','Weitere Messfühler (optional)'),optional);
+  for(const [field,meta] of Object.entries(radiatorBindingFields)){const select=el(manualBindings?'input':'select');select.dataset.riBinding=field;selects[field]=select;if(manualBindings){select.type='text';select.placeholder=meta.domains[0]+'.…';select.maxLength=200;select.spellcheck=false;select.autocomplete='off';select.value=bindings[field]??'';}(field==='climate'?grid:optional).append(labeled(meta.label,select));}
   if(manualBindings)live.append(el('p','ri-muted','HA nicht verbunden: optionale Entitäts-ID manuell vormerken. Lokal keine Sensorabfrage, keine Live-Daten; Zuordnung nur als Sitzungsentwurf.'));
-  live.append(grid,el('p','ri-muted','Ventilöffnung: nur einen tatsächlichen Prozentwert der Ventilstellung auswählen; kein Heizungs-/Feuchtesollwert.'));
+  live.append(grid,advanced,el('p','ri-muted','Ventilöffnung: nur einen tatsächlichen Prozentwert der Ventilstellung auswählen; kein Heizungs-/Feuchtesollwert.'));
   const bindingStatus=el('p','ri-status');bindingStatus.setAttribute('role','status');
-  const row=el('div','ri-actions'),apply=button('Zuordnungen übernehmen'),persist=button('Privates HA-Profil speichern','button primary');apply.dataset.riAction='bind';persist.dataset.riAction='persist';persist.hidden=!props.canPersistBindings;
+  const row=el('div','ri-actions'),apply=button('Zuordnungen übernehmen'),persist=button('Thermostat und Sensoren in HA speichern','button primary');apply.dataset.riAction='bind';persist.dataset.riAction='persist';persist.hidden=!props.canPersistBindings;apply.hidden=props.haSave===true&&props.canPersistBindings;
   const click=save=>async()=>{try{apply.disabled=persist.disabled=true;const next=validateRadiatorBinding(Object.fromEntries(Object.entries(selects).map(([field,s])=>[field,s.value])));await state.props.onBind(next,{save});mark(bindingStatus,save?'Profil-Speicherung angefordert.':'Zuordnungen für diese Sitzung übernommen.');}catch(e){mark(bindingStatus,e.message,true);}finally{apply.disabled=persist.disabled=false;}};
   apply.onclick=click(false);persist.onclick=click(true);row.append(apply,persist);live.append(row,bindingStatus);
  }else live.append(el('p','ri-muted','Sensorzuordnungen und Live-Daten stehen nach Verbindung mit Home Assistant zur Verfügung.'));
@@ -264,7 +264,7 @@ export function renderRadiatorInspector(host,props){
   passiveReason.textContent=output.estimateReason+(output.deltaLogK!==null?' ΔT log '+fmt(output.deltaLogK,'K',2)+'.':'');
   waterReason.textContent=output.waterReason+(output.spreadK!==null?' Spreizung '+fmt(output.spreadK,'K',2)+'.':'');
   if(bindEditable&&!manualBindings){
-   const options=Object.fromEntries(Object.keys(selects).map(field=>[field,catalogOptions(field,p.entityCatalog)])),key=JSON.stringify(options);
+   const options=Object.fromEntries(Object.keys(selects).map(field=>[field,catalogOptions(field,p.entityCatalog,{roomClimate:p.room?.thermostat,areaId:p.areaId})])),key=JSON.stringify(options);
    if(key!==catalogSignature){
     for(const [field,select] of Object.entries(selects)){
      const selected=catalogSignature===null?bindings[field]??'':select.value,none=el('option','','Nicht zugeordnet');none.value='';select.replaceChildren(none);

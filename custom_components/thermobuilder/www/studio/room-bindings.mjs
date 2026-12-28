@@ -1,13 +1,32 @@
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
-import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs?v=1.1.29';
+import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs?v=1.1.30';
 const clean=x=>String(x??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 const validId=id=>typeof id==='string'&&id.length<=250&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&!id.startsWith('sensor.thermobuilder_');
 export function enrichRegistry(catalog,areas,devices,entities){
  const a=new Map((Array.isArray(areas)?areas:[]).filter(x=>x&&typeof x.area_id==='string'&&typeof x.name==='string').map(x=>[x.area_id,x.name]));
- const d=new Map((Array.isArray(devices)?devices:[]).map(x=>[x.id,x.area_id]));
+ const d=new Map((Array.isArray(devices)?devices:[]).filter(x=>x&&typeof x.id==='string').map(x=>[x.id,x]));
  const e=new Map((Array.isArray(entities)?entities:[]).map(x=>[x.entity_id,x]));
- return {areas:[...a].map(([id,name])=>({id,name:name.slice(0,120)})),entities:catalog.map(x=>{const r=e.get(x.id),areaId=r?.area_id||d.get(r?.device_id);return {...x,areaId:a.has(areaId)?areaId:null,suggestible:!r?.disabled_by&&!r?.hidden_by&&!r?.entity_category};})};
+ return {areas:[...a].map(([id,name])=>({id,name:name.slice(0,120)})),entities:catalog.map(x=>{const r=e.get(x.id),device=d.get(r?.device_id),areaId=r?.area_id||device?.area_id;return {...x,deviceId:device?.id??null,deviceName:device?String(device.name_by_user||device.name||device.model||x.name||x.id).slice(0,120):null,originalName:String(r?.original_name||'').slice(0,120),areaId:a.has(areaId)?areaId:null,suggestible:!r?.disabled_by&&!r?.hidden_by&&!r?.entity_category};})};
+}
+// A device is an explicit HA registry relationship, never inferred from an entity-id prefix.
+const semanticName=e=>clean([e.name,e.originalName,e.id].join(' '));
+const temperatureRole=e=>{if(!compatible({kind:'temperature'},e,{recommend:true}))return '';const n=semanticName(e);if(/offset|korrektur|calibration|kalibrier|delta|differenz|spreizung|vorlauf|rucklauf|supply|return|pipe|rohr|surface|oberflach|outside|outdoor|aussen/.test(n))return '';return /setpoint|soll|targettemperature|targettemp/.test(n)?'target':'current';};
+export function deviceGroups(catalog,area=''){
+ const groups=new Map();for(const e of catalog??[]){if(!e.deviceId||e.suggestible===false||!validId(e.id))continue;let g=groups.get(e.deviceId);if(!g){g={id:e.deviceId,name:e.deviceName||e.name||e.id,entities:[],inArea:false};groups.set(e.deviceId,g);}g.entities.push(e);g.inArea||=!!area&&e.areaId===area;}
+ return [...groups.values()].map(g=>({...g,kind:g.entities.some(e=>e.id.startsWith('climate.'))?'thermostat':'sensor'})).filter(g=>g.kind==='thermostat'||g.entities.some(e=>temperatureRole(e)==='current'||compatible({kind:'humidity'},e,{recommend:true}))).sort((a,b)=>Number(b.inArea)-Number(a.inArea)||a.name.localeCompare(b.name));
+}
+export function deviceRoleCandidates(group){
+ const es=group?.entities??[],cl=es.filter(e=>e.id.startsWith('climate.')),cur=es.filter(e=>temperatureRole(e)==='current'),target=es.filter(e=>temperatureRole(e)==='target'),hum=es.filter(e=>compatible({kind:'humidity'},e,{recommend:true}));
+ if(group?.kind==='thermostat')return {thermostat:[...cl.filter(e=>e.climateCurrent===true),...cur.filter(e=>!/external|extern/.test(semanticName(e)))],targetSensor:[...cl.filter(e=>e.climateTarget===true),...target]};
+ return {sensor:cur,humiditySensor:hum};
+}
+export function deviceDefaultAssignments(group,current={}){
+ const out={};for(const [field,es] of Object.entries(deviceRoleCandidates(group))){const old=es.find(e=>e.id===current[field]),cl=es.filter(e=>e.id.startsWith('climate.'));out[field]=old?.id??(cl.length===1?cl[0].id:es.length===1?es[0].id:'');}return out;
+}
+export function applyRoomBindingBatch(model,patch,LiveData){
+ if(!patch||Object.keys(patch).some(k=>!['scope','object','fields'].includes(k))||patch.scope!=='room'||!patch.fields||Array.isArray(patch.fields)||Object.getPrototypeOf(patch.fields)!==Object.prototype||!Object.keys(patch.fields).length||Object.keys(patch.fields).length>4)throw Error('Ungültige Gerätezuordnung.');
+ let next=model;for(const [field,entity] of Object.entries(patch.fields)){if(!['sensor','thermostat','targetSensor','humiditySensor'].includes(field))throw Error('Ungültige Sensorfunktion.');next=applyModelRoomBinding(next,{scope:'room',object:patch.object,field,entity},LiveData);}return next;
 }
 export function matchingArea(room,areas){const matches=areas.filter(a=>clean(a.name)===clean(room?.name));return matches.length===1?matches[0].id:'';}
 export function roomSlots(model,bindings,rid){

@@ -76,7 +76,7 @@ function meta(s){
   const st=String(s.attrs||'');
   let kind=s.kind;
   if(!kind)kind=part==='glass'?'glass':part==='frame'?'frame':component?(attr(s,'radiator')==='true'?'radiator':'component'):wall?'wall':room?'floor':'misc';
-  return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,importIssue:attr(s,'import-issue'),studioOverlay:attr(s,'studio-overlay')==='true',status:attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open'};
+  return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,thermostatState:attr(s,'thermostat-state'),importIssue:attr(s,'import-issue'),studioOverlay:attr(s,'studio-overlay')==='true',status:attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open'};
 }
 
 export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',roomActivation='single',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onError=()=>{}}={}){
@@ -309,13 +309,13 @@ let focusInput=null;
     }schedule();return true;
   }
   function setRoomLabels(items){
-    const list=Array.isArray(items)?items.slice(0,280).filter(item=>item&&item.id!=null&&typeof item.name==='string').map(item=>({id:String(item.id),name:item.name.slice(0,100),title:typeof item.title==='string'?item.title.slice(0,200):item.name.slice(0,100),room:item.room==null?String(item.id):String(item.room),marker:item.marker===true,importIssue:item.importIssue===true,color:colorOK(item.color)?item.color:null,position:pointOK(item.position)?item.position.slice(0,3):null})):[];
+    const list=Array.isArray(items)?items.slice(0,280).filter(item=>item&&item.id!=null&&typeof item.name==='string').map(item=>({id:String(item.id),name:item.name.slice(0,100),title:typeof item.title==='string'?item.title.slice(0,200):item.name.slice(0,100),room:item.room==null?String(item.id):String(item.room),marker:item.marker===true,importIssue:item.importIssue===true,deviceAlert:['unbound','offline'].includes(item.deviceAlert)?item.deviceAlert:null,color:colorOK(item.color)?item.color:null,position:pointOK(item.position)?item.position.slice(0,3):null})):[];
     const key=JSON.stringify(list);if(key===labelsKey)return;labelsKey=key;labelsRoot.textContent='';labelNodes.length=0;roomLabels=[];
     for(const item of list){
       const id=item.room,name=item.name.slice(0,100),label=document.createElement('button');
       label.type='button';label.textContent=name;label.title=item.title;label.setAttribute('aria-label',item.importIssue?'Importhinweis öffnen: '+item.title:(item.marker?'Gerät ':'Raum ')+item.title+(roomActivation==='double'?' öffnen (Doppelklick oder Eingabetaste)':' fokussieren'));label.dataset.room=id;if(item.marker){if(item.importIssue)label.dataset.importIssue=item.id;label.dataset.studioMarker=item.id;label.dataset.markerColor=item.color??'#ffd16a';}
       css(label,{position:'absolute',transform:'translate(-50%,-50%)',border:'1px solid #ffffffcf',background:'#ffffffd9',borderRadius:'9px',padding:'4px 7px',color:'#36525f',font:'600 11px/1.1 system-ui,sans-serif',whiteSpace:'nowrap',maxWidth:'120px',overflow:'hidden',textOverflow:'ellipsis',boxShadow:'0 2px 6px #29404a20',cursor:'pointer',pointerEvents:'auto',zIndex:'1'});
-      applyLabelStyle(label);label.addEventListener('pointerdown',e=>e.stopPropagation());
+      applyLabelStyle(label);if(item.deviceAlert){label.dataset.deviceAlert=item.deviceAlert;if(!reduced()&&typeof label.animate==='function')label.animate([{opacity:1},{opacity:.56}],{duration:1400,direction:'alternate',iterations:Infinity,easing:'ease-in-out'});}label.addEventListener('pointerdown',e=>e.stopPropagation());
       label.addEventListener('click',e=>{e.stopPropagation();if(item.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(item.id);return;}if(roomActivation==='double'){if(e.detail===0||e.detail>=2){focusInput=null;activateRoom(id);}else clickRoom(id,e);}else activateRoom(id);});
       labelsRoot.appendChild(label);roomLabels.push({id,name,position:pointOK(item.position)?item.position.slice(0,3):null});labelNodes.push(label);
     }
@@ -360,7 +360,7 @@ let focusInput=null;
     canvas.style.cursor='grabbing';e.preventDefault();
   }
   function pointerMove(e){
-    const p=pointers.get(e.pointerId);if(!p)return;
+    const p=pointers.get(e.pointerId);if(!p){if(typeof onComponentSelect==='function'&&e.pointerType==='mouse'){const h=pickHit(e.clientX,e.clientY),state=h?.thermostatState;canvas.title=state==='unbound'?'Thermostat: Sensor zuordnen':state==='offline'?'Thermostat: Gerät offline / nicht verfügbar':state==='available'?'Thermostat: verfügbar':state==='unknown'?'Thermostat: zugeordnet, keine aktuellen Daten':'';canvas.style.cursor=radiatorHit(h)?'pointer':'grab';}return;}
     const old=[...pointers.values()].map(q=>({...q})),dx=e.clientX-p.x,dy=e.clientY-p.y;
     p.x=e.clientX;p.y=e.clientY;
     if(Math.hypot(p.x-p.sx,p.y-p.sy)>5)moved=true;if(!moved)return;focusInput=null;e.preventDefault();
@@ -371,7 +371,7 @@ let focusInput=null;
   }
   function pointerUp(e,cancel=false){
     if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
-    if(!pointers.size){canvas.style.cursor='grab';if(!cancel&&!moved&&!dragPan){if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=radiatorHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component);}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
+    if(!pointers.size){canvas.style.cursor='grab';if(!cancel&&!moved&&!dragPan){if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=radiatorHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component,{part:downTarget?.part});}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
   }
   function wheel(e){e.preventDefault();manual({unfocus:true});zoom=clamp(zoom*Math.exp(-e.deltaY*.0015),.35,8);schedule(true);}
   function key(e){

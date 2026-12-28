@@ -1453,6 +1453,18 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
  }else if(c.type==='radiator'){
  const d=radiatorFootprint(c).depth,a0=a2.map((v,i)=>v+outward[i]*d),b0=b2.map((v,i)=>v+outward[i]*d),edge=active?'#ffffff':'#40657a',attrs=attrC+pulse('object');
  for(const [points,fill] of [[[a2,b2].map(p=>[...p,z0]).concat([[...b2,z1],[...a2,z1]]),col],[[[...a0,z0],[...b0,z0],[...b0,z1],[...a0,z1]],col],[[[...a2,z1],[...b2,z1],[...b0,z1],[...a0,z1]],'#e5ecef'],[[[...a2,z0],[...a0,z0],[...a0,z1],[...a2,z1]],'#b8c8d0'],[[[...b2,z0],[...b0,z0],[...b0,z1],[...b2,z1]],'#b8c8d0']])drawAdd(points,fill,edge,attrs,.08,1);
+ // Optional Studio-only thermostat head: schematic mounting above one end.
+ // This visual is not a thermal component, measured footprint or valve model.
+ if(options.studioThermostats){
+  const bound=typeof options.studioThermostats[c.id]?.climate==='string'&&options.studioThermostats[c.id].climate.startsWith('climate.'),offline=bound&&options.studioThermostats[c.id]?.status==='invalid',alert=!bound||offline,state=!bound?'unbound':offline?'offline':options.studioThermostats[c.id]?.status==='valid'?'available':'unknown',t=tangent(w),radius=Math.min(.045,d*.42,c.width*.16),
+    center=a2.map((v,i)=>v+t[i]*Math.min(c.width/2,.095)+outward[i]*d*.5),h=radius*1.65,
+    base=z1+.004,top=base+h,face=(z,rad)=>Array.from({length:10},(_,i)=>{const a=i*Math.PI/5;return [...center.map((x,j)=>x+rad*(t[j]*Math.cos(a)+outward[j]*Math.sin(a))),z];}),
+    lower=face(base,radius*.82),upper=face(top,radius),headAttrs=attrs+' data-part="thermostat" data-thermostat-bound="'+bound+'" data-thermostat-state="'+state+'" data-studio-overlay="true"'+(alert&&!options.reducedMotion?' class="thermostat-unbound"':''),
+    fill=alert?'#ff5368':'#dcebf0',rim=alert?'#ff5368':'#5c849a',motion={label:state==='unbound'?'Thermostat · Sensor zuordnen':state==='offline'?'Thermostat · Gerät offline / nicht verfügbar':state==='available'?'Thermostat · verfügbar':'Thermostat · zugeordnet, keine aktuellen Daten',pulse:alert&&!options.reducedMotion};
+  for(let i=0;i<lower.length;i++){const j=(i+1)%lower.length;drawAdd([lower[i],lower[j],upper[j],upper[i]],fill,rim,headAttrs,.12,1,motion);}
+  drawAdd(upper,fill,rim,headAttrs,.13,1,motion);
+  drawAdd(face(top+.002,radius*.54),alert?'#ff9aa6':'#314552',rim,headAttrs,.14,1,motion);
+ }
  }else drawAdd([[...a2,z0],[...b2,z0],[...b2,z1],[...a2,z1]],col,active?'#ffffff':'#40657a',attrC+pulse('object'),.08,1);
  }
  }

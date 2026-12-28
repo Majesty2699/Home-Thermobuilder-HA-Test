@@ -101,3 +101,8 @@ body[data-nav="closed"] .layout{grid-template-columns:minmax(0,1fr)}#studio-nav[
 .stale-reading{color:#ffce85!important;font-size:inherit}.scene-info .stale-reading{font-size:11px}
 
 .binding-section{margin:8px 0;border:1px solid #426075;border-radius:10px;background:#102335aa}.binding-section>summary{cursor:pointer;padding:10px 12px;font-weight:650;color:#d9eff6}.binding-section-body{padding:10px;display:grid;gap:8px}.binding-room{padding:9px;border:1px solid #365466;border-radius:8px;background:#162d3ba0}.binding-room>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px}.binding-room label{margin-top:7px}.binding-section[hidden]{display:none!important}
+
+.device-wizard{display:grid;gap:8px;padding:12px;border:1px solid #3a586b;background:#152733;border-radius:12px}.device-role{display:grid;gap:4px;padding:6px 9px;border-left:2px solid #4f97ac}.device-wizard>small{overflow-wrap:anywhere}.room-binding-advanced{margin-top:5px}.room-binding-advanced>summary{font-weight:600;margin-bottom:8px}
+/* Keep unassigned visual thermostat heads distinctly red; no simulated readings. */
+.thermostat-unbound{animation:thermostat-unassigned 1.4s ease-in-out infinite alternate}@keyframes thermostat-unassigned{from{opacity:1}to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.thermostat-unbound{animation:none}}

@@ -1453,6 +1453,18 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
  }else if(c.type==='radiator'){
  const d=radiatorFootprint(c).depth,a0=a2.map((v,i)=>v+outward[i]*d),b0=b2.map((v,i)=>v+outward[i]*d),edge=active?'#ffffff':'#40657a',attrs=attrC+pulse('object');
  for(const [points,fill] of [[[a2,b2].map(p=>[...p,z0]).concat([[...b2,z1],[...a2,z1]]),col],[[[...a0,z0],[...b0,z0],[...b0,z1],[...a0,z1]],col],[[[...a2,z1],[...b2,z1],[...b0,z1],[...a0,z1]],'#e5ecef'],[[[...a2,z0],[...a0,z0],[...a0,z1],[...a2,z1]],'#b8c8d0'],[[[...b2,z0],[...b0,z0],[...b0,z1],[...b2,z1]],'#b8c8d0']])drawAdd(points,fill,edge,attrs,.08,1);
+ // Optional Studio-only thermostat head: schematic mounting above one end.
+ // This visual is not a thermal component, measured footprint or valve model.
+ if(options.studioThermostats){
+  const bound=typeof options.studioThermostats[c.id]?.climate==='string'&&options.studioThermostats[c.id].climate.startsWith('climate.'),offline=bound&&options.studioThermostats[c.id]?.status==='invalid',alert=!bound||offline,state=!bound?'unbound':offline?'offline':options.studioThermostats[c.id]?.status==='valid'?'available':'unknown',t=tangent(w),radius=Math.min(.045,d*.42,c.width*.16),
+    center=a2.map((v,i)=>v+t[i]*Math.min(c.width/2,.095)+outward[i]*d*.5),h=radius*1.65,
+    base=z1+.004,top=base+h,face=(z,rad)=>Array.from({length:10},(_,i)=>{const a=i*Math.PI/5;return [...center.map((x,j)=>x+rad*(t[j]*Math.cos(a)+outward[j]*Math.sin(a))),z];}),
+    lower=face(base,radius*.82),upper=face(top,radius),headAttrs=attrs+' data-part="thermostat" data-thermostat-bound="'+bound+'" data-thermostat-state="'+state+'" data-studio-overlay="true"'+(alert&&!options.reducedMotion?' class="thermostat-unbound"':''),
+    fill=alert?'#ff5368':'#dcebf0',rim=alert?'#ff5368':'#5c849a',motion={label:state==='unbound'?'Thermostat · Sensor zuordnen':state==='offline'?'Thermostat · Gerät offline / nicht verfügbar':state==='available'?'Thermostat · verfügbar':'Thermostat · zugeordnet, keine aktuellen Daten',pulse:alert&&!options.reducedMotion};
+  for(let i=0;i<lower.length;i++){const j=(i+1)%lower.length;drawAdd([lower[i],lower[j],upper[j],upper[i]],fill,rim,headAttrs,.12,1,motion);}
+  drawAdd(upper,fill,rim,headAttrs,.13,1,motion);
+  drawAdd(face(top+.002,radius*.54),alert?'#ff9aa6':'#314552',rim,headAttrs,.14,1,motion);
+ }
  }else drawAdd([[...a2,z0],[...b2,z0],[...b2,z1],[...a2,z1]],col,active?'#ffffff':'#40657a',attrC+pulse('object'),.08,1);
  }
  }
@@ -1781,7 +1793,7 @@ class ThermoplanCard extends HTMLElement {
   if(!this._connected||!this._native||this._config?.renderer==='svg'||this._thermal||this._rendererAttempted||typeof document!=='object')return;
   const host=this.shadowRoot.getElementById('webgl'),svg=this._scene;if(!host||!svg)return;
   this._rendererAttempted=true;this._rendererLoading=true;const generation=(this._rendererGeneration||0)+1;this._rendererGeneration=generation;
-  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.1.29'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.1.29').catch(()=>null)]).then(([module,outdoor])=>{
+  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.1.30'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.1.30').catch(()=>null)]).then(([module,outdoor])=>{
    if(generation!==this._rendererGeneration||!this._connected||!this._model||host!==this.shadowRoot.getElementById('webgl'))return;
    try{
     this._outdoorSurfaces=outdoor?.outdoorSurfaces;host.hidden=false;this._renderer=module.createScene3D(host,{style:this._appearance,presentation:'dashboard',onRoomSelect:id=>{if(!this._model)return;this._focus=id||null;if(id){this._room=id;if(!this._cut){this._cut=true;this._renderScene(false);}}this._setFocusLabel();},onFocusChange:id=>{this._focus=id||null;this._setFocusLabel();},onViewChange:v=>{if(!this._renderer||!this._model)return;this._yaw=v.yaw;this._pitch=Core.roomPitch(v.pitch);const key=this._cutSignature();if(key!==this._cutKey)this._renderScene(false);},onError:()=>this._fallback3D(true)});
@@ -1870,7 +1882,7 @@ class ThermoBuilderDashboardCard extends HTMLElement {
  connectedCallback(){this._mount();}
  disconnectedCallback(){this._mounted=false;this.shadowRoot.replaceChildren();}
  set hass(value){this._hass=value;if(this._panel)this._panel.hass=value;}
- async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.1.29');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
+ async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.1.30');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
  getCardSize(){return 12;}
  static getStubConfig(){return {};}
 }
