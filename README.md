@@ -1,11 +1,21 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.25 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.26 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
-## Neu in HA-Test 1.1.25
+## Neu in HA-Test 1.1.26
+
+- **Aktualisierung:** Panel, Layout Builder, Studio, eigene JavaScript-Module und CSS werden versionsgebunden geladen. Wechsel zwischen Studio und Builder behalten die Versionsnummer in der URL. Dies soll veraltete Oberflächen nach HA-Updates verhindern.
+- **Fenster und Heizkörper:** Physische Tiefenmasken zwischen Bauteilen verhindern, dass ein überlappendes Fenster den näheren Heizkörper verdeckt. Bei offline/nicht zugeordneten Kontaktsensoren bleibt die statische Fenstergeometrie mit gelber/roter Kennzeichnung sichtbar, ohne einen Öffnungszustand vorzutäuschen.
+- **Studio-Dialoge:** Schließen/Abbrechen funktioniert unabhängig von Formularvalidierung auch im HA-Sandbox-iframe. Nicht gespeicherte Zuordnungsentwürfe werden verworfen.
+- **Speichern von Sensorzuordnungen:** Zuordnungen übernehmen gilt nur für die Sitzung. Für dauerhafte Zuordnung in HA speichern bzw. pro Raum die Speicheraktion verwenden.
+- **Kompatibilität:** Projektformat unverändert. Keine automatische Modellmigration oder Fremdgerätebefehle.
+
+Lokal: 83 Testgruppen erfolgreich (95,7 s Gesamtlaufzeit); GitHub Quality Gate erfolgreich (6 min 25 s). Praxisprüfung in HA weiterhin erforderlich.
+
+## Änderungen 1.1.25 – vorheriger experimenteller Test
 
 - **Vollflächige Hausübersicht:** Studio in einer nativen Dashboard-Panelansicht mit Raumfokus, Zeitachse und Overlays. Eigenständige Neon-Optik mit halbtransparenten Wänden, Cyan-Konturen und Schatten; keine erfundenen Wetter- oder Sonnenwerte.
 - **Sensoren und Heizkörper:** Vorschläge für unzugeordnete Entitäten aus HA-Bereichen; Zuordnungen gezielt speichern oder entfernen, ohne HA-Entitäten zu löschen. Heizkörper-Nenndaten direkt im Studio bearbeiten, revisionssicher und ohne Gerätebefehle.
@@ -19,7 +29,7 @@ Lokal: 82 Testgruppen erfolgreich (90,4 s Gesamtlaufzeit); GitHub Quality Gate e
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
 2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
-3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.25 wählen.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.26 wählen.
 4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
 5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
@@ -90,4 +100,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.25** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.26** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).

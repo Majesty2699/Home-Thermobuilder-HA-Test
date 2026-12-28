@@ -1,9 +1,11 @@
 // Home Assistant custom administrator panel. Only mapped readings and candidate metadata cross the iframe boundary.
-import {LiveData} from './live-data.module.js';
+const release=new URL(import.meta.url).searchParams.get('v');
+const asset=relative=>{const u=new URL(relative,import.meta.url);if(/^\d+\.\d+\.\d+$/.test(release??''))u.searchParams.set('v',release);return u.href;};
+const {LiveData}=await import(asset('./live-data.module.js'));
 class ThermoBuilderPanel extends HTMLElement {
   constructor(){super();this.attachShadow({mode:'open'});this._frame=null;this._hass=null;this._mapping=null;this._last='';this._entitySignature='';this._receive=this._receive.bind(this);this._fitHeight=this._fitHeight.bind(this);}
   connectedCallback(){
-    if(!this._frame){this.shadowRoot.innerHTML='<style>:host{display:block;height:100vh;height:100dvh;min-height:0;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%;min-height:0;background:var(--primary-background-color)}</style><iframe title="ThermoBuilder" sandbox="allow-scripts allow-same-origin allow-downloads" src="/thermobuilder-assets/index.html#ha"></iframe>';this._frame=this.shadowRoot.querySelector('iframe');if(this.hasAttribute('studio-dashboard'))this._frame.src='/thermobuilder-assets/studio/index.html#ha';}
+    if(!this._frame){this.shadowRoot.innerHTML='<style>:host{display:block;height:100vh;height:100dvh;min-height:0;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%;min-height:0;background:var(--primary-background-color)}</style><iframe title="ThermoBuilder" sandbox="allow-scripts allow-same-origin allow-downloads" ></iframe>';this._frame=this.shadowRoot.querySelector('iframe');this._frame.src=asset(this.hasAttribute('studio-dashboard')?'./studio/index.html':'./index.html')+'#ha';}
     window.addEventListener('message',this._receive);window.addEventListener('resize',this._fitHeight);window.visualViewport?.addEventListener('resize',this._fitHeight);window.visualViewport?.addEventListener('scroll',this._fitHeight);this._fitHeight();window.requestAnimationFrame?.(()=>{if(this.isConnected)this._fitHeight();});this._timer=setInterval(()=>this._sendValues(),10000);
   }
   // HA's custom panel parent can be auto-height. Measure against the available viewport, not a percentage of an indefinite parent.
@@ -28,7 +30,7 @@ class ThermoBuilderPanel extends HTMLElement {
     const allowed=['sensor','number','weather','sun','light','cover','climate','fan','switch','binary_sensor'];
     const entities=Object.entries(this._hass?.states||{}).filter(([id])=>allowed.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_')).slice(0,2500).map(([id,s])=>({id,domain:id.split('.')[0],name:String(s.attributes?.friendly_name||id).slice(0,120),unit:String(s.attributes?.unit_of_measurement||'').slice(0,30),deviceClass:String(s.attributes?.device_class||'').slice(0,50),stateClass:String(s.attributes?.state_class||'').slice(0,30)}));
     this._send('studio-catalog',{entities,areas:[],registryAvailable:false});
-    try{const [areas,devices,registry]=await Promise.all(['config/area_registry/list','config/device_registry/list','config/entity_registry/list'].map(type=>this._hass.callWS({type})));const {enrichRegistry}=await import('./studio/room-bindings.mjs');if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._send('studio-catalog',{...enrichRegistry(entities,areas,devices,registry),registryAvailable:true});}catch(error){/* manual selection remains available */}
+    try{const [areas,devices,registry]=await Promise.all(['config/area_registry/list','config/device_registry/list','config/entity_registry/list'].map(type=>this._hass.callWS({type})));const {enrichRegistry}=await import(asset('./studio/room-bindings.mjs'));if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._send('studio-catalog',{...enrichRegistry(entities,areas,devices,registry),registryAvailable:true});}catch(error){/* manual selection remains available */}
   }
   async _loadStudio(){
     if(this._hass?.user?.is_admin!==true)return;
@@ -50,13 +52,13 @@ class ThermoBuilderPanel extends HTMLElement {
   async _loadStudioHistory(){
     if(!this._studioModel||this._historyInFlight)return;
     this._historyInFlight=true;const generation=this._studioGeneration;
-    try{const {requestHAHistory}=await import('./studio/ha-source.mjs');const history=await requestHAHistory(this._hass,this._studioModel,this._studioBindings,{stepMs:300000});
+    try{const {requestHAHistory}=await import(asset('./studio/ha-source.mjs'));const history=await requestHAHistory(this._hass,this._studioModel,this._studioBindings,{stepMs:300000});
       if(this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true)this._send('studio-history',{history});
     }catch(error){this._send('studio-error',{message:String(error.message||error)});}finally{this._historyInFlight=false;}
   }
   async _studioValues(){
     if(!this._studioModel||this._studioLoadingProfile)return;
-    try{const {collectHASnapshot}=await import('./studio/ha-source.mjs');if(!this._studio||!this._studioModel||this._hass?.user?.is_admin!==true)return;const snapshot=collectHASnapshot(this._hass,this._studioModel,this._studioBindings),{at,...readings}=snapshot;
+    try{const {collectHASnapshot}=await import(asset('./studio/ha-source.mjs'));if(!this._studio||!this._studioModel||this._hass?.user?.is_admin!==true)return;const snapshot=collectHASnapshot(this._hass,this._studioModel,this._studioBindings),{at,...readings}=snapshot;
       const signature=JSON.stringify(readings);if(signature===this._last&&Date.now()-(this._studioSentAt||0)<60000)return;
       if(Date.now()-(this._studioSentAt||0)<1000)return;
       this._last=signature;this._studioSentAt=Date.now();this._send('studio-live',{snapshot});
@@ -77,7 +79,7 @@ class ThermoBuilderPanel extends HTMLElement {
       if(d.type==='studio-room-binding'){
         if(this._studioSavePending||this._studioNominalPending||this._studioLoadingProfile||!this._studioModel||!this._studioProfile||d.revision!==this._studioRevision||typeof d.requestId!=='string'){this._send('studio-room-binding-error',{requestId:d.requestId,message:'Modell oder Zuordnung ist nicht aktuell. Studio neu laden.'});return;}
         this._studioSavePending=true;const generation=this._studioGeneration,user=this._hass.user.id;
-        try{const {applyModelRoomBinding}=await import('./studio/room-bindings.mjs');if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;const next=applyModelRoomBinding(this._studioModel,d.patch,LiveData);const result=await this._hass.callWS({type:'thermobuilder/save_model',revision:d.revision,model:next});if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;if(!Number.isSafeInteger(result.revision)||result.revision!==d.revision+1)throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioModel=next;this._studioRevision=result.revision;this._studioProfile={...this._studioProfile,model_revision:result.revision};this._studioGeneration++;this._last='';this._studioSentAt=0;this._send('studio-room-binding-saved',{requestId:d.requestId,model:next,revision:result.revision});this._sendValues();}
+        try{const {applyModelRoomBinding}=await import(asset('./studio/room-bindings.mjs'));if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;const next=applyModelRoomBinding(this._studioModel,d.patch,LiveData);const result=await this._hass.callWS({type:'thermobuilder/save_model',revision:d.revision,model:next});if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;if(!Number.isSafeInteger(result.revision)||result.revision!==d.revision+1)throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioModel=next;this._studioRevision=result.revision;this._studioProfile={...this._studioProfile,model_revision:result.revision};this._studioGeneration++;this._last='';this._studioSentAt=0;this._send('studio-room-binding-saved',{requestId:d.requestId,model:next,revision:result.revision});this._sendValues();}
         catch(error){if(this._studio&&generation===this._studioGeneration)this._send('studio-room-binding-error',{requestId:d.requestId,message:String(error.message||error)});}finally{this._studioSavePending=false;}return;
       }
       if(d.type==='studio-bindings'){
@@ -97,7 +99,7 @@ class ThermoBuilderPanel extends HTMLElement {
         const id=d.componentId,requestId=d.requestId;
         if(typeof id!=='string'||typeof requestId!=='string'||requestId.length>100||!this._studioModel||!Number.isSafeInteger(this._studioRevision)||this._studioNominalPending||this._studioSavePending||this._studioLoadingProfile){this._send('studio-radiator-error',{requestId,message:'Nenndaten können momentan nicht gespeichert werden.'});return;}
         this._studioNominalPending=true;this._studioNominalRequest=requestId;const generation=this._studioGeneration,revision=this._studioRevision;
-        try{const {applyStudioRadiatorNominal}=await import('./studio/radiator-inspector.mjs');
+        try{const {applyStudioRadiatorNominal}=await import(asset('./studio/radiator-inspector.mjs'));
           if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
           const next=applyStudioRadiatorNominal(this._studioModel,id,d.patch);
           const saved=await this._hass.callWS({type:'thermobuilder/save_model',revision,model:next});

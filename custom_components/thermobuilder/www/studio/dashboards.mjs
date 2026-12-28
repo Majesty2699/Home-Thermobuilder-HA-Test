@@ -1,4 +1,4 @@
-import {energyReport,energySelection,energyCounters,consumerReport,stateLabel} from './insights.mjs';
+import {energyReport,energySelection,energyCounters,consumerReport,stateLabel} from './insights.mjs?v=1.1.26';
 const number = (v, unit = '', digits = 1) => Number.isFinite(v) ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:digits}).format(v) + (unit ? ' '+unit : '') : '—';
 const localTime = value => {if(value==null)return '—';const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'—';};
 export const clockMinutes = value => {if(typeof value!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))return null;const [h,m]=value.split(':').map(Number);return h*60+m;};
