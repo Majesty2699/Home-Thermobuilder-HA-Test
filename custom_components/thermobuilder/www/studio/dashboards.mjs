@@ -1,4 +1,4 @@
-import {energyReport,energySelection,energyCounters,consumerReport,stateLabel} from './insights.mjs?v=1.1.28';
+import {energyReport,energySelection,energyCounters,consumerReport,stateLabel} from './insights.mjs?v=1.1.29';
 const number = (v, unit = '', digits = 1) => Number.isFinite(v) ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:digits}).format(v) + (unit ? ' '+unit : '') : '—';
 const localTime = value => {if(value==null)return '—';const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'—';};
 const cachedTemp=(c,r)=>{const a=c.lastRoomTemps?.[r.id];return c.source==='live'&&c.mode==='live'&&r.sensor&&a?.entity===r.sensor&&Number.isFinite(a.value)&&Date.now()-a.at<900000?a:null;};

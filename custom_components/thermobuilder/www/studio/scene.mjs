@@ -1,6 +1,6 @@
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.28';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.28';
-import {activityMetric} from './insights.mjs?v=1.1.28';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.29';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.29';
+import {activityMetric} from './insights.mjs?v=1.1.29';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -196,7 +196,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
       // outline for unavailable bindings, without pretending these are temperatures.
       if(m.status==='invalid'||m.status==='unbound')items.push({...s,points:s.points.map(([x,y,z])=>[x,y,z+.012]),fill:'none',stroke:m.color,attrs:s.attrs+' data-component-status="'+m.status+'"'});
     },onHeatArrow:a=>arrows.push(a)});
-    items.push(...outdoorSurfaces(current.model,core,{theme:current.theme}));return {items,arrows,metrics,issues};
+    items.push(...outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight}));return {items,arrows,metrics,issues};
   }
   function applyFallbackBox(){
     if(!sceneViewBox)return;
@@ -210,10 +210,10 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
     sceneViewBox=String(scene.viewBox).trim().split(/[ ,]+/).map(Number);
     if(sceneViewBox.length!==4||!sceneViewBox.every(finite))sceneViewBox=[-400,-300,800,600];
     if(current.selectedComponent)for(const node of svg.querySelectorAll('polygon[data-radiator][data-comp]'))if(node.getAttribute('data-comp')===current.selectedComponent){node.setAttribute('stroke','#6af2ff');node.setAttribute('stroke-width','2.3');node.setAttribute('data-studio-selected','true');}
-    const outside=outdoorSurfaces(current.model,core,{theme:current.theme}),projected=[];
+    const outside=outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight}),projected=[],outdoorGroup=doc.createElementNS(NS,'g');svg.insertBefore(outdoorGroup,svg.firstChild);
     for(const s of outside){
       const ps=s.points.map(p=>core.projectIso(current.model,view.yaw,view.pitch,p));projected.push(...ps);
-      const poly=doc.createElementNS(NS,'polygon');poly.setAttribute('points',ps.map(p=>p.slice(0,2).join(',')).join(' '));poly.setAttribute('fill',s.fill);poly.setAttribute('fill-opacity',String(s.opacity));poly.setAttribute('stroke',s.stroke);poly.setAttribute('stroke-width','1.2');poly.setAttribute('data-outdoor',String(s.attrs.match(/data-outdoor="([^"]+)"/)?.[1]??''));if(s.attrs.includes('data-outdoor-elevation="unknown"'))poly.setAttribute('stroke-dasharray','5 3');svg.insertBefore(poly,svg.firstChild);
+      const poly=doc.createElementNS(NS,'polygon');poly.setAttribute('points',ps.map(p=>p.slice(0,2).join(',')).join(' '));poly.setAttribute('fill',s.fill);poly.setAttribute('fill-opacity',String(s.opacity));poly.setAttribute('stroke',s.stroke);poly.setAttribute('stroke-width','1.2');poly.setAttribute('data-outdoor',String(s.attrs.match(/data-outdoor="([^"]+)"/)?.[1]??''));const part=s.attrs.match(/data-outdoor-part="([^"]+)"/)?.[1]??'';poly.setAttribute('data-outdoor-part',part);if(!part.startsWith('railing-')&&s.attrs.includes('data-outdoor-elevation="unknown"'))poly.setAttribute('stroke-dasharray','5 3');outdoorGroup.append(poly);
     }
     if(projected.length){const [x,y,w,h]=sceneViewBox,l=Math.min(x,...projected.map(p=>p[0]-15)),top=Math.min(y,...projected.map(p=>p[1]-15)),r=Math.max(x+w,...projected.map(p=>p[0]+15)),b=Math.max(y+h,...projected.map(p=>p[1]+15));sceneViewBox=[l,top,r-l,b-top];}
     for(const node of svg.querySelectorAll('[data-zone-type]:not([data-zone-top])')){
@@ -295,7 +295,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.28')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.29')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});

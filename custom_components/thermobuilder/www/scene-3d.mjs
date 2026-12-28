@@ -249,7 +249,7 @@ export function createScene3D(container,{style:initialStyle='architectural',pres
 let focusInput=null;
   function activateRoom(id){if(id&&focusRoom(id))onRoomSelect(id);else if(!id){resetView();onRoomSelect(null);}}
   function clickRoom(id,e){if(roomActivation!=='double'){activateRoom(id);return;}const now=performance.now(),prior=focusInput;const x=e.clientX??0,y=e.clientY??0;focusInput={id,at:now,x,y};if(prior&&prior.id===id&&now-prior.at<=420&&Math.hypot(x-prior.x,y-prior.y)<=24){focusInput=null;activateRoom(id);}else onRoomPreview(id);}
-  function getView(){return {yaw,pitch,zoom,pan:[...pan],target:[target.x,target.z,target.y],focused,width,height,style:sceneStyle,framesRendered,contextLost,renderFailed,renderedSurfaces:surfaceCount,statusOutlineCount,floorBoundaryEdgeCount,floorSkirtCount,floorStatusEdgeCount,animatedSurfaces:animated.length,heatArrowCount,pixelRatio:renderer.getPixelRatio()};}
+  function getView(){return {yaw,pitch,zoom,transitioning:!!tween,pan:[...pan],target:[target.x,target.z,target.y],focused,width,height,style:sceneStyle,framesRendered,contextLost,renderFailed,renderedSurfaces:surfaceCount,statusOutlineCount,floorBoundaryEdgeCount,floorSkirtCount,floorStatusEdgeCount,animatedSurfaces:animated.length,heatArrowCount,pixelRatio:renderer.getPixelRatio()};}
   function setView(view={}){
     if(disposed)return;const oldYaw=yaw,oldPitch=pitch;
     tween=null;

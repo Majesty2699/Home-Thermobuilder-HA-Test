@@ -1,0 +1,14 @@
+# Ventildatenbank / hydraulischer Abgleich
+
+Im Builder einen Heizkörper anklicken → Hydraulischer Abgleich → Herstellerdatenbank (kv), Kennlinie auswählen und übernehmen. Der manuell eingetragene Differenzdruck am Ventil bleibt erhalten; ein fehlender Druck bleibt unbekannt. Die Kennlinie wird als Kopie im vorhandenen Projektformat gespeichert, sodass der HA-Server keine neue Modellversion benötigt. Eclipse (druckunabhängiger Volumenstrom) und eigene Kennlinien bleiben separat verfügbar.
+
+## Datenbasis
+| Hersteller/Modell | P-Abweichung | Einstellmarken | Herstellerquelle |
+| --- | --- | --- | --- |
+| IMI Heimeier V-exact II (DN 10/15/20) | 1 K, 2 K | 1–8 | [Datenblatt, S. 5](https://assets.imi-hydronic.com/Documents/Catalogues/German_Int/PDF_low/V-exact-II_IN_DE_low.pdf#page=5), [Geräusche, S. 3](https://assets.imi-hydronic.com/Documents/Catalogues/German_Int/PDF_low/V-exact-II_IN_DE_low.pdf#page=3) |
+| Oventrop AV 6 | 1 K, 1,5 K, 2 K | 1–6 | [Oventrop 2014, Herstellerdatenblatt als Archivkopie, S. 1.14-19](https://download.sankom.net/dk/documentation/oventrop/dane%20techniczne/01%20armatura%20grzejnikowa/db_1183763_de.pdf#page=19), [Druckbereich S. 1.14-2](https://download.sankom.net/dk/documentation/oventrop/dane%20techniczne/01%20armatura%20grzejnikowa/db_1183763_de.pdf#page=2) |
+| Oventrop AV 9 | 1 K, 2 K | 1–9 | [Betriebsanleitung 118370380-V01.05.2020, S. 15–16](https://cdn.oventrop.com/Pools/Files/manual/en/L_118370380_44947ab8-e1c6-4bad-97ba-4519377ba90e.pdf#page=15), [Technische Daten S. 8](https://cdn.oventrop.com/Pools/Files/manual/en/L_118370380_44947ab8-e1c6-4bad-97ba-4519377ba90e.pdf#page=8) |
+
+Die P-Abweichung ist die Regeldifferenz des Thermostatkopfs (nicht die Vor-/Rücklaufspreizung). Nur tabellierte Skalenmarken werden übernommen, nicht Kvs bei voll geöffnetem Ventil und keine interpolierten Werte. Die Rechenformel für Wasser lautet V [l/h] = 1000 × kv [m³/h] × sqrt(Δp [bar]); dies ist ein rechnerisches Auslegungsmodell, keine Messung. Den tatsächlichen Differenzdruck am Ventil und die Übereinstimmung des eingebauten Ventilunterteils mit dem Datenblatt prüfen. Bei Oventrop AV 6/9 sind 3–20 kPa empfohlen, beim V-exact II ca. max. 20 kPa zur Geräuschbegrenzung. Der maximale Differenzdruck von 100 kPa (Schließdruck beim V-exact II mit Thermostatkopf / AV 6, maximale Angabe AV 9) ist kein empfohlener Regelbereich. Außerhalb des empfohlenen Druckbereichs sind Ergebnisse lediglich rechnerische Kandidaten; über der Herstellergrenze wird keine Voreinstellung empfohlen. Druckverlust der Leitungen und Geräusche sind separat zu prüfen.
+
+Wenn die ausgewählte Kurve manuell verändert oder die genaue Bezeichnung überschrieben wird, gilt sie wieder als eigene Kennlinie. Bei anderen Varianten, Antrieben, Abmessungen oder Hubpositionen bitte die passenden Herstellerdaten verwenden.

@@ -1,10 +1,10 @@
-import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyProfileRoomBinding} from './room-bindings.mjs?v=1.1.28';
-import {observedEvents,recentEvents} from './insights.mjs?v=1.1.28';
-import {createStudioScene,overlayLegend} from './scene.mjs?v=1.1.28';
-import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.1.28';
-import {renderDashboard} from './dashboards.mjs?v=1.1.28';
-import {createDemo} from './demo.mjs?v=1.1.28';
-import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue} from './model.mjs?v=1.1.28';
+import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyProfileRoomBinding} from './room-bindings.mjs?v=1.1.29';
+import {observedEvents,recentEvents} from './insights.mjs?v=1.1.29';
+import {createStudioScene,overlayLegend} from './scene.mjs?v=1.1.29';
+import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.1.29';
+import {renderDashboard} from './dashboards.mjs?v=1.1.29';
+import {createDemo} from './demo.mjs?v=1.1.29';
+import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue} from './model.mjs?v=1.1.29';
 const $=id=>document.getElementById(id),ha=window.parent!==window&&location.hash==='#ha';
 let radiatorModule=null,selectedRadiator=null;
 let roomAreas=[],registryAvailable=false,studioModelRevision=null,roomBindingPending=null;const roomBindingUI=new Map();
@@ -13,6 +13,7 @@ const status=(msg,kind='')=>{$('status').textContent=msg;$('status').className='
 const post=(type,data={})=>{if(ha)parent.postMessage({thermobuilder:true,type,...data},location.origin);};
 const fmt=(n,d=0)=>Number.isFinite(n)?n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
 const guard=fn=>async(...args)=>{try{await fn(...args);}catch(e){status(e.message,'bad');}};
+function reviewFeedback(message='',kind=''){const e=$('import-review-feedback');e.hidden=!message;e.textContent=message;e.dataset.kind=kind;}
 let nominalPending=null,nominalBlocked=false,metadataPending=null;
 let profileSupported=false,profileSaved=false,profilePending=false,localLayoutKey=null,localLayoutReady=false,localMarkers=null,localGeneration=0;
 let showImportIssues=true,selectedImportIssue=null;
@@ -38,7 +39,7 @@ function preview(id){if(view!=='overview')return;previewRoom=model?.rooms.some(r
 let scene=createStudioScene({core:Core,host:$('scene-host'),fallback:$('scene-fallback'),roomActivation:'double',onRoomSelect:id=>selectRoom(id,false),onRoomPreview:preview,onImportIssueSelect:id=>guard(()=>showImportTarget(id))(),onComponentSelect:id=>guard(()=>selectRadiator(id))(),onError:()=>{sceneError=true;status('WebGL momentan nicht verfügbar. Interaktive Ersatzansicht aktiv.','bad');}});
 let timeline=createTimeline({host:$('timeline-host'),onChange:(s,m)=>{const next=m.gap?null:s,changed=next!==snapshot||m.mode!==meta.mode||m.source!==meta.source||m.gap!==meta.gap;snapshot=next;meta=m;if(changed)queueMicrotask(render);}});
 function setModel(m,{isReal=false}={}){
- if(metadataPending){clearTimeout(metadataPending.timer);metadataPending=null;$('rename-save').disabled=false;}validateModel(m,Core,LiveData);$('import-report').hidden=!(Array.isArray(m.geometryImportNotes)||Array.isArray(m.geometryImportIssues));showImportIssues=true;selectedImportIssue=null;selectedRadiator=null;const heatOption=Array.from($("overlay").options).find(o=>o.value==="heat");heatOption.disabled=m.geometryOnly===true;if(heatOption.disabled&&$("overlay").value==="heat")$("overlay").value="none";if(isReal)$('ha-config').disabled=true;model=m;draftId=null;real=isReal;view='overview';detailsOpen=false;selectedRoom=null;previewRoom=null;snapshot=null;live=null;history=null;lastRoomTemps={};bindings={};profileSupported=false;profileSaved=false;profilePending=false;liveEvents=[];liveSamples=[];calcCache={model:null,snapshot:null,design:null,result:null};timeline.setHistory(null);scene.reset();localMarkers=null;localLayoutReady=false;localLayoutKey=null;if(!ha)restoreLocalLayout(m,++localGeneration);render(true);
+ if(metadataPending){clearTimeout(metadataPending.timer);metadataPending=null;$('rename-save').disabled=false;}validateModel(m,Core,LiveData);$('import-report').hidden=!(Array.isArray(m.geometryImportNotes)||Array.isArray(m.geometryImportIssues));showImportIssues=true;selectedImportIssue=null;reviewFeedback();selectedRadiator=null;const heatOption=Array.from($("overlay").options).find(o=>o.value==="heat");heatOption.disabled=m.geometryOnly===true;if(heatOption.disabled&&$("overlay").value==="heat")$("overlay").value="none";if(isReal)$('ha-config').disabled=true;model=m;draftId=null;real=isReal;view='overview';detailsOpen=false;selectedRoom=null;previewRoom=null;snapshot=null;live=null;history=null;lastRoomTemps={};bindings={};profileSupported=false;profileSaved=false;profilePending=false;liveEvents=[];liveSamples=[];calcCache={model:null,snapshot:null,design:null,result:null};timeline.setHistory(null);scene.reset();localMarkers=null;localLayoutReady=false;localLayoutKey=null;if(!ha)restoreLocalLayout(m,++localGeneration);render(true);
 }
 async function restoreLocalLayout(m,generation){
  $('ha-config').disabled=true;
@@ -57,7 +58,7 @@ function demo(){clearPreviewHash();
 }
 async function selectRadiator(id){
  const originModel=model,c=model?.components.find(c=>c.id===id&&c.type==='radiator');if(!c)return;
- try{radiatorModule??=await import('./radiator-inspector.mjs?v=1.1.28');}catch{throw Error('Heizkörper-Inspektor nicht verfügbar. Studio-Server neu starten.');}
+ try{radiatorModule??=await import('./radiator-inspector.mjs?v=1.1.29');}catch{throw Error('Heizkörper-Inspektor nicht verfügbar. Studio-Server neu starten.');}
  if(model!==originModel||!model.components.some(x=>x.id===id))return;
  if(selectedRoom!==c.room)selectRoom(c.room);selectedRadiator=id;detailsOpen=true;render();
 }
@@ -137,10 +138,10 @@ function render(fit=false){
  $('outside-kpi').textContent=measured?Number.isFinite(snapshot.live?.outside)?fmt(snapshot.live.outside,1)+' °C':'—':'—';
  renderMiniInfo(measured?result:design,measured);const targetIssues=(model.geometryImportIssues??[]).filter(x=>x.severity!=='info'&&resolveImportIssue(model,x,Core));$('review-toggle').hidden=!targetIssues.length;$('review-toggle').textContent='Prüfpunkte '+targetIssues.length;const issueSelected=targetIssues.find(x=>x.id===selectedImportIssue);
  $('toggle-import-issues').hidden=!targetIssues.length;$('toggle-import-issues').setAttribute('aria-pressed',String(showImportIssues));$('toggle-import-issues').textContent=showImportIssues?'Importmarkierungen: an':'Importmarkierungen: aus';
- $('edit-import-focus').hidden=!issueSelected||!StudioTransfer.issueTarget(model,issueSelected.id,Core);$('import-highlight').hidden=!issueSelected||!showImportIssues;$('import-highlight').dataset.severity=issueSelected?.severity??'';$('confirm-import-review').hidden=issueSelected?.severity!=='warning';$('confirm-import-review').disabled=!!metadataPending;$('import-highlight-text').textContent=issueSelected?formatImportIssue(issueSelected):'';renderImportReview();
+ $('edit-import-focus').hidden=!issueSelected||!StudioTransfer.issueTarget(model,issueSelected.id,Core);$('import-highlight').hidden=!issueSelected||!showImportIssues;$('import-highlight').dataset.severity=issueSelected?.severity??'';$('confirm-import-review').hidden=issueSelected?.severity!=='warning';$('confirm-import-review').disabled=!!metadataPending;$('confirm-import-review').textContent=metadataPending?.patch.op==='review_import'?'Wird gespeichert …':'Als geprüft markieren';$('import-highlight-text').textContent=issueSelected?formatImportIssue(issueSelected):'';renderImportReview();
  const legend=$('overlay-legend'),legendItems=[...overlayLegend($('overlay').value)];if(showImportIssues&&targetIssues.length)legendItems.push(['#ffd16a','Import: prüfen'],['#ff5368','Import: Konflikt']);legend.replaceChildren();legend.hidden=!legendItems.length;for(const [color,label] of legendItems){const tag=document.createElement('span'),dot=document.createElement('i');dot.style.backgroundColor=color;tag.append(dot,document.createTextNode(label));legend.append(tag);}
- $('scene-wrap').dataset.theme=$('theme').value;$('scene-wrap').dataset.overlay=$('overlay').value;
- if(view==='overview'||view==='room')scene.update({model,result:measured?result:design,snapshot:!ha&&localMarkers!==null&&meta.mode!=='replay'?{...(snapshot||{}),markers:localMarkers.map(d=>({...d,status:'unbound'}))}:snapshot||{},theme:$('theme').value,overlay:$('overlay').value,selectedRoom,selectedComponent:selectedRadiator,exterior,fit,showImportIssues,selectedImportIssue});
+ $('railing-height').hidden=!model.outdoorAreas?.some(a=>a.type==='balcony');$('scene-wrap').dataset.theme=$('theme').value;$('scene-wrap').dataset.overlay=$('overlay').value;
+ if(view==='overview'||view==='room')scene.update({model,result:measured?result:design,snapshot:!ha&&localMarkers!==null&&meta.mode!=='replay'?{...(snapshot||{}),markers:localMarkers.map(d=>({...d,status:'unbound'}))}:snapshot||{},theme:$('theme').value,railingHeight:Number($('railing-height').value),overlay:$('overlay').value,selectedRoom,selectedComponent:selectedRadiator,exterior,fit,showImportIssues,selectedImportIssue});
  $('stage-title').textContent=view==='room'?(model.rooms.find(r=>r.id===selectedRoom)?.name||'Raum')+' · 3D':measured?'3D-Haus · '+(meta.mode==='replay'?'Verlauf':'Live'):'3D-Haus · Auslegungsmodell';
  $('scene-label').textContent=selectedRoom?(model.rooms.find(r=>r.id===selectedRoom)?.name||'Raum'):previewRoom?(model.rooms.find(r=>r.id===previewRoom)?.name+' · Doppelklick öffnen'):'Ganzes Haus';
  const strip=$('room-strip');strip.replaceChildren();for(const r of [{id:null,name:'Alle Räume'},...model.rooms.filter(r=>!Core.isSpecial(r))]){
@@ -158,18 +159,19 @@ function renderImportReview(){
 }
 function showImportTarget(id){
  const target=resolveImportIssue(model,(model.geometryImportIssues??[]).find(x=>x.id===id),Core);if(!target)throw Error('Importbezug nicht mehr vorhanden.');
- selectedImportIssue=id;showImportIssues=true;detailsOpen=true;if($('import-dialog').open)$('import-dialog').close();selectRoom(target.room,false);scene.focusIssue(id);
+ reviewFeedback();selectedImportIssue=id;showImportIssues=true;detailsOpen=true;if($('import-dialog').open)$('import-dialog').close();selectRoom(target.room,false);scene.focusIssue(id);
  status(target.stale?'Raum markiert; nicht übernommene Bauteile werden nicht künstlich eingesetzt.':'Importproblem markiert. Über „Im Editor bearbeiten“ öffnest du die passende Eigenschaft.', 'good');
 }
 function editImportTarget(id){
  const target=StudioTransfer.issueTarget(model,id,Core);if(!target)throw Error('Importbezug nicht mehr vorhanden.');
- if(ha){StudioTransfer.setIssueFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.28#ha';return;}
+ if(ha){StudioTransfer.setIssueFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.29#ha';return;}
  const draft=StudioTransfer.make(sessionStorage,model,validateTransfer);StudioTransfer.setIssueFocus(sessionStorage,model,id,draft,Core);goDraft(draft);
 }
 function reportNotes(notes,issues=[],interactive=false){
  const list=$('import-notes');list.replaceChildren();
  if(issues.length){
-  for(const issue of issues){
+  const active=interactive?issues.filter(i=>i.severity!=='info'):issues,archive=interactive?issues.filter(i=>i.severity==='info'):[];
+  for(const issue of active){
    const li=document.createElement('li'),badge=document.createElement('span'),txt=document.createElement('span');li.className='import-issue';li.dataset.severity=issue.severity;li.dataset.issueId=issue.id;badge.className='import-severity';badge.textContent=issue.severity==='error'?'Konflikt':issue.severity==='warning'?'Prüfen':'Hinweis';txt.textContent=interactive?formatImportIssue(issue):issue.message;li.append(badge,txt);
    const target=interactive?resolveImportIssue(model,issue,Core):null;
    if(target){const b=document.createElement('button');b.type='button';b.className='button import-go';b.textContent=target.kind==='component'?'Bauteil zeigen':target.kind==='wall'?'Wand zeigen':target.stale?'Raum zeigen (Objektbezug nicht mehr vorhanden)':'Raum zeigen';b.dataset.issue=issue.id;b.onclick=guard(()=>{
@@ -178,6 +180,8 @@ function reportNotes(notes,issues=[],interactive=false){
    else if(interactive&&issue.room){const note=document.createElement('small');note.textContent='Bezug nicht mehr im aktuellen Modell.';li.append(note);}
    list.append(li);
   }
+  if(interactive&&!active.length){const li=document.createElement('li');li.textContent='Keine offenen Importprüfpunkte.';list.append(li);}
+  if(archive.length){const li=document.createElement('li'),details=document.createElement('details'),summary=document.createElement('summary'),history=document.createElement('ul');summary.textContent='Archiv · '+archive.length+' Hinweise / geprüfte Meldungen';for(const issue of archive){const item=document.createElement('li');item.textContent=issue.message;history.append(item);}details.append(summary,history);li.append(details);list.append(li);}
  }else for(const note of notes){const li=document.createElement('li');li.textContent=String(note);list.append(li);}
  if(!list.children.length){const li=document.createElement('li');li.textContent='Keine weiteren Abweichungen gemeldet.';list.append(li);}
 }
@@ -192,7 +196,7 @@ function previewNeon(){
  }catch(error){$('import-summary').textContent='Import für diese Etage nicht möglich.';reportNotes([error.message]);}
 }
 async function openNeon(raw){
- try{neonModule??=await import('./neon-import.mjs?v=1.1.28');}catch(error){throw Error('NeoPlan3D-Importmodul nicht verfügbar. Studio-Server neu starten und das Projekt erneut laden. Der aktuelle Grundriss bleibt unverändert.');}
+ try{neonModule??=await import('./neon-import.mjs?v=1.1.29');}catch(error){throw Error('NeoPlan3D-Importmodul nicht verfügbar. Studio-Server neu starten und das Projekt erneut laden. Der aktuelle Grundriss bleibt unverändert.');}
  const floors=neonModule.listNeonFloors(raw);
  pendingImport=raw;previewImport=null;
  $('import-title').textContent='NeoPlan3D-Grundriss importieren';$('import-floor-label').hidden=false;$('confirm-import').hidden=false;$('close-import').textContent='Abbrechen';
@@ -210,7 +214,7 @@ $('import-report').onclick=guard(()=>{
  if(!model||!(Array.isArray(model.geometryImportNotes)||Array.isArray(model.geometryImportIssues)))return;
  pendingImport=null;previewImport=null;
  $('import-title').textContent='Importbericht';$('import-floor-label').hidden=true;$('confirm-import').hidden=true;$('close-import').textContent='Schließen';
- $('import-summary').textContent=model.rooms.length+' Räume · '+model.components.length+' Bauteile · Wärmedaten offen';
+ $('import-summary').textContent=model.rooms.length+' Räume · '+model.components.length+' Bauteile · '+(model.geometryImportIssues??[]).filter(i=>i.severity!=='info').length+' offene Prüfpunkte';
  reportNotes(model.geometryImportNotes??[],model.geometryImportIssues??[],true);$('import-dialog').showModal();
 });
 async function importModel(text){
@@ -228,21 +232,21 @@ const validateTransfer=m=>validateModel(m,Core,LiveData);
 function downloadPlan(m,name='ThermoBuilder_Entwurf.json'){const u=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);}
 function goDraft(id){if(!StudioTransfer.validId(id))throw Error('Ungültiger Entwurf.');location.href='../index.html#studio-draft/'+id;}
 $('editor-nav').onclick=()=>$('editor').click();
-$('editor').onclick=guard(()=>{if(ha){location.href='../index.html?v=1.1.28#ha';return;}if(!model)throw Error('Zuerst einen Plan laden.');const id=StudioTransfer.make(sessionStorage,model,validateTransfer);goDraft(id);});
+$('editor').onclick=guard(()=>{if(ha){location.href='../index.html?v=1.1.29#ha';return;}if(!model)throw Error('Zuerst einen Plan laden.');const id=StudioTransfer.make(sessionStorage,model,validateTransfer);goDraft(id);});
 $('export-model').onclick=guard(()=>{if(!model)throw Error('Kein Plan geladen.');downloadPlan(model);status('Aktueller Plan als JSON exportiert.');});
 function showDrafts(){const box=$('drafts-list');box.replaceChildren();const rows=StudioTransfer.list(sessionStorage);if(!rows.length){box.textContent='Noch keine Entwürfe. Öffne einen Plan und wähle Plan bearbeiten.';return;}for(const row of rows){const line=document.createElement('div');line.className='draft-line';const name=document.createElement('strong');name.textContent=row.name;line.append(name);const open=document.createElement('button');open.type='button';open.className='button primary';open.textContent='Fortsetzen';open.onclick=guard(()=>{StudioTransfer.load(sessionStorage,row.id,validateTransfer);goDraft(row.id);});const save=document.createElement('button');save.type='button';save.className='button';save.textContent='JSON';save.onclick=guard(()=>downloadPlan(StudioTransfer.load(sessionStorage,row.id,validateTransfer)));const remove=document.createElement('button');remove.type='button';remove.className='button';remove.textContent='Entfernen';remove.onclick=guard(()=>{if(confirm('Diesen Sitzungsentwurf entfernen? Gespeicherte Originalpläne bleiben unverändert. Bitte zuerst als JSON sichern.')){StudioTransfer.remove(sessionStorage,row.id);showDrafts();}});line.append(open,save,remove);box.append(line);}}
 $('drafts-open').onclick=guard(()=>{showDrafts();$('drafts-dialog').showModal();});
 
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>navigate(b.dataset.view);
 $('back-home').onclick=$('back-room').onclick=()=>navigate('overview');
-for(const id of ['theme','overlay'])$(id).onchange=()=>render();
+for(const id of ['theme','overlay','railing-height'])$(id).onchange=()=>render();
 $('fit').onclick=()=>selectRoom(null);
 $('toggle-import-issues').onclick=()=>{showImportIssues=!showImportIssues;if(!showImportIssues)selectedImportIssue=null;render();};
 $('edit-import-focus').onclick=guard(()=>editImportTarget(selectedImportIssue));
 function submitMetadata(patch){if(!model||metadataPending||profilePending||roomBindingPending||nominalPending||nominalBlocked)throw Error('Bitte die aktuelle Speicherung abwarten.');if(patch.op==='rename'){patch.value=patch.value.trim();if(!patch.value||patch.value.length>120||/[\x00-\x1f]/.test(patch.value))throw Error('Bitte einen gültigen Projektnamen eingeben.');if(patch.value===model.name){$('rename-dialog').close();return;}}
- if(ha){if(!real)throw Error('Kein gespeicherter HA-Grundriss.');const requestId=globalThis.crypto?.randomUUID?.()??('meta-'+Date.now()+'-'+Math.random().toString(36).slice(2));const timer=setTimeout(()=>{if(metadataPending?.requestId===requestId){metadataPending=null;nominalBlocked=true;$('rename-save').disabled=false;$('rename-status').textContent='Speicherbestätigung fehlt. Studio neu laden.';status('Speicherbestätigung fehlt. Studio neu laden.','bad');render();}},20000);metadataPending={requestId,patch,timer};$('rename-save').disabled=true;post('studio-model-meta',{requestId,patch,revision:studioModelRevision});render();return;}
- const next=structuredClone(model);if(patch.op==='rename')next.name=patch.value;else {const i=next.geometryImportIssues?.find(i=>i.id===patch.value&&i.severity==='warning');if(!i)throw Error('Prüfhinweis nicht mehr vorhanden.');i.severity='info';if(i.message.length<=391)i.message='Geprüft: '+i.message;selectedImportIssue=null;}validateModel(next,Core,LiveData);model=next;$('rename-dialog').close();render();status('Änderung in der lokalen Arbeitskopie. Plan sichern für dauerhafte JSON-Datei.','good');}
-$('project-rename').onclick=guard(()=>{if(!model||metadataPending)return;$('rename-input').value=model.name??'';$('rename-status').textContent='Der Geometrie- und Wärmedatenstatus bleibt unverändert.';$('rename-dialog').showModal();});$('rename-close').onclick=()=>{if(!metadataPending)$('rename-dialog').close();};$('rename-save').onclick=guard(()=>submitMetadata({op:'rename',value:$('rename-input').value}));$('confirm-import-review').onclick=guard(()=>{if(selectedImportIssue)submitMetadata({op:'review_import',value:selectedImportIssue});});
+ if(ha){if(!real)throw Error('Kein gespeicherter HA-Grundriss.');const requestId=globalThis.crypto?.randomUUID?.()??('meta-'+Date.now()+'-'+Math.random().toString(36).slice(2));const timer=setTimeout(()=>{if(metadataPending?.requestId===requestId){if(patch.op==='review_import')reviewFeedback('Keine Speicherbestätigung von HA. Bitte Studio neu laden; bei einem HA-Update Core-Neustart prüfen.','bad');metadataPending=null;nominalBlocked=true;$('rename-save').disabled=false;$('rename-status').textContent='Speicherbestätigung fehlt. Studio neu laden.';status('Speicherbestätigung fehlt. Studio neu laden.','bad');render();}},20000);metadataPending={requestId,patch,timer};if(patch.op==='review_import')reviewFeedback('Prüfstatus wird in HA gespeichert …','pending');$('rename-save').disabled=true;post('studio-model-meta',{requestId,patch,revision:studioModelRevision});render();return;}
+ const next=structuredClone(model);if(patch.op==='rename')next.name=patch.value;else {const i=next.geometryImportIssues?.find(i=>i.id===patch.value&&i.severity==='warning');if(!i)throw Error('Prüfhinweis nicht mehr vorhanden.');i.severity='info';if(i.message.length<=391)i.message='Geprüft: '+i.message;selectedImportIssue=null;reviewFeedback('Geprüft. Änderung in lokaler Arbeitskopie; Plan sichern.','good');}validateModel(next,Core,LiveData);model=next;$('rename-dialog').close();render();status('Änderung in der lokalen Arbeitskopie. Plan sichern für dauerhafte JSON-Datei.','good');}
+$('project-rename').onclick=guard(()=>{if(!model||metadataPending)return;$('rename-input').value=model.name??'';$('rename-status').textContent='Der Geometrie- und Wärmedatenstatus bleibt unverändert.';$('rename-dialog').showModal();});$('rename-close').onclick=()=>{if(!metadataPending)$('rename-dialog').close();};$('rename-save').onclick=guard(()=>submitMetadata({op:'rename',value:$('rename-input').value}));$('confirm-import-review').onclick=()=>{try{if(selectedImportIssue)submitMetadata({op:'review_import',value:selectedImportIssue});}catch(error){reviewFeedback(error.message,'bad');status(error.message,'bad');}};
 $('clear-import-focus').onclick=()=>{selectedImportIssue=null;render();};
 $('exterior').onclick=()=>{exterior=!exterior;$('exterior').textContent=exterior?'Außen':'Innen';$('exterior').setAttribute('aria-pressed',String(exterior));render();};
 $('history-import').onclick=()=>$('history-file').click();
@@ -315,8 +319,8 @@ if(ha){
  if(d.type==='studio-profile-saved'&&model){profilePending=false;profileSupported=true;profileSaved=true;activateBindings(d.bindings);bindingProfileInfo();$('bindings-dialog').close();renderRoomBindings();status('Zuordnungen dauerhaft im privaten HA-Profil gespeichert. Keine Gerätesteuerung.','good');}
  if(d.type==='studio-profile-error'){profilePending=false;renderRoomBindings();bindingProfileInfo(d.message??'Profil konnte nicht gespeichert werden.');status('Profil nicht gespeichert.','bad');}
  if(d.type==='studio-catalog'){catalog=Array.isArray(d.entities)?d.entities:[];roomAreas=Array.isArray(d.areas)?d.areas:[];registryAvailable=d.registryAvailable===true;renderRoomBindings();}
- if(d.type==='studio-model-meta-saved'&&metadataPending?.requestId===d.requestId){validateModel(d.model,Core,LiveData);const op=metadataPending.patch.op;clearTimeout(metadataPending.timer);metadataPending=null;model=d.model;studioModelRevision=d.revision;$('rename-save').disabled=false;if(op==='review_import')selectedImportIssue=null;if($('rename-dialog').open)$('rename-dialog').close();render();status(op==='rename'?'Projektname dauerhaft in HA gespeichert.':'Importhinweis dauerhaft als geprüft gespeichert.','good');}
- if(d.type==='studio-model-meta-error'&&metadataPending?.requestId===d.requestId){clearTimeout(metadataPending.timer);metadataPending=null;$('rename-save').disabled=false;$('rename-status').textContent=d.message;render();status(d.message,'bad');}
+ if(d.type==='studio-model-meta-saved'&&metadataPending?.requestId===d.requestId){validateModel(d.model,Core,LiveData);const op=metadataPending.patch.op;clearTimeout(metadataPending.timer);metadataPending=null;model=d.model;studioModelRevision=d.revision;$('rename-save').disabled=false;if(op==='review_import'){selectedImportIssue=null;const remaining=(model.geometryImportIssues??[]).filter(i=>i.severity!=='info').length;reviewFeedback('Dauerhaft in HA als geprüft gespeichert. '+remaining+' offene Prüfpunkte.','good');}if($('rename-dialog').open)$('rename-dialog').close();render();status(op==='rename'?'Projektname dauerhaft in HA gespeichert.':'Importhinweis dauerhaft als geprüft gespeichert.','good');}
+ if(d.type==='studio-model-meta-error'&&metadataPending?.requestId===d.requestId){clearTimeout(metadataPending.timer);if(metadataPending.patch.op==='review_import')reviewFeedback('Nicht gespeichert: '+d.message+' · Nach HA-Update Core-Neustart prüfen.','bad');metadataPending=null;$('rename-save').disabled=false;$('rename-status').textContent=d.message;render();status(d.message,'bad');}
  if(d.type==='studio-room-binding-saved'&&roomBindingPending?.requestId===d.requestId){validateModel(d.model,Core,LiveData);model=d.model;studioModelRevision=d.revision;roomBindingPending=null;history=null;liveEvents=[];liveSamples=[];timeline.setHistory(null);render();status('Sensorzuordnung gespeichert.','good');}
  if(d.type==='studio-room-binding-error'&&roomBindingPending?.requestId===d.requestId){roomBindingPending=null;renderRoomBindings();status(d.message,'bad');}
  if(d.type==='studio-radiator-saved'&&nominalPending&&d.requestId===nominalPending.requestId){const pending=nominalPending;clearTimeout(pending.timer);nominalPending=null;try{validateModel(d.model,Core,LiveData);if(d.componentId!==pending.componentId)throw Error('Speicherbestätigung passt nicht zum Heizkörper.');if(model===pending.originModel&&real){model=d.model;studioModelRevision=d.revision;render();}pending.resolve();status('Heizkörper-Nenndaten dauerhaft in HA gespeichert. Keine Gerätesteuerung.','good');}catch(error){nominalBlocked=true;pending.reject(error);status('Speicherbestätigung nicht eindeutig. Studio neu laden.','bad');}}
