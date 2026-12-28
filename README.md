@@ -5,7 +5,15 @@
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
-## Neu in HA-Test 1.1.32
+## Neu in HA-Test 1.1.33
+
+- **Fenster- und Fassadeneditor:** Glas- und Plattenfelder einzeln auswählen, freie Zentimetermaße und neue freie Felder, echte zusammenhängende T-Profile verschieben. Pfosten/Sprossen aus den Feldabständen automatisch berechnen.
+- **Einzelne Flügel:** Festglas, Fensterflügel oder Balkontür mit Dreh-, Kipp- oder Dreh-Kipp-Funktion und separatem HA-Kontakt. Nur der ausgewählte bewegliche Flügel folgt seinem eigenen Kontakt.
+- **Projektformat 9:** Erst bei ausdrücklich konfiguriertem Einzelflügel; älteren Stand als JSON sichern. Bestehende Modelle bleiben unverändert. Keine Gerätesteuerung.
+
+Lokal: alle 86 Testgruppen erfolgreich (380,326 s Gesamtlaufzeit); GitHub Quality Gate erfolgreich (6 min 24 s Workflow-Laufzeit). Praktische HA-Prüfung bleibt erforderlich.
+
+## Änderungen 1.1.32 - vorheriger experimenteller Test
 
 - **Türen:** Zarge unabhängig vom Anschlag auf die Raumseite, Wandmitte oder gegenüberliegende Seite setzen. 2D und 3D verwenden dieselbe Einbauebene; lichte Maße und Wärmeberechnung bleiben unverändert.
 - **Standard-Türblatt:** Neue Türen zeigen die schematische Öffnungsrichtung sofort, ohne erst den Anschlag umzuschalten.

@@ -12,6 +12,7 @@ const Core=(()=>{
  function requiredProjectVersion(m){
   const has=(o,keys)=>o&&keys.some(k=>Object.hasOwn(o,k));
   const rooms=m.rooms??[],components=m.components??[];
+  if(usesIndependentLeaves(m))return 9;
   if(components.some(c=>Object.hasOwn(c,'doorMount')))return 8;
   if(components.some(c=>Array.isArray(c.panes)&&c.panes.some(p=>p?.kind==='panel'||Object.hasOwn(p??{},'up')||Object.hasOwn(p??{},'panelPsi'))))return 7;
   if(Object.hasOwn(m,'wallGroups')||rooms.some(r=>Object.values(r.walls??{}).some(p=>Object.hasOwn(p,'wallGroup'))))return 6;
@@ -240,6 +241,7 @@ function removeWallGroup(model,id){
  function componentLiveState(c,options={}){
   if(options.live==null||!(contactKinds.includes(c.type)||visualVent(c)))return null;
   let v=Object.hasOwn(options.live.components??{},c.id)?options.live.components[c.id]:null,bound=visualVent(c)?c.ventStatus:c.contactSensor;
+  if(hasPaneLeaves(c)&&!bound)return null;
   if(!bound||v?.status==='unbound')return {status:'unbound',reason:v?.reason||'Keine Zustandssensor-Zuordnung',label:'Nicht verknüpft',color:'#e4b934'};
   const valid=v?.status==='valid'&&(visualVent(c)?typeof v.running==='boolean':typeof v.open==='boolean');
   if(!valid)return {status:'invalid',reason:v?.reason||'Zustand nicht verfügbar oder ungültig',label:'Unbekannt / offline',color:'#c84141'};
@@ -353,6 +355,75 @@ function removeWallGroup(model,id){
   if(axis==='direction'||axis==='both')c.openDirection=(c.openDirection??'inward')==='inward'?'outward':'inward';
   return c;
  }
+const leafOps=new Set(['turnLeft','turnRight','tilt','tiltTurnLeft','tiltTurnRight']);
+const leafIdOk=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(s)&&!['__proto__','prototype','constructor'].includes(s);
+const leafEntityOk=s=>typeof s==='string'&&(s===''||s.length<=255&&/^binary_sensor\.[a-z0-9_]+$/.test(s));
+const leafOwn=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
+const leafFinite=n=>typeof n==='number'&&Number.isFinite(n);
+
+function validatePaneLeaves(c){
+ const ids=new Set(),contacts=new Set();
+ if(c?.contactSensor)contacts.add(c.contactSensor);
+ for(const p of c?.panes??[]){
+  if(!Object.hasOwn(p,'leaf'))continue;
+  const l=p.leaf;
+  if(!['window','balcony'].includes(c.type)||p.kind==='panel'||!l||typeof l!=='object'||Array.isArray(l)||Object.keys(l).some(k=>!['id','operation','direction','contactSensor','role'].includes(k))||!leafIdOk(l.id)||ids.has(l.id)||!leafOps.has(l.operation)||l.role!==undefined&&!['window','door'].includes(l.role)||l.role==='door'&&!['turnLeft','turnRight'].includes(l.operation)||!['inward','outward'].includes(l.direction)||!leafEntityOk(l.contactSensor)||l.contactSensor&&contacts.has(l.contactSensor))throw Error('Ungültiger oder doppelt zugeordneter Fassadenflügel.');
+  ids.add(l.id);if(l.contactSensor)contacts.add(l.contactSensor);
+ }
+ return true;
+}
+function usesIndependentLeaves(model){return (model?.components??[]).some(c=>c.panes?.some(p=>Object.hasOwn(p,'leaf')));}
+function configuredLeafContacts(c){
+ validatePaneLeaves(c);
+ return (c.panes??[]).filter(p=>p.leaf).map(({leaf:l})=>({id:l.id,entity:l.contactSensor||null}));
+}
+function leafReadings(c,read){
+ return Object.fromEntries(configuredLeafContacts(c).map(({id,entity})=>{
+  const q=entity?read(entity):{status:'unbound'};
+  const valid=q?.status==='valid'&&typeof q.value==='boolean';
+  return [id,{status:!entity?'unbound':valid?'valid':'invalid',open:valid?q.value:null}];
+ }));
+}
+function leafState(p,snapshot){
+ if(!p?.leaf)return null;
+ if(!p.leaf.contactSensor)return {status:'unbound',open:null,alert:true};
+ if(snapshot==null)return {status:'unknown',open:null,alert:false};
+ const q=leafOwn(snapshot,p.leaf.id);
+ if(!q)return {status:'unknown',open:null,alert:false};
+ if(q.status!=='valid'||typeof q.open!=='boolean')return {status:'invalid',open:null,alert:true};
+ return {status:'valid',open:q.open,alert:false};
+}
+// Input points are in pane-local metre coordinates, returned as [x,y,z].
+// point(x) maps facade x to its real wall-plane world XY; z0 is opening sill.
+// Normal points outward. No dimensions/U-values/shapes are mutated.
+// An open tilt-turn contact cannot distinguish hinge mode; leave it a reference shape.
+function paneLeafPose(p,{point,normal,z0},state){
+ const op=p?.leaf?.operation,dir=p?.leaf?.direction;
+ const source=[[p.left,p.bottom],[p.left+p.width,p.bottom],[p.left+p.width,p.bottom+p.height],[p.left,p.bottom+p.height]];
+ const flat=source.map(([x,z])=>[...point(x),z0+z]);
+ if(!p.leaf||state?.status!=='valid'||state.open!==true||op?.startsWith('tiltTurn'))return {points:flat,moving:false,reference:!!p.leaf&&(state?.status!=='valid'||state.open&&op?.startsWith('tiltTurn'))};
+ if(!leafFinite(p.width)||!leafFinite(p.height)||p.width<=0||p.height<=0)throw Error('Ungültige Feldabmessungen.');
+ const sign=dir==='outward'?1:-1,angle=op==='tilt'?Math.PI/12:Math.PI*.3;
+ if(op==='tilt'){
+  const points=source.map(([x,z])=>{const h=z-p.bottom,xy=point(x);return [xy[0]+normal[0]*h*Math.sin(angle)*sign,xy[1]+normal[1]*h*Math.sin(angle)*sign,z0+p.bottom+h*Math.cos(angle)];});
+  return {points,moving:true,reference:false};
+ }
+ const hinge=op==='turnLeft'?p.left:p.left+p.width,origin=point(hinge);
+ const points=source.map(([x,z])=>{const xy=point(x),d=Math.abs(x-hinge);return [origin[0]+(xy[0]-origin[0])*Math.cos(angle)+normal[0]*d*Math.sin(angle)*sign,origin[1]+(xy[1]-origin[1])*Math.cos(angle)+normal[1]*d*Math.sin(angle)*sign,z0+z];});
+ return {points,moving:true,reference:false};
+}
+function assertLeafCanSplit(p){
+ if(p?.leaf)throw Error('Beweglichen Flügel zuerst ausdrücklich aufheben; Kontakt darf beim Teilen nicht verdoppelt werden.');
+}
+
+function setPaneLeaf(c,index,leaf){
+ const panes=c.panes?.map(p=>({...p})),p=panes?.[index];
+ if(!p)throw Error('Fensterfeld fehlt.');
+ if(leaf===null)delete p.leaf;else p.leaf={...leaf};
+ return setWindowPanes(c,panes);
+}
+const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
+
  function opaquePane(p){return p?.kind==='panel';}
  // A facade contact cannot identify its individual opening leaf.
  function indivisibleContact(c){return !!c.windowWings||((c.panes?.length??0)>1)||!!c.panes?.some(opaquePane);}
@@ -381,6 +452,7 @@ function removeWallGroup(model,id){
    }
   }
  }
+ validatePaneLeaves(c);
  if(c.shutterThermal!==undefined){
   const t=c.shutterThermal;
   if(c.type!=='shutter'||!t||![t.rMaterial,t.rsi,t.rse].every(x=>Number.isFinite(x)&&x>=0&&x<=100)||t.rMaterial+t.rsi+t.rse<.05)throw Error('Ungültiger Wärmewiderstand des Rollladenkastens (R gesamt ≥ 0,05 m²K/W).');
@@ -407,15 +479,22 @@ function removeWallGroup(model,id){
   if(c.panes)return c;const f=windowGeometry(c);return setWindowPanes(c,[{left:f.left,bottom:f.bottom,width:f.gw,height:f.gh}]);
  }
  function disableWindowPanes(c){
-  if(!c.panes)return c;const b=windowBreakdown(c);c.u=b.U;for(const k of ['panes','glassW','glassH','glassLeft','glassBottom'])delete c[k];return c;
+  if(!c.panes)return c;if(hasPaneLeaves(c))throw Error('Bewegliche Flügel zuerst ausdrücklich aufheben.');const b=windowBreakdown(c);c.u=b.U;for(const k of ['panes','glassW','glassH','glassLeft','glassBottom'])delete c[k];return c;
  }
  function splitWindowPane(c,index,axis,bar=.06){
   const panes=c.panes?.map(p=>({...p})),p=panes?.[index];if(!p||!['x','z'].includes(axis)||!Number.isFinite(bar)||bar<.001)throw Error('Ungültige Teilung / Pfostenbreite.');
+  assertLeafCanSplit(p);
   const size=axis==='x'?'width':'height',pos=axis==='x'?'left':'bottom',half=(p[size]-bar)/2;if(half<.01)throw Error('Scheibe zu klein für diese Teilung.');
   panes.splice(index,1,{...p,[size]:half},{...p,[pos]:p[pos]+half+bar,[size]:half});return setWindowPanes(c,panes);
  }
- // Shared straight profiles only: two genuine glass fields with identical transverse span.
- // The gap is the real profile width; partial/T-junction edges are not movable independently.
+ // A new split adopts existing profile widths on the same axis. If none are known,
+ // a clearly provisional 6 cm profile is used, not a measured value.
+ function windowAutoBar(c,index,axis){
+  const p=c.panes?.[index],size=axis==='x'?'width':'height';if(!p||!['x','z'].includes(axis))throw Error('Ungültige Teilung.');
+  const bars=windowMullions(c).filter(m=>m.axis===axis).map(m=>m.hi-m.lo).sort((a,b)=>a-b),mid=Math.floor(bars.length/2),raw=bars.length?(bars.length%2?bars[mid]:(bars[mid-1]+bars[mid])/2):.06;
+  if(p[size]<.021)throw Error('Feld zu klein für eine Teilung.');return {width:Math.min(raw,p[size]-.02),inferred:bars.length>0};
+ }
+ // Shared profiles are the actual free gap between adjacent fields.
  function windowMullions(c){
   if(!c.panes||!['window','balcony'].includes(c.type))return [];
   const out=[],eps=1e-8,panes=c.panes;
@@ -427,16 +506,39 @@ function removeWallGroup(model,id){
     if(panes.some((v,i)=>i!==a&&i!==b&&Math.min(hi,v[pos]+v[size])-Math.max(lo,v[pos])>eps&&Math.min(end,v[across]+v[span])-Math.max(start,v[across])>eps))continue;
     out.push({id:axis+'-'+a+'-'+b,axis,a,b,lo,hi,start,end});
    }
+   // A continuous T-junction is movable only as a single profile. Build connected
+   // groups on the same pair of edges, with complete equal outer extent on both sides.
+   const edges=new Map();for(let a=0;a<panes.length;a++)for(let b=0;b<panes.length;b++){
+    const p=panes[a],q=panes[b],lo=p[pos]+p[size],hi=q[pos];if(a===b||hi-lo<.001-eps||Math.min(p[across]+p[span],q[across]+q[span])-Math.max(p[across],q[across])<=eps)continue;
+    const k=lo.toFixed(8)+'|'+hi.toFixed(8);if(!edges.has(k))edges.set(k,{lo,hi,pairs:[]});edges.get(k).pairs.push([a,b]);
+   }
+   for(const {lo,hi,pairs} of edges.values()){
+    const pending=pairs.slice();while(pending.length){const [a,b]=pending.pop(),as=new Set([a]),bs=new Set([b]);let changed=true;while(changed){changed=false;for(let i=pending.length-1;i>=0;i--){const [x,y]=pending[i];if(as.has(x)||bs.has(y)){as.add(x);bs.add(y);pending.splice(i,1);changed=true;}}}
+     if(as.size===1&&bs.size===1)continue;
+     const aa=[...as].sort((a,b)=>a-b),bb=[...bs].sort((a,b)=>a-b),ext=ids=>[Math.min(...ids.map(i=>panes[i][across])),Math.max(...ids.map(i=>panes[i][across]+panes[i][span]))],left=ext(aa),right=ext(bb),start=left[0],end=left[1];
+     if(Math.abs(start-right[0])>eps||Math.abs(end-right[1])>eps)continue;
+     if(panes.some((v,i)=>!as.has(i)&&!bs.has(i)&&Math.min(hi,v[pos]+v[size])-Math.max(lo,v[pos])>eps&&Math.min(end,v[across]+v[span])-Math.max(start,v[across])>eps))continue;
+     out.push({id:axis+'-junction-'+aa.join('_')+'-'+bb.join('_'),axis,a:aa[0],b:bb[0],as:aa,bs:bb,lo,hi,start,end});
+    }
+   }
   }return out;
  }
  function moveWindowMullion(c,id,displacement){
   const m=windowMullions(c).find(x=>x.id===id);
   if(!m||!Number.isFinite(displacement))throw Error('Dieser Steg ist nicht einzeln verschiebbar.');
-  const pos=m.axis==='x'?'left':'bottom',size=m.axis==='x'?'width':'height',panes=c.panes.map(p=>({...p})),p=panes[m.a],q=panes[m.b];
+  const pos=m.axis==='x'?'left':'bottom',size=m.axis==='x'?'width':'height',panes=c.panes.map(p=>({...p})),as=m.as??[m.a],bs=m.bs??[m.b];
   // Clamp movement on the 1 cm grid, without rounding away an imported profile width or untouched outer edge.
-  const lo=Math.ceil((.01-p[size])*100-1e-7),hi=Math.floor((q[size]-.01)*100+1e-7),steps=clamp(Math.round(displacement*100),lo,hi),delta=steps/100;
+  const lo=Math.max(...as.map(i=>Math.ceil((.01-panes[i][size])*100-1e-7))),hi=Math.min(...bs.map(i=>Math.floor((panes[i][size]-.01)*100+1e-7))),steps=clamp(Math.round(displacement*100),lo,hi),delta=steps/100;
   if(delta===0)return 0;
-  p[size]+=delta;q[pos]+=delta;q[size]-=delta;setWindowPanes(c,panes);return delta;
+  for(const i of as)panes[i][size]+=delta;for(const i of bs){panes[i][pos]+=delta;panes[i][size]-=delta;}setWindowPanes(c,panes);return delta;
+ }
+ // Numeric field dimensions are edited directly; a true shared profile stays constant.
+ function editPaneDimension(c,index,key,value,{moveProfile=true}={}){
+  const p=c.panes?.[index];if(!p||!['left','bottom','width','height'].includes(key)||!Number.isFinite(value))throw Error('Ungültiges Feldmaß.');
+  const axis=key==='width'?'x':key==='height'?'z':null;
+  const shared=moveProfile&&axis?windowMullions(c).filter(m=>m.axis===axis&&(m.as??[m.a]).includes(index)):[];
+  if(shared.length===1){const next={...c,panes:c.panes.map(x=>({...x}))},delta=value-p[key];moveWindowMullion(next,shared[0].id,delta);if(Math.abs(next.panes[index][key]-value)>.00501)throw Error('Das Maß überschreitet die verfügbare Profilbewegung.');return setWindowPanes(c,next.panes);}
+  const next=c.panes.map(q=>({...q}));next[index][key]=value;return setWindowPanes(c,next);
  }
  function resizeWindowPanes(c,old){
   if(!old.panes)return c;
@@ -1365,7 +1467,9 @@ function removeWallGroup(model,id){
  const a=position(w,s.lo-w.lo),b=position(w,s.hi-w.lo),stroke=selected||otherSelected?'#13a7c7':linked?'#168d83':show?colorByQ(q):'#324b5b',attr=`data-room="${r.id}" data-wall="${w.id}" class="wall" ${linked?'data-shared-wall="true"':''}`;
  const band=wallBand(model,r,w,s);body+='<polygon points="'+pts(band)+'" fill="'+stroke+'" fill-opacity=".62" stroke="'+stroke+'" stroke-width=".01" '+attr+'/>';body+=line(a,b,stroke,selected||otherSelected?.045:.025,attr.replace('data-shared-wall="true"',''));body+=line(a,b,'transparent',.22,`data-room="${r.id}" data-wall="${w.id}" class="wall hit"`);
  }for(const p of r.walls[w.id]?.patches??[]){const a=position(w,p.x),b=position(w,p.x+p.width),n=normal(w);body+=line(a.map((x,i)=>x-n[i]*.09),b.map((x,i)=>x-n[i]*.09),'#178d57',.06,'data-thermal-patch="wall" pointer-events="none" stroke-dasharray=".1 .03"');}if(show&&options.labels!==false&&w.len>.8&&selection.room===r.id&&Number.isFinite(q)){let m=position(w,w.len/2),n=normal(w);body+=`<text x="${m[0]+n[0]*.2}" y="${m[1]+n[1]*.2+.035}" text-anchor="middle" font-size=".12" font-weight="bold" fill="#284654" paint-order="stroke" stroke="#d9e7ea" stroke-width=".025" pointer-events="none">${fmt(q,0)} W</text>`;}}
- for(const c of model.components.filter(c=>c.room===r.id)){let w=g.walls.find(x=>x.id===c.wall);if(!w)continue;let a=position(w,c.offset),b=position(w,c.offset+c.width),sel=selection.component===c.id||model.components.some(a=>a.id===selection.component&&(a.groupId||options.snap!==false)&&openingGroup(model,a).some(x=>x.id===c.id)),shift=c.type==='shutter'?(c.shutterVariant==='vorbau'?-wallProps(model,r,w).thickness-shutterVisualDepth(c)/2:c.shutterVariant==='sturz'?-wallProps(model,r,w).thickness/2:c.shutterVariant==='aufsatz'?shutterVisualDepth(c)/2:.14):c.type==='radiator'?radiatorFootprint(c).center:0,depth=c.type==='door'&&c.doorMount?doorMountInfo(model,r,w,c).plane:-shift,dx=normal(w)[0]*depth,dy=normal(w)[1]*depth;a=[a[0]+dx,a[1]+dy];b=[b[0]+dx,b[1]+dy];const st=componentLiveState(c,options);if(st||visualVent(c)){body+=planLiveComponent(c,w,a,b,st,options,sel);body+=windowPlanBars(c,w,a,b);continue;}if(c.type==='door'&&options.editable){const [pa,pb]=leafPose(c,w,a,b,true);body+=line(pa,pb,'#334d63',.027,'data-door-construction="true" pointer-events="none" stroke-dasharray=".06 .025"');}body+=line(a,b,sel?'#ffffff':types[c.type].color,c.type==='radiator'?radiatorFootprint(c).depth:c.type==='shutter'?.1:.14,`data-comp="${c.id}" data-room="${r.id}" stroke-linecap="butt" class="component" ${c.shutterVariant?'data-shutter-variant="'+c.shutterVariant+'"':''} ${c.confirmed?'':'stroke-dasharray=".12 .025"'}`);body+=windowPlanBars(c,w,a,b);}
+ for(const c of model.components.filter(c=>c.room===r.id)){let w=g.walls.find(x=>x.id===c.wall);if(!w)continue;let a=position(w,c.offset),b=position(w,c.offset+c.width),sel=selection.component===c.id||model.components.some(a=>a.id===selection.component&&(a.groupId||options.snap!==false)&&openingGroup(model,a).some(x=>x.id===c.id)),shift=c.type==='shutter'?(c.shutterVariant==='vorbau'?-wallProps(model,r,w).thickness-shutterVisualDepth(c)/2:c.shutterVariant==='sturz'?-wallProps(model,r,w).thickness/2:c.shutterVariant==='aufsatz'?shutterVisualDepth(c)/2:.14):c.type==='radiator'?radiatorFootprint(c).center:0,depth=c.type==='door'&&c.doorMount?doorMountInfo(model,r,w,c).plane:-shift,dx=normal(w)[0]*depth,dy=normal(w)[1]*depth;a=[a[0]+dx,a[1]+dy];b=[b[0]+dx,b[1]+dy];const st=componentLiveState(c,options);if(st&&!hasPaneLeaves(c)||visualVent(c)){body+=planLiveComponent(c,w,a,b,st,options,sel);body+=windowPlanBars(c,w,a,b);continue;}if(c.type==='door'&&options.editable){const [pa,pb]=leafPose(c,w,a,b,true);body+=line(pa,pb,'#334d63',.027,'data-door-construction="true" pointer-events="none" stroke-dasharray=".06 .025"');}body+=line(a,b,sel?'#ffffff':types[c.type].color,c.type==='radiator'?radiatorFootprint(c).depth:c.type==='shutter'?.1:.14,`data-comp="${c.id}" data-room="${r.id}" stroke-linecap="butt" class="component" ${c.shutterVariant?'data-shutter-variant="'+c.shutterVariant+'"':''} ${c.confirmed?'':'stroke-dasharray=".12 .025"'}`);body+=windowPlanBars(c,w,a,b);
+ if(options.live!=null&&hasPaneLeaves(c)){const t=tangent(w),n=normal(w),reverse=cross(t,n)>0,point=x=>a.map((v,i)=>v+t[i]*(reverse?c.width-x:x));for(const p of c.panes.filter(p=>p.leaf)){const state=leafState(p,options.live.components?.[c.id]?.leaves),pose=paneLeafPose(p,{point,normal:n,z0:c.sill},state),[u,v]=p.leaf.operation==='tilt'?pose.points.slice(2,4):pose.points.slice(0,2);body+=line(u,v,state.alert?'#ff5368':'#36778e',.08,'data-comp="'+esc(c.id)+'" data-room="'+esc(c.room)+'" data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" stroke-linecap="butt"');}}
+ }
  let [x,y]=roomLabelAnchor(r,g),w=0,h=0;if(options.editable&&g.polygon&&selection.room===r.id&&!selection.wall&&!selection.component)for(let k=0;k<r.points.length;k++){const p=r.points[k];body+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r=".075" fill="#fff" stroke="#0c8b87" stroke-width=".025" data-room="'+r.id+'" data-vertex="'+k+'" class="vertex"/>'; }body+=`<g pointer-events="none" text-anchor="middle" fill="#274655"><text x="${x+w/2}" y="${y+h/2-.16}" font-size=".17" font-weight="700">${esc(r.name)}</text><text x="${x+w/2}" y="${y+h/2+.10}" font-size=".14">${fmt(g.area,2)} m² · ${fmt(T)} °C</text><text x="${x+w/2}" y="${y+h/2+.33}" font-size=".15" font-weight="700">${isSpecial(r)?esc(zoneLabel(r)):fmt(load,0)+' W'}</text></g>`;
  }const zones=result.rooms.filter(x=>isSpecial(x.r));if(zones.length){body+='<defs>'+['shaft','chimney'].map(k=>'<pattern id="zone-hatch-'+k+'" width=".10" height=".10" patternUnits="userSpaceOnUse"><rect width=".10" height=".10" fill="'+zoneTypes[k].color+'"/><path d="M -.025 .025 L .025 -.025 M 0 .10 L .10 0 M .075 .125 L .125 .075" stroke="'+zoneTypes[k].ink+'" stroke-opacity=".28" stroke-width=".012"/></pattern>').join('')+'</defs>';for(const {r,g,T} of zones)body+=zonePlanSVG(model,r,g,T,selection,options);}body+=dimensionsSVG(model,selection,options);if(options.snap!==false&&options.roomGuideTargets?.length){const rr=model.rooms.find(r=>r.id===selection.room);if(rr)for(const t of options.roomGuideTargets){const w=geometry(rr).walls.find(w=>w.id===t.from),other=model.rooms.find(r=>r.id===t.room),a=other&&geometry(other).walls.find(w=>w.id===t.wall);if(!w||!a||Math.abs(w.f-a.f)>.001)continue;const lo=Math.min(w.lo,a.lo)-.15,hi=Math.max(w.hi,a.hi)+.15,horizontal=w.side==='n'||w.side==='s';body+=line(horizontal?[lo,w.f]:[w.f,lo],horizontal?[hi,w.f]:[w.f,hi],'#0c8b87',.035,'stroke-dasharray=".10 .04" data-room-flucht="true" pointer-events="none"');}}if(image&&options.underlayPoints?.length)body+=underlaySVG(image,options.underlayPoints).replace(/^<image[^>]+\/>/,'');return {viewBox:vb.join(' '),body:body+heatFlowOverlay(model,result,selection,options)};}
  // Room cameras are restricted to the upper hemisphere. Orthographic elevation
@@ -1385,7 +1489,7 @@ let isoRenderSerial=0;
   if(motion.pulse&&!options.reducedMotion)content+='<animate attributeName="fill-opacity" values=".45;1;.45" dur=".8s" repeatCount="indefinite"/>';return content;
  }
 function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.65,pitch=isoPitch(options.pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),bb=modelBounds(model),cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,scale=90;const all=[];
- const project=([x,y,z])=>{x-=cx;y-=cy;const xx=x*ca-y*sa,yy=x*sa+y*ca;return [xx*scale,(yy*sp-z*cp)*scale,yy*cp+z*sp];};const add=(points,fill,stroke,attr='',bias=0,opacity=1,motion=null)=>{if(options.onSurface)options.onSurface({points:points.map(p=>p.slice()),fill,stroke,opacity,attrs:attr,motion});const pp=points.map(project),depth=pp.reduce((s,p)=>s+p[2],0)/pp.length+bias;let outline=options.dashboard?.72:1;if(options.editorStyle){const comp=attr.match(/data-comp="([^"]+)"/)?.[1],wall=attr.match(/data-wall="([^"]+)"/)?.[1],room=attr.match(/data-room="([^"]+)"/)?.[1],c=comp?model.components.find(x=>x.id===comp):null,state=attr.includes('data-component-status='),isGlass=attr.includes('data-part="glass"'),isFrame=attr.includes('data-part="frame"'),isWall=attr.includes('data-cut-wall=');let chosen=false;if(c){chosen=selection.component===comp&&(!options.highlight||attr.includes('data-highlight=')||!['window','balcony'].includes(c.type));if(!state&&fill!=='none'){if(isGlass){fill='#52a5d6';stroke='#225373';}else if(attr.includes('data-part="panel"')){fill='#b3b0a7';stroke='#4e5961';}else if(isFrame){fill='#414d58';stroke='#172e3e';}else if(c.type==='radiator'){fill='#fffdfa';stroke='#555d65';}else if(c.type==='door'){fill='#ae845f';stroke='#634a33';}else if(c.type==='shutter'){stroke='#575164';}else if(c.type==='ventilation'){stroke='#225963';}}outline=1.2;}else if(isWall){const thicknessFace=attr.includes('data-wall-thickness="true"');if(options.heat===false&&fill!=='none'&&!isSpecial(model.rooms.find(r=>r.id===room))){fill=thicknessFace?'#b8c2ca':'#ebeef0';}stroke=thicknessFace?'#657684':'#61717d';chosen=!selection.component&&selection.room===room&&selection.wall===wall;outline=1.1;}if(chosen&&!state){stroke='#94450c';outline=2.2;attr+=' data-layout-selected="true"';}if(c||isWall)attr+=' vector-effect="non-scaling-stroke"';}all.push({d:depth,pp,component:attr.match(/data-comp="([^"]+)"/)?.[1],solid:fill!=='none'&&opacity>=.8,wall:attr.includes('data-cut-wall='),radiator:attr.includes('data-radiator="true"'),opening:attr.includes('data-comp=')&&!attr.includes('data-radiator="true"'),html:`<polygon points="${pts(pp.map(q=>q.slice(0,2)))}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="${outline}" ${attr}${motion?'>'+isoMotionHTML(motion,project,options)+'</polygon>':'/>'}`});};
+ const project=([x,y,z])=>{x-=cx;y-=cy;const xx=x*ca-y*sa,yy=x*sa+y*ca;return [xx*scale,(yy*sp-z*cp)*scale,yy*cp+z*sp];};const add=(points,fill,stroke,attr='',bias=0,opacity=1,motion=null)=>{if(options.onSurface)options.onSurface({points:points.map(p=>p.slice()),fill,stroke,opacity,attrs:attr,motion});const pp=points.map(project),depth=pp.reduce((s,p)=>s+p[2],0)/pp.length+bias;let outline=options.dashboard?.72:1;if(options.editorStyle){const comp=attr.match(/data-comp="([^"]+)"/)?.[1],wall=attr.match(/data-wall="([^"]+)"/)?.[1],room=attr.match(/data-room="([^"]+)"/)?.[1],c=comp?model.components.find(x=>x.id===comp):null,state=attr.includes('data-component-status='),isGlass=attr.includes('data-part="glass"'),isFrame=attr.includes('data-part="frame"'),isWall=attr.includes('data-cut-wall=');let chosen=false;if(c){chosen=selection.component===comp&&(!options.highlight||attr.includes('data-highlight=')||!['window','balcony'].includes(c.type));if(!state&&fill!=='none'){if(isGlass){fill='#52a5d6';stroke='#225373';}else if(attr.includes('data-part="panel"')){fill='#b3b0a7';stroke='#4e5961';}else if(isFrame){fill='#414d58';stroke='#172e3e';}else if(c.type==='radiator'){fill='#fffdfa';stroke='#555d65';}else if(c.type==='door'){fill='#ae845f';stroke='#634a33';}else if(c.type==='shutter'){stroke='#575164';}else if(c.type==='ventilation'){stroke='#225963';}}outline=1.2;}else if(isWall){const thicknessFace=attr.includes('data-wall-thickness="true"');if(options.heat===false&&fill!=='none'&&!isSpecial(model.rooms.find(r=>r.id===room))){fill=thicknessFace?'#b8c2ca':'#ebeef0';}stroke=thicknessFace?'#657684':'#61717d';chosen=!selection.component&&selection.room===room&&selection.wall===wall;outline=1.1;}if(chosen&&!state){stroke='#94450c';outline=2.2;attr+=' data-layout-selected="true"';}if(attr.includes('data-frame-fill="true"')){stroke='none';outline=0;attr=attr.replace(' data-layout-selected="true"','');}if(c||isWall)attr+=' vector-effect="non-scaling-stroke"';}all.push({d:depth,pp,component:attr.match(/data-comp="([^"]+)"/)?.[1],solid:fill!=='none'&&opacity>=.8,wall:attr.includes('data-cut-wall='),radiator:attr.includes('data-radiator="true"'),opening:attr.includes('data-comp=')&&!attr.includes('data-radiator="true"'),html:`<polygon points="${pts(pp.map(q=>q.slice(0,2)))}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="${outline}" ${attr}${motion?'>'+isoMotionHTML(motion,project,options)+'</polygon>':'/>'}`});};
  // Floors may be tessellated for calculations, but their visible edges are the actual room boundary only.
  const exterior=options.outside===true,labels=[],spatialLabels=[],focus=options.focus;
  function emitFloor(r,g,i){
@@ -1455,7 +1559,7 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
    if(z1-lo>.0001){const strips=12;for(let i=0;i<strips;i++){const band=(start)=>shape(start+(z1-start)*i/strips,start+(z1-start)*(i+1)/strips),frames=Math.abs(old-lo)>.0001?[band(old),band(lo)]:null;add(band(lo),i%2?'#aab0b5':'#c5c9cc','#697d89',attr+' data-cover-position="'+shade.position+'"',.20,1,{label:desc,frames});}}
   }
  }
- if(st){
+ if(st&&!hasPaneLeaves(c)){
   attrC+=' '+stateAttrs(st);const desc=st.label+' · '+st.reason,outer=[[...baseA,z0],[...baseB,z0],[...baseB,z1],[...baseA,z1]];
   // A contact cannot prove a closed leaf when data are absent. Outline an uncertain opening only.
   if(st.status!=='valid'){const unknownAttrs=attrC+' data-contact-geometry="reference"';add(outer,'none',st.color,unknownAttrs+' stroke-dasharray="6 3"',.25,1,{label:desc});drawAdd=(points,fill,stroke,attr,bias,opacity)=>add(points,fill,st.color,attr+' data-contact-geometry="reference"',bias,opacity,{label:desc});}
@@ -1477,9 +1581,16 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
    if(visualPanes.some(p=>x>p.left&&x<p.left+p.width&&z>p.bottom&&z<p.bottom+p.height))continue;
    const move=movable.find(m=>m.axis==='x'?x>m.lo&&x<m.hi&&z>m.start&&z<m.end:z>m.lo&&z<m.hi&&x>m.start&&x<m.end);
    const attrs=move?' data-mullion="'+move.id+'" style="cursor:'+(move.axis==='x'?'ew-resize':'ns-resize')+'"':'';
-   drawAdd(poly(xs[i],xs[i+1],zs[j],zs[j+1]),move?'#aedee8':"#d9e3e7",move?'#247f99':active?"#ffffff":"#40657a",attrC+' data-part="frame"'+attrs+pulse("frame"),.08,1);
+   drawAdd(poly(xs[i],xs[i+1],zs[j],zs[j+1]),move?'#aedee8':"#d9e3e7",move?'#247f99':active?"#ffffff":"#40657a",attrC+' data-part="frame" data-frame-fill="true"'+attrs+pulse("frame"),.08,1);
   }
-  for(const [i,p] of visualPanes.entries()){const shape=poly(p.left,p.left+p.width,p.bottom,p.bottom+p.height);if(opaquePane(p)){drawAdd(shape,'#b3b0a7','#4e5961',attrC+' data-part="panel" data-pane="'+i+'"'+(selection.pane===undefined||selection.pane===i?pulse('panel'):''),.10,1);continue;}const wing=wingOperation(c,visualPanes,p),op=wing?.operation,attrs=attrC+' data-part="glass" data-pane="'+i+'"'+(op?' data-window-wing="'+wing.index+'" data-window-operation="'+op+'"':'');drawAdd(shape,col,"#365a73",attrs+(selection.pane===undefined||selection.pane===i?pulse("glass"):''),.10,.96);if(part==="spacer"&&(selection.pane===undefined||selection.pane===i))drawAdd(shape,"none","#ffe18e",attrC+' data-part="spacer"'+pulse("spacer"),.12,1);if(op&&op!=='unknown'&&!options.dashboard){const x=p.left,z=p.bottom,ww=p.width,hh=p.height,mark=(u,v)=>[...point(x+ww*u),z0+z+hh*v],a=mark(.12,.12),b=mark(.88,.88),d=mark(.12,.88),e=mark(.88,.12),ml=mark(.12,.5),mr=mark(.88,.5),mt=mark(.5,.88);const seg=(A,B)=>{const axis=tangent(w),dx=(B[0]-A[0])*axis[0]+(B[1]-A[1])*axis[1],dz=B[2]-A[2],len=Math.hypot(dx,dz),thick=Math.min(.012,ww*.025,hh*.025);if(len<.001)return;const ox=-dz/len*thick/2,oz=dx/len*thick/2,off=(q,s)=>[q[0]+axis[0]*ox*s,q[1]+axis[1]*ox*s,q[2]+oz*s];drawAdd([off(A,1),off(B,1),off(B,-1),off(A,-1)],'#eaf8ff','#304b60',attrs,.18,1);};if(op==='fixed'){seg(a,b);seg(d,e);}if(op==='turnLeft'||op==='tiltTurnLeft'){seg(e,ml);seg(b,ml);}if(op==='turnRight'||op==='tiltTurnRight'){seg(a,mr);seg(d,mr);}if(op==='tilt'||op.startsWith('tiltTurn')){seg(a,mt);seg(e,mt);}}}
+  for(const [i,p] of visualPanes.entries()){const shape=poly(p.left,p.left+p.width,p.bottom,p.bottom+p.height);if(opaquePane(p)){drawAdd(shape,'#b3b0a7','#4e5961',attrC+' data-part="panel" data-pane="'+i+'"'+(selection.pane===undefined||selection.pane===i?pulse('panel'):''),.10,1);continue;}const wing=hasPaneLeaves(c)?null:wingOperation(c,visualPanes,p),op=p.leaf?.operation??wing?.operation,attrs=attrC+' data-part="glass" data-pane="'+i+'"'+(op?' data-window-wing="'+(wing?.index??i)+'" data-window-operation="'+op+'"':'')+(p.leaf?' data-field-role="'+(p.leaf.role??'window')+'"':'');if(p.leaf&&options.live!=null){
+    const state=leafState(p,options.live.components?.[c.id]?.leaves),prev=leafState(p,options.previousLive?.components?.[c.id]?.leaves),
+      ctx={point,normal:outward,z0},pose=paneLeafPose(p,ctx,state),old=paneLeafPose(p,ctx,prev),
+      tone=state.status==='invalid'||state.status==='unbound'?'#ff5368':'#365a73',
+      description=state.status==='unbound'?'Flügelkontakt nicht zugeordnet':state.status==='invalid'?'Flügelzustand offline / ungültig':state.status==='unknown'?'Flügelzustand unbekannt':state.open?(pose.reference?'Offen · Dreh-/Kippstellung unbekannt':'Offen · schematisch'):'Geschlossen',
+      leafAttrs=attrs+' data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" data-contact-leaf="'+(pose.reference?'unknown':state.open?'open':'closed')+'"'+(state.alert?' data-component-status="'+state.status+'"':'');
+    add(pose.points,col,tone,leafAttrs+(selection.pane===undefined||selection.pane===i?pulse('glass'):''),.10,.96,{label:description,frames:!options.reducedMotion&&state.status==='valid'&&prev.status==='valid'&&state.open!==prev.open&&!pose.reference&&!old.reference?[old.points,pose.points]:null});
+   }else drawAdd(shape,col,"#365a73",attrs+(selection.pane===undefined||selection.pane===i?pulse("glass"):''),.10,.96);if(part==="spacer"&&(selection.pane===undefined||selection.pane===i))drawAdd(shape,"none","#ffe18e",attrC+' data-part="spacer"'+pulse("spacer"),.12,1);if(op&&op!=='unknown'&&!options.dashboard&&(!p.leaf||options.live==null)){const x=p.left,z=p.bottom,ww=p.width,hh=p.height,mark=(u,v)=>[...point(x+ww*u),z0+z+hh*v],a=mark(.12,.12),b=mark(.88,.88),d=mark(.12,.88),e=mark(.88,.12),ml=mark(.12,.5),mr=mark(.88,.5),mt=mark(.5,.88);const seg=(A,B)=>{const axis=tangent(w),dx=(B[0]-A[0])*axis[0]+(B[1]-A[1])*axis[1],dz=B[2]-A[2],len=Math.hypot(dx,dz),thick=Math.min(.012,ww*.025,hh*.025);if(len<.001)return;const ox=-dz/len*thick/2,oz=dx/len*thick/2,off=(q,s)=>[q[0]+axis[0]*ox*s,q[1]+axis[1]*ox*s,q[2]+oz*s];drawAdd([off(A,1),off(B,1),off(B,-1),off(A,-1)],'#eaf8ff','#304b60',attrs,.18,1);};if(op==='fixed'){seg(a,b);seg(d,e);}if(op==='turnLeft'||op==='tiltTurnLeft'){seg(e,ml);seg(b,ml);}if(op==='turnRight'||op==='tiltTurnRight'){seg(a,mr);seg(d,mr);}if(op==='tilt'||op.startsWith('tiltTurn')){seg(a,mt);seg(e,mt);}}}
  }else{
  const f=windowGeometry(c),reverse=cross(tangent(w),normal(w))>0,ga=a2.map((v,i)=>v+tangent(w)[i]*(reverse?f.right:f.left)),gb=b2.map((v,i)=>v-tangent(w)[i]*(reverse?f.left:f.right)),gz0=z0+f.bottom,gz1=z1-f.top;
  const frame=(p,q,lo,hi)=>{if(hi-lo>1e-9&&Math.hypot(q[0]-p[0],q[1]-p[1])>1e-9)drawAdd([[...p,lo],[...q,lo],[...q,hi],[...p,hi]],'#d9e3e7',active?'#ffffff':'#40657a',attrC+' data-part="frame"'+pulse('frame'),.08,1);};
@@ -1521,5 +1632,5 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
    // The live ventilation label is a spatial annotation, not an always-visible HUD. Hide it when its anchor lies behind an opaque face.
  for(const a of spatialLabels){const [x,y,z]=a.p,probe=[[x-1,y-1,z],[x+1,y-1,z],[x+1,y+1,z],[x-1,y+1,z]];if(!walls.some(w=>occlusionIso(probe,w.pp).length>2))labels.push(a.html);}
  const allpts=all.flatMap(a=>a.pp),minx=allpts.length?Math.min(...allpts.map(x=>x[0]))-45:-300,maxx=allpts.length?Math.max(...allpts.map(x=>x[0]))+45:300,miny=allpts.length?Math.min(...allpts.map(x=>x[1]))-45:-200,maxy=allpts.length?Math.max(...allpts.map(x=>x[1]))+65:200;return {viewBox:[minx,miny,maxx-minx,maxy-miny].join(' '),body:(defs.length?'<defs>'+defs.join('')+'</defs>':'')+[...all.filter(a=>a.baseFloor),...all.filter(a=>!a.baseFloor&&!a.opening&&!a.radiator),...masked].map(a=>a.html).join('')+labels.join('')+heatFlowOverlay(model,result,selection,options,project)};}
- return {UNDERLAY_MAX,UNDERLAY_SIDE,jpegDimensions,validateUnderlay,underlayWorld,underlayPixel,underlayBounds,calibrateUnderlay,validateComponentLive,componentLiveState,heatOpening,shutterVariants,exteriorShutter,setShutterVariant,shutterVisualDepth,airColor,radiatorCatalog,radiatorCatalogSource,radiatorReference,applyRadiatorReference,radiatorPower,validateHeating,parseValveCurve,valveMatch,valveCatalog,catalogValve,valveCatalogMatch,valveCatalogPressure,eclipseValve,eclipseValveSource,hydraulicDesign,heatCurve,requiredProjectVersion,upgradeProjectVersion,thermalZoneTypes,thermalZone,thermalZoneUses,assertThermalAreas,assertThermalAreaEdits,patchCoverage,wallAngle,wallMeasurements,setWallConstraint,setComponentConstraint,assertGeometryLock,assertConstraints,checkWallMove,constrainedWallMove,resizeWall,round,gridRound,normal,tangent,axisNormal,wallOffset,roomsOverlap,translateRoom,roomPlacementValid,roomConnections,snapRoom,attachRoomAtWall,applyRoomConnection,validPoints,editPolygon,polygonize,applyGeometry,appendRoomPart,carveZone,zoneFillTargets,removeZone,snapZonePlacement,createPhysicalGap,setWallProperty,wallGroup,wallGroupMembers,assertWallGroups,addWallGroup,assignWallGroup,updateWallGroup,removeWallGroup,clamp,fmt,esc,uid,types,sides,colors,zoneTypes,zoneKind,isSpecial,zoneLabel,freshRoom,freshZone,specialOverlap,initial,geometry,roomLabelAnchor,position,wallProps,wallContacts,alignedWalls,wallSections,sameRoomAlignment,snapWall,openingGroup,centerComponents,wallDistributionGroups,distributeWallComponents,windowGroupSpan,resizeWindowGroup,setGroupWidthConstraint,movementGroup,assertGroupMetadata,linkComponents,setGroupLocked,unlinkComponent,cleanGroup,enableAutoGroup,assertComponentEdits,assertJunctionEdits,wallJunctions,radiatorFootprint,radiatorCollision,radiatorOffsetIntervals,assertRadiatorEdits,offsetMembers,windowGeometry,windowOperations,setWindowWings,windowVisualPanes,adoptWingPanes,mirrorDoor,doorMountInfo,setDoorMount,setWindowFrame,setWindowGlass,setWindowGlassEqual,windowBreakdown,opaquePane,setWindowPaneMaterial,validateOpeningThermal,setWindowPanes,enableWindowPanes,disableWindowPanes,splitWindowPane,windowMullions,moveWindowMullion,resizeWindowPanes,shutterBreakdown,setShutterThermal,enableShutterThermal,disableShutterThermal,fitShutterAbove,uw,calc,modelBounds,closestWall,addComponent,componentGaps,adjacentDimensions,snapOffset,moveWall:constrainedWallMove,planSVG,isoSVG,heatFlowArrows,projectIso,isoPitch,roomPitch,occlusionIso,validateVentilation,ventilationDetails};
+ return {UNDERLAY_MAX,UNDERLAY_SIDE,jpegDimensions,validateUnderlay,underlayWorld,underlayPixel,underlayBounds,calibrateUnderlay,validateComponentLive,componentLiveState,heatOpening,shutterVariants,exteriorShutter,setShutterVariant,shutterVisualDepth,airColor,radiatorCatalog,radiatorCatalogSource,radiatorReference,applyRadiatorReference,radiatorPower,validateHeating,parseValveCurve,valveMatch,valveCatalog,catalogValve,valveCatalogMatch,valveCatalogPressure,eclipseValve,eclipseValveSource,hydraulicDesign,heatCurve,requiredProjectVersion,upgradeProjectVersion,thermalZoneTypes,thermalZone,thermalZoneUses,assertThermalAreas,assertThermalAreaEdits,patchCoverage,wallAngle,wallMeasurements,setWallConstraint,setComponentConstraint,assertGeometryLock,assertConstraints,checkWallMove,constrainedWallMove,resizeWall,round,gridRound,normal,tangent,axisNormal,wallOffset,roomsOverlap,translateRoom,roomPlacementValid,roomConnections,snapRoom,attachRoomAtWall,applyRoomConnection,validPoints,editPolygon,polygonize,applyGeometry,appendRoomPart,carveZone,zoneFillTargets,removeZone,snapZonePlacement,createPhysicalGap,setWallProperty,wallGroup,wallGroupMembers,assertWallGroups,addWallGroup,assignWallGroup,updateWallGroup,removeWallGroup,clamp,fmt,esc,uid,types,sides,colors,zoneTypes,zoneKind,isSpecial,zoneLabel,freshRoom,freshZone,specialOverlap,initial,geometry,roomLabelAnchor,position,wallProps,wallContacts,alignedWalls,wallSections,sameRoomAlignment,snapWall,openingGroup,centerComponents,wallDistributionGroups,distributeWallComponents,windowGroupSpan,resizeWindowGroup,setGroupWidthConstraint,movementGroup,assertGroupMetadata,linkComponents,setGroupLocked,unlinkComponent,cleanGroup,enableAutoGroup,assertComponentEdits,assertJunctionEdits,wallJunctions,radiatorFootprint,radiatorCollision,radiatorOffsetIntervals,assertRadiatorEdits,offsetMembers,windowGeometry,windowOperations,setWindowWings,windowVisualPanes,adoptWingPanes,mirrorDoor,doorMountInfo,setDoorMount,setWindowFrame,setWindowGlass,setWindowGlassEqual,windowBreakdown,opaquePane,validatePaneLeaves,usesIndependentLeaves,leafState,paneLeafPose,setPaneLeaf,hasPaneLeaves,setWindowPaneMaterial,validateOpeningThermal,setWindowPanes,enableWindowPanes,disableWindowPanes,splitWindowPane,windowAutoBar,windowMullions,moveWindowMullion,editPaneDimension,resizeWindowPanes,shutterBreakdown,setShutterThermal,enableShutterThermal,disableShutterThermal,fitShutterAbove,uw,calc,modelBounds,closestWall,addComponent,componentGaps,adjacentDimensions,snapOffset,moveWall:constrainedWallMove,planSVG,isoSVG,heatFlowArrows,projectIso,isoPitch,roomPitch,occlusionIso,validateVentilation,ventilationDetails};
 })();

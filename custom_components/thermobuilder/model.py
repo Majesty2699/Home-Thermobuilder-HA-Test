@@ -160,7 +160,7 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
     if "underlay" in m:validate_underlay(m["underlay"])
     if "geometryOnly" in m and not isinstance(m["geometryOnly"],bool):
@@ -201,7 +201,7 @@ def validate(m):
                 num(w,"thickness",.01,3)
             if not isinstance(w.get("boundary"),str):raise ValueError("Invalid wall boundary")
     roomids=set(seen)
-    if m["version"] not in (2,3,4,5,6,7,8) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
+    if m["version"] not in (2,3,4,5,6,7,8,9) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
     for r in rooms:
         if r.get("kind","heated") not in ("heated","shaft","chimney"):raise ValueError("Invalid zone type")
         if "zoneTempConfirmed" in r and not isinstance(r["zoneTempConfirmed"],bool):raise ValueError("Invalid reference confirmation")
@@ -223,6 +223,9 @@ def validate(m):
         for k,hi in [("glassW",100),("glassH",100),("glassLeft",100),("glassBottom",100),("ug",20),("uf",20),("psi",5)]:
             if k in c:num(c,k,0,hi)
         validate_opening_thermal(c)
+        validate_pane_leaves(c)
+        if m["version"]<9 and uses_independent_leaves({"components":[c]}):
+            raise ValueError("Independent facade leaves require model format 9")
         if m["version"]<7 and any(p.get("kind")=="panel" for p in c.get("panes",[])):
             raise ValueError("Opaque panel data requires model format 7")
         if m["version"]<8 and "doorMount" in c:
@@ -375,6 +378,28 @@ def geometry(r):
 def heat_opening(c):
     return c["type"] not in ("radiator","ventilation") and not (c["type"]=="shutter" and c.get("shutterVariant")=="vorbau")
 
+
+OPERATIONS={"turnLeft","turnRight","tilt","tiltTurnLeft","tiltTurnRight"}
+
+def validate_pane_leaves(c):
+    ids=set()
+    contacts={c["contactSensor"]} if c.get("contactSensor") else set()
+    for p in c.get("panes",[]):
+        if "leaf" not in p:
+            continue
+        l=p["leaf"]
+        if c.get("type") not in ("window","balcony") or p.get("kind")=="panel" or not isinstance(l,dict) or set(l)-{"id","operation","direction","contactSensor","role"}:
+            raise ValueError("Invalid facade leaf")
+        ident,op,direction,sensor=(l.get(k) for k in ("id","operation","direction","contactSensor"))
+        if not isinstance(ident,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",ident) or ident in ("__proto__","prototype","constructor") or ident in ids or not isinstance(op,str) or op not in OPERATIONS or ("role" in l and l["role"] not in ("window","door")) or (l.get("role")=="door" and op not in ("turnLeft","turnRight")) or direction not in ("inward","outward") or not isinstance(sensor,str) or sensor and (len(sensor)>255 or not re.fullmatch(r"binary_sensor\.[a-z0-9_]+",sensor) or sensor in contacts):
+            raise ValueError("Invalid or duplicate facade leaf")
+        ids.add(ident)
+        if sensor:
+            contacts.add(sensor)
+    return True
+
+def uses_independent_leaves(model):
+    return any("leaf" in p for c in model.get("components",[]) for p in c.get("panes",[]))
 
 def validate_opening_thermal(c):
     if "windowWings" in c:

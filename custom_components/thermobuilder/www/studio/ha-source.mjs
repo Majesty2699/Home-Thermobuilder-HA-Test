@@ -1,6 +1,7 @@
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.32';
-import {stateLabel,energyCounters} from './insights.mjs?v=1.1.32';
-import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.32';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.33';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.33';
+import {stateLabel,energyCounters} from './insights.mjs?v=1.1.33';
+import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.33';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
@@ -21,7 +22,7 @@ function mapping(m,x) {
  const roomList=[...arr(m?.rooms,200),...arr(m?.thermalZones,200).filter(r=>r?.mode==='sensor')].filter(r=>roomKey(r?.id));
  const outside=pick(m?.outsideSensor,temperatureDomains);
  const rooms=roomList.map(r=>({id:r.id,sensor:pick(r.sensor,temperatureDomains),thermostat:pick(r.thermostat,temperatureDomains),target:pick(r.targetSensor||((r.thermostat||'').startsWith?.('climate.')?r.thermostat:null),temperatureDomains),humidity:pick(r.humiditySensor,['sensor']),co2:pick(own(x?.co2,r.id),['sensor'])}));
- const components=arr(m?.components,800).filter(c=>roomKey(c?.id)&&['window','balcony','door','ventilation'].includes(c.type)).map(c=>c.type==='ventilation'?{id:c.id,type:c.type,room:roomKey(c.room)?c.room:null,label:safeText(c.name,null),run:pick(c.ventStatus,['fan','switch','binary_sensor']),dir:pick(c.ventDirectionSensor,['sensor']),dirMapped:!!c.ventDirectionSensor,defaultDir:['supply','exhaust'].includes(c.ventDirection)?c.ventDirection:null,temp:pick(c.ventTempSensor,temperatureDomains)}:{id:c.id,type:c.type,room:roomKey(c.room)?c.room:null,label:safeText(c.name,null),contact:pick(c.contactSensor,['binary_sensor'])});
+ const components=arr(m?.components,800).filter(c=>roomKey(c?.id)&&['window','balcony','door','ventilation'].includes(c.type)).map(c=>c.type==='ventilation'?{id:c.id,type:c.type,room:roomKey(c.room)?c.room:null,label:safeText(c.name,null),run:pick(c.ventStatus,['fan','switch','binary_sensor']),dir:pick(c.ventDirectionSensor,['sensor']),dirMapped:!!c.ventDirectionSensor,defaultDir:['supply','exhaust'].includes(c.ventDirection)?c.ventDirection:null,temp:pick(c.ventTempSensor,temperatureDomains)}:{id:c.id,type:c.type,room:roomKey(c.room)?c.room:null,label:safeText(c.name,null),contact:pick(c.contactSensor,['binary_sensor']),leaves:configuredLeafContacts(c).map(l=>({id:l.id,entity:pick(l.entity,['binary_sensor'])}))});
  const energy=Object.fromEntries(energyKeys.map(k=>[k,pick(own(x?.energy,k),['sensor'])]));
  const counters=Object.fromEntries(Object.keys(energyCounters).map(k=>[k,pick(own(x?.energyCounters,k),['sensor'])]));
  const selectedCounters=Object.values(counters).filter(Boolean);if(new Set(selectedCounters).size!==selectedCounters.length)throw new RangeError('Energy counter cannot be assigned twice');
@@ -63,7 +64,7 @@ function described(record,kind){
 }
 function recordedEvents(lists,map,start,end){
  const watch=new Map(),add=(id,kind,label,room=null)=>{if(id&&!watch.has(id))watch.set(id,{kind,label:String(label).slice(0,115),room});};
- for(const c of map.components){const name={window:'Fenster',door:'Tür',balcony:'Balkontür',ventilation:'Lüftung'}[c.type];add(c.contact??c.run,c.type==='ventilation'?'fan':c.type,c.label??name,c.room);}
+ for(const c of map.components){const name={window:'Fenster',door:'Tür',balcony:'Balkontür',ventilation:'Lüftung'}[c.type];add(c.contact??c.run,c.type==='ventilation'?'fan':c.type,c.label??name,c.room);for(const [i,l] of (c.leaves??[]).entries())add(l.entity,c.type,(c.label??name)+' · Flügel '+(i+1),c.room);}
  for(const d of map.devices)add(d.id,d.kind,d.label,d.room);
  for(const r of map.rooms){add(r.thermostat,r.thermostat?.startsWith('climate.')?'climate':'sensor','Thermostat',r.id);add(r.sensor,'sensor','Raumtemperatursensor',r.id);add(r.target,'sensor','Sollwertsensor',r.id);add(r.humidity,'sensor','Feuchtesensor',r.id);add(r.co2,'sensor','CO₂-Sensor',r.id);}
  add(map.outside,'sensor','Außentemperatursensor');add(map.weather,'weather','Wetter');add(map.sun,'sun','Sonne');
@@ -87,7 +88,7 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  const binary=id=>{const s=r(id);return available(s)&&['on','off'].includes(s.state)?s.state==='on':null;};
  const status=(id,v)=>!id?'unbound':v===null?'invalid':'valid';
  for(const c of map.components){
-   if(c.type!=='ventilation'){const v=binary(c.contact);live.components[c.id]={status:status(c.contact,v),open:v};continue;}
+   if(c.type!=='ventilation'){const v=binary(c.contact);const leaves=Object.fromEntries((c.leaves??[]).map(l=>{const open=binary(l.entity);return [l.id,{status:status(l.entity,open),open}];}));live.components[c.id]={status:status(c.contact,v),open:v,...(Object.keys(leaves).length?{leaves}:{})};continue;}
    const running=binary(c.run),ds=r(c.dir),direction=c.dirMapped?(available(ds)&&['supply','exhaust'].includes(ds.state)?ds.state:null):c.defaultDir;
    const temperatureValue=temperature(c.temp),tempStatus=status(c.temp,temperatureValue);
    const st=status(c.run,running)!=='valid'?status(c.run,running):(c.dirMapped&&!direction)||tempStatus==='invalid'?'invalid':'valid';

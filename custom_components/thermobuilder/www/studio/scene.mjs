@@ -1,6 +1,7 @@
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.32';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.32';
-import {activityMetric} from './insights.mjs?v=1.1.32';
+import {leafState} from './pane-leaf.mjs?v=1.1.33';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.33';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.33';
+import {activityMetric} from './insights.mjs?v=1.1.33';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -27,6 +28,11 @@ const componentState=(c,snapshot,key)=>{
  if(v?.status==='unbound'||(!bound&&!v))return {status:'unbound'};
  return {status:'invalid'};
 };
+const openingStates=(c,snapshot)=>{
+ const leaves=(c.panes??[]).filter(p=>p.leaf);
+ if(!leaves.length)return [componentState(c,snapshot,'contactSensor')];
+ return leaves.map(p=>{const state=leafState(p,snapshot.live?.components?.[c.id]?.leaves);return {status:state.status==='unknown'?'invalid':state.status,value:state.open};});
+};
 const additional=(snapshot,id,kinds,exclude=new Set())=>(snapshot.devices??[]).filter(d=>d.room===id&&kinds.includes(d.kind)&&!exclude.has(d.id));
 function lightMetric(snapshot,id){
  const lights=additional(snapshot,id,['light']),known=lights.filter(d=>validState(d.state,['on','off'])),bad=lights.length-known.length,on=known.filter(d=>d.state==='on'),levels=on.map(d=>d.brightness).filter(v=>finite(v)&&v>=0&&v<=100);
@@ -34,8 +40,8 @@ function lightMetric(snapshot,id){
  return {status:bad?'invalid':'valid',value:on.length,text:on.length+'/'+known.length+' Licht an'+(levels.length?' · Ø '+fmt(levels.reduce((a,b)=>a+b,0)/levels.length)+' % Helligkeit':'')+(bad?' · '+bad+' unbekannt':''),color:bad?colors.invalid:on.length?tones.light:tones.idle};
 }
 function openingMetric(snapshot,id,model){
- const comps=(model.components??[]).filter(c=>c.room===id&&['window','door','balcony'].includes(c.type)),exclude=new Set(comps.flatMap(c=>[c.id,c.contactSensor]).filter(Boolean));
- const contacts=[...comps.map(c=>componentState(c,snapshot,'contactSensor')),...additional(snapshot,id,['window','door','contact'],exclude).map(d=>validState(d.state,['on','off'])?{status:'valid',value:d.state==='on'}:{status:'invalid'})];
+ const comps=(model.components??[]).filter(c=>c.room===id&&['window','door','balcony'].includes(c.type)),exclude=new Set(comps.flatMap(c=>[c.id,c.contactSensor,...(c.panes??[]).map(p=>p.leaf?.contactSensor)]).filter(Boolean));
+ const contacts=[...comps.flatMap(c=>openingStates(c,snapshot)),...additional(snapshot,id,['window','door','contact'],exclude).map(d=>validState(d.state,['on','off'])?{status:'valid',value:d.state==='on'}:{status:'invalid'})];
  const covers=additional(snapshot,id,['cover']).map(d=>validState(d.state,['open','closed','opening','closing','stopped'])?{status:'valid',value:d.state,position:finite(d.position)&&d.position>=0&&d.position<=100?d.position:null}:{status:'invalid'});
  const all=[...contacts,...covers],counts=countStatus(all.map(d=>d.status));if(!all.length)return fallbackMetric(false,false,'Nicht verknüpft');if(!counts.valid)return fallbackMetric(counts.invalid,counts.invalid,counts.invalid?'Öffnungszustand unbekannt':'Nicht verknüpft');
  const open=contacts.filter(d=>d.status==='valid'&&d.value).length,coverOpen=covers.filter(d=>d.status==='valid'&&(finite(d.position)?d.position>0:d.value==='open')).length,moving=covers.filter(d=>['opening','closing'].includes(d.value)).length,unknownPosition=covers.filter(d=>d.status==='valid'&&!finite(d.position)&&d.value==='stopped').length,positions=covers.map(d=>d.position).filter(finite);
@@ -59,7 +65,7 @@ function sensorMetric(row,snapshot,model){
  if(r.thermostat||comps.some(c=>c.type==='radiator'))states.push(reading(l.thermostats?.[id],r.thermostat,s.thermostats,-50,80).status);
  if(r.targetSensor||r.thermostat)states.push(reading(l.targets?.[id],r.targetSensor||r.thermostat,s.targets,0,80).status);
  if(Object.hasOwn(snapshot.co2??{},id)){const c=snapshot.co2[id];states.push(reading(typeof c==='object'?c?.value:c,true,typeof c==='object'?c:null,250,100000).status);}
- for(const c of comps){if(['window','door','balcony'].includes(c.type))states.push(componentState(c,snapshot,'contactSensor').status);if(c.type==='ventilation')states.push(componentState(c,snapshot,'ventStatus').status);}
+ for(const c of comps){if(['window','door','balcony'].includes(c.type))states.push(...openingStates(c,snapshot).map(s=>s.status));if(c.type==='ventilation')states.push(componentState(c,snapshot,'ventStatus').status);}
  const exclude=new Set(comps.flatMap(c=>[c.id,c.contactSensor,c.ventStatus]).filter(Boolean));if(r.thermostat)exclude.add(r.thermostat);
  for(const d of additional(snapshot,id,['light','cover','fan','switch','sensor','binary_sensor','window','door','contact','climate'],exclude))states.push(d.state==null||['unknown','unavailable','offline'].includes(d.state)?'invalid':'valid');
  for(const d of (snapshot.energyConsumers??[]).filter(d=>d.room===id)){if(d.powerEntity)states.push(finite(d.powerW)?'valid':'invalid');if(d.counter)states.push(finite(d.counter.value)?'valid':'invalid');}
@@ -150,7 +156,16 @@ function anchor(row){
 export function deviceAlert(bound,reading,live){return !bound?'unbound':live&&reading?.status==='invalid'?'offline':null;}
 const alertText=a=>a==='unbound'?'Sensor zuordnen':'Gerät offline / ungültig';
 export function contactAlerts(model,snapshot,core,live,selectedRoom=null){
- return (model.components??[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)&&(!selectedRoom||c.room===selectedRoom)).flatMap(c=>{const state=deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live);if(!state)return [];const r=model.rooms.find(r=>r.id===c.room),w=r&&core.geometry(r).walls.find(w=>w.id===c.wall);if(!w)return [];const p=core.position(w,c.offset+c.width/2);return [{id:'sensor-'+c.id,room:r.id,marker:true,deviceAlert:state,color:'#ff5368',name:alertText(state),title:(core.types[c.type]?.label||c.type)+' · '+alertText(state),position:[...p,Math.min(r.h,c.sill+c.height/2)]}];});
+ return (model.components??[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)&&(!selectedRoom||c.room===selectedRoom)).flatMap(c=>{
+  const r=model.rooms.find(r=>r.id===c.room),w=r&&core.geometry(r).walls.find(w=>w.id===c.wall);if(!w)return [];
+  const leaves=(c.panes??[]).filter(p=>p.leaf);
+  const items=leaves.length?leaves.map(p=>{
+   const reading=snapshot?.live?.components?.[c.id]?.leaves?.[p.leaf.id];
+   const state=deviceAlert(p.leaf.contactSensor,reading,live),t=core.tangent(w),n=core.normal(w),reverse=t[0]*n[1]-t[1]*n[0]>0,x=p.left+p.width/2;
+   return {id:'sensor-'+c.id+'-'+p.leaf.id,state,offset:c.offset+(reverse?c.width-x:x),z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel'};
+  }):[{id:'sensor-'+c.id,state:deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live),offset:c.offset+c.width/2,z:c.sill+c.height/2,label:core.types[c.type]?.label||c.type}];
+  return items.filter(q=>q.state).map(q=>({id:q.id,room:r.id,marker:true,deviceAlert:q.state,color:'#ff5368',name:alertText(q.state),title:q.label+' · '+alertText(q.state),position:[...core.position(w,q.offset),Math.min(r.h,q.z)]}));
+ });
 }
 /** Create a responsive 3D viewport with a functional local SVG fallback. No HA write APIs. */
 export function createStudioScene({host,fallback,core,roomActivation='single',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onError=()=>{},rendererFactory=null}={}){
@@ -185,7 +200,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   function labels(metrics){return rows().filter(row=>!core.isSpecial(row.r)).map(row=>{
     const m=metrics.get(String(row.r.id)),alert=current.alertsEnabled?deviceAlert(row.r.sensor,current.snapshot?.live?.status?.rooms?.[row.r.id]?.temps,current.radiatorLive):null;return {id:String(row.r.id),name:[alert?alertText(alert):compactMetric(m,current.overlay),row.r.name].filter(Boolean).join(' · '),title:[row.r.name,alert?'Raumtemperatur: '+alertText(alert):m?.text].filter(Boolean).join(' · '),position:anchor(row),...(alert?{room:String(row.r.id),marker:true,deviceAlert:alert,color:'#ff5368'}:{})};
   });}
-  function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,heat:current.overlay==='heat',arrows:current.overlay==='heat',live:current.snapshot?.live??{},studioThermostats:Object.fromEntries(Object.entries(current.radiatorBindings??{}).map(([id,b])=>[id,{climate:b.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null}])),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
+  function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,heat:current.overlay==='heat',arrows:current.overlay==='heat',live:current.snapshot?.live??{},previousLive:current.coverPrior?.live,studioThermostats:Object.fromEntries(Object.entries(current.radiatorBindings??{}).map(([id,b])=>[id,{climate:b.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null}])),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
   function surfaces(){
     const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights();
     core.isoSVG(current.model,current.result,{component:current.selectedComponent}, {...options(),onSurface:s=>{
@@ -302,7 +317,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.32')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.33')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});

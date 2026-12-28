@@ -1,4 +1,4 @@
-import {energyCounters as counterTypes} from './insights.mjs?v=1.1.32';
+import {energyCounters as counterTypes} from './insights.mjs?v=1.1.33';
 // Independent, read-only timeline. No network, HA calls, or storage.
 export const DAY_MS=86_400_000, MAX_GAP_MS=15*60_000;
 const maxFrames=2880, maxBytes=8*1024*1024;
@@ -16,7 +16,7 @@ const status=v=>choice(v,['valid','invalid','unbound','unknown','unavailable']);
 const scalar=v=>v===undefined||v===null?null:typeof v==='string'?str(v):typeof v==='boolean'?v:num(v,-1e9,1e9);
 const timeOfDay=v=>{if(v==null)return null;if(typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('Invalid schedule time');return v;};
 function reading(v){v=rec(v,'Status');const out={status:status(v.status),reason:str(v.reason,180),value:scalar(v.value)};return out;}
-function component(v){v=rec(v,'Component');return {status:status(v.status),reason:str(v.reason,180),open:bool(v.open),running:bool(v.running),direction:choice(v.direction,['supply','exhaust']),temperature:temp(v.temperature),tempStatus:status(v.tempStatus)};}
+function component(v){v=rec(v,'Component');return {status:status(v.status),reason:str(v.reason,180),open:bool(v.open),running:bool(v.running),direction:choice(v.direction,['supply','exhaust']),temperature:temp(v.temperature),tempStatus:status(v.tempStatus),...(v.leaves!=null?{leaves:map(v.leaves,q=>{q=rec(q,'Leaf reading');const st=status(q.status),open=bool(q.open);if(st==='valid'&&open===null||st!=='valid'&&open!==null)throw Error('Invalid leaf reading');return {status:st,open};},24)}:{})};}
 function radiatorReading(v){
  v=rec(v,'Radiator reading');const allowed=['climate','temperature','valvePosition','supply','return','flowRate'];if(Object.keys(v).some(k=>!allowed.includes(k)))throw Error('Unknown radiator reading');
  const reading=(q,min,max)=>{q=rec(q,'Radiator sensor');const st=choice(q.status,['valid','invalid','unbound']);const value=num(q.value,min,max);if(value!==null&&st!=='valid')throw Error('Invalid radiator reading status');return {status:st??'unbound',value};};
