@@ -20,6 +20,7 @@ from homeassistant.loader import async_get_integration
 from .model import validate, calculate
 from .live_data import gather
 from .resource_maintenance import ResourceMaintenance
+from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES
 
 DOMAIN = "thermobuilder"
 STATIC_URL = "/thermobuilder-assets"
@@ -31,6 +32,8 @@ class Runtime:
     def __init__(self, hass, entry):
         self.hass = hass
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}", private=True)
+        self.studio_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.studio", private=True)
+        self.studio_profiles = {}
         self.model = None
         self.revision = 0
         self.frontend_script_url: str | None = None
@@ -60,6 +63,8 @@ async def async_setup(hass: HomeAssistant, config):
     ])
     websocket_api.async_register_command(hass, ws_get)
     websocket_api.async_register_command(hass, ws_save)
+    websocket_api.async_register_command(hass, ws_studio_get)
+    websocket_api.async_register_command(hass, ws_studio_save)
     return True
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
@@ -76,6 +81,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     if stored:
         runtime.model = validate(stored["model"])
         runtime.revision = int(stored["revision"])
+    runtime.studio_profiles = load_profiles(await runtime.studio_store.async_load())
     entry.runtime_data = runtime
     entries[entry.entry_id] = runtime
     await runtime.coordinator.async_config_entry_first_refresh()
@@ -146,3 +152,59 @@ async def ws_save(hass, connection, msg):
         runtime.model, runtime.revision = model, revision
     connection.send_result(msg["id"], {"revision": revision})
     await runtime.coordinator.async_request_refresh()
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/get_studio_bindings"})
+@websocket_api.async_response
+async def ws_studio_get(hass, connection, msg):
+    runtime = get_runtime(hass)
+    if runtime is None or runtime.model is None:
+        connection.send_error(msg["id"], "not_loaded", "Kein gespeicherter Grundriss")
+        return
+    async with runtime.lock:
+        scope = project_scope(runtime.model)
+        profile = runtime.studio_profiles.get(scope)
+        try:
+            bindings = validate_bindings(profile["bindings"], runtime.model, strict_locations=False) if profile else None
+        except (ValueError, TypeError, KeyError):
+            connection.send_error(msg["id"], "invalid_profile", "Gespeichertes Zuordnungsprofil ist ungültig")
+            return
+        connection.send_result(msg["id"], {"model_revision": runtime.revision,
+                                            "profile_revision": profile["revision"] if profile else 0,
+                                            "bindings": bindings})
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/save_studio_bindings",
+                                  probatio.Required("model_revision"): int,
+                                  probatio.Required("profile_revision"): int,
+                                  probatio.Required("bindings"): dict})
+@websocket_api.async_response
+async def ws_studio_save(hass, connection, msg):
+    runtime = get_runtime(hass)
+    if runtime is None or runtime.model is None:
+        connection.send_error(msg["id"], "not_loaded", "Kein gespeicherter Grundriss")
+        return
+    async with runtime.lock:
+        if msg["model_revision"] != runtime.revision:
+            connection.send_error(msg["id"], "conflict", "Grundriss wurde in einem anderen Fenster geändert. Studio neu laden.")
+            return
+        scope = project_scope(runtime.model)
+        previous = runtime.studio_profiles.get(scope)
+        current_revision = previous["revision"] if previous else 0
+        if msg["profile_revision"] != current_revision:
+            connection.send_error(msg["id"], "conflict", "Zuordnungen wurden in einem anderen Fenster geändert. Studio neu laden.")
+            return
+        if previous is None and len(runtime.studio_profiles) >= MAX_PROFILES:
+            connection.send_error(msg["id"], "profile_limit", "Profilgrenze erreicht; keine bestehenden Zuordnungen überschrieben.")
+            return
+        try:
+            bindings = validate_bindings(msg["bindings"], runtime.model)
+        except (ValueError, TypeError, KeyError) as error:
+            connection.send_error(msg["id"], "invalid_bindings", str(error))
+            return
+        revision = current_revision + 1
+        updated = {**runtime.studio_profiles, scope: {"revision": revision, "bindings": bindings}}
+        await runtime.studio_store.async_save({"profiles": updated})
+        runtime.studio_profiles = updated
+        connection.send_result(msg["id"], {"model_revision": runtime.revision,
+                                            "profile_revision": revision, "bindings": bindings})

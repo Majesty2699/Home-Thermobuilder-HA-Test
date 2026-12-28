@@ -1,0 +1,240 @@
+"""Private, explicitly saved HA monitoring bindings. No device commands."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+
+ROOM_ID = re.compile(r"[A-Za-z0-9_-]{1,80}\Z")
+ENTITY_ID = re.compile(r"[a-z_]+\.[a-z0-9_]+\Z")
+DISALLOWED = {"__proto__", "constructor", "prototype"}
+POWER = {"solarW", "gridW", "batteryW", "houseW", "priceEurKWh"}
+ENERGY = {"solarKWh", "houseKWh", "gridImportKWh", "gridExportKWh", "batteryChargeKWh", "batteryDischargeKWh"}
+DEVICE_DOMAINS = {"light": "light", "cover": "cover", "climate": "climate", "fan": "fan", "switch": "switch",
+                  "window": "binary_sensor", "door": "binary_sensor", "contact": "binary_sensor",
+                  "sensor": "sensor", "binary_sensor": "binary_sensor"}
+MAX_PROFILES = 8
+
+def project_scope(model):
+    """Stable for edits to measurements, exact room identity and project name."""
+    if not isinstance(model, dict) or not isinstance(model.get("rooms"), list):
+        raise ValueError("Kein gespeicherter Grundriss")
+    ids = sorted(r["id"] for r in model["rooms"])
+    return hashlib.sha256(json.dumps([model.get("name", ""), ids], ensure_ascii=False,
+                                     separators=(",", ":")).encode("utf-8")).hexdigest()
+
+MARKER_KINDS = {"light", "sensor", "switch", "fan", "cover", "window", "door", "climate", "consumer"}
+
+def marker_position(room, cm):
+    if not isinstance(cm, list) or len(cm) != 3 or any(type(v) is not int or v < 0 or v > 100000 for v in cm):
+        raise ValueError("Ungültige Geräteposition: ganzzahlige Zentimeter erforderlich")
+    if type(room.get("h")) not in (int, float) or cm[2] > room["h"] * 100 + 1e-7:
+        return False
+    points = room.get("points")
+    rects = room.get("rects", [])
+    source = points if points else rects
+    if not source:
+        return False
+    x = min(p[0] for p in source) + cm[0] / 100
+    y = min(p[1] for p in source) + cm[1] / 100
+    eps = 1e-7
+    if not points:
+        return any(rx-eps <= x <= rx+w+eps and ry-eps <= y <= ry+h+eps for rx,ry,w,h in rects)
+    inside = False
+    for i, (bx, by) in enumerate(points):
+        ax, ay = points[i-1]
+        cross = (x-ax)*(by-ay) - (y-ay)*(bx-ax)
+        if abs(cross) < eps and min(ax,bx)-eps <= x <= max(ax,bx)+eps and min(ay,by)-eps <= y <= max(ay,by)+eps:
+            return True
+        if (ay > y) != (by > y) and x < (bx-ax)*(y-ay)/(by-ay)+ax:
+            inside = not inside
+    return inside
+
+def cover_members(model, rid, ids):
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 16 or any(not isinstance(i, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", i) for i in ids) or len(set(ids)) != len(ids):
+        return None
+    components = {c.get("id"): c for c in model.get("components", []) if c.get("room") == rid and c.get("type") in ("window", "balcony")}
+    members = [components.get(i) for i in ids]
+    if any(c is None or any(type(c.get(k)) not in (int, float) or not math.isfinite(c[k]) for k in ("sill", "height", "width", "offset")) or c["height"] <= 0 or c["width"] <= 0 for c in members):
+        return None
+    first = members[0]
+    top = first["sill"] + first["height"]
+    if len(members) > 1 and (not first.get("groupId") or any(c.get("groupId") != first["groupId"] or c.get("wall") != first.get("wall") or abs(c["sill"] + c["height"] - top) > .025 for c in members)):
+        return None
+    return members
+
+def validate_bindings(raw, model, *, strict_locations=True):
+    if not isinstance(raw, dict) or len(json.dumps(raw, ensure_ascii=False).encode("utf-8")) > 60000:
+        raise ValueError("Ungültige oder zu große Zuordnungen")
+    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators"}:
+        raise ValueError("Unbekannte Zuordnungsfelder")
+    rooms = {r["id"] for r in model["rooms"]}
+    entities = set()
+    def entity(value, domain, required=False):
+        if value is None or value == "":
+            if required:
+                raise ValueError("Entität fehlt")
+            return None
+        if not isinstance(value, str) or len(value) > 250 or not ENTITY_ID.fullmatch(value) or value.split(".")[0] != domain or value.startswith("sensor.thermobuilder_"):
+            raise ValueError("Ungültige oder nicht unterstützte Entität")
+        entities.add(value)
+        if len(entities) > 480:
+            raise ValueError("Zu viele Entitäten")
+        return value
+    def label(value, fallback):
+        if value is None or value == "":
+            return fallback
+        if not isinstance(value, str) or len(value) > 120 or not value.strip():
+            raise ValueError("Ungültiger Gerätename")
+        return value.strip()
+    def room(value):
+        if not isinstance(value, str) or value not in rooms or not ROOM_ID.fullmatch(value) or value in DISALLOWED:
+            raise ValueError("Zuordnung zu unbekanntem Raum")
+        return value
+    def mapping(key, allowed, domain="sensor"):
+        obj = raw.get(key, {})
+        if not isinstance(obj, dict) or set(obj) - allowed:
+            raise ValueError("Ungültige Sensorzuordnung")
+        result = {}
+        for k, v in obj.items():
+            value = entity(v, domain)
+            if value:
+                result[k] = value
+        return result
+    def rows(key, count):
+        arr = raw.get(key, [])
+        if not isinstance(arr, list) or len(arr) > count:
+            raise ValueError("Zu viele oder ungültige Zuordnungen")
+        return arr
+    output = {"co2": mapping("co2", rooms), "energy": mapping("energy", POWER),
+              "energyCounters": mapping("energyCounters", ENERGY), "devices": [], "consumers": []}
+    if "radiators" in raw:
+        radiator_fields = {"climate":"climate","temperature":"sensor","supply":"sensor","return":"sensor","flowRate":"sensor","valvePosition":"sensor"}
+        radiators = raw["radiators"]
+        if not isinstance(radiators,dict) or len(radiators)>200:
+            raise ValueError("Zu viele oder ungültige Heizkörperzuordnungen")
+        ids = {c["id"] for c in model.get("components",[]) if c.get("type")=="radiator"}
+        output["radiators"] = {}
+        for rid, bindings in radiators.items():
+            if not isinstance(rid,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}",rid) or rid in DISALLOWED or not isinstance(bindings,dict) or set(bindings)-set(radiator_fields):
+                raise ValueError("Ungültige Heizkörperzuordnung")
+            if rid not in ids:
+                if strict_locations:
+                    raise ValueError("Heizkörper fehlt im gespeicherten Grundriss")
+                continue
+            row = {}
+            for key, value in bindings.items():
+                domain = radiator_fields[key]
+                if key=="valvePosition" and isinstance(value,str) and value.startswith("number."):
+                    domain="number"
+                eid = entity(value,domain)
+                if eid:
+                    row[key] = eid
+            if row:
+                output["radiators"][rid] = row
+    counters = list(output["energyCounters"].values())
+    if len(counters) != len(set(counters)):
+        raise ValueError("Ein Energiezähler darf nur einer Energieflussrichtung zugeordnet werden")
+    for key in ("weather", "sun"):
+        value = entity(raw.get(key), key)
+        if value:
+            output[key] = value
+    seen = set()
+    for d in rows("devices", 200):
+        if not isinstance(d, dict) or set(d) - {"entity", "room", "kind", "label"}:
+            raise ValueError("Ungültige Gerätezuordnung")
+        if not d.get("entity"):
+            continue
+        kind = d.get("kind")
+        if not isinstance(kind, str) or kind not in DEVICE_DOMAINS:
+            raise ValueError("Ungültige Geräteart")
+        eid = entity(d["entity"], DEVICE_DOMAINS[kind], True)
+        if eid in seen:
+            raise ValueError("Gerät ist bereits zugeordnet")
+        seen.add(eid)
+        output["devices"].append({"entity": eid, "room": room(d.get("room")), "kind": kind,
+                                  "label": label(d.get("label"), eid)})
+    ids, meters = set(), set()
+    for d in rows("consumers", 40):
+        if not isinstance(d, dict) or set(d) - {"id", "room", "label", "power", "counter"}:
+            raise ValueError("Ungültiger Verbraucher")
+        did = d.get("id")
+        if not isinstance(did, str) or not ROOM_ID.fullmatch(did) or did in DISALLOWED or did in ids:
+            raise ValueError("Ungültige oder doppelte Verbraucher-ID")
+        ids.add(did)
+        power, counter = entity(d.get("power"), "sensor"), entity(d.get("counter"), "sensor")
+        if not power and not counter:
+            raise ValueError("Mindestens ein Verbrauchssensor erforderlich")
+        for meter in (power, counter):
+            if meter:
+                if meter in meters:
+                    raise ValueError("Verbrauchssensor ist bereits zugeordnet")
+                meters.add(meter)
+        output["consumers"].append({"id": did, "room": room(d.get("room")), "label": label(d.get("label"), "Verbraucher"),
+                                    "power": power or "", "counter": counter or ""})
+    marker_ids = set()
+    marker_entities = set()
+    marker_consumers = set()
+    covered = set()
+    # Optional: retain pre-marker profiles without schema migration.
+    if "markers" in raw:
+        output["markers"] = []
+    for d in rows("markers", 80):
+        if not isinstance(d, dict) or set(d) - {"id", "room", "kind", "label", "positionCm", "entity", "consumer", "coverOpenings"}:
+            raise ValueError("Ungültiges Geräteobjekt")
+        mid, kind = d.get("id"), d.get("kind")
+        if not isinstance(mid, str) or not ROOM_ID.fullmatch(mid) or mid in DISALLOWED or mid in marker_ids or not isinstance(kind, str) or kind not in MARKER_KINDS:
+            raise ValueError("Ungültige oder doppelte Objekt-ID oder Geräteart")
+        marker_ids.add(mid)
+        rid = room(d.get("room"))
+        r = next(r for r in model["rooms"] if r["id"] == rid)
+        cm = d.get("positionCm")
+        if not marker_position(r, cm) and strict_locations:
+            raise ValueError("Geräteposition außerhalb des Raums")
+        link = None
+        consumer = None
+        if kind == "consumer":
+            if d.get("entity"):
+                raise ValueError("Verbraucherobjekt muss einem Einzelverbraucher zugeordnet werden")
+            consumer = d.get("consumer") or None
+            if consumer is not None and (consumer in marker_consumers or not any(c["id"] == consumer and c["room"] == rid for c in output["consumers"])):
+                raise ValueError("Verbraucher fehlt im Raum oder ist bereits platziert")
+            if consumer:
+                marker_consumers.add(consumer)
+        else:
+            if d.get("consumer"):
+                raise ValueError("Ungültige Verbraucherzuordnung")
+            link = entity(d.get("entity"), DEVICE_DOMAINS[kind])
+            if link:
+                if link in marker_entities or any(q["entity"] == link and q["room"] != rid for q in output["devices"]):
+                    raise ValueError("Entität ist bereits platziert oder einem anderen Raum zugeordnet")
+                marker_entities.add(link)
+        target = d.get("coverOpenings")
+        extra = {}
+        if target is not None:
+            if kind != "cover" or not isinstance(target, list) or not 1 <= len(target) <= 16 or any(not isinstance(i, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", i) for i in target) or len(set(target)) != len(target):
+                raise ValueError("Ungültige Rollladenöffnung")
+            members = cover_members(model, rid, target)
+            if (not members or any(i in covered for i in target)) and strict_locations:
+                raise ValueError("Rollladenöffnung fehlt oder ist bereits zugeordnet")
+            covered.update(target)
+            extra["coverOpenings"] = target
+        output["markers"].append({"id":mid,"kind":kind,"room":rid,"label":label(d.get("label"),kind),
+                                  "positionCm":cm,"entity":link or "","consumer":consumer or "", **extra})
+    return output
+
+def load_profiles(stored):
+    if not isinstance(stored, dict):
+        return {}
+    profiles = stored.get("profiles")
+    if not isinstance(profiles, dict):
+        return {}
+    output = {}
+    for key, value in list(profiles.items())[:MAX_PROFILES]:
+        if not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key) or not isinstance(value, dict):
+            continue
+        rev, bindings = value.get("revision"), value.get("bindings")
+        if type(rev) is int and 0 < rev < 2**53 and isinstance(bindings, dict):
+            output[key] = {"revision": rev, "bindings": bindings}
+    return output

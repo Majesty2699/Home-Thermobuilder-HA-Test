@@ -158,9 +158,11 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
     if "underlay" in m:validate_underlay(m["underlay"])
+    if "geometryOnly" in m and not isinstance(m["geometryOnly"],bool):
+        raise ValueError("Invalid geometry-only mode")
     if "geometryLocked" in m and not isinstance(m["geometryLocked"],bool):
         raise ValueError("Invalid geometry lock")
     rooms,components=m.get("rooms"),m.get("components")
@@ -197,7 +199,7 @@ def validate(m):
                 num(w,"thickness",.01,3)
             if not isinstance(w.get("boundary"),str):raise ValueError("Invalid wall boundary")
     roomids=set(seen)
-    if m["version"] not in (2,3,4) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
+    if m["version"] not in (2,3,4,5) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
     for r in rooms:
         if r.get("kind","heated") not in ("heated","shaft","chimney"):raise ValueError("Invalid zone type")
         if "zoneTempConfirmed" in r and not isinstance(r["zoneTempConfirmed"],bool):raise ValueError("Invalid reference confirmation")
@@ -211,6 +213,8 @@ def validate(m):
         if c["type"] in ("radiator","ventilation") and next(r for r in rooms if r["id"]==c["room"]).get("kind","heated")!="heated":raise ValueError("Radiator or ventilation device in reference zone")
         validate_component_live(c)
         validate_heating(c)
+        if "radiatorKind" in c and (c["type"]!="radiator" or c["radiatorKind"] not in ("11","21","21S","22","33","bath","custom")):raise ValueError("Invalid radiator kind")
+        if "radiatorNominalConfirmed" in c and (c["type"]!="radiator" or type(c["radiatorNominalConfirmed"]) is not bool):raise ValueError("Invalid nominal confirmation")
         seen.add(c["id"])
         for k,lo,hi,default in [("width",.01,100,None),("height",.01,100,None),("offset",-100,100,None),("sill",0,100,None),("u",0,20,0),("qn",0,100000,0),("n",.1,5,1)]:
             num(c,k,lo,hi,default)
@@ -219,12 +223,27 @@ def validate(m):
         validate_opening_thermal(c)
     for k,lo,hi in [("outside",-80,70),("currentOutside",-80,70),("flow",0,150),("return",0,150)]:num(m,k,lo,hi)
     entity(m.get("outsideSensor"))
+    outdoor = m.get("outdoorAreas",[])
+    if not isinstance(outdoor,list) or len(outdoor)>100 or (outdoor and m["version"]<5):
+        raise ValueError("Invalid outdoor areas")
+    accepted=[]
+    outside_ids=seen|{z["id"] for z in m.get("thermalZones",[]) if isinstance(z,dict) and isinstance(z.get("id"),str)}
+    for a in outdoor:
+        if not isinstance(a,dict) or set(a)-{"id","name","type","points","elevation","thickness"} or not isinstance(a.get("id"),str) or not re.fullmatch(r"outdoor-[a-zA-Z0-9_-]{1,80}",a["id"]) or a["id"] in outside_ids or not isinstance(a.get("name"),str) or not a["name"].strip() or len(a["name"])>120 or a.get("type") not in ("balcony","terrace","garden","outside") or not valid_polygon(a.get("points")) or abs(signed_area(a["points"]))<.01:
+            raise ValueError("Invalid outdoor polygon")
+        if "elevation" in a:num(a,"elevation",-100,100)
+        if "thickness" in a:num(a,"thickness",.01,3)
+        if any(polygon_overlap(a["points"],p) for r in rooms for p in polygons(r)) or any(polygon_overlap(a["points"],p) for p in accepted):
+            raise ValueError("Outdoor area overlaps interior or another area")
+        accepted.append(a["points"]);outside_ids.add(a["id"])
     validate_thermal_areas(m)
     # Format 4 prevents older readers silently dropping new thermal fields.
     def has(obj,keys):
         return isinstance(obj,dict) and any(k in obj for k in keys)
     if m["version"]<4 and ("underlay" in m or "thermalZones" in m or any(r.get("targetSensor") or r.get("humiditySensor") or has(r,("ceilRef","floorRef","ceilPatches","floorPatches","ceilConstruction","floorConstruction","ventilation")) or any(has(w,("patches","uConstruction")) for w in r.get("walls",{}).values()) for r in rooms) or any(c["type"]=="ventilation" or has(c,("panes","shutterThermal","uConstruction","radiatorReference","fanCurve","hydraulic","contactSensor","hinge","openDirection","ventStatus","ventDirectionSensor","ventDirection","ventTempSensor")) for c in components)):
         raise ValueError("New thermal data requires model format 4")
+    if m["version"]<5 and any(has(c,("shutterVariant","shutterDepth")) for c in components):
+        raise ValueError("Shutter mounting variants require model format 5")
     return m
 
 
@@ -300,7 +319,15 @@ def geometry(r):
             walls.append(dict(id=side+str(index),side=side,f=f,lo=lo,hi=hi,length=q(hi-lo),a=a,b=b,normal=normal,tangent=tangent))
     return round(area,6),walls
 
+def heat_opening(c):
+    return c["type"] not in ("radiator","ventilation") and not (c["type"]=="shutter" and c.get("shutterVariant")=="vorbau")
+
+
 def validate_opening_thermal(c):
+    if "shutterVariant" in c and (c["type"]!="shutter" or c["shutterVariant"] not in ("aufsatz","sturz","vorbau")):
+        raise ValueError("Invalid shutter mounting variant")
+    if "shutterDepth" in c and (c["type"]!="shutter" or c.get("shutterVariant") not in ("aufsatz","vorbau") or not finite(c["shutterDepth"]) or not .01<=c["shutterDepth"]<=.8):
+        raise ValueError("Invalid shutter mounting depth")
     if "panes" in c:
         panes=c["panes"]
         vals=(c.get("ug"),c.get("uf"),c.get("psi"))
@@ -388,7 +415,7 @@ def section_openings(m,r,w,s):
     def source(rr,ww):
         out=[]
         for c in m["components"]:
-            if c["room"]!=rr["id"] or c["wall"]!=ww["id"] or c["type"] in ("radiator","ventilation"):continue
+            if c["room"]!=rr["id"] or c["wall"]!=ww["id"] or not heat_opening(c):continue
             lo=ww["lo"]+c["offset"]
             out.append(dict(c,lo=lo,hi=lo+c["width"],z0=c["sill"],z1=c["sill"]+c["height"],_r=rr,_w=ww))
         return out
@@ -512,7 +539,7 @@ def calculate(m,temps,thermostats,outside):
                     adjacent=other["id"];break
             props={"u":1 if adjacent else .76,"boundary":adjacent or "outside","neighborT":20}|r["walls"].get(w["id"],{})
             b=props["boundary"];zone=b if b in zones else None;ref=ext if b=="outside" else ts.get(b) if b in rooms else refs.get(b) if zone else T if b=="adiabatic" else props["neighborT"]
-            cs=[c for c in m["components"] if c["room"]==rid and c["wall"]==w["id"] and c["type"] not in ("radiator","ventilation")]
+            cs=[c for c in m["components"] if c["room"]==rid and c["wall"]==w["id"] and heat_opening(c)]
             bad=any(c["offset"]<-.001 or c["offset"]+c["width"]>w["length"]+.001 or c["sill"]<0 or c["sill"]+c["height"]>r["h"]+.001 for c in cs)
             for i,a in enumerate(cs):
                 for c in cs[i+1:]:
@@ -568,6 +595,10 @@ def calculate(m,temps,thermostats,outside):
         current,details=one(r,temps,outside,current_refs);design,_=one(r,setpoints,m["outside"],design_refs,design=True)
         rad_power=sum(radiator_power(c,m["flow"],m["return"],temps[rid]) for c in m["components"] if c["type"]=="radiator" and c["room"]==rid) if not special(r) and finite(temps.get(rid)) else None
         result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":{k:round(v,2) if v is not None else None for k,v in details.items()}}
+    if m.get("geometryOnly") is True:
+        for row in result.values():
+            for k in ("radiator_power_w","load","net_w","design_w"):row[k]=None
+            row["components_w"]={k:None for k in row["components_w"]}
     loads=[r["load"] for r in result.values() if not r["reference_zone"]];designs=[r["design_w"] for r in result.values() if not r["reference_zone"]]
-    result["__total__"]={"name":"Gesamt","load":round(sum(loads),2) if finite(*loads) else None,"design_w":round(sum(designs),2) if finite(*designs) else None}
+    result["__total__"]={"name":"Gesamt","load":round(sum(loads),2) if m.get("geometryOnly") is not True and finite(*loads) else None,"design_w":round(sum(designs),2) if m.get("geometryOnly") is not True and finite(*designs) else None}
     return result

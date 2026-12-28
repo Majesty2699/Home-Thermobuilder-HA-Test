@@ -47,7 +47,7 @@ function polygonGeometry(points){
 }
 
 // A thin polygonal luminous edge with a diffuse translucent halo, generated locally.
-function outlineGeometry(points,radius){const xyz=[],index=[],sides=6;for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],d=b.clone().sub(a);if(d.lengthSq()<1e-12)continue;d.normalize();const u=d.clone().cross(Math.abs(d.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0)).normalize().multiplyScalar(radius),v=d.clone().cross(u).normalize().multiplyScalar(radius),off=xyz.length/3;for(const p of [a,b])for(let n=0;n<sides;n++){const q=p.clone().addScaledVector(u,Math.cos(n*TAU/sides)).addScaledVector(v,Math.sin(n*TAU/sides));xyz.push(q.x,q.y,q.z);}for(let n=0;n<sides;n++){const m=(n+1)%sides;index.push(off+n,off+m,off+sides+n,off+m,off+sides+m,off+sides+n);}}const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(xyz,3));geo.setIndex(index);return geo;}
+function outlineGeometry(points,radius,segments=null){const xyz=[],index=[],sides=6;for(const [a,b] of segments??points.map((p,i)=>[p,points[(i+1)%points.length]])){const d=b.clone().sub(a);if(d.lengthSq()<1e-12)continue;d.normalize();const u=d.clone().cross(Math.abs(d.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0)).normalize().multiplyScalar(radius),v=d.clone().cross(u).normalize().multiplyScalar(radius),off=xyz.length/3;for(const p of [a,b])for(let n=0;n<sides;n++){const q=p.clone().addScaledVector(u,Math.cos(n*TAU/sides)).addScaledVector(v,Math.sin(n*TAU/sides));xyz.push(q.x,q.y,q.z);}for(let n=0;n<sides;n++){const m=(n+1)%sides;index.push(off+n,off+m,off+sides+n,off+m,off+sides+m,off+sides+n);}}const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(xyz,3));geo.setIndex(index);return geo;}
 
 function floorMap(neon=false){
   const c=document.createElement('canvas');c.width=128;c.height=128;
@@ -67,10 +67,10 @@ function meta(s){
   const st=String(s.attrs||'');
   let kind=s.kind;
   if(!kind)kind=part==='glass'?'glass':part==='frame'?'frame':component?(attr(s,'radiator')==='true'?'radiator':'component'):wall?'wall':room?'floor':'misc';
-  return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,status:attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open'};
+  return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,studioOverlay:attr(s,'studio-overlay')==='true',status:attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open'};
 }
 
-export function createScene3D(container,{style:initialStyle='architectural',onRoomSelect=()=>{},onFocusChange=()=>{},onViewChange=()=>{},onError=()=>{}}={}){
+export function createScene3D(container,{style:initialStyle='architectural',roomActivation='single',onRoomPreview=()=>{},onRoomSelect=()=>{},onComponentSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onError=()=>{}}={}){
   if(!container||typeof container.appendChild!=='function')throw new Error('3D container missing');
   // Throw on unsupported WebGL: caller can retain its SVG scene.
   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'default',preserveDrawingBuffer:false});
@@ -78,7 +78,7 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   const canvas=renderer.domElement;
-  canvas.setAttribute('role','application');canvas.setAttribute('aria-label','3D Grundriss: Ziehen zum Drehen, Mausrad zum Zoomen, Raum anklicken');canvas.tabIndex=0;
+  canvas.setAttribute('role','application');canvas.setAttribute('aria-label','3D Grundriss: Ziehen zum Drehen, Mausrad zum Zoomen, '+(roomActivation==='double'?'Raum doppelt anklicken':'Raum anklicken'));canvas.tabIndex=0;
   css(canvas,{display:'block',width:'100%',height:'100%',touchAction:'none',cursor:'grab',outlineOffset:'-3px'});
   const layer=document.createElement('div');css(layer,{position:'relative',width:'100%',height:'100%',minHeight:'220px',overflow:'hidden',isolation:'isolate',background:'radial-gradient(ellipse at 50% 35%,#f2f5f4 0%,#dce7e9 73%,#d5e0e3 100%)'});
   const labelsRoot=document.createElement('div');css(labelsRoot,{position:'absolute',inset:'0',pointerEvents:'none',overflow:'hidden'});
@@ -96,38 +96,41 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
   const grid=new THREE.GridHelper(1,28,0x366778,0x193e50);grid.material.transparent=true;grid.material.opacity=.62;grid.material.depthWrite=false;grid.material.toneMapped=false;grid.visible=false;scene.add(grid);
   const texture=floorMap(),neonTexture=floorMap(true),materials=new Map(),materialProfiles=new Map(),edges=new Map(),edgeProfiles=new Map(),styleEdges=[],roomBounds=new Map(),pickables=[],labelNodes=[],animated=[],pulses=[];
   const bounds=new THREE.Box3();
-  let yaw=-.65,pitch=.65,zoom=1,baseSpan=10,aspect=1,width=0,height=0,baseCenter=new THREE.Vector3(),target=new THREE.Vector3(),focused=null,pan=[0,0],disposed=false,raf=0,tween=null,changed=false,lastKey='',heatKey='',surfaceCount=0,statusOutlineCount=0,heatArrowCount=0,roomLabels=[],hasFit=false;
+  let yaw=-.65,pitch=.65,zoom=1,baseSpan=10,aspect=1,width=0,height=0,baseCenter=new THREE.Vector3(),target=new THREE.Vector3(),focused=null,pan=[0,0],disposed=false,raf=0,tween=null,changed=false,lastKey='',heatKey='',surfaceCount=0,statusOutlineCount=0,floorBoundaryEdgeCount=0,floorSkirtCount=0,floorStatusEdgeCount=0,heatArrowCount=0,roomLabels=[],hasFit=false;
   let sceneStyle='architectural',labelsKey='',framesRendered=0,inViewport=true,renderFailed=false,errorReported=false,glowCount=0;
-  let contextLost=false;const pointers=new Map();let moved=false,downRoom=null,dragPan=false;
+  let contextLost=false;const pointers=new Map();let moved=false,downTarget=null,dragPan=false;
   const matte={floor:['#173b47','#0b5565',.44],wall:['#1c344d','#274c76',.37],glass:['#226b7d','#22a6b0',.46],frame:['#4b8793','#42c1c5',.68],radiator:['#543b78','#965dda',.49],component:['#344764','#4777bc',.48],misc:['#30304d','#55569d',.38],slab:['#172734','#204c70',.30]};
   const accents={floor:'#54f0d7',wall:'#a296ff',glass:'#4de9f2',frame:'#8effe9',radiator:'#c29bff',component:'#a2acfc',misc:'#8594ea'};
   function applyMeshStyle(mat,profile){
-    const neon=sceneStyle==='neon',status=profile.status;
+    const neon=sceneStyle==='neon',evening=sceneStyle==='evening',status=profile.status;
     if(profile.type==='status'){
       mat.color.set(neon?(status==='invalid'?'#ff5368':'#ffd24a'):profile.color);mat.toneMapped=!neon;mat.needsUpdate=true;return;
     }
     const a=matte[profile.kind]||matte.misc,warning=status==='invalid'||status==='unbound';
     if(neon){
-      const tint=new THREE.Color(a[0]).lerp(new THREE.Color(profile.color),profile.kind==='floor'?.075:.10);
+      const tint=new THREE.Color(a[0]).lerp(new THREE.Color(profile.color),profile.studioOverlay?.82:profile.kind==='floor'?.075:.10);
       if(warning)tint.set(status==='invalid'?'#5c1e39':'#655020');else if(profile.running||profile.opened)tint.set('#1e7680');
-      mat.color.copy(tint);mat.emissive.set(warning?(status==='invalid'?'#ff375d':'#ffc542'):profile.running||profile.opened?'#32dfca':a[1]);
-      mat.emissiveIntensity=warning?.72:profile.running||profile.opened?.57:a[2];mat.roughness=profile.glass?.17:Math.min(profile.roughness,.67);mat.metalness=profile.glass?.12:Math.max(profile.metalness,.09);
+      mat.color.copy(tint);mat.emissive.set(warning?(status==='invalid'?'#ff375d':'#ffc542'):profile.running||profile.opened?'#32dfca':profile.studioOverlay?profile.color:a[1]);
+      mat.emissiveIntensity=warning?.72:profile.running||profile.opened?.57:profile.studioOverlay?.36:a[2];mat.roughness=profile.glass?.17:Math.min(profile.roughness,.67);mat.metalness=profile.glass?.12:Math.max(profile.metalness,.09);
       mat.map=profile.kind==='floor'?neonTexture:null;
+    }else if(evening){
+      const tint=new THREE.Color(profile.color);if(!profile.studioOverlay&&!warning){if(profile.kind==='floor')tint.lerp(new THREE.Color('#a98055'),.52);else if(profile.kind==='wall')tint.lerp(new THREE.Color('#e9d1b3'),.18);else if(profile.glass)tint.lerp(new THREE.Color('#86aaca'),.34);}
+      mat.color.copy(tint);mat.emissive.set(warning?(status==='invalid'?'#ff5368':'#ffd24a'):profile.running||profile.opened?'#50c3ab':0x000000);mat.emissiveIntensity=warning?.26:profile.running||profile.opened?.18:0;mat.roughness=profile.glass?.16:profile.kind==='floor'?.7:profile.roughness;mat.metalness=profile.glass?.13:profile.metalness;mat.map=profile.kind==='floor'?texture:null;
     }else{
       mat.color.set(profile.color);mat.emissive.set(0x000000);mat.emissiveIntensity=1;mat.roughness=profile.roughness;mat.metalness=profile.metalness;mat.map=profile.kind==='floor'?texture:null;
     }
     mat.opacity=neon&&profile.glass?Math.min(profile.opacity,.43):profile.opacity;mat.transparent=mat.opacity<.999||!!profile.pulse;mat.depthWrite=!mat.transparent;mat.needsUpdate=true;
   }
   function applyEdgeStyle(mat,p){const neon=sceneStyle==='neon',warning=p.status==='invalid'||p.status==='unbound';mat.color.set(neon?(warning?(p.status==='invalid'?'#ff5368':'#ffd24a'):accents[p.kind]||accents.misc):p.color);mat.opacity=neon?(warning?.98:p.kind==='wall'?.64:p.kind==='floor'?.96:.84):p.opacity;mat.toneMapped=!neon;mat.needsUpdate=true;}
-  function applyLabelStyle(label){const neon=sceneStyle==='neon';css(label,{border:neon?'1px solid #65dfde88':'1px solid #ffffffcf',background:neon?'#102737ed':'#ffffffd9',color:neon?'#e4fffc':'#36525f',boxShadow:neon?'0 0 12px #38dcd42e, 0 3px 9px #0007':'0 2px 6px #29404a20'});}
+  function applyLabelStyle(label){const neon=sceneStyle==='neon',evening=sceneStyle==='evening';if(label.dataset.markerColor){css(label,{border:'2px solid '+label.dataset.markerColor,background:'#102334eb',color:label.dataset.markerColor,boxShadow:'0 0 8px '+label.dataset.markerColor+'66',zIndex:'3',fontWeight:'700'});return;}css(label,{border:neon?'1px solid #65dfde88':'1px solid #ffffffcf',background:neon?'#102737ed':evening?'#392d29e8':'#ffffffd9',color:neon?'#e4fffc':evening?'#fff0dd':'#36525f',boxShadow:neon?'0 0 12px #38dcd42e, 0 3px 9px #0007':evening?'0 3px 12px #0008':'0 2px 6px #29404a20'});}
   function setStyle(style){
-    if(disposed||!['architectural','neon'].includes(style))return false;if(sceneStyle===style&&layer.dataset.sceneStyle===style)return true;
-    sceneStyle=style;const neon=style==='neon';layer.dataset.sceneStyle=style;
-    layer.style.background=neon?'radial-gradient(ellipse at 50% 34%,#183849 0%,#0b1c2a 62%,#061019 100%)':'radial-gradient(ellipse at 50% 35%,#f2f5f4 0%,#dce7e9 73%,#d5e0e3 100%)';
-    renderer.toneMappingExposure=neon?1.12:1.05;
-    ambient.color.set(neon?'#aacbfa':'#edf4fc');ambient.groundColor.set(neon?'#303a58':'#c4bcb0');ambient.intensity=neon?1.1:1.25;
-    sun.color.set(neon?'#a1edff':'#fff6e8');sun.intensity=neon?1.48:2.05;fillLight.color.set(neon?'#c297fc':'#b6d6ef');fillLight.intensity=neon?.88:.5;
-    ground.visible=!neon;grid.visible=neon;for(const [mat,profile] of materialProfiles)applyMeshStyle(mat,profile);for(const [mat,profile] of edgeProfiles)applyEdgeStyle(mat,profile);
+    if(disposed||!['architectural','neon','evening'].includes(style))return false;if(sceneStyle===style&&layer.dataset.sceneStyle===style)return true;
+    sceneStyle=style;const neon=style==='neon',evening=style==='evening';layer.dataset.sceneStyle=style;
+    layer.style.background=neon?'radial-gradient(ellipse at 50% 34%,#183849 0%,#0b1c2a 62%,#061019 100%)':evening?'radial-gradient(ellipse at 42% 42%,#65515b 0%,#293045 48%,#151b2a 82%,#101521 100%)':'radial-gradient(ellipse at 50% 35%,#f2f5f4 0%,#dce7e9 73%,#d5e0e3 100%)';
+    renderer.toneMappingExposure=neon?1.12:evening?1.04:1.05;
+    ambient.color.set(neon?'#aacbfa':evening?'#aabfef':'#edf4fc');ambient.groundColor.set(neon?'#303a58':evening?'#8b654e':'#c4bcb0');ambient.intensity=neon?1.1:evening?.95:1.25;
+    sun.color.set(neon?'#a1edff':evening?'#ffbd82':'#fff6e8');sun.intensity=neon?1.48:evening?2.45:2.05;fillLight.color.set(neon?'#c297fc':evening?'#9bb7ff':'#b6d6ef');fillLight.intensity=neon?.88:evening?.56:.5;
+    ground.visible=!neon;ground.material.opacity=evening?.29:.16;grid.visible=neon;for(const [mat,profile] of materialProfiles)applyMeshStyle(mat,profile);for(const [mat,profile] of edgeProfiles)applyEdgeStyle(mat,profile);
     for(const e of styleEdges)e.line.visible=neon||!e.neonOnly;for(const a of pulses)a.base=a.material.opacity;
     const heatMats=new Set();heatGroup.traverse(o=>{if(o.material)heatMats.add(o.material);});for(const m of heatMats){m.toneMapped=!neon;m.needsUpdate=true;}
     for(const label of labelNodes)applyLabelStyle(label);schedule();return true;
@@ -135,16 +138,16 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
   function colorMaterial(s,m){
     const color=colorOK(s.fill)?s.fill:'#d7dede';const glass=m.kind==='glass'||m.part==='glass';
     const opacity=glass?Math.min(.48,finite(s.opacity)?s.opacity:1):clamp(finite(s.opacity)?s.opacity:1,0,1);
-    const key=[color,opacity,m.kind,glass,m.status,m.running,m.opened].join('|');
+    const key=[color,opacity,m.kind,glass,m.status,m.running,m.opened,m.studioOverlay].join('|');
     if(materials.has(key))return materials.get(key);
-    const profile={color,opacity,kind:m.kind,glass,status:m.status,running:m.running,opened:m.opened,roughness:glass?.13:m.kind==='frame'?.48:.87,metalness:glass?.08:m.kind==='radiator'?.05:0};
+    const profile={color,opacity,kind:m.kind,glass,status:m.status,running:m.running,opened:m.opened,studioOverlay:m.studioOverlay,roughness:glass?.13:m.kind==='frame'?.48:.87,metalness:glass?.08:m.kind==='radiator'?.05:0};
     const mat=new THREE.MeshStandardMaterial({side:THREE.DoubleSide});materials.set(key,mat);materialProfiles.set(mat,profile);applyMeshStyle(mat,profile);return mat;
   }
   function edgeMaterial(color,opacity,kind,status){
     const c=colorOK(color)?color:'#8b9899',k=[c,opacity,kind,status].join('|');
     if(!edges.has(k)){const mat=new THREE.LineBasicMaterial({transparent:true,depthWrite:false}),profile={color:c,opacity,kind,status};edges.set(k,mat);edgeProfiles.set(mat,profile);applyEdgeStyle(mat,profile);}return edges.get(k);
   }
-  function luminousOutline(points,kind,status){if(glowCount>=1200)return;glowCount++;const hue=status==='invalid'?'#ff5368':status==='unbound'?'#ffd24a':accents[kind]||accents.misc;for(const [radius,opacity,halo] of [[.008,.91,false],[.029,.13,true]]){const key=['neon-glow',hue,opacity].join('|');let mat=edges.get(key);if(!mat){mat=new THREE.MeshBasicMaterial({color:hue,toneMapped:false,transparent:true,opacity,depthWrite:false,blending:halo?THREE.AdditiveBlending:THREE.NormalBlending});edges.set(key,mat);}const mesh=new THREE.Mesh(outlineGeometry(points,radius),mat);mesh.renderOrder=halo?6:7;mesh.visible=sceneStyle==='neon';modelGroup.add(mesh);styleEdges.push({line:mesh,neonOnly:true});}}
+  function luminousOutline(points,kind,status,segments=null){if(glowCount>=1200)return;glowCount++;const hue=status==='invalid'?'#ff5368':status==='unbound'?'#ffd24a':accents[kind]||accents.misc;for(const [radius,opacity,halo] of [[.008,.91,false],[.029,.13,true]]){const key=['neon-glow',hue,opacity].join('|');let mat=edges.get(key);if(!mat){mat=new THREE.MeshBasicMaterial({color:hue,toneMapped:false,transparent:true,opacity,depthWrite:false,blending:halo?THREE.AdditiveBlending:THREE.NormalBlending});edges.set(key,mat);}const mesh=new THREE.Mesh(outlineGeometry(points,radius,segments),mat);mesh.renderOrder=halo?6:7;mesh.visible=sceneStyle==='neon';modelGroup.add(mesh);styleEdges.push({line:mesh,neonOnly:true});}}
   function clear(){
     modelGroup.traverse(o=>{if(o.geometry)o.geometry.dispose();});
     modelGroup.clear();for(const m of materials.values())m.dispose();materials.clear();materialProfiles.clear();for(const m of edges.values())m.dispose();edges.clear();edgeProfiles.clear();styleEdges.length=0;glowCount=0;pickables.length=0;roomBounds.clear();animated.length=0;pulses.length=0;bounds.makeEmpty();
@@ -230,7 +233,10 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
   function resetView({animate=true}={}){
     focusState(null);pan=[0,0];transition(baseCenter,1,animate);
   }
-  function getView(){return {yaw,pitch,zoom,pan:[...pan],target:[target.x,target.z,target.y],focused,width,height,style:sceneStyle,framesRendered,contextLost,renderFailed,renderedSurfaces:surfaceCount,statusOutlineCount,animatedSurfaces:animated.length,heatArrowCount,pixelRatio:renderer.getPixelRatio()};}
+let focusInput=null;
+  function activateRoom(id){if(id&&focusRoom(id))onRoomSelect(id);else if(!id){resetView();onRoomSelect(null);}}
+  function clickRoom(id,e){if(roomActivation!=='double'){activateRoom(id);return;}const now=performance.now(),prior=focusInput;const x=e.clientX??0,y=e.clientY??0;focusInput={id,at:now,x,y};if(prior&&prior.id===id&&now-prior.at<=420&&Math.hypot(x-prior.x,y-prior.y)<=24){focusInput=null;activateRoom(id);}else onRoomPreview(id);}
+  function getView(){return {yaw,pitch,zoom,pan:[...pan],target:[target.x,target.z,target.y],focused,width,height,style:sceneStyle,framesRendered,contextLost,renderFailed,renderedSurfaces:surfaceCount,statusOutlineCount,floorBoundaryEdgeCount,floorSkirtCount,floorStatusEdgeCount,animatedSurfaces:animated.length,heatArrowCount,pixelRatio:renderer.getPixelRatio()};}
   function setView(view={}){
     if(disposed)return;const oldYaw=yaw,oldPitch=pitch;
     tween=null;
@@ -243,29 +249,29 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
   function setSurfaces(surfaces,{fit=false}={}){
     if(disposed||!Array.isArray(surfaces))return false;
     // The fingerprint is transient in memory; no geometry or names are persisted.
-    const entries=surfaces.slice(0,24000).filter(s=>s&&Array.isArray(s.points)),key=JSON.stringify(entries.map(s=>[s.points,s.fill,s.stroke,s.opacity,s.attrs,s.room,s.component,s.kind,s.part,s.motion?.frames,s.motion?.loop,s.motion?.pulse]));
+    const entries=surfaces.slice(0,24000).filter(s=>s&&Array.isArray(s.points)),key=JSON.stringify(entries.map(s=>[s.points,s.fill,s.stroke,s.opacity,s.attrs,s.room,s.component,s.kind,s.part,s.floorBoundary,s.motion?.frames,s.motion?.loop,s.motion?.pulse]));
     if(key===lastKey&&!fit)return true;lastKey=key;
-    clear();surfaceCount=0;statusOutlineCount=0;
+    clear();surfaceCount=0;statusOutlineCount=0;floorBoundaryEdgeCount=0;floorSkirtCount=0;floorStatusEdgeCount=0;
     for(const s of entries){
       if(!s||!Array.isArray(s.points)||(finite(s.opacity)&&s.opacity<=0))continue;
       const built=polygonGeometry(s.points);if(!built)continue;
       const m=meta(s),geometry=built.geo;
-      if(s.fill==='none'){const status=attr(s,'component-status');if(['invalid','unbound'].includes(status)&&colorOK(s.stroke)){const material=new THREE.MeshBasicMaterial(),profile={type:'status',status,color:s.stroke};materials.set(Symbol('status'),material);materialProfiles.set(material,profile);applyMeshStyle(material,profile);statusOutlineCount++;const up=new THREE.Vector3(0,1,0);for(let i=0;i<built.points.length;i++){const a=built.points[i],b=built.points[(i+1)%built.points.length],v=b.clone().sub(a),length=v.length();if(length<1e-6)continue;const line=new THREE.Mesh(new THREE.CylinderGeometry(.019,.019,length,8),material);line.position.copy(a).lerp(b,.5);line.quaternion.setFromUnitVectors(up,v.normalize());line.userData={...m};line.renderOrder=2;modelGroup.add(line);if(m.room)pickables.push(line);}}
+      // Explicit floor contours are the room's real wall segments, not triangulation or partition edges. Old standalone input remains compatible.
+      const floor=m.kind==='floor'&&built.points.every(p=>Math.abs(p.y-built.points[0].y)<.001),legacyEdges=()=>built.points.map((p,i)=>[p,built.points[(i+1)%built.points.length]]),boundary=floor&&Array.isArray(s.floorBoundary)?(s.floorBoundary.length<=8192?s.floorBoundary.filter(e=>Array.isArray(e)&&e.length===2&&e.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>finite(v)&&Math.abs(v)<100000))).map(e=>e.map(p=>new THREE.Vector3(p[0],built.points[0].y,p[1]))).filter(([a,b])=>a.distanceToSquared(b)>1e-12):[]):legacyEdges();
+      if(s.fill==='none'){const status=attr(s,'component-status');if(['invalid','unbound'].includes(status)&&colorOK(s.stroke)&&boundary.length){const material=new THREE.MeshBasicMaterial(),profile={type:'status',status,color:s.stroke};materials.set(Symbol('status'),material);materialProfiles.set(material,profile);applyMeshStyle(material,profile);statusOutlineCount++;if(floor)floorStatusEdgeCount+=boundary.length;const up=new THREE.Vector3(0,1,0);for(const [a,b] of boundary){const v=b.clone().sub(a),length=v.length();if(length<1e-6)continue;const line=new THREE.Mesh(new THREE.CylinderGeometry(.019,.019,length,8),material);line.position.copy(a).lerp(b,.5);line.quaternion.setFromUnitVectors(up,v.normalize());line.userData={...m};line.renderOrder=2;modelGroup.add(line);if(m.room)pickables.push(line);}}
         geometry.dispose();continue;}
       const mesh=new THREE.Mesh(geometry,colorMaterial(s,m));mesh.userData={...m};
       const glass=m.part==='glass'||m.kind==='glass';mesh.receiveShadow=!glass;mesh.castShadow=!glass&&m.kind!=='floor'&&(s.opacity??1)>.75;
       if(glass)mesh.renderOrder=5;
       modelGroup.add(mesh);if(m.room)pickables.push(mesh);surfaceCount++;
-      if(m.kind==='floor'&&built.points.every(p=>Math.abs(p.y-built.points[0].y)<.001)){const slabColor=new THREE.Color(colorOK(s.fill)?s.fill:'#d7dede').multiplyScalar(.77);const slabMat=new THREE.MeshStandardMaterial({side:THREE.DoubleSide}),slabProfile={color:'#'+slabColor.getHexString(),opacity:1,kind:'slab',glass:false,roughness:.92,metalness:0};materials.set(Symbol('slab'),slabMat);materialProfiles.set(slabMat,slabProfile);applyMeshStyle(slabMat,slabProfile);for(let i=0;i<built.points.length;i++){const a=built.points[i],b=built.points[(i+1)%built.points.length],depth=.055,positions=[a.x,a.y,a.z,b.x,b.y,b.z,b.x,b.y-depth,b.z,a.x,a.y-depth,a.z],g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();const skirt=new THREE.Mesh(g,slabMat);skirt.receiveShadow=true;skirt.castShadow=true;modelGroup.add(skirt);}}
+      if(floor&&boundary.length){floorSkirtCount+=boundary.length;const slabColor=new THREE.Color(colorOK(s.fill)?s.fill:'#d7dede').multiplyScalar(.77);const slabMat=new THREE.MeshStandardMaterial({side:THREE.DoubleSide}),slabProfile={color:'#'+slabColor.getHexString(),opacity:1,kind:'slab',glass:false,roughness:.92,metalness:0};materials.set(Symbol('slab'),slabMat);materialProfiles.set(slabMat,slabProfile);applyMeshStyle(slabMat,slabProfile);for(const [a,b] of boundary){const depth=.055,positions=[a.x,a.y,a.z,b.x,b.y,b.z,b.x,b.y-depth,b.z,a.x,a.y-depth,a.z],g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();const skirt=new THREE.Mesh(g,slabMat);skirt.receiveShadow=true;skirt.castShadow=true;modelGroup.add(skirt);}}
       bounds.union(geometry.boundingBox);if(m.room){let b=roomBounds.get(m.room);if(!b)roomBounds.set(m.room,b=new THREE.Box3());b.union(geometry.boundingBox);}
       // Outlines reserved for true openings and slab silhouettes, avoiding wall segmentation lines.
       let line=null;
       // Wall/component wire contours are neon-only; architectural mode retains restrained silhouettes.
       const neonOnly=!['frame','glass','floor','radiator'].includes(m.kind);
-      const edgesGeo=new THREE.BufferGeometry().setFromPoints(built.points);
-      line=new THREE.LineLoop(edgesGeo,edgeMaterial(s.stroke,m.kind==='frame'?.46:.23,m.kind,m.status));
-      line.renderOrder=glass?6:1;line.visible=sceneStyle==='neon'||!neonOnly;modelGroup.add(line);styleEdges.push({line,neonOnly});
-      if(!s.motion?.frames&&!s.motion?.pulse&&['floor','frame','glass','radiator'].includes(m.kind))luminousOutline(built.points,m.kind,m.status);
+      if(floor){if(boundary.length){floorBoundaryEdgeCount+=boundary.length;const geo=new THREE.BufferGeometry().setFromPoints(boundary.flat());const outline=new THREE.LineSegments(geo,edgeMaterial(s.stroke,.23,m.kind,m.status));outline.renderOrder=1;modelGroup.add(outline);styleEdges.push({line:outline,neonOnly:false});if(!s.motion?.frames&&!s.motion?.pulse)luminousOutline(built.points,m.kind,m.status,boundary);}}
+      else{const edgesGeo=new THREE.BufferGeometry().setFromPoints(built.points);line=new THREE.LineLoop(edgesGeo,edgeMaterial(s.stroke,m.kind==='frame'?.46:.23,m.kind,m.status));line.renderOrder=glass?6:1;line.visible=sceneStyle==='neon'||!neonOnly;modelGroup.add(line);styleEdges.push({line,neonOnly});if(!s.motion?.frames&&!s.motion?.pulse&&['frame','glass','radiator'].includes(m.kind))luminousOutline(built.points,m.kind,m.status);}
       if(s.motion?.pulse){const profile={...materialProfiles.get(mesh.material),pulse:true},mat=mesh.material.clone();mesh.material=mat;materials.set(Symbol('pulse'),mat);materialProfiles.set(mat,profile);applyMeshStyle(mat,profile);pulses.push({material:mat,base:mat.opacity,start:null});}
       const frames=s.motion?.frames;
       if(Array.isArray(frames)&&frames.length>1&&frames.length<=32&&frames.every(f=>Array.isArray(f)&&f.length===geometry.attributes.position.count&&f.every(pointOK))){
@@ -288,14 +294,14 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
     }schedule();return true;
   }
   function setRoomLabels(items){
-    const list=Array.isArray(items)?items.slice(0,250).filter(item=>item&&item.id!=null&&typeof item.name==='string').map(item=>({id:String(item.id),name:item.name.slice(0,100),position:pointOK(item.position)?item.position.slice(0,3):null})):[];
+    const list=Array.isArray(items)?items.slice(0,280).filter(item=>item&&item.id!=null&&typeof item.name==='string').map(item=>({id:String(item.id),name:item.name.slice(0,100),title:typeof item.title==='string'?item.title.slice(0,200):item.name.slice(0,100),room:item.room==null?String(item.id):String(item.room),marker:item.marker===true,color:colorOK(item.color)?item.color:null,position:pointOK(item.position)?item.position.slice(0,3):null})):[];
     const key=JSON.stringify(list);if(key===labelsKey)return;labelsKey=key;labelsRoot.textContent='';labelNodes.length=0;roomLabels=[];
     for(const item of list){
-      const id=String(item.id),name=item.name.slice(0,100),label=document.createElement('button');
-      label.type='button';label.textContent=name;label.title=name;label.setAttribute('aria-label','Raum '+name+' fokussieren');
+      const id=item.room,name=item.name.slice(0,100),label=document.createElement('button');
+      label.type='button';label.textContent=name;label.title=item.title;label.setAttribute('aria-label',(item.marker?'Gerät ':'Raum ')+item.title+(roomActivation==='double'?' öffnen (Doppelklick oder Eingabetaste)':' fokussieren'));label.dataset.room=id;if(item.marker){label.dataset.studioMarker=item.id;label.dataset.markerColor=item.color??'#ffd16a';}
       css(label,{position:'absolute',transform:'translate(-50%,-50%)',border:'1px solid #ffffffcf',background:'#ffffffd9',borderRadius:'9px',padding:'4px 7px',color:'#36525f',font:'600 11px/1.1 system-ui,sans-serif',whiteSpace:'nowrap',maxWidth:'120px',overflow:'hidden',textOverflow:'ellipsis',boxShadow:'0 2px 6px #29404a20',cursor:'pointer',pointerEvents:'auto',zIndex:'1'});
       applyLabelStyle(label);label.addEventListener('pointerdown',e=>e.stopPropagation());
-      label.addEventListener('click',e=>{e.stopPropagation();if(focusRoom(id))onRoomSelect(id);});
+      label.addEventListener('click',e=>{e.stopPropagation();if(roomActivation==='double'){if(e.detail===0||e.detail>=2){focusInput=null;activateRoom(id);}else clickRoom(id,e);}else activateRoom(id);});
       labelsRoot.appendChild(label);roomLabels.push({id,name,position:pointOK(item.position)?item.position.slice(0,3):null});labelNodes.push(label);
     }
     schedule();
@@ -310,11 +316,14 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
     }
   }
   const raycaster=new THREE.Raycaster();
-  function pick(clientX,clientY){
+  function pickHit(clientX,clientY){
     if(!cameraUpdate())return null;const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return null;
     raycaster.setFromCamera(new THREE.Vector2((clientX-r.left)/r.width*2-1,-((clientY-r.top)/r.height)*2+1),camera);
-    const hit=raycaster.intersectObjects(pickables,false).find(a=>a.object.userData.room);return hit?.object.userData.room??null;
+    const hit=raycaster.intersectObjects(pickables,false).find(a=>a.object.userData.room);return hit?.object.userData??null;
   }
+  function pick(clientX,clientY){return pickHit(clientX,clientY)?.room??null;}
+  const radiatorHit=hit=>hit?.kind==='radiator'&&hit.component?hit.component:null;
+  function pickComponent(clientX,clientY){return radiatorHit(pickHit(clientX,clientY));}
   function manual({unfocus=false}={}){
     tween=null;if(unfocus)focusState(null);
   }
@@ -326,7 +335,7 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
   }
   function pointerDown(e){
     if(e.pointerType==='mouse'&&![0,1,2].includes(e.button))return;
-    if(!pointers.size){moved=false;downRoom=pick(e.clientX,e.clientY);dragPan=e.button===1||e.button===2||e.shiftKey;manual();}
+    if(!pointers.size){moved=false;downTarget=pickHit(e.clientX,e.clientY);dragPan=e.button===1||e.button===2||e.shiftKey;manual();}
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});
     if(pointers.size>1)moved=true;
     try{canvas.setPointerCapture(e.pointerId);}catch(err){}
@@ -336,7 +345,7 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
     const p=pointers.get(e.pointerId);if(!p)return;
     const old=[...pointers.values()].map(q=>({...q})),dx=e.clientX-p.x,dy=e.clientY-p.y;
     p.x=e.clientX;p.y=e.clientY;
-    if(Math.hypot(p.x-p.sx,p.y-p.sy)>5)moved=true;if(!moved)return;e.preventDefault();
+    if(Math.hypot(p.x-p.sx,p.y-p.sy)>5)moved=true;if(!moved)return;focusInput=null;e.preventDefault();
     const ps=[...pointers.values()];
     if(ps.length>1){manual({unfocus:true});const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),d0=d(old[0],old[1]),d1=d(ps[0],ps[1]);if(d0>3&&d1>3)zoom=clamp(zoom*d1/d0,.35,8);movePan(((ps[0].x+ps[1].x)-(old[0].x+old[1].x))/2,((ps[0].y+ps[1].y)-(old[0].y+old[1].y))/2);schedule(true);}
     else if(dragPan){manual({unfocus:true});movePan(dx,dy);schedule(true);}
@@ -344,12 +353,12 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
   }
   function pointerUp(e,cancel=false){
     if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
-    if(!pointers.size){canvas.style.cursor='grab';if(!cancel&&!moved&&!dragPan){const room=downRoom;if(room&&focusRoom(room))onRoomSelect(room);else{resetView();onRoomSelect(null);}}downRoom=null;}
+    if(!pointers.size){canvas.style.cursor='grab';if(!cancel&&!moved&&!dragPan){const component=radiatorHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component);}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
   }
   function wheel(e){e.preventDefault();manual({unfocus:true});zoom=clamp(zoom*Math.exp(-e.deltaY*.0015),.35,8);schedule(true);}
   function key(e){
     const k=e.key;if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','Home','Escape'].includes(k))return;e.preventDefault();
-    if(k==='Home'||k==='Escape'){resetView();return;}manual();
+    if(k==='Home'||k==='Escape'){resetView();if(roomActivation==='double')onRoomSelect(null);return;}manual();
     if(k==='ArrowLeft')yaw=wrapAngle(yaw-.12);if(k==='ArrowRight')yaw=wrapAngle(yaw+.12);
     if(k==='ArrowUp')pitch=clamp(pitch+.1,.04,Math.PI/2-.006);if(k==='ArrowDown')pitch=clamp(pitch-.1,.04,Math.PI/2-.006);
     if(['+','=','-'].includes(k)){focusState(null);zoom=clamp(zoom*(k==='-'?1/1.17:1.17),.35,8);}
@@ -359,7 +368,7 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
   function wake(){if(disposed)return;if(document.visibilityState==='hidden'){if(raf)cancelAnimationFrame(raf);raf=0;return;}resize();schedule();}
   function lostContext(e){e.preventDefault();contextLost=true;reportRenderError(new Error('WebGL-Kontext verloren'));}
   function restoredContext(){if(disposed)return;contextLost=false;renderFailed=false;errorReported=false;wake();}
-  const listeners=[['pointerdown',pointerDown],['pointermove',pointerMove],['pointerup',e=>pointerUp(e)],['pointercancel',e=>pointerUp(e,true)],['lostpointercapture',e=>pointerUp(e,true)],['wheel',wheel,{passive:false}],['keydown',key],['contextmenu',e=>e.preventDefault()],['dblclick',e=>{e.preventDefault();resetView();}],['webglcontextlost',lostContext],['webglcontextrestored',restoredContext]];
+  const listeners=[['pointerdown',pointerDown],['pointermove',pointerMove],['pointerup',e=>pointerUp(e)],['pointercancel',e=>pointerUp(e,true)],['lostpointercapture',e=>pointerUp(e,true)],['wheel',wheel,{passive:false}],['keydown',key],['contextmenu',e=>e.preventDefault()],['dblclick',e=>{e.preventDefault();if(roomActivation!=='double')resetView();}],['webglcontextlost',lostContext],['webglcontextrestored',restoredContext]];
   for(const [type,fn,opt] of listeners)canvas.addEventListener(type,fn,opt);
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(resize):null;if(observer)observer.observe(layer);else window.addEventListener('resize',resize);
   const intersection=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{for(const e of es)if(e.target===layer){inViewport=e.isIntersecting;if(inViewport)wake();else if(raf){cancelAnimationFrame(raf);raf=0;}}}):null;intersection?.observe(layer);
@@ -369,6 +378,6 @@ export function createScene3D(container,{style:initialStyle='architectural',onRo
     for(const [type,fn,opt] of listeners)canvas.removeEventListener(type,fn,opt);
     clear();clearHeat();ground.geometry.dispose();ground.material.dispose();grid.geometry.dispose();grid.material.dispose();texture?.dispose();neonTexture?.dispose();renderer.dispose();renderer.forceContextLoss();layer.remove();pointers.clear();
   }
-  dimensions();setStyle(initialStyle==='neon'?'neon':'architectural');
-  return {canvas,layer,setStyle,setSurfaces,setRoomLabels,setHeatArrows,focusRoom,resetView,setView,getView,resize,dispose,pick};
+  dimensions();setStyle(['neon','evening','architectural'].includes(initialStyle)?initialStyle:'architectural');
+  return {canvas,layer,setStyle,setSurfaces,setRoomLabels,setHeatArrows,focusRoom,resetView,setView,getView,resize,dispose,pick,pickComponent};
 }

@@ -9,11 +9,11 @@ class ThermoBuilderPanel extends HTMLElement {
   // HA's custom panel parent can be auto-height. Measure against the available viewport, not a percentage of an indefinite parent.
   _fitHeight(){const top=this.getBoundingClientRect?.().top??0,v=window.visualViewport,bottom=v?v.height+v.offsetTop:window.innerHeight;if(Number.isFinite(bottom)&&this.style){const h=Math.max(0,Math.floor(bottom-Math.max(0,top)));const value=h+'px';if(this.style.height!==value)this.style.height=value;}}
   disconnectedCallback(){clearInterval(this._timer);window.removeEventListener('message',this._receive);window.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('scroll',this._fitHeight);this._mapping=null;this._last='';this._entitySignature='';}
-  set hass(value){const wasAdmin=this._hass?.user?.is_admin===true;this._hass=value;if(wasAdmin&&value?.user?.is_admin!==true){this._mapping=null;this._last='';this._send('live',{live:{}});this._send('error',{message:'Administrator-Anmeldung erforderlich.'});}if(this._pendingReady&&value?.user){this._pendingReady=false;this._load();}this._sendValues();}
+  set hass(value){const wasAdmin=this._hass?.user?.is_admin===true;this._hass=value;if(wasAdmin&&value?.user?.is_admin!==true){this._mapping=null;this._last='';this._studioModel=null;this._studioBindings={};this._studioGeneration=(this._studioGeneration||0)+1;if(this._studio)this._send('studio-revoke',{});this._send('live',{live:{}});this._send('error',{message:'Administrator-Anmeldung erforderlich.'});}if(this._pendingReady&&value?.user){this._pendingReady=false;if(this._studio)this._loadStudio();else this._load();}this._sendValues();}
   _send(type,data){this._frame?.contentWindow?.postMessage({thermobuilder:true,type,...data},location.origin);}
   _sendEntities(){if(this._hass?.user?.is_admin!==true)return;const entities=LiveData.candidates(this._hass),sig=JSON.stringify(entities);if(sig===this._entitySignature)return;this._entitySignature=sig;this._send('entities',{entities});}
   _sendValues(){
-    if(this._hass?.user?.is_admin!==true||!this._mapping)return;
+    if(this._hass?.user?.is_admin!==true)return;if(this._studio){this._studioValues();return;}if(!this._mapping)return;
     const live=LiveData.collect(this._hass,this._mapping),signature=JSON.stringify(live);
     if(signature===this._last)return;this._last=signature;this._send('live',{live});
   }
@@ -22,9 +22,72 @@ class ThermoBuilderPanel extends HTMLElement {
     try{const data=await this._hass.callWS({type:'thermobuilder/get_model'});this._send('model',data);this._sendEntities();}
     catch(error){this._send('error',{message:String(error.message||error)});}
   }
+
+  _studioCatalog(){
+    const allowed=['sensor','weather','sun','light','cover','climate','fan','switch','binary_sensor'];
+    const entities=Object.entries(this._hass?.states||{}).filter(([id])=>allowed.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_')).slice(0,2500).map(([id,s])=>({id,domain:id.split('.')[0],name:String(s.attributes?.friendly_name||id).slice(0,120),unit:String(s.attributes?.unit_of_measurement||'').slice(0,30),deviceClass:String(s.attributes?.device_class||'').slice(0,50),stateClass:String(s.attributes?.state_class||'').slice(0,30)}));
+    this._send('studio-catalog',{entities});
+  }
+  async _loadStudio(){
+    if(this._hass?.user?.is_admin!==true)return;
+    const generation=this._studioGeneration;
+    try{const data=await this._hass.callWS({type:'thermobuilder/get_model'});
+      if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
+      this._studioModel=data.model;this._send('studio-model',{model:data.model});this._studioCatalog();
+      this._studioProfile=null;
+      if(data.model){
+        try{const profile=await this._hass.callWS({type:'thermobuilder/get_studio_bindings'});
+          if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
+          if(profile.model_revision!==data.revision||!Number.isSafeInteger(profile.profile_revision))throw Error('Aktueller Grundriss hat sich geändert. Studio neu laden.');
+          this._studioProfile=profile;this._studioBindings=profile.bindings||{};this._send('studio-profile',{supported:true,...profile});
+        }catch(error){if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;this._send('studio-profile',{supported:false});}
+      }
+      this._studioLoadingProfile=false;this._sendValues();
+    }catch(error){this._send('studio-error',{message:String(error.message||error)});}
+  }
+  async _loadStudioHistory(){
+    if(!this._studioModel||this._historyInFlight)return;
+    this._historyInFlight=true;const generation=this._studioGeneration;
+    try{const {requestHAHistory}=await import('./studio/ha-source.mjs');const history=await requestHAHistory(this._hass,this._studioModel,this._studioBindings,{stepMs:300000});
+      if(this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true)this._send('studio-history',{history});
+    }catch(error){this._send('studio-error',{message:String(error.message||error)});}finally{this._historyInFlight=false;}
+  }
+  async _studioValues(){
+    if(!this._studioModel||this._studioLoadingProfile)return;
+    try{const {collectHASnapshot}=await import('./studio/ha-source.mjs');if(!this._studio||!this._studioModel||this._hass?.user?.is_admin!==true)return;const snapshot=collectHASnapshot(this._hass,this._studioModel,this._studioBindings),{at,...readings}=snapshot;
+      const signature=JSON.stringify(readings);if(signature===this._last&&Date.now()-(this._studioSentAt||0)<60000)return;
+      if(Date.now()-(this._studioSentAt||0)<1000)return;
+      this._last=signature;this._studioSentAt=Date.now();this._send('studio-live',{snapshot});
+    }catch(error){this._send('studio-error',{message:String(error.message||error)});}
+  }
   async _receive(e){
     if(e.origin!==location.origin||e.source!==this._frame?.contentWindow||e.data?.thermobuilder!==true)return;
     const d=e.data;
+    if(d.type==='studio-ready'){
+      this._studio=true;this._studioModel=null;this._studioBindings={};this._studioProfile=null;this._studioLoadingProfile=true;this._studioSavePending=false;this._mapping=null;this._last='';this._studioSentAt=0;this._studioGeneration=(this._studioGeneration||0)+1;
+      if(!this._hass?.user){this._pendingReady=true;return;}
+      if(this._hass.user.is_admin!==true){this._send('studio-error',{message:'Administrator-Anmeldung erforderlich.'});return;}
+      await this._loadStudio();return;
+    }
+    if(d.type==='ready'){this._studio=false;this._studioModel=null;this._studioGeneration=(this._studioGeneration||0)+1;this._last='';}
+    if(this._studio){
+      if(this._hass?.user?.is_admin!==true)return;
+      if(d.type==='studio-bindings'){
+        if(!d.bindings||typeof d.bindings!=='object'||JSON.stringify(d.bindings).length>60000)return;
+        this._studioBindings=d.bindings;this._studioGeneration++;this._last='';this._studioSentAt=0;this._sendValues();return;
+      }
+      if(d.type==='studio-save-profile'){
+        if(!this._studioProfile||this._studioSavePending||!d.bindings||typeof d.bindings!=='object'||JSON.stringify(d.bindings).length>60000){this._send('studio-profile-error',{message:'Profil kann momentan nicht gespeichert werden.'});return;}
+        this._studioSavePending=true;const generation=this._studioGeneration;
+        try{const profile=await this._hass.callWS({type:'thermobuilder/save_studio_bindings',model_revision:this._studioProfile.model_revision,profile_revision:this._studioProfile.profile_revision,bindings:d.bindings});
+          if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
+          this._studioProfile=profile;this._studioBindings=profile.bindings;this._studioGeneration++;this._last='';this._studioSentAt=0;this._send('studio-profile-saved',{supported:true,...profile});this._sendValues();
+        }catch(error){if(this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true)this._send('studio-profile-error',{message:String(error.message||error)});}finally{this._studioSavePending=false;}return;
+      }
+      if(d.type==='studio-history')await this._loadStudioHistory();
+      return;
+    }
+
     if(d.type==='ready'&&!this._hass?.user){this._pendingReady=true;return;}
     if(this._hass?.user?.is_admin!==true){this._send('error',{message:'Administrator-Anmeldung erforderlich.'});return;}
     try{
