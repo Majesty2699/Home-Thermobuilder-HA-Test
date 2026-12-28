@@ -1,6 +1,6 @@
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.26';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.26';
-import {activityMetric} from './insights.mjs?v=1.1.26';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.27';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.27';
+import {activityMetric} from './insights.mjs?v=1.1.27';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -172,7 +172,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   function issueHighlights(){return current.showImportIssues===false?[]:importIssueHighlights(current.model,core,current.selectedImportIssue);}
   function issueLabels(issues=issueHighlights()){
    return issues.filter(x=>!current.selectedRoom||x.room===current.selectedRoom).slice(0,170).map(x=>{
-    const prefix=x.severity==='error'?'KONFLIKT':'PRÜFEN',part=x.kind==='room'?'Raum':x.kind==='wall'?'Wand':'Bauteil';
+    const prefix=x.severity==='error'?'KONFLIKT':'PRÜFEN',part=x.kind==='room'?'Raum':x.kind==='wall'?'Wand':core.types[current.model.components.find(c=>c.id===x.component)?.type]?.label||'Bauteil';
     return {id:x.id,room:x.room,marker:true,importIssue:true,selected:x.selected,color:x.color,name:(x.selected?'› ':'')+prefix+' · '+part+(x.count>1?' ('+x.count+')':''),title:prefix+' – '+x.message,position:x.position};
    });
   }
@@ -295,7 +295,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.26')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.27')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});

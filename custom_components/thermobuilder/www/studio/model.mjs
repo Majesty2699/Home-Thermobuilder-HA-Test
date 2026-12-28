@@ -1,4 +1,4 @@
-import {validateOutdoorAreas} from './outdoor.mjs?v=1.1.26';
+import {validateOutdoorAreas} from './outdoor.mjs?v=1.1.27';
 /** Physical marker positions are stored as integer centimetres from the room's upper-left bounding origin. */
 export const markerKinds=Object.freeze({light:'Leuchte',sensor:'Messsensor',switch:'Schalter / Steckdose',fan:'Lüfter',cover:'Rollladen / Cover',window:'Fensterkontakt',door:'Türkontakt',climate:'Thermostat',consumer:'Elektroverbraucher'});
 const positiveCm=v=>Number.isSafeInteger(v)&&v>=0&&v<=100000;
@@ -54,6 +54,26 @@ export function resolveImportIssue(model,issue,core){
  const cell=g.cells?.reduce((a,b)=>a[2]*a[3]>=b[2]*b[3]?a:b,[0,0,0,0]);
  const p=g.polygon?g.anchor:[cell[0]+cell[2]/2,cell[1]+cell[3]/2];
  return {kind:'room',room:room.id,position:[...p,Math.min(room.h,.25)],stale:!!(issue.wall||issue.component)};
+}
+
+/** Readable, current context for historical import findings. Never invent missing objects or dimensions. */
+export function describeImportIssue(model,issue,core){
+ const target=resolveImportIssue(model,issue,core),r=target&&model.rooms.find(x=>x.id===target.room),c=target?.component&&model.components.find(x=>x.id===target.component),w=r&&target?.wall&&core.geometry(r).walls.find(x=>x.id===target.wall),m=v=>Number.isFinite(v)?core.fmt(v,2)+' m':'nicht angegeben';
+ const kind=c?core.types[c.type]?.label||c.type:target?.kind==='wall'?'Wand '+(core.sides[w?.side]||w?.id||''):'Raum';
+ const label=r?r.name+' / '+kind:'Allgemeiner Importhinweis';
+ let dimensions='',action='Prüfe die Angaben in der Originalplanung.';
+ if(c){dimensions='Aktuell: Breite '+m(c.width)+', Höhe '+m(c.height)+', Unterkante '+m(c.sill)+', Abstand ab Wandanfang '+m(c.offset)+(w?', Wandlänge '+m(w.len):'')+'.';if(Number.isFinite(c.sourceWidth))dimensions+=' Importbreite: '+m(c.sourceWidth)+'.';}
+ else if(w)dimensions='Lichte Wandlänge '+m(w.len)+', Raumhöhe '+m(r.h)+'.';
+ else if(r)dimensions='Raumhöhe '+m(r.h)+'.';
+ const msg=String(issue?.message||'');
+ if(/nicht übernommen/i.test(msg))action=target?'Objekt fehlt im Modell. Öffne den Raum bzw. die Wand, vergleiche die Originalplanung und füge es nur bei bestätigten Maßen hinzu.':'Objekt fehlt. Vergleiche den Importbericht mit der Originalplanung; kein Bauteil kann markiert werden.';
+ else if(target?.stale)action='Der ursprüngliche Bauteilbezug fehlt. Vergleiche die Originalplanung und den angezeigten Raum.';
+ else if(/Glaswand|Wandkante|Öffnung reicht/i.test(msg))action='Prüfe die lichte Wandlänge, die Öffnungsbreite und beide seitlichen Abstände. Korrigiere im Editor nur mit bestätigten Maßen.';
+ else if(/Montagehöhe/i.test(msg))action='Miss die Höhe der Unterkante über dem Boden und trage sie beim Heizkörper ein.';
+ else if(/Wandstärke/i.test(msg))action='Miss die Wandstärke und bestätige den Wert in den Wandeigenschaften.';
+ else if(/Raumhöhe|Wandhöhe/i.test(msg))action='Vergleiche die Höhe der Wand bzw. des Raums mit dem Original.';
+ else if(issue?.severity==='info')action='Hinweis zur Importabdeckung; es ist keine Bauteilkorrektur erforderlich, sofern diese Angaben bewusst fehlen.';
+ return {target,label,kind,dimensions,action,message:msg};
 }
 
 /** Only window/balcony members on the same wall and with aligned heads may share one blind. */

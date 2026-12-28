@@ -1,11 +1,21 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.26 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.27 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
-## Neu in HA-Test 1.1.26
+## Neu in HA-Test 1.1.27
+
+- **HA-Sensorzuordnungen:** Dauerhaftes Speichern im privaten HA-Profil ist die primäre Aktion. Der Sitzungsmodus ist ausdrücklich gekennzeichnet. Die Wiederherstellung beim erneuten Öffnen des Dashboards wurde in einem isolierten HA-Browserfixture geprüft.
+- **Importprüfung:** Kompakte klickbare Markierungen und Prüfpunkte mit betroffenem Raum, Bauteil, Maßen und konkreter Prüfanweisung. Nicht übernommene Objekte werden nicht künstlich erzeugt.
+- **Neon-Ansicht:** Dunklere halbtransparente Wände, dünne Cyan-Konturen an echten Wandkanten und Öffnungen, dezentes Raster und Schatten. Keine erfundenen Sensor- oder Wetterwerte.
+- **Zeitachse:** Halbtransparente Bedienung direkt im 3D-Feld, mit direktem Knopf zum Laden des 24-Stunden-Verlaufs aus HA. Keine zusätzliche Seite für die Wiedergabe. Die Kamera berücksichtigt die Bedienelemente.
+- **Studio-Oberfläche:** Auf Abruf einblendbare Navigation und Detailfenster; kompakte halbtransparente Live-Info im rechten oberen Bereich. Studio, Builder und Manifest zeigen dieselbe Versionsnummer. Keine automatische Projektmigration; keine Gerätebefehle.
+
+Lokal: 84 Testgruppen erfolgreich (96,9 s Gesamtlaufzeit); GitHub Quality Gate: erfolgreich (4 min 28 s). Praxisprüfung in HA weiterhin erforderlich.
+
+## Änderungen 1.1.26 - vorheriger experimenteller Test
 
 - **Aktualisierung:** Panel, Layout Builder, Studio, eigene JavaScript-Module und CSS werden versionsgebunden geladen. Wechsel zwischen Studio und Builder behalten die Versionsnummer in der URL. Dies soll veraltete Oberflächen nach HA-Updates verhindern.
 - **Fenster und Heizkörper:** Physische Tiefenmasken zwischen Bauteilen verhindern, dass ein überlappendes Fenster den näheren Heizkörper verdeckt. Bei offline/nicht zugeordneten Kontaktsensoren bleibt die statische Fenstergeometrie mit gelber/roter Kennzeichnung sichtbar, ohne einen Öffnungszustand vorzutäuschen.
