@@ -121,6 +121,8 @@ def validate_component_live(c):
     for key,choices in (("hinge",("left","right")),("openDirection",("inward","outward")),("ventDirection",("supply","exhaust","unknown"))):
         if key in c and (not (vent if key=="ventDirection" else contact) or c[key] not in choices):
             raise ValueError("Invalid component direction: "+key)
+    if "doorMount" in c and (c["type"]!="door" or c["doorMount"] not in ("room","center","opposite")):
+        raise ValueError("Invalid door mounting plane")
 
 
 def jpeg_dimensions(value):
@@ -158,7 +160,7 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
     if "underlay" in m:validate_underlay(m["underlay"])
     if "geometryOnly" in m and not isinstance(m["geometryOnly"],bool):
@@ -199,7 +201,7 @@ def validate(m):
                 num(w,"thickness",.01,3)
             if not isinstance(w.get("boundary"),str):raise ValueError("Invalid wall boundary")
     roomids=set(seen)
-    if m["version"] not in (2,3,4,5,6,7) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
+    if m["version"] not in (2,3,4,5,6,7,8) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
     for r in rooms:
         if r.get("kind","heated") not in ("heated","shaft","chimney"):raise ValueError("Invalid zone type")
         if "zoneTempConfirmed" in r and not isinstance(r["zoneTempConfirmed"],bool):raise ValueError("Invalid reference confirmation")
@@ -223,6 +225,8 @@ def validate(m):
         validate_opening_thermal(c)
         if m["version"]<7 and any(p.get("kind")=="panel" for p in c.get("panes",[])):
             raise ValueError("Opaque panel data requires model format 7")
+        if m["version"]<8 and "doorMount" in c:
+            raise ValueError("Door mounting requires model format 8")
     for k,lo,hi in [("outside",-80,70),("currentOutside",-80,70),("flow",0,150),("return",0,150)]:num(m,k,lo,hi)
     entity(m.get("outsideSensor"))
     outdoor = m.get("outdoorAreas",[])

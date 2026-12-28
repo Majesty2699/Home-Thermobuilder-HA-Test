@@ -1,11 +1,19 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.31 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.32 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
-## Neu in HA-Test 1.1.31
+## Neu in HA-Test 1.1.32
+
+- **Türen:** Zarge unabhängig vom Anschlag auf die Raumseite, Wandmitte oder gegenüberliegende Seite setzen. 2D und 3D verwenden dieselbe Einbauebene; lichte Maße und Wärmeberechnung bleiben unverändert.
+- **Standard-Türblatt:** Neue Türen zeigen die schematische Öffnungsrichtung sofort, ohne erst den Anschlag umzuschalten.
+- **Projektformat 8:** Nur bei ausdrücklicher neuer Tür-Einbauebene. Vorformat als JSON sichern; ältere Leser lehnen dieses Format ab.
+
+Lokal: alle 84 Testgruppen erfolgreich (248,053 s Gesamtlaufzeit); GitHub Quality Gate: erfolgreich (5 min 11 s Workflow-Laufzeit). Praktische HA-Prüfung bleibt erforderlich.
+
+## Änderungen 1.1.31 - vorheriger experimenteller Test
 
 - **Fensterfassaden:** Einzelne Glasfelder in opake Platten umwandeln, eigene Up- und Rand-Ψp-Werte eingeben. Glas-, Platten- und Rahmenflächen sowie Wärmeverluste separat berechnet; opake Felder werden tatsächlich undurchsichtig gezeichnet. Außenmaß bleibt erhalten. Gemeinsamer Kontakt bewegt nicht irrtümlich die gesamte Fassade; individuelle Kontakte je Flügel folgen separat.
 - **Projektformat 7:** Erst beim ausdrücklichen Einbau einer opaken Platte; vorab den bisherigen JSON-Stand sichern und über Sicherung vor Format 7 exportieren. Alte Projekte bleiben beim Laden unverändert. Ältere Leser lehnen Format 7 ab, für Rückwechsel ursprüngliche JSON-Sicherung verwenden.
@@ -75,7 +83,7 @@ Lokal: 82 Testgruppen erfolgreich (90,4 s Gesamtlaufzeit); GitHub Quality Gate e
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
 2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
-3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.31 wählen.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.32 wählen.
 4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
 5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
@@ -146,4 +154,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.31** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.32** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
