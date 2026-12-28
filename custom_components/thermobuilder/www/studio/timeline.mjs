@@ -1,4 +1,4 @@
-import {energyCounters as counterTypes} from './insights.mjs?v=1.1.33';
+import {energyCounters as counterTypes} from './insights.mjs?v=1.1.34';
 // Independent, read-only timeline. No network, HA calls, or storage.
 export const DAY_MS=86_400_000, MAX_GAP_MS=15*60_000;
 const maxFrames=2880, maxBytes=8*1024*1024;
@@ -171,5 +171,5 @@ export function createTimeline({host,onChange}){
  function getState(){return {...meta,snapshot,playing:timer!==null,historyCount:history.frames.length,hasLive:!!live,zoomMs,windowStart:visible.first??null,windowEnd:visible.last??null,playbackSpeed};}
  function dispose(){stop();disposed=true;root.remove();}
  mark();publish();
- return {setHistory,setLive,getState,goLive,dispose,seek};
+ return {setHistory,setLive,getState,goLive,dispose,seek,pause:()=>{stop();render();}};
 }

@@ -232,6 +232,18 @@ def patch_model_metadata(model, patch):
         if not isinstance(value, str) or not value.strip() or len(value.strip()) > 120 or any(ord(c) < 32 for c in value):
             raise ValueError('Projektname muss 1 bis 120 Zeichen enthalten')
         return {**model, 'name': value.strip()}
+    if patch['op'] == 'rename_component':
+        if not isinstance(value, dict) or set(value) != {'id', 'name'} or not isinstance(value['id'], str) or not isinstance(value['name'], str) or len(value['name'].strip()) > 120 or any(ord(c) < 32 for c in value['name']):
+            raise ValueError('Ungültiger Objektname')
+        item = next((c for c in model.get('components', []) if c.get('id') == value['id']), None)
+        if item is None:
+            raise ValueError('Objekt nicht gefunden')
+        updated = {**item}
+        if value['name'].strip():
+            updated['name'] = value['name'].strip()
+        else:
+            updated.pop('name', None)
+        return {**model, 'components': [updated if c is item else c for c in model['components']]}
     if patch['op'] == 'review_import':
         issues = model.get('geometryImportIssues', [])
         issue = next((i for i in issues if i.get('id') == value and i.get('severity') == 'warning'), None)
