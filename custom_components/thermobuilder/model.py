@@ -158,7 +158,7 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
     if "underlay" in m:validate_underlay(m["underlay"])
     if "geometryOnly" in m and not isinstance(m["geometryOnly"],bool):
@@ -199,7 +199,7 @@ def validate(m):
                 num(w,"thickness",.01,3)
             if not isinstance(w.get("boundary"),str):raise ValueError("Invalid wall boundary")
     roomids=set(seen)
-    if m["version"] not in (2,3,4,5,6) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
+    if m["version"] not in (2,3,4,5,6,7) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
     for r in rooms:
         if r.get("kind","heated") not in ("heated","shaft","chimney"):raise ValueError("Invalid zone type")
         if "zoneTempConfirmed" in r and not isinstance(r["zoneTempConfirmed"],bool):raise ValueError("Invalid reference confirmation")
@@ -221,6 +221,8 @@ def validate(m):
         for k,hi in [("glassW",100),("glassH",100),("glassLeft",100),("glassBottom",100),("ug",20),("uf",20),("psi",5)]:
             if k in c:num(c,k,0,hi)
         validate_opening_thermal(c)
+        if m["version"]<7 and any(p.get("kind")=="panel" for p in c.get("panes",[])):
+            raise ValueError("Opaque panel data requires model format 7")
     for k,lo,hi in [("outside",-80,70),("currentOutside",-80,70),("flow",0,150),("return",0,150)]:num(m,k,lo,hi)
     entity(m.get("outsideSensor"))
     outdoor = m.get("outdoorAreas",[])
@@ -393,6 +395,11 @@ def validate_opening_thermal(c):
             for k,high in (("ug",20),("psi",5)):
                 if k in p and (not finite(p[k]) or not 0<=p[k]<=high):
                     raise ValueError("Invalid pane conductance")
+            if p.get("kind")=="panel":
+                if not finite(p.get("up"),p.get("panelPsi")) or not 0<=p["up"]<=20 or not 0<=p["panelPsi"]<=5 or "ug" in p or "psi" in p:
+                    raise ValueError("Opaque panel requires explicit Up and panel edge value")
+            elif any(k in p for k in ("kind","up","panelPsi")):
+                raise ValueError("Invalid pane material")
             for a in panes[:i]:
                 dx=min(x+w,a["left"]+a["width"])-max(x,a["left"])
                 dz=min(z+h,a["bottom"]+a["height"])-max(z,a["bottom"])
@@ -411,10 +418,14 @@ def uw(c):
     A=c["width"]*c["height"]
     if "panes" in c:
         validate_opening_thermal(c)
-        ag=sum(p["width"]*p["height"] for p in c["panes"])
-        glass=sum(p["width"]*p["height"]*p.get("ug",c["ug"]) for p in c["panes"])
-        edge=sum(2*(p["width"]+p["height"])*p.get("psi",c["psi"]) for p in c["panes"])
-        return (glass+max(0,A-ag)*c["uf"]+edge)/A
+        glass_panes=[p for p in c["panes"] if p.get("kind")!="panel"]
+        panels=[p for p in c["panes"] if p.get("kind")=="panel"]
+        ag=sum(p["width"]*p["height"] for p in glass_panes)
+        ap=sum(p["width"]*p["height"] for p in panels)
+        glass=sum(p["width"]*p["height"]*p.get("ug",c["ug"]) for p in glass_panes)
+        opaque=sum(p["width"]*p["height"]*p["up"] for p in panels)
+        edge=sum(2*(p["width"]+p["height"])*p.get("psi",c["psi"]) for p in glass_panes)+sum(2*(p["width"]+p["height"])*p["panelPsi"] for p in panels)
+        return (glass+opaque+max(0,A-ag-ap)*c["uf"]+edge)/A
     if "shutterThermal" in c:
         validate_opening_thermal(c)
         return 1/sum(c["shutterThermal"][k] for k in ("rMaterial","rsi","rse"))
