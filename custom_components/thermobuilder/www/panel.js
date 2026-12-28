@@ -76,6 +76,12 @@ class ThermoBuilderPanel extends HTMLElement {
     if(d.type==='ready'){this._studio=false;this._studioModel=null;this._studioGeneration=(this._studioGeneration||0)+1;this._last='';}
     if(this._studio){
       if(this._hass?.user?.is_admin!==true)return;
+      if(d.type==='studio-model-meta'){
+        const requestId=d.requestId;if(typeof requestId!=='string'||requestId.length>100||!this._studioModel||d.revision!==this._studioRevision||this._studioSavePending||this._studioNominalPending||this._studioLoadingProfile){this._send('studio-model-meta-error',{requestId,message:'Projekt nicht aktuell oder Speicherung läuft.'});return;}
+        this._studioSavePending=true;const generation=this._studioGeneration,user=this._hass.user.id;
+        try{const saved=await this._hass.callWS({type:'thermobuilder/patch_model_metadata',revision:d.revision,patch:d.patch});if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;if(saved.revision!==d.revision+1||!saved.model)throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioModel=saved.model;this._studioRevision=saved.revision;if(this._studioProfile)this._studioProfile={...this._studioProfile,model_revision:saved.revision};this._send('studio-model-meta-saved',{requestId,model:saved.model,revision:saved.revision});this._sendValues();}
+        catch(error){if(this._studio&&generation===this._studioGeneration)this._send('studio-model-meta-error',{requestId,message:String(error.message||error)});}finally{this._studioSavePending=false;}return;
+      }
       if(d.type==='studio-room-binding'){
         if(this._studioSavePending||this._studioNominalPending||this._studioLoadingProfile||!this._studioModel||!this._studioProfile||d.revision!==this._studioRevision||typeof d.requestId!=='string'){this._send('studio-room-binding-error',{requestId:d.requestId,message:'Modell oder Zuordnung ist nicht aktuell. Studio neu laden.'});return;}
         this._studioSavePending=true;const generation=this._studioGeneration,user=this._hass.user.id;

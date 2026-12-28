@@ -20,7 +20,7 @@ from homeassistant.loader import async_get_integration
 from .model import validate, calculate
 from .live_data import gather
 from .resource_maintenance import ResourceMaintenance
-from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES
+from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata
 
 DOMAIN = "thermobuilder"
 STATIC_URL = "/thermobuilder-assets"
@@ -63,6 +63,7 @@ async def async_setup(hass: HomeAssistant, config):
     ])
     websocket_api.async_register_command(hass, ws_get)
     websocket_api.async_register_command(hass, ws_save)
+    websocket_api.async_register_command(hass, ws_model_metadata)
     websocket_api.async_register_command(hass, ws_studio_get)
     websocket_api.async_register_command(hass, ws_studio_save)
     return True
@@ -151,6 +152,52 @@ async def ws_save(hass, connection, msg):
         await runtime.store.async_save({"model": model, "revision": revision})
         runtime.model, runtime.revision = model, revision
     connection.send_result(msg["id"], {"revision": revision})
+    await runtime.coordinator.async_request_refresh()
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/patch_model_metadata",
+                                  probatio.Required("revision"): int, probatio.Required("patch"): dict})
+@websocket_api.async_response
+async def ws_model_metadata(hass, connection, msg):
+    runtime = get_runtime(hass)
+    if runtime is None or runtime.model is None:
+        connection.send_error(msg['id'], 'not_loaded', 'Kein gespeicherter Grundriss')
+        return
+    async with runtime.lock:
+        if msg['revision'] != runtime.revision:
+            connection.send_error(msg['id'], 'conflict', 'Grundriss in anderem Fenster geändert. Studio neu laden.')
+            return
+        try:
+            model = patch_model_metadata(runtime.model, msg['patch'])
+            model = await hass.async_add_executor_job(validate, model)
+            old_scope, new_scope = project_scope(runtime.model), project_scope(model)
+            previous = runtime.studio_profiles.get(old_scope)
+            target = runtime.studio_profiles.get(new_scope)
+            if old_scope != new_scope and target is not None and target != previous:
+                raise ValueError('Für diesen Projektnamen gibt es bereits ein anderes Zuordnungsprofil')
+            if old_scope != new_scope and previous is not None and target is None:
+                if len(runtime.studio_profiles) >= MAX_PROFILES:
+                    raise ValueError('Profilgrenze erreicht; vorhandene Zuordnungen bleiben erhalten')
+                copied = {**runtime.studio_profiles, new_scope: previous}
+                await runtime.studio_store.async_save({'profiles': copied})
+                runtime.studio_profiles = copied
+            rev = runtime.revision + 1
+            await runtime.store.async_save({'model': model, 'revision': rev})
+            runtime.model, runtime.revision = model, rev
+            if old_scope != new_scope and previous is not None:
+                moved = {k:v for k,v in runtime.studio_profiles.items() if k != old_scope}
+                try:
+                    await runtime.studio_store.async_save({'profiles': moved})
+                    runtime.studio_profiles = moved
+                except Exception:
+                    _LOGGER.warning('Überzähliges ThermoBuilder-Profil konnte nicht bereinigt werden')
+        except (ValueError, TypeError, KeyError) as error:
+            connection.send_error(msg['id'], 'invalid_metadata', str(error))
+            return
+        except Exception:
+            connection.send_error(msg['id'], 'save_failed', 'Projektänderung nicht vollständig gespeichert. Studio neu laden.')
+            return
+    connection.send_result(msg['id'], {'model': model, 'revision': rev})
     await runtime.coordinator.async_request_refresh()
 
 @websocket_api.require_admin

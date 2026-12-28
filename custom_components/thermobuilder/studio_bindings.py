@@ -224,6 +224,25 @@ def validate_bindings(raw, model, *, strict_locations=True):
                                   "positionCm":cm,"entity":link or "","consumer":consumer or "", **extra})
     return output
 
+def patch_model_metadata(model, patch):
+    if not isinstance(patch, dict) or set(patch) != {'op', 'value'}:
+        raise ValueError('Ungültige Projektänderung')
+    value = patch['value']
+    if patch['op'] == 'rename':
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 120 or any(ord(c) < 32 for c in value):
+            raise ValueError('Projektname muss 1 bis 120 Zeichen enthalten')
+        return {**model, 'name': value.strip()}
+    if patch['op'] == 'review_import':
+        issues = model.get('geometryImportIssues', [])
+        issue = next((i for i in issues if i.get('id') == value and i.get('severity') == 'warning'), None)
+        if not issue or not isinstance(value, str):
+            raise ValueError('Prüfhinweis nicht verfügbar oder bereits geprüft')
+        message = issue['message']
+        updated = {**issue, 'severity': 'info', 'message': 'Geprüft: ' + message if len(message) <= 391 else message}
+        return {**model, 'geometryImportIssues': [updated if i is issue else i for i in issues]}
+    raise ValueError('Unbekannte Projektänderung')
+
+
 def load_profiles(stored):
     if not isinstance(stored, dict):
         return {}

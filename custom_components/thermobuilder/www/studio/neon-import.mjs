@@ -1,6 +1,6 @@
 /* Local NeoPlan3D backup -> ThermoBuilder clear-room geometry. No HA/device binding, thermal inference or network access. */
-import {validateModel} from './model.mjs?v=1.1.27';
-import {importOutdoorAreas} from './outdoor.mjs?v=1.1.27';
+import {validateModel} from './model.mjs?v=1.1.28';
+import {importOutdoorAreas} from './outdoor.mjs?v=1.1.28';
 const EPS=1e-8,MAX_FLOORS=30,MAX_ROOMS=100,MAX_ITEMS=800;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
@@ -53,7 +53,7 @@ export function importNeonGeometry(raw,Core,{floorId}={}){
  const floorName=label(f.name,'Etage '+(floors.indexOf(f)+1)),warnings=[],issues=[];
  const issue=(severity,message,target={})=>{warnings.push(message);issues.push({id:'import-issue-'+(issues.length+1),severity,message,...target});};
  let skipped=0,openingCount=0,radiatorCount=0;
- const model={version:5,name:'NeoPlan3D – '+floorName+' – nur Geometrie',outside:-10,currentOutside:5,flow:55,return:45,outsideSensor:'',rooms:[],components:[],notes:'Nur Geometrie aus lokalem NeoPlan3D-Export. Sämtliche thermischen Werte sind unbestätigte Format-Platzhalter; keine gültige Heizlast.',geometryOnly:true,geometryImportNotes:warnings};
+ const model={version:5,name:floorName,outside:-10,currentOutside:5,flow:55,return:45,outsideSensor:'',rooms:[],components:[],notes:'Nur Geometrie aus lokalem NeoPlan3D-Export. Sämtliche thermischen Werte sind unbestätigte Format-Platzhalter; keine gültige Heizlast.',geometryOnly:true,geometryImportNotes:warnings};
  const byRoom=new Map(),wallById=new Map(sourceWalls.map(w=>[w.id,w]));
  if(floors.length>1)issue('info',(floors.length-1)+' weitere Etage(n) nicht importiert; nur die ausgewählte Etage wird übernommen.');
  for(const [i,s] of sourceRooms.entries()){
