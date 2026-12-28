@@ -52,6 +52,16 @@ export function applyRadiatorPatch(c,patch){
  if(patch.radiatorReference)out.radiatorReference={...patch.radiatorReference};else delete out.radiatorReference;
  return out;
 }
+/** Targeted, immutable model edit shared by HA bridge and Studio. The backend still validates the full model and revision. */
+export function applyStudioRadiatorNominal(model,componentId,patch){
+ if(!record(model)||!Array.isArray(model.components)||typeof componentId!=='string'||!record(patch))throw Error('Ungültiger Heizkörper-Speicherauftrag.');
+ const allowed=['qn','n','radiatorKind','radiatorNominalConfirmed','radiatorReference'];
+ if(Object.keys(patch).length!==allowed.length||Object.keys(patch).some(k=>!allowed.includes(k))||!has(kinds,patch.radiatorKind)||patch.radiatorNominalConfirmed!==true||!finite(patch.qn)||patch.qn<.01||patch.qn>100000||!finite(patch.n)||patch.n<.1||patch.n>5)throw Error('Ungültige Heizkörper-Nenndaten.');
+ const ref=patch.radiatorReference;
+ if(ref!==null&&(!record(ref)||Object.keys(ref).length!==3||Object.keys(ref).some(k=>!['type','height','length'].includes(k))||ref.type!==patch.radiatorKind||!finite(ref.height)||ref.height<=0||ref.height>20||!finite(ref.length)||ref.length<=0||ref.length>100))throw Error('Ungültiger Katalogverweis.');
+ const next=structuredClone(model),i=next.components.findIndex(c=>c.id===componentId&&c.type==='radiator');if(i<0)throw Error('Heizkörper fehlt oder wurde geändert.');
+ next.components[i]=applyRadiatorPatch(next.components[i],patch);if(ref)next.version=Math.max(next.version,4);return next;
+}
 function entityId(field,id){
  return typeof id==='string'&&!id.startsWith('sensor.thermobuilder_')&&id.length<=200&&/^[a-z][a-z0-9_]*\.[a-z0-9_]+$/.test(id)&&radiatorBindingFields[field].domains.includes(id.split('.')[0]);
 }
@@ -161,7 +171,7 @@ const actions={off:'Aus',heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',drying:
 const instances=new WeakMap();
 function signature(p){
  const c=p.component,r=p.room??{},b=validateRadiatorBinding(p.bindings??{});
- return JSON.stringify([c.id,c.name,c.width,c.height,c.sill,c.visualDepth,c.qn,c.n,c.radiatorKind,c.radiatorNominalConfirmed,c.radiatorReference,r.id,r.name,!!p.geometryOnly,!!p.editable,typeof p.onSave==='function',typeof p.onBind==='function',!!p.canPersistBindings,typeof p.onOpenEditor==='function',p.manualBindings===true||!Array.isArray(p.entityCatalog),b]);
+ return JSON.stringify([c.id,c.name,c.width,c.height,c.sill,c.visualDepth,c.qn,c.n,c.radiatorKind,c.radiatorNominalConfirmed,c.radiatorReference,r.id,r.name,!!p.geometryOnly,!!p.editable,!!p.haSave,typeof p.onSave==='function',typeof p.onBind==='function',!!p.canPersistBindings,typeof p.onOpenEditor==='function',p.manualBindings===true||!Array.isArray(p.entityCatalog),b]);
 }
 function statusFor(field,bound,row){
  if(!bound)return 'unbound';
@@ -206,7 +216,7 @@ export function renderRadiatorInspector(host,props){
  const nominalStatus=el('p','ri-status');nominalStatus.setAttribute('role','status');
  const mark=(status,message,bad=false)=>{status.textContent=message;status.dataset.state=bad?'invalid':'valid';};
  if(editable){
-  const row=el('div','ri-actions'),reference=button('Katalogwert übernehmen'),save=button('Nenndaten speichern','button primary');reference.dataset.riAction='reference';save.dataset.riAction='save';row.append(reference,save);nominal.append(row);
+  const row=el('div','ri-actions'),reference=button('Katalogwert übernehmen'),save=button(props.haSave?'Nenndaten in HA speichern':'Nenndaten speichern','button primary');reference.dataset.riAction='reference';save.dataset.riAction='save';row.append(reference,save);nominal.append(row);
   const referenceAvailable=()=>{try{state.props.Core.radiatorReference(state.props.component,kind.value);reference.disabled=false;reference.title='Hersteller-Referenz explizit in die Eingabefelder übernehmen.';}catch{reference.disabled=true;reference.title='Für diese Bauart oder Abmessungen ist kein passender Katalogwert vorhanden.';}};
   kind.onchange=()=>{draft.kind=kind.value;if(draft.referenceType!==kind.value)draft.referenceType=null;updateSource();referenceAvailable();};
   const manual=()=>{draft.referenceType=null;updateSource();};qn.oninput=manual;exponent.oninput=manual;
@@ -214,7 +224,7 @@ export function renderRadiatorInspector(host,props){
   save.onclick=async()=>{try{save.disabled=true;const patch=validateRadiatorPatch(state.props.component,{kind:kind.value,qn:qn.value,n:exponent.value,referenceType:draft.referenceType},state.props.Core);await state.props.onSave(patch);mark(nominalStatus,'Nenndaten übernommen.');}catch(e){mark(nominalStatus,e.message,true);}finally{save.disabled=false;}};
   referenceAvailable();
  }else{
-  nominal.append(el('p','ri-muted','Im HA-Studio ist das Modell lesend. Nenndaten in der Planbearbeitung aktualisieren.'));
+  nominal.append(el('p','ri-muted','Nenndaten können momentan nicht bearbeitet werden. Studio neu laden oder Planeditor öffnen.'));
   if(typeof props.onOpenEditor==='function'){const b=button('Planeditor öffnen','button primary');b.onclick=()=>state.props.onOpenEditor?.();nominal.append(b);}
  }
  nominal.append(nominalStatus);node.append(nominal);

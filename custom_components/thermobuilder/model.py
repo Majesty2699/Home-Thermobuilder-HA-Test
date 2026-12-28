@@ -158,7 +158,7 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
     if "underlay" in m:validate_underlay(m["underlay"])
     if "geometryOnly" in m and not isinstance(m["geometryOnly"],bool):
@@ -199,7 +199,7 @@ def validate(m):
                 num(w,"thickness",.01,3)
             if not isinstance(w.get("boundary"),str):raise ValueError("Invalid wall boundary")
     roomids=set(seen)
-    if m["version"] not in (2,3,4,5) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
+    if m["version"] not in (2,3,4,5,6) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
     for r in rooms:
         if r.get("kind","heated") not in ("heated","shaft","chimney"):raise ValueError("Invalid zone type")
         if "zoneTempConfirmed" in r and not isinstance(r["zoneTempConfirmed"],bool):raise ValueError("Invalid reference confirmation")
@@ -237,13 +237,14 @@ def validate(m):
             raise ValueError("Outdoor area overlaps interior or another area")
         accepted.append(a["points"]);outside_ids.add(a["id"])
     validate_thermal_areas(m)
+    validate_wall_groups(m)
     # Format 4 prevents older readers silently dropping new thermal fields.
     def has(obj,keys):
         return isinstance(obj,dict) and any(k in obj for k in keys)
     if m["version"]<4 and ("underlay" in m or "thermalZones" in m or any(r.get("targetSensor") or r.get("humiditySensor") or has(r,("ceilRef","floorRef","ceilPatches","floorPatches","ceilConstruction","floorConstruction","ventilation")) or any(has(w,("patches","uConstruction")) for w in r.get("walls",{}).values()) for r in rooms) or any(c["type"]=="ventilation" or has(c,("panes","shutterThermal","uConstruction","radiatorReference","fanCurve","hydraulic","contactSensor","hinge","openDirection","ventStatus","ventDirectionSensor","ventDirection","ventTempSensor")) for c in components)):
         raise ValueError("New thermal data requires model format 4")
-    if m["version"]<5 and any(has(c,("shutterVariant","shutterDepth")) for c in components):
-        raise ValueError("Shutter mounting variants require model format 5")
+    if m["version"]<5 and any(has(c,("shutterVariant","shutterDepth","windowWings")) for c in components):
+        raise ValueError("Shutter mounting variants or window wings require model format 5")
     return m
 
 
@@ -271,6 +272,52 @@ def radiator_power(c,flow,ret,temp,include_fan=True):
     d=max(0,((flow+ret)/2-temp)/50)
     f=c.get("fanCurve",{})
     return qn*d**n+(f["extraQN"]*d**f["n"] if include_fan and f.get("enabled") is True else 0)
+
+
+def validate_wall_groups(m):
+    groups=m.get("wallGroups")
+    members=any("wallGroup" in p for r in m["rooms"] for p in r["walls"].values())
+    if "wallGroups" not in m and not members:
+        return
+    if m["version"]<6 or not isinstance(groups,list) or len(groups)>50:
+        raise ValueError("Wall groups require model format 6, maximum 50 groups")
+    known={};names=set()
+    for g in groups:
+        if not isinstance(g,dict) or set(g)!={"id","name","u"} or not isinstance(g["id"],str) or not re.fullmatch(r"wg-[A-Za-z0-9_-]{1,60}",g["id"]):
+            raise ValueError("Invalid wall group identifier")
+        name=g["name"]
+        if not isinstance(name,str) or not name.strip() or name.strip()!=name or len(name.encode("utf-16-le"))//2>100 or any(ord(c)<32 for c in name) or g["id"] in known or name in names or not finite(g["u"]) or not 0<=g["u"]<=20:
+            raise ValueError("Invalid or duplicate wall group")
+        known[g["id"]]=g;names.add(name)
+    rooms={r["id"]:r for r in m["rooms"]};geos={rid:geometry(r) for rid,r in rooms.items()}
+    validated=set()
+    for rid,r in rooms.items():
+        walls={w["id"]:w for w in geos[rid][1]}
+        for wid,p in r["walls"].items():
+            if "wallGroup" not in p:
+                continue
+            group=p["wallGroup"]
+            if not isinstance(group,str) or group not in known or wid not in walls or not finite(p.get("u")) or abs(p["u"]-known[group]["u"])>1e-8 or "uConstruction" in p:
+                raise ValueError("Wall group membership or materialized U-value inconsistent")
+            if (rid,wid) in validated:
+                continue
+            queue=[(r,walls[wid])];seen=set()
+            while queue:
+                rr,w=queue.pop()
+                ref=(rr["id"],w["id"])
+                if ref in seen:
+                    continue
+                seen.add(ref);prop=rr["walls"].get(w["id"],{})
+                if ("wallGroup" in prop and prop["wallGroup"]!=group) or (finite(prop.get("u")) and abs(prop["u"]-known[group]["u"])>1e-8):
+                    raise ValueError("Connected walls have conflicting wall groups or U-values")
+                for oid,other in rooms.items():
+                    if oid==rr["id"]:
+                        continue
+                    for a in geos[oid][1]:
+                        if wall_contact(rr,w,other,a) and min(w["hi"],a["hi"])-max(w["lo"],a["lo"])>.001:
+                            if (oid,a["id"]) not in seen:
+                                queue.append((other,a))
+            validated.update(seen)
 
 
 def geometry(r):
@@ -324,6 +371,10 @@ def heat_opening(c):
 
 
 def validate_opening_thermal(c):
+    if "windowWings" in c:
+        wings=c["windowWings"]
+        if c["type"] not in ("window","balcony") or not isinstance(wings,list) or not 1<=len(wings)<=3 or any(not isinstance(a,str) or a not in ("unknown","fixed","turnLeft","turnRight","tilt","tiltTurnLeft","tiltTurnRight") for a in wings):
+            raise ValueError("Invalid window wing configuration")
     if "shutterVariant" in c and (c["type"]!="shutter" or c["shutterVariant"] not in ("aufsatz","sturz","vorbau")):
         raise ValueError("Invalid shutter mounting variant")
     if "shutterDepth" in c and (c["type"]!="shutter" or c.get("shutterVariant") not in ("aufsatz","vorbau") or not finite(c["shutterDepth"]) or not .01<=c["shutterDepth"]<=.8):

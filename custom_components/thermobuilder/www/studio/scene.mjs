@@ -147,7 +147,7 @@ function anchor(row){
   return [a[0]+a[2]/2,a[1]+a[3]/2,.12];
 }
 /** Create a responsive 3D viewport with a functional local SVG fallback. No HA write APIs. */
-export function createStudioScene({host,fallback,core,roomActivation='single',onRoomPreview=()=>{},onRoomSelect=()=>{},onComponentSelect=null,onError=()=>{},rendererFactory=null}={}){
+export function createStudioScene({host,fallback,core,roomActivation='single',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onError=()=>{},rendererFactory=null}={}){
   if(!host||!fallback||!core)throw Error('Studio-Szene: Ziel, Ersatzansicht und Thermomodell erforderlich.');
   const doc=host.ownerDocument,svg=fallback.namespaceURI===NS?fallback:doc.createElementNS(NS,'svg');
   const ownsSvg=svg!==fallback;if(ownsSvg)fallback.append(svg);
@@ -182,7 +182,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,heat:current.overlay==='heat',arrows:current.overlay==='heat',live:current.snapshot?.live??{},studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
   function surfaces(){
     const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights();
-    core.isoSVG(current.model,current.result,{}, {...options(),onSurface:s=>{
+    core.isoSVG(current.model,current.result,{component:current.selectedComponent}, {...options(),onSurface:s=>{
       const id=String(roomId(s)),m=metrics.get(id),issue=importIssueForSurface(s,issues);
       if(issue&&s.fill!=='none'){
        const attrs=String(s.attrs??'').replace(/\sdata-component-status="[^"]*"/g,'')+' data-import-issue="'+issue.id+'" data-component-status="'+(issue.severity==='error'?'invalid':'unbound')+'"'+(issue.selected?' data-import-issue-selected="true"':'');
@@ -205,10 +205,11 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   }
   function renderFallback(){
     if(disposed||useWebGL||!current?.model||!current?.result)return;
-    const m=metricMap(),issues=issueHighlights(),scene=core.isoSVG(current.model,current.result,{room:current.selectedRoom},{...options(),reducedMotion:true});
+    const m=metricMap(),issues=issueHighlights(),scene=core.isoSVG(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),reducedMotion:true});
     svg.innerHTML=scene.body;
     sceneViewBox=String(scene.viewBox).trim().split(/[ ,]+/).map(Number);
     if(sceneViewBox.length!==4||!sceneViewBox.every(finite))sceneViewBox=[-400,-300,800,600];
+    if(current.selectedComponent)for(const node of svg.querySelectorAll('polygon[data-radiator][data-comp]'))if(node.getAttribute('data-comp')===current.selectedComponent){node.setAttribute('stroke','#6af2ff');node.setAttribute('stroke-width','2.3');node.setAttribute('data-studio-selected','true');}
     const outside=outdoorSurfaces(current.model,core,{theme:current.theme}),projected=[];
     for(const s of outside){
       const ps=s.points.map(p=>core.projectIso(current.model,view.yaw,view.pitch,p));projected.push(...ps);
@@ -281,12 +282,12 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   }
   const listen=(target,type,fn,opts)=>{target.addEventListener(type,fn,opts);listeners.push(()=>target.removeEventListener(type,fn,opts));};
   listen(svg,'contextmenu',e=>e.preventDefault());
-  listen(svg,'pointerdown',e=>{if(![0,1,2].includes(e.button))return;if(fallbackTween){cancelAnimationFrame(fallbackTween);fallbackTween=0;}drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,pan:e.button===1||e.button===2||e.shiftKey,idRoom:e.target.closest?.('[data-room]')?.getAttribute('data-room'),idComponent:e.target.closest?.('[data-radiator][data-comp]')?.getAttribute('data-comp')};try{svg.setPointerCapture(e.pointerId);}catch{}});
+  listen(svg,'pointerdown',e=>{if(![0,1,2].includes(e.button))return;if(fallbackTween){cancelAnimationFrame(fallbackTween);fallbackTween=0;}drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,pan:e.button===1||e.button===2||e.shiftKey,idRoom:e.target.closest?.('[data-room]')?.getAttribute('data-room'),idComponent:e.target.closest?.('[data-radiator][data-comp]')?.getAttribute('data-comp'),idIssue:e.target.closest?.('[data-import-issue],[data-import-issue-marker]')?.getAttribute('data-import-issue')||e.target.closest?.('[data-import-issue-marker]')?.getAttribute('data-import-issue-marker')};try{svg.setPointerCapture(e.pointerId);}catch{}});
   listen(svg,'pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;if(Math.hypot(drag.x-drag.startX,drag.y-drag.startY)<4&&!drag.moved)return;drag.moved=true;lastClick=null;
     if(drag.pan){const rect=svg.getBoundingClientRect();const units=Math.max((sceneViewBox?.[2]||800)/Math.max(1,rect.width),(sceneViewBox?.[3]||600)/Math.max(1,rect.height))/view.zoom;view.pan=[view.pan[0]-dx*units,view.pan[1]-dy*units];applyFallbackBox();}
     else{view.yaw+=dx*.009;view.pitch=clamp(view.pitch+dy*.009,.04,LIMIT);renderFallback();}
   });
-  const end=(e,canceled=false)=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;if(!canceled&&!d.moved&&!d.pan){if(d.idComponent&&onComponentSelect){lastClick=null;onComponentSelect(d.idComponent);return;}if(roomActivation==='double'){const now=performance.now(),prior=lastClick;lastClick={id:d.idRoom,at:now,x:e.clientX,y:e.clientY};if(prior&&prior.id===d.idRoom&&now-prior.at<=420&&Math.hypot(e.clientX-prior.x,e.clientY-prior.y)<=24){lastClick=null;if(d.idRoom)focusRoom(d.idRoom);else reset();onRoomSelect(d.idRoom??null);}else onRoomPreview(d.idRoom);}else if(d.idRoom){focusRoom(d.idRoom);onRoomSelect(d.idRoom);}}};
+  const end=(e,canceled=false)=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;if(!canceled&&!d.moved&&!d.pan){if(d.idIssue&&onImportIssueSelect){lastClick=null;onImportIssueSelect(d.idIssue);return;}if(d.idComponent&&onComponentSelect){lastClick=null;onComponentSelect(d.idComponent);return;}if(roomActivation==='double'){const now=performance.now(),prior=lastClick;lastClick={id:d.idRoom,at:now,x:e.clientX,y:e.clientY};if(prior&&prior.id===d.idRoom&&now-prior.at<=420&&Math.hypot(e.clientX-prior.x,e.clientY-prior.y)<=24){lastClick=null;if(d.idRoom)focusRoom(d.idRoom);else reset();onRoomSelect(d.idRoom??null);}else onRoomPreview(d.idRoom);}else if(d.idRoom){focusRoom(d.idRoom);onRoomSelect(d.idRoom);}}};
   listen(svg,'pointerup',e=>end(e));listen(svg,'pointercancel',e=>end(e,true));listen(svg,'lostpointercapture',e=>end(e,true));
   listen(svg,'wheel',e=>{e.preventDefault();view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*.0015),.35,8);applyFallbackBox();},{passive:false});
   listen(svg,'dblclick',e=>{e.preventDefault();if(roomActivation!=='double')reset();});
@@ -297,7 +298,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
       const factory=rendererFactory||(await import('../scene-3d.mjs')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
-      renderer=factory(host,{roomActivation,onRoomPreview,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});
+      renderer=factory(host,{presentation:'dashboard',roomActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});
       if(!renderer?.setSurfaces)throw Error('WebGL-Szene nicht verfügbar.');
       renderer.setView({yaw:view.yaw,pitch:view.pitch});draw(fitPending);fitPending=false;
       if(focused)focusRoom(focused);

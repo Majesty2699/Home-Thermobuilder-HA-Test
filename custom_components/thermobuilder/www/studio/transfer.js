@@ -18,5 +18,24 @@ const StudioTransfer=(()=>{
  function preview(s,model,validate,draftId=null){const raw=text(model,validate);if(draftId!==null&&!validId(draftId))throw Error('Ungültiger Entwurf.');write(s,PREVIEW,JSON.stringify({version:1,draftId,raw}));}
  function loadPreview(s,validate){const raw=s?.getItem(PREVIEW);if(!raw)return null;const p=JSON.parse(raw);if(p.version!==1||p.draftId!==null&&!validId(p.draftId))throw Error('Ungültige Studio-Übergabe.');return {model:parse(p.raw,validate),draftId:p.draftId};}
  function remove(s,id){const rows=list(s);if(!rows.some(r=>r.id===id))throw Error('Entwurf nicht gefunden.');const k=key(id);write(s,INDEX,JSON.stringify(rows.filter(r=>r.id!==id)));for(const suffix of ['','-recovery-v1','-vor-format4'])s.removeItem(k+suffix);}
- return {key,list,make,load,preview,loadPreview,remove,validId};
+ function issueTarget(m,id,core){
+  const issue=(m?.geometryImportIssues??[]).find(x=>x?.id===id);
+  if(!issue||!['warning','error'].includes(issue.severity))return null;
+  const room=m.rooms?.find(r=>r.id===issue.room);if(!room)return null;
+  const c=issue.component?m.components?.find(x=>x.id===issue.component&&x.room===room.id):null;
+  // Even an out-of-bounds, actually imported opening remains editable. No fictional object is created for skipped imports.
+  const walls=core.geometry(room).walls,w=walls.find(w=>w.id===(c?.wall??issue.wall));
+  if(c&&w)return {kind:'component',room:room.id,component:c.id,wall:w.id};
+  if(issue.wall&&w)return {kind:'wall',room:room.id,wall:w.id};
+  return {kind:'room',room:room.id,stale:!!(issue.component||issue.wall)};
+ }
+ const FOCUS='thermobuilder-import-focus-v1';
+ function focusScope(scope){return scope==='ha'||validId(scope);}
+ function focusFingerprint(m,id,core){const t=issueTarget(m,id,core);if(!t)return null;const r=m.rooms.find(x=>x.id===t.room),c=t.component?m.components.find(x=>x.id===t.component):null,issue=m.geometryImportIssues.find(x=>x.id===id);return {target:t,token:JSON.stringify([m.name,m.version,r.id,r.points??r.rects,r.h,c&&[c.id,c.wall,c.type,c.width,c.height,c.offset,c.sill],issue.id,issue.severity,issue.room,issue.wall??null,issue.component??null])};}
+ function setIssueFocus(s,m,id,scope,core){if(!focusScope(scope))throw Error('Ungültiger Editormodus.');const f=focusFingerprint(m,id,core);if(!f)throw Error('Importbezug nicht mehr vorhanden.');const payload=JSON.stringify({id,scope,token:f.token,created:Date.now()});if(payload.length>40000)throw Error('Importbezug zu groß.');write(s,FOCUS,payload);}
+ function takeIssueFocus(s,m,scope,core){
+  const raw=s?.getItem(FOCUS);if(!raw)return null;s.removeItem(FOCUS);
+  try{if(raw.length>40000)return null;const p=JSON.parse(raw);if(!focusScope(scope)||p?.scope!==scope||typeof p.id!=='string'||typeof p.created!=='number'||Date.now()-p.created>120000||p.created>Date.now()+1000)return null;const f=focusFingerprint(m,p.id,core);return f&&f.token===p.token?f.target:null;}catch{return null;}
+ }
+ return {key,list,make,load,preview,loadPreview,remove,validId,issueTarget,setIssueFocus,takeIssueFocus};
 })();

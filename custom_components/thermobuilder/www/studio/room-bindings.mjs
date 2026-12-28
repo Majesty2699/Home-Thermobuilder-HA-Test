@@ -1,0 +1,63 @@
+/* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
+import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs';
+const clean=x=>String(x??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
+const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
+const validId=id=>typeof id==='string'&&id.length<=250&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&!id.startsWith('sensor.thermobuilder_');
+export function enrichRegistry(catalog,areas,devices,entities){
+ const a=new Map((Array.isArray(areas)?areas:[]).filter(x=>x&&typeof x.area_id==='string'&&typeof x.name==='string').map(x=>[x.area_id,x.name]));
+ const d=new Map((Array.isArray(devices)?devices:[]).map(x=>[x.id,x.area_id]));
+ const e=new Map((Array.isArray(entities)?entities:[]).map(x=>[x.entity_id,x]));
+ return {areas:[...a].map(([id,name])=>({id,name:name.slice(0,120)})),entities:catalog.map(x=>{const r=e.get(x.id),areaId=r?.area_id||d.get(r?.device_id);return {...x,areaId:a.has(areaId)?areaId:null,suggestible:!r?.disabled_by&&!r?.hidden_by&&!r?.entity_category};})};
+}
+export function matchingArea(room,areas){const matches=areas.filter(a=>clean(a.name)===clean(room?.name));return matches.length===1?matches[0].id:'';}
+export function roomSlots(model,bindings,rid){
+ const r=model?.rooms?.find(r=>r.id===rid);if(!r)return [];
+ const out=[],add=(scope,object,field,kind,label,current,objectName)=>out.push({scope,object,field,kind,label,current:current??'',objectName});
+ for(const [field,kind,label] of [['sensor','temperature','Raumtemperatur'],['thermostat','thermostat','Thermostat-Ist'],['targetSensor','target','Sollwert'],['humiditySensor','humidity','Luftfeuchte']])add('room',rid,field,kind,label,r[field],r.name);
+ add('profile',rid,'co2','co2','CO₂',own(bindings?.co2,rid),r.name);
+ for(const [i,c] of (model.components??[]).filter(c=>c.room===rid).entries()){
+  const name=c.name||({radiator:'Heizkörper',window:'Fenster',balcony:'Balkontür',door:'Tür',ventilation:'Lüfter'}[c.type]||c.type)+' '+(i+1);
+  if(['window','balcony','door'].includes(c.type))add('component',c.id,'contactSensor',c.type==='door'?'door':'window','Öffnungskontakt',c.contactSensor,name);
+  if(c.type==='ventilation'){add('component',c.id,'ventStatus','run','Betriebszustand',c.ventStatus,name);add('component',c.id,'ventTempSensor','temperature','Lufttemperatur',c.ventTempSensor,name);}
+  if(c.type==='radiator')for(const [field,v] of Object.entries(radiatorBindingFields))add('radiator',c.id,field,({climate:'climate',temperature:'temperature',supply:'temperature',return:'temperature',valvePosition:'valve',flowRate:'flow'})[field],v.label,own(own(bindings?.radiators,c.id),field),name);
+ }
+ return out;
+}
+export function compatible(slot,entity,{recommend=false}={}){
+ if(!slot||!validId(entity?.id))return false;
+ const d=entity.id.split('.')[0],u=String(entity.unit||''),c=entity.deviceClass||'',temp=d==='sensor'&&(c==='temperature'||['°C','°F','C','F'].includes(u));
+ switch(slot.kind){
+ case 'temperature':return temp;
+ case 'thermostat':case 'target':return d==='climate'||temp;
+ case 'climate':return d==='climate';
+ case 'humidity':return d==='sensor'&&(c==='humidity'||(!recommend&&u==='%'));
+ case 'co2':return d==='sensor'&&(c==='carbon_dioxide'||u==='ppm');
+ case 'window':case 'door':return d==='binary_sensor'&&(!recommend||c===slot.kind||c==='opening');
+ case 'run':return ['fan','switch','binary_sensor'].includes(d);
+ case 'valve':return ['sensor','number'].includes(d)&&u==='%'&&(!recommend||/ventil|valve/i.test(entity.name+' '+entity.id));
+ case 'flow':return d==='sensor'&&['l/h','L/h','l/min','L/min','m³/h'].includes(u);
+ default:return false;
+ }
+}
+export function usedEntityIds(model,bindings){
+ const used=new Set();const visit=x=>{if(typeof x==='string'){if(validId(x))used.add(x);}else if(x&&typeof x==='object')for(const v of Object.values(x))visit(v);};visit(model);visit(bindings);return used;
+}
+export function recommendations(model,bindings,rid,area,catalog){
+ if(!area)return [];const slots=roomSlots(model,bindings,rid).filter(x=>!x.current),used=usedEntityIds(model,bindings);
+ return catalog.filter(e=>e.areaId===area&&e.suggestible!==false&&!used.has(e.id)&&slots.some(s=>compatible(s,e,{recommend:true})));
+}
+export function applyModelRoomBinding(model,patch,LiveData){
+ if(!patch||Object.keys(patch).some(k=>!['scope','object','field','entity'].includes(k))||!['room','component'].includes(patch.scope)||typeof patch.entity!=='string')throw Error('Ungültige Sensorzuordnung.');
+ const next=structuredClone(model),s=next[patch.scope==='room'?'rooms':'components'].find(x=>x.id===patch.object);if(!s)throw Error('Objekt nicht mehr vorhanden.');
+ const fields=patch.scope==='room'?{sensor:'temperature',thermostat:'temperature',targetSensor:'temperature',humiditySensor:'humidity'}:['window','balcony','door'].includes(s.type)?{contactSensor:'contact'}:s.type==='ventilation'?{ventStatus:'running',ventTempSensor:'temperature'}:{};
+ if(!Object.hasOwn(fields,patch.field)||patch.entity&&!LiveData.validEntity(patch.entity,fields[patch.field]))throw Error('Falscher Entitätstyp.');
+ if(patch.entity){s[patch.field]=patch.entity;if(['targetSensor','humiditySensor','contactSensor','ventStatus','ventTempSensor'].includes(patch.field))next.version=Math.max(next.version??1,4);}else if(['sensor','thermostat'].includes(patch.field))s[patch.field]='';else delete s[patch.field];
+ return next;
+}
+export function applyProfileRoomBinding(model,bindings,patch){
+ if(!patch||typeof patch.entity!=='string'||!['profile','radiator'].includes(patch.scope))throw Error('Ungültige Sensorzuordnung.');
+ const next=structuredClone(bindings??{});
+ if(patch.scope==='profile'){if(patch.field!=='co2'||!model.rooms.some(r=>r.id===patch.object)||patch.entity&&(!validId(patch.entity)||!patch.entity.startsWith('sensor.')))throw Error('Ungültige CO₂-Zuordnung.');next.co2??={};if(patch.entity)next.co2[patch.object]=patch.entity;else delete next.co2[patch.object];}
+ else {if(!model.components.some(c=>c.id===patch.object&&c.type==='radiator')||!Object.hasOwn(radiatorBindingFields,patch.field))throw Error('Ungültige Heizkörperzuordnung.');next.radiators??={};const row=validateRadiatorBinding({...own(next.radiators,patch.object),[patch.field]:patch.entity});if(Object.keys(row).length)next.radiators[patch.object]=row;else delete next.radiators[patch.object];}
+ return next;
+}

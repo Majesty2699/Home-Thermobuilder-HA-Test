@@ -1,28 +1,39 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.24 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.25 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
-## Neu in HA-Test 1.1.24
+## Neu in HA-Test 1.1.25
 
-- 3D-Studio mit Haus- und Raumansicht, Zeitachse, Sensor-, Energie- und Wärme-Overlays. Zeit- und Wärmedaten werden nicht erfunden.
-- NeoPlan-Geometrieimport mit sichtbaren Prüfmarkierungen und Balkon-/Außenkonturen; thermische Freigabe und Werte separat prüfen.
-- Bodenflächen ohne interne Dreieckskanten; direkter Heizkörper-Inspektor für Nennwerte und lesenden Vorlauf/Rücklauf.
-- Eigenes Integrationsicon lokal nach der Home-Assistant-Brand-Spezifikation. Keine Stable-Freigabe; Live-Praxistest ausstehend.
+- **Vollflächige Hausübersicht:** Studio in einer nativen Dashboard-Panelansicht mit Raumfokus, Zeitachse und Overlays. Eigenständige Neon-Optik mit halbtransparenten Wänden, Cyan-Konturen und Schatten; keine erfundenen Wetter- oder Sonnenwerte.
+- **Sensoren und Heizkörper:** Vorschläge für unzugeordnete Entitäten aus HA-Bereichen; Zuordnungen gezielt speichern oder entfernen, ohne HA-Entitäten zu löschen. Heizkörper-Nenndaten direkt im Studio bearbeiten, revisionssicher und ohne Gerätebefehle.
+- **Planung und Navigation:** Besserer CAD-Kontrast, zentrierte Raumnamen, kontextabhängige Eigenschaften, anklickbare Importwarnungen mit Bauteilfokus und direkter Wechsel zwischen Layout Builder und Studio. Wärmepfeile nur bei tatsächlich berechenbaren Wärmeströmen.
+- **Fenster, Türen und Heizkörper:** Ein bis drei Fensterflügel und Bauarten, Türanschlag/Öffnungsseite spiegeln, symmetrische Verteilung auf der Wand; verbesserte Raum- und Eckenkollisionen für Heizkörper sowie Schnittansicht. Die individuelle Animation einer kompletten Pfosten-Riegel-Fassade ist noch nicht enthalten.
+- **U-Wert-Wandgruppen:** Wände einheitlichen Gruppen zuordnen, gemeinsame Wandwerte synchronisieren. Das Projektformat 6 wird erst beim Verwenden von Wandgruppen aktiviert; vorher JSON sichern. Ältere Versionen lehnen Format 6 bewusst ab, statt die Heizlast falsch zu berechnen. Bestehende Modelle werden nicht beim Installieren migriert.
+
+Lokal: 82 Testgruppen erfolgreich (90,4 s Gesamtlaufzeit); GitHub Quality Gate erfolgreich (5 min 59 s). Die reale HA-Installation muss weiterhin praktisch geprüft werden. Keine Stable-Freigabe.
 
 ## Installation – Home Assistant 2026.12.x
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
 2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
-3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.24 wählen.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.25 wählen.
 4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
 5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
-## Zwei native Dashboardkarten – keine manuelle Ressource
+## Native Dashboardkarten – keine manuelle Ressource
 
-Ab 1.1.8 lädt die Integration beide Karten automatisch. Eine bereits manuell hinzugefügte native Ressource unter /thermobuilder-assets/native-card.js kann bewusst entfernt werden, damit die automatisch geladene Version eindeutig ist. Fremde Karten bleiben unverändert.
+Die Integration lädt die nativen Karten automatisch. Eine bereits manuell hinzugefügte native Ressource unter /thermobuilder-assets/native-card.js kann bewusst entfernt werden, damit die automatisch geladene Version eindeutig ist. Fremde Karten bleiben unverändert.
+
+### Vollflächiges Dashboard (neu)
+
+Eine neue HA-Dashboard-Ansicht im Layout **Panel (eine Karte)** anlegen und folgende Karte hinzufügen:
+
+    type: custom:thermobuilder-dashboard-card
+
+Die Ansicht lädt Studio mit Hausmodell, Zeitachse direkt unter dem Haus, Raumdetails und funktionalen Overlays. Die beiden kompakten Karten unten können weiterhin unabhängig verwendet werden. Speichern/Modellbearbeitung bleiben Administratoren vorbehalten.
 
 ### 3D-Zuhause und Aktivität
 
@@ -33,7 +44,7 @@ In der Kartenauswahl nach ThermoBuilder suchen oder eine manuelle Karte hinzufü
 
 Neon ist die Standard-Darstellung; über das Moduswechsel-Symbol oben kann die plastische Architekturansicht gewählt werden, ohne Kamera/Fokus oder Daten zu verändern. Lokale WebGL2-Szene mit Beleuchtung, Schatten, illustrativen Bodenmaterialien, transparenten Fenstern und tatsächlicher Modellgeometrie. Maus oder ein Finger drehen/neigen, rechte/mittlere Maustaste oder zwei Finger verschieben, Mausrad/Pinch zoomen. Raum antippen oder Meldung anklicken: sanfter Raumfokus. Gesamtansicht, Innen-/Außenansicht und Wärmeströme per Symbol. Bei fehlendem WebGL2 bleibt die interaktive SVG-Ansicht verfügbar (optional renderer: svg). Keine Fototexturen oder erfundenen Möbel. Eine begrenzte automatische Wiederherstellung behebt Kontextverlust und erneutes Einhängen der Karte ohne manuelles F5.
 
-Aktivitätsfeed mit offenen/geschlossenen Fenstern/Türen, laufender/gestoppter Lüftung und zugeordneten nicht verfügbaren/wieder verfügbaren Sensoren (maximal 20 Meldungen seit Öffnen der Karte). Die historische 24-Stunden-Zeitleiste ist als spätere Stable-Funktion geplant, nicht Teil dieser Testversion.
+Aktivitätsfeed mit offenen/geschlossenen Fenstern/Türen, laufender/gestoppter Lüftung und zugeordneten nicht verfügbaren/wieder verfügbaren Sensoren (maximal 20 Meldungen seit Öffnen der Karte). Die 24-Stunden-Zeitleiste ist in Studio und der Vollflächenansicht verfügbar; der kompakte Aktivitätsfeed bleibt eine Live-Übersicht.
 
 ### Wärmedaten
 
@@ -56,9 +67,9 @@ Diese SVG-Alternative enthält das private Modell in der Datei: nicht öffentlic
 
 ## Versionsupdates
 
-Der HA-Marketplace verwaltet Updates und Neustart-Reparaturmeldungen. Neue Testversionen werden mit einem GitHub-Pre-Release und zur Manifestversion passendem Tag veröffentlicht. Für dieses externe Repository ist eine verbundene GitHub-Anmeldung zur periodischen Prüfung nötig; HA aktualisiert Metadaten beim Start und alle 48 Stunden. Sofortige Prüfung: Repository-Menü → Informationen aktualisieren. Siehe [HA Marketplace](https://www.home-assistant.io/integrations/marketplace/) und [Release-Dokumentation](https://contributors.home-assistant.io/marketplace/guides/releases/). Updates und Neustarts werden nicht durch ThermoBuilder selbst erzwungen.
+Der HA-Marketplace verwaltet Updates und Neustart-Reparaturmeldungen. Neue Testversionen werden als GitHub-Pre-Release mit zur Manifestversion passendem Tag veröffentlicht. Für dieses externe Repository ist eine verbundene GitHub-Anmeldung zur periodischen Prüfung nötig; HA aktualisiert Metadaten beim Start und alle 48 Stunden. Sofortige Prüfung: Repository-Menü → Informationen aktualisieren. Siehe [HA Marketplace](https://www.home-assistant.io/integrations/marketplace/) und [Release-Dokumentation](https://contributors.home-assistant.io/marketplace/guides/releases/). Updates und Neustarts werden nicht durch ThermoBuilder selbst erzwungen.
 
-## Änderungen 1.1.24 – experimenteller Test
+## Änderungen 1.1.24 – vorheriger experimenteller Test
 
 - **Neon als Grundansicht**, mit Moduswechselknopf oben zur plastischen Architekturansicht. Kamera, Zoom, ausgewählter Raum und Live-Zustände bleiben beim Wechsel erhalten. Optional appearance: architectural in der Karten-YAML.
 - **Weißer Grundriss behoben:** Das Wiedereinhängen einer unveränderten HA-Karte erzeugt den Renderer erneut. Beim Kontextverlust wird automatisch auf die bedienbare Vektoransicht gewechselt und einmalig WebGL wiederhergestellt. Verborgene Karten behalten die letzte gültige Auflösung und rendern beim Wiedererscheinen erneut.
@@ -79,4 +90,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.24** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.25** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
