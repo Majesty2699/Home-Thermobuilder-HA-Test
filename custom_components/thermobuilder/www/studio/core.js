@@ -103,26 +103,35 @@ const Core=(()=>{
  if(connection&&Math.abs(connection.normal[axis])>.00001)continue;const raw=originalWalls.find(x=>x.id===w.id);if(!raw)continue;
  for(const a of geometry(other).walls){if(a.diagonal||horizontal!==(a.side==='n'||a.side==='s'))continue;
  const separation=Math.max(0,Math.max(a.lo,w.lo)-Math.min(a.hi,w.hi)),opposing=dot(normal(w),normal(a))<-.99999;
- if(opposing&&separation<=.065)continue;const dist=Math.abs(a.f-(raw.f+pointerOffset[axis]));if(dist>.065+1e-8)continue;
- axes[axis].push({axis,delta:round(a.f-w.f,3),dist,separation,opposing,from:w.id,room:other.id,wall:a.id,name:other.name});
+ if(opposing&&separation<=.065){
+  // When already docked on one axis, also consider a real perpendicular
+  // second partition. Never infer a different wall thickness or resize a room.
+  const own=thickness(base,w),remote=thickness(other,a),gap=own??remote;
+  if(!connection||gap===null||own!==null&&remote!==null&&Math.abs(own-remote)>.0005)continue;
+  const target=a.f-normal(w)[axis]*gap,dist=Math.abs(target-(raw.f+pointerOffset[axis]));
+  if(dist<=.065+1e-8)axes[axis].push({axis,delta:round(target-w.f,3),dist,separation,opposing,physical:true,gap,from:w.id,room:other.id,wall:a.id,name:other.name});
+  continue;
+ }
+ const dist=Math.abs(a.f-(raw.f+pointerOffset[axis]));if(dist>.065+1e-8)continue;
+ axes[axis].push({axis,delta:round(a.f-w.f,3),dist,separation,opposing,physical:false,from:w.id,room:other.id,wall:a.id,name:other.name});
  }}}
- const sorted=axes.map(list=>{const seen=new Set();return list.sort((a,b)=>a.dist-b.dist||a.separation-b.separation||Math.abs(a.delta)-Math.abs(b.delta)||a.room.localeCompare(b.room)||a.wall.localeCompare(b.wall)).filter(c=>{if(seen.has(c.delta))return false;seen.add(c.delta);return true;}).slice(0,8);});
+ const sorted=axes.map(list=>{const seen=new Set();return list.sort((a,b)=>Number(b.physical)-Number(a.physical)||a.dist-b.dist||a.separation-b.separation||Math.abs(a.delta)-Math.abs(b.delta)||a.room.localeCompare(b.room)||a.wall.localeCompare(b.wall)).filter(c=>{if(seen.has(c.delta))return false;seen.add(c.delta);return true;}).slice(0,8);});
  const candidates=[];for(const x of [null,...sorted[0]])for(const y of [null,...sorted[1]]){if(!x&&!y)continue;const guides=[x,y].filter(Boolean);candidates.push({x,y,guides,count:guides.length,distance:guides.reduce((v,c)=>v+c.dist,0),separation:guides.reduce((v,c)=>v+c.separation,0)});}
- candidates.sort((a,b)=>b.count-a.count||a.distance-b.distance||a.separation-b.separation);
+ candidates.sort((a,b)=>b.guides.filter(t=>t.physical).length-a.guides.filter(t=>t.physical).length||b.count-a.count||a.distance-b.distance||a.separation-b.separation);
  for(const c of candidates){const next=translateRoom(base,c.x?.delta??0,c.y?.delta??0);if(!roomPlacementValid(model,next))continue;
  const g=geometry(next);
- if(c.guides.some(t=>{const w=g.walls.find(x=>x.id===t.from),other=model.rooms.find(x=>x.id===t.room),a=geometry(other).walls.find(x=>x.id===t.wall);return !w||!a||Math.abs(a.f-w.f)>.0005||t.opposing&&Math.max(a.lo,w.lo)-Math.min(a.hi,w.hi)<=.065;}))continue;
+ if(c.guides.some(t=>{const w=g.walls.find(x=>x.id===t.from),other=model.rooms.find(x=>x.id===t.room),a=geometry(other).walls.find(x=>x.id===t.wall);if(!w||!a)return true;if(t.physical)return !wallContacts(model,next,w).some(q=>q.r.id===t.room&&q.w.id===t.wall&&Math.abs(q.gap-t.gap)<=.005&&!q.thicknessConflict)||!connectionFits(model,next,w.id,t.room,t.wall,t.gap);return Math.abs(a.f-w.f)>.0005||t.opposing&&Math.max(a.lo,w.lo)-Math.min(a.hi,w.hi)<=.065;}))continue;
  if(connection){const w=g.walls.find(x=>x.id===connection.from);if(!w||!wallContacts(model,next,w).some(q=>q.r.id===connection.to&&q.w.id===connection.wall&&Math.abs(q.gap-connection.gap)<.005))continue;if(connection.gap>0&&!connectionFits(model,next,connection.from,connection.to,connection.wall,connection.gap))continue;}
  // Geometric alignment must not introduce a zero-gap or conflicting contact
  // where explicit wall thickness requires a physical partition.
  if(g.walls.some(w=>wallContacts(model,next,w).some(q=>{const own=thickness(next,w),remote=thickness(q.r,q.w),bad=q.thicknessConflict||[own,remote].some(t=>t!==null&&Math.abs(t-q.gap)>.005);return bad&&!wallContacts(model,base,baseWalls.find(a=>a.id===w.id)||w).some(p=>p.r.id===q.r.id&&p.w.id===q.w.id&&Math.abs(p.gap-q.gap)<.005);})))continue;
- return {room:next,moved:Math.abs(c.x?.delta??0)>.0005||Math.abs(c.y?.delta??0)>.0005,targets:c.guides.map(({from,room,wall})=>({from,room,wall})),names:[...new Set(c.guides.map(t=>t.name))]};
+ return {room:next,moved:Math.abs(c.x?.delta??0)>.0005||Math.abs(c.y?.delta??0)>.0005,targets:c.guides.map(({from,room,wall,physical,gap})=>({from,room,wall,...(physical?{physical:true,gap}:{})})),names:[...new Set(c.guides.filter(t=>!t.physical).map(t=>t.name))],connectedNames:[...new Set(c.guides.filter(t=>t.physical).map(t=>t.name))]};
  }return null;}
  function snapRoom(model,r,enabled=true,step=0,defaultGap=0,pointerOffset=[0,0]){
  if(!enabled||isSpecial(r))return {room:r,guide:'',blocked:!roomPlacementValid(model,r)};
  const list=roomConnections(model,r,.35,null,defaultGap),valid=list.filter(c=>{const bb=geometry(c.room).bbox;return defaultGap>0?(Math.abs(c.normal[0])>.99999?onGrid(bb[1],step):Math.abs(c.normal[1])>.99999?onGrid(bb[0],step):true):onGrid(bb[0],step)&&onGrid(bb[1],step);});
  const physical=valid[0],base=physical?.room??r,flucht=roomFlucht(model,r,base,physical,pointerOffset);
- const lineGuide=flucht?'Wandflucht mit '+flucht.names.join(', '):'';
+ const lineGuide=flucht?[flucht.names.length?'Wandflucht mit '+flucht.names.join(', '):'',flucht.connectedNames?.length?'Zusätzlich verbunden mit '+flucht.connectedNames.join(', '):''].filter(Boolean).join(' · '):'';
  if(physical)return {...physical,room:flucht?.room??base,guide:physical.guide+(flucht?' · '+lineGuide:''),roomGuideTargets:flucht?.targets??[],blocked:false};
  if(flucht&&(flucht.moved||!list.length))return {room:flucht.room,guide:lineGuide,roomGuideTargets:flucht.targets,blocked:false};
  return {room:r,blocked:!roomPlacementValid(model,r),guide:list.length?'Raster verhindert exakte Verbindung – Rasterlos oder Gegenwand verbinden.':''};}
@@ -367,7 +376,7 @@ function validatePaneLeaves(c){
  for(const p of c?.panes??[]){
   if(!Object.hasOwn(p,'leaf'))continue;
   const l=p.leaf;
-  if(!['window','balcony'].includes(c.type)||p.kind==='panel'||!l||typeof l!=='object'||Array.isArray(l)||Object.keys(l).some(k=>!['id','operation','direction','contactSensor','role'].includes(k))||!leafIdOk(l.id)||ids.has(l.id)||!leafOps.has(l.operation)||l.role!==undefined&&!['window','door'].includes(l.role)||l.role==='door'&&!['turnLeft','turnRight'].includes(l.operation)||!['inward','outward'].includes(l.direction)||!leafEntityOk(l.contactSensor)||l.contactSensor&&contacts.has(l.contactSensor))throw Error('Ungültiger oder doppelt zugeordneter Fassadenflügel.');
+  if(!['window','balcony'].includes(c.type)||p.kind==='panel'||!l||typeof l!=='object'||Array.isArray(l)||Object.keys(l).some(k=>!['id','operation','direction','contactSensor','role'].includes(k))||!leafIdOk(l.id)||ids.has(l.id)||!leafOps.has(l.operation)||l.role!==undefined&&!['window','door'].includes(l.role)||l.role==='door'&&l.operation==='tilt'||!['inward','outward'].includes(l.direction)||!leafEntityOk(l.contactSensor)||l.contactSensor&&contacts.has(l.contactSensor))throw Error('Ungültiger oder doppelt zugeordneter Fassadenflügel.');
   ids.add(l.id);if(l.contactSensor)contacts.add(l.contactSensor);
  }
  return true;
@@ -396,21 +405,21 @@ function leafState(p,snapshot){
 // Input points are in pane-local metre coordinates, returned as [x,y,z].
 // point(x) maps facade x to its real wall-plane world XY; z0 is opening sill.
 // Normal points outward. No dimensions/U-values/shapes are mutated.
-// An open tilt-turn contact cannot distinguish hinge mode; leave it a reference shape.
+// A binary contact cannot distinguish turn and tilt; illustrate an open swing with an ambiguous pose.
 function paneLeafPose(p,{point,normal,z0},state){
  const op=p?.leaf?.operation,dir=p?.leaf?.direction;
  const source=[[p.left,p.bottom],[p.left+p.width,p.bottom],[p.left+p.width,p.bottom+p.height],[p.left,p.bottom+p.height]];
  const flat=source.map(([x,z])=>[...point(x),z0+z]);
- if(!p.leaf||state?.status!=='valid'||state.open!==true||op?.startsWith('tiltTurn'))return {points:flat,moving:false,reference:!!p.leaf&&(state?.status!=='valid'||state.open&&op?.startsWith('tiltTurn'))};
+ if(!p.leaf||state?.status!=='valid'||state.open!==true)return {points:flat,moving:false,reference:!!p.leaf&&state?.status!=='valid'};
  if(!leafFinite(p.width)||!leafFinite(p.height)||p.width<=0||p.height<=0)throw Error('Ungültige Feldabmessungen.');
  const sign=dir==='outward'?1:-1,angle=op==='tilt'?Math.PI/12:Math.PI*.3;
  if(op==='tilt'){
   const points=source.map(([x,z])=>{const h=z-p.bottom,xy=point(x);return [xy[0]+normal[0]*h*Math.sin(angle)*sign,xy[1]+normal[1]*h*Math.sin(angle)*sign,z0+p.bottom+h*Math.cos(angle)];});
   return {points,moving:true,reference:false};
  }
- const hinge=op==='turnLeft'?p.left:p.left+p.width,origin=point(hinge);
+ const hinge=op==='turnLeft'||op==='tiltTurnLeft'?p.left:p.left+p.width,origin=point(hinge);
  const points=source.map(([x,z])=>{const xy=point(x),d=Math.abs(x-hinge);return [origin[0]+(xy[0]-origin[0])*Math.cos(angle)+normal[0]*d*Math.sin(angle)*sign,origin[1]+(xy[1]-origin[1])*Math.cos(angle)+normal[1]*d*Math.sin(angle)*sign,z0+z];});
- return {points,moving:true,reference:false};
+ return {points,moving:true,reference:false,ambiguous:op.startsWith('tiltTurn')};
 }
 function assertLeafCanSplit(p){
  if(p?.leaf)throw Error('Beweglichen Flügel zuerst ausdrücklich aufheben; Kontakt darf beim Teilen nicht verdoppelt werden.');
@@ -1471,7 +1480,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  if(options.live!=null&&hasPaneLeaves(c)){const t=tangent(w),n=normal(w),reverse=cross(t,n)>0,point=x=>a.map((v,i)=>v+t[i]*(reverse?c.width-x:x));for(const p of c.panes.filter(p=>p.leaf)){const state=leafState(p,options.live.components?.[c.id]?.leaves),pose=paneLeafPose(p,{point,normal:n,z0:c.sill},state),[u,v]=p.leaf.operation==='tilt'?pose.points.slice(2,4):pose.points.slice(0,2);body+=line(u,v,state.alert?'#ff5368':'#36778e',.08,'data-comp="'+esc(c.id)+'" data-room="'+esc(c.room)+'" data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" stroke-linecap="butt"');}}
  }
  let [x,y]=roomLabelAnchor(r,g),w=0,h=0;if(options.editable&&g.polygon&&selection.room===r.id&&!selection.wall&&!selection.component)for(let k=0;k<r.points.length;k++){const p=r.points[k];body+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r=".075" fill="#fff" stroke="#0c8b87" stroke-width=".025" data-room="'+r.id+'" data-vertex="'+k+'" class="vertex"/>'; }body+=`<g pointer-events="none" text-anchor="middle" fill="#274655"><text x="${x+w/2}" y="${y+h/2-.16}" font-size=".17" font-weight="700">${esc(r.name)}</text><text x="${x+w/2}" y="${y+h/2+.10}" font-size=".14">${fmt(g.area,2)} m² · ${fmt(T)} °C</text><text x="${x+w/2}" y="${y+h/2+.33}" font-size=".15" font-weight="700">${isSpecial(r)?esc(zoneLabel(r)):fmt(load,0)+' W'}</text></g>`;
- }const zones=result.rooms.filter(x=>isSpecial(x.r));if(zones.length){body+='<defs>'+['shaft','chimney'].map(k=>'<pattern id="zone-hatch-'+k+'" width=".10" height=".10" patternUnits="userSpaceOnUse"><rect width=".10" height=".10" fill="'+zoneTypes[k].color+'"/><path d="M -.025 .025 L .025 -.025 M 0 .10 L .10 0 M .075 .125 L .125 .075" stroke="'+zoneTypes[k].ink+'" stroke-opacity=".28" stroke-width=".012"/></pattern>').join('')+'</defs>';for(const {r,g,T} of zones)body+=zonePlanSVG(model,r,g,T,selection,options);}body+=dimensionsSVG(model,selection,options);if(options.snap!==false&&options.roomGuideTargets?.length){const rr=model.rooms.find(r=>r.id===selection.room);if(rr)for(const t of options.roomGuideTargets){const w=geometry(rr).walls.find(w=>w.id===t.from),other=model.rooms.find(r=>r.id===t.room),a=other&&geometry(other).walls.find(w=>w.id===t.wall);if(!w||!a||Math.abs(w.f-a.f)>.001)continue;const lo=Math.min(w.lo,a.lo)-.15,hi=Math.max(w.hi,a.hi)+.15,horizontal=w.side==='n'||w.side==='s';body+=line(horizontal?[lo,w.f]:[w.f,lo],horizontal?[hi,w.f]:[w.f,hi],'#0c8b87',.035,'stroke-dasharray=".10 .04" data-room-flucht="true" pointer-events="none"');}}if(image&&options.underlayPoints?.length)body+=underlaySVG(image,options.underlayPoints).replace(/^<image[^>]+\/>/,'');return {viewBox:vb.join(' '),body:body+heatFlowOverlay(model,result,selection,options)};}
+ }const zones=result.rooms.filter(x=>isSpecial(x.r));if(zones.length){body+='<defs>'+['shaft','chimney'].map(k=>'<pattern id="zone-hatch-'+k+'" width=".10" height=".10" patternUnits="userSpaceOnUse"><rect width=".10" height=".10" fill="'+zoneTypes[k].color+'"/><path d="M -.025 .025 L .025 -.025 M 0 .10 L .10 0 M .075 .125 L .125 .075" stroke="'+zoneTypes[k].ink+'" stroke-opacity=".28" stroke-width=".012"/></pattern>').join('')+'</defs>';for(const {r,g,T} of zones)body+=zonePlanSVG(model,r,g,T,selection,options);}body+=dimensionsSVG(model,selection,options);if(options.snap!==false&&options.roomGuideTargets?.length){const rr=model.rooms.find(r=>r.id===selection.room);if(rr)for(const t of options.roomGuideTargets){const w=geometry(rr).walls.find(w=>w.id===t.from),other=model.rooms.find(r=>r.id===t.room),a=other&&geometry(other).walls.find(w=>w.id===t.wall);if(!w||!a)continue;const horizontal=w.side==='n'||w.side==='s';if(t.physical){const c=wallContacts(model,rr,w).find(q=>q.r.id===t.room&&q.w.id===t.wall&&Math.abs(q.gap-t.gap)<=.005&&!q.thicknessConflict);if(!c)continue;const mid=(w.f+a.f)/2;body+=line(horizontal?[c.lo,mid]:[mid,c.lo],horizontal?[c.hi,mid]:[mid,c.hi],'#0c8b87',.035,'stroke-dasharray=".10 .04" data-room-contact="true" pointer-events="none"');continue;}if(Math.abs(w.f-a.f)>.001)continue;const lo=Math.min(w.lo,a.lo)-.15,hi=Math.max(w.hi,a.hi)+.15;body+=line(horizontal?[lo,w.f]:[w.f,lo],horizontal?[hi,w.f]:[w.f,hi],'#0c8b87',.035,'stroke-dasharray=".10 .04" data-room-flucht="true" pointer-events="none"');}}if(image&&options.underlayPoints?.length)body+=underlaySVG(image,options.underlayPoints).replace(/^<image[^>]+\/>/,'');return {viewBox:vb.join(' '),body:body+heatFlowOverlay(model,result,selection,options)};}
  // Room cameras are restricted to the upper hemisphere. Orthographic elevation
 // and direct object views use their own smaller, but never negative, pitch.
 function isoPitch(value=.63){return clamp(Number.isFinite(value)?value:.63,0,Math.PI/2);}
@@ -1587,7 +1596,7 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
     const state=leafState(p,options.live.components?.[c.id]?.leaves),prev=leafState(p,options.previousLive?.components?.[c.id]?.leaves),
       ctx={point,normal:outward,z0},pose=paneLeafPose(p,ctx,state),old=paneLeafPose(p,ctx,prev),
       tone=state.status==='invalid'||state.status==='unbound'?'#ff5368':'#365a73',
-      description=state.status==='unbound'?'Flügelkontakt nicht zugeordnet':state.status==='invalid'?'Flügelzustand offline / ungültig':state.status==='unknown'?'Flügelzustand unbekannt':state.open?(pose.reference?'Offen · Dreh-/Kippstellung unbekannt':'Offen · schematisch'):'Geschlossen',
+      description=state.status==='unbound'?'Flügelkontakt nicht zugeordnet':state.status==='invalid'?'Flügelzustand offline / ungültig':state.status==='unknown'?'Flügelzustand unbekannt':state.open?(pose.ambiguous?'Offen · Dreh-/Kippstellung unbekannt (schematisch)':'Offen · schematisch'):'Geschlossen',
       leafAttrs=attrs+' data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" data-contact-leaf="'+(pose.reference?'unknown':state.open?'open':'closed')+'"'+(state.alert?' data-component-status="'+state.status+'"':'');
     add(pose.points,col,tone,leafAttrs+(selection.pane===undefined||selection.pane===i?pulse('glass'):''),.10,.96,{label:description,frames:!options.reducedMotion&&state.status==='valid'&&prev.status==='valid'&&state.open!==prev.open&&!pose.reference&&!old.reference?[old.points,pose.points]:null});
    }else drawAdd(shape,col,"#365a73",attrs+(selection.pane===undefined||selection.pane===i?pulse("glass"):''),.10,.96);if(part==="spacer"&&(selection.pane===undefined||selection.pane===i))drawAdd(shape,"none","#ffe18e",attrC+' data-part="spacer"'+pulse("spacer"),.12,1);if(op&&op!=='unknown'&&!options.dashboard&&(!p.leaf||options.live==null)){const x=p.left,z=p.bottom,ww=p.width,hh=p.height,mark=(u,v)=>[...point(x+ww*u),z0+z+hh*v],a=mark(.12,.12),b=mark(.88,.88),d=mark(.12,.88),e=mark(.88,.12),ml=mark(.12,.5),mr=mark(.88,.5),mt=mark(.5,.88);const seg=(A,B)=>{const axis=tangent(w),dx=(B[0]-A[0])*axis[0]+(B[1]-A[1])*axis[1],dz=B[2]-A[2],len=Math.hypot(dx,dz),thick=Math.min(.012,ww*.025,hh*.025);if(len<.001)return;const ox=-dz/len*thick/2,oz=dx/len*thick/2,off=(q,s)=>[q[0]+axis[0]*ox*s,q[1]+axis[1]*ox*s,q[2]+oz*s];drawAdd([off(A,1),off(B,1),off(B,-1),off(A,-1)],'#eaf8ff','#304b60',attrs,.18,1);};if(op==='fixed'){seg(a,b);seg(d,e);}if(op==='turnLeft'||op==='tiltTurnLeft'){seg(e,ml);seg(b,ml);}if(op==='turnRight'||op==='tiltTurnRight'){seg(a,mr);seg(d,mr);}if(op==='tilt'||op.startsWith('tiltTurn')){seg(a,mt);seg(e,mt);}}}

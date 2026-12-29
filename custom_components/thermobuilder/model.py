@@ -391,7 +391,7 @@ def validate_pane_leaves(c):
         if c.get("type") not in ("window","balcony") or p.get("kind")=="panel" or not isinstance(l,dict) or set(l)-{"id","operation","direction","contactSensor","role"}:
             raise ValueError("Invalid facade leaf")
         ident,op,direction,sensor=(l.get(k) for k in ("id","operation","direction","contactSensor"))
-        if not isinstance(ident,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",ident) or ident in ("__proto__","prototype","constructor") or ident in ids or not isinstance(op,str) or op not in OPERATIONS or ("role" in l and l["role"] not in ("window","door")) or (l.get("role")=="door" and op not in ("turnLeft","turnRight")) or direction not in ("inward","outward") or not isinstance(sensor,str) or sensor and (len(sensor)>255 or not re.fullmatch(r"binary_sensor\.[a-z0-9_]+",sensor) or sensor in contacts):
+        if not isinstance(ident,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",ident) or ident in ("__proto__","prototype","constructor") or ident in ids or not isinstance(op,str) or op not in OPERATIONS or ("role" in l and l["role"] not in ("window","door")) or (l.get("role")=="door" and op=="tilt") or direction not in ("inward","outward") or not isinstance(sensor,str) or sensor and (len(sensor)>255 or not re.fullmatch(r"binary_sensor\.[a-z0-9_]+",sensor) or sensor in contacts):
             raise ValueError("Invalid or duplicate facade leaf")
         ids.add(ident)
         if sensor:
