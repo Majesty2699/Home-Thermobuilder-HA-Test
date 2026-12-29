@@ -59,9 +59,9 @@ class ThermoBuilderPanel extends HTMLElement {
   async _studioCatalog(){
     const generation=this._studioGeneration,user=this._hass?.user?.id;if(this._hass?.user?.is_admin!==true)return;
     const allowed=['sensor','number','weather','sun','light','cover','climate','fan','switch','binary_sensor'];
-    const entities=Object.entries(this._hass?.states||{}).filter(([id])=>allowed.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_')).slice(0,2500).map(([id,s])=>({id,domain:id.split('.')[0],name:String(s.attributes?.friendly_name||id).slice(0,120),unit:String(s.attributes?.unit_of_measurement||'').slice(0,30),deviceClass:String(s.attributes?.device_class||'').slice(0,50),stateClass:String(s.attributes?.state_class||'').slice(0,30),climateCurrent:id.startsWith('climate.')&&Object.hasOwn(s.attributes||{},'current_temperature'),climateTarget:id.startsWith('climate.')&&Object.hasOwn(s.attributes||{},'temperature')}));
-    this._send('studio-catalog',{entities,areas:[],registryAvailable:false});
-    try{const [areas,devices,registry]=await Promise.all(['config/area_registry/list','config/device_registry/list','config/entity_registry/list'].map(type=>this._hass.callWS({type})));const {enrichRegistry}=await import(asset('./studio/room-bindings.mjs'));if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._send('studio-catalog',{...enrichRegistry(entities,areas,devices,registry),registryAvailable:true});}catch(error){/* manual selection remains available */}
+    const entities=Object.entries(this._hass?.states||{}).filter(([id])=>allowed.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_')).slice(0,2500).map(([id,s])=>({id,domain:id.split('.')[0],name:String(s.attributes?.friendly_name||id).slice(0,120),unit:String(s.attributes?.unit_of_measurement||'').slice(0,30),deviceClass:String(s.attributes?.device_class||'').slice(0,50),stateClass:String(s.attributes?.state_class||'').slice(0,30),availability:s.state==='unavailable'?'offline':s.state==='unknown'?'unknown':'available',climateCurrent:id.startsWith('climate.')&&Object.hasOwn(s.attributes||{},'current_temperature'),climateTarget:id.startsWith('climate.')&&Object.hasOwn(s.attributes||{},'temperature')}));
+    this._studioCatalogIds=entities.map(entity=>entity.id);this._catalogStatusSignature='';this._send('studio-catalog',{entities,areas:[],labels:[],devices:[],registryAvailable:false,labelRegistryAvailable:false});
+    try{const [areas,devices,registry,labels]=await Promise.all([...['config/area_registry/list','config/device_registry/list','config/entity_registry/list'].map(type=>this._hass.callWS({type})),Promise.resolve().then(()=>this._hass.callWS({type:'config/label_registry/list'})).catch(()=>null)]);const {enrichRegistry}=await import(asset('./studio/room-bindings.mjs'));if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._send('studio-catalog',{...enrichRegistry(entities,areas,devices,registry,labels??[]),registryAvailable:true,labelRegistryAvailable:Array.isArray(labels)});}catch(error){/* manual selection remains available */}
   }
   async _loadStudio(){
     if(this._hass?.user?.is_admin!==true)return;
@@ -90,6 +90,7 @@ class ThermoBuilderPanel extends HTMLElement {
   async _studioValues(){
     if(!this._studioModel||this._studioLoadingProfile)return;
     try{const {collectHASnapshot}=await import(asset('./studio/ha-source.mjs'));if(!this._studio||!this._studioModel||this._hass?.user?.is_admin!==true)return;const snapshot=collectHASnapshot(this._hass,this._studioModel,this._studioBindings),{at,...readings}=snapshot;
+      if(Date.now()-(this._catalogStatusAt||0)>=10000){this._catalogStatusAt=Date.now();const updates=(this._studioCatalogIds??[]).map(id=>{const state=this._hass.states?.[id]?.state;return [id,state==null||state==='unavailable'?'offline':state==='unknown'?'unknown':'available'];});const key=JSON.stringify(updates);if(key!==this._catalogStatusSignature){this._catalogStatusSignature=key;this._send('studio-catalog-status',{updates});}}
       const signature=JSON.stringify(readings);if(signature===this._last&&Date.now()-(this._studioSentAt||0)<60000)return;
       if(Date.now()-(this._studioSentAt||0)<1000)return;
       this._last=signature;this._studioSentAt=Date.now();this._send('studio-live',{snapshot});
@@ -108,6 +109,7 @@ class ThermoBuilderPanel extends HTMLElement {
     if(d.type==='ready'){this._studio=false;this._studioModel=null;this._studioGeneration=(this._studioGeneration||0)+1;this._last='';}
     if(this._studio){
       if(this._hass?.user?.is_admin!==true)return;
+      if(d.type==='studio-refresh-catalog'){await this._studioCatalog();return;}
       if(d.type==='studio-model-meta'){
         const requestId=d.requestId;if(typeof requestId!=='string'||requestId.length>100||!this._studioModel||d.revision!==this._studioRevision||this._studioSavePending||this._studioNominalPending||this._studioLoadingProfile){this._send('studio-model-meta-error',{requestId,message:'Projekt nicht aktuell oder Speicherung läuft.'});return;}
         this._studioSavePending=true;const generation=this._studioGeneration,user=this._hass.user.id;

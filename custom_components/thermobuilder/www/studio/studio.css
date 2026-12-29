@@ -162,3 +162,17 @@ body{display:flex;flex-direction:column;overflow:hidden}
  .room-strip button{min-height:24px;padding-block:2px}
  .stage-footer{display:none}
 }
+
+.room-source-browser,.room-source-device,.room-source-labels{border:1px solid #35596a;border-radius:9px;padding:8px;margin:6px 0;background:#102633}
+.room-source-browser>summary,.room-source-device>summary,.room-source-labels>summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+.room-source-label{display:flex;align-items:center;gap:8px;padding:4px 0;overflow-wrap:anywhere}
+.room-source-entity{display:grid;gap:4px;padding:8px 2px;border-top:1px solid #2c4657;min-width:0;overflow-wrap:anywhere}
+.room-source-entity select{min-width:0;max-width:100%;width:100%}
+.room-source-entity button{justify-self:start}
+
+/* Prevent constrained implicit grid rows from shrinking underneath their contents.
+   The overlay itself scrolls; each inspector and dashboard retains its natural height. */
+.scene-wrap #dashboard-stack{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.scene-wrap #dashboard-stack>*{flex:0 0 auto;min-height:0}
+.scene-wrap #dashboard-stack .dashboard{height:auto;max-height:none;min-height:0;overflow:visible}
+#room-bindings .room-source-label{display:flex;flex-direction:row;align-items:center}

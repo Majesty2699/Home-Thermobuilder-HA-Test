@@ -1,7 +1,7 @@
-import {leafState} from './pane-leaf.mjs?v=1.1.45';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.45';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.45';
-import {activityMetric} from './insights.mjs?v=1.1.45';
+import {leafState} from './pane-leaf.mjs?v=1.1.46';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.46';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.46';
+import {activityMetric} from './insights.mjs?v=1.1.46';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -148,17 +148,17 @@ function cutSignature(core,model,view,exterior){
 }
 function anchor(row,core){return [...core.roomLabelAnchor(row.r,row.g),.12];}
 // Live warnings are derived from actual assignments and explicit current HA readings only.
-export function deviceAlert(bound,reading,live){return !bound?'unbound':live&&reading?.status==='invalid'?'offline':null;}
+export function deviceAlert(bound,reading,live,notIntended=false){return !bound&&notIntended?null:!bound?'unbound':live&&reading?.status==='invalid'?'offline':null;}
 const alertText=a=>a==='unbound'?'Sensor zuordnen':'Gerät offline / ungültig';
-export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visibleDoors=null){
+export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visibleDoors=null,notIntended=[]){
  return (model.components??[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)&&(!selectedRoom||c.room===selectedRoom)&&(c.type!=='door'||!visibleDoors||visibleDoors.has(c.id))).flatMap(c=>{
   const r=model.rooms.find(r=>r.id===c.room),w=r&&core.geometry(r).walls.find(w=>w.id===c.wall);if(!w)return [];
   const leaves=(c.panes??[]).filter(p=>p.leaf);
   const items=leaves.length?leaves.map(p=>{
    const reading=snapshot?.live?.components?.[c.id]?.leaves?.[p.leaf.id];
-   const state=deviceAlert(p.leaf.contactSensor,reading,live),t=core.tangent(w),n=core.normal(w),reverse=t[0]*n[1]-t[1]*n[0]>0,x=p.left+p.width/2;
+   const state=deviceAlert(p.leaf.contactSensor,reading,live,notIntended.includes("component|"+c.id+"|leaf:"+p.leaf.id)),t=core.tangent(w),n=core.normal(w),reverse=t[0]*n[1]-t[1]*n[0]>0,x=p.left+p.width/2;
    return {id:'sensor-'+c.id+'-'+p.leaf.id,state,offset:c.offset+(reverse?c.width-x:x),z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel'};
-  }):[{id:'sensor-'+c.id,state:deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live),offset:c.offset+c.width/2,z:c.sill+c.height/2,label:core.types[c.type]?.label||c.type}];
+  }):[{id:'sensor-'+c.id,state:deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live,notIntended.includes('component|'+c.id+'|'+(c.type==='ventilation'?'ventStatus':'contactSensor'))),offset:c.offset+c.width/2,z:c.sill+c.height/2,label:core.types[c.type]?.label||c.type}];
   return items.filter(q=>q.state).map(q=>({id:q.id,room:r.id,marker:true,deviceAlert:q.state,color:'#ff5368',name:alertText(q.state),title:q.label+' · '+alertText(q.state),position:[...core.position(w,q.offset),Math.min(r.h,q.z)]}));
  });
 }
@@ -183,7 +183,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   function compactMetric(m,overlay){if(!m?.text)return '';if(overlay==='energy'&&finite(m.value))return fmt(m.value)+' W';if(overlay==='sensors')return m.status==='invalid'?'Störung':m.status==='unbound'?'Sensor fehlt':'OK';if(m.status==='invalid')return 'Offline';if(m.status==='unbound')return 'Nicht verknüpft';if(overlay==='lighting')return m.text.split(' · ')[0];if(overlay==='openings')return m.text.split(' · ')[0];if(overlay==='ventilation')return m.text.split(' · ')[0];return m.text.split(' · ')[0];}
   function markerLabels(){
     const filter={lighting:['light'],energy:['consumer'],openings:['cover','window','door'],ventilation:['fan'],temperature:['sensor','climate'],humidity:['sensor'],co2:['sensor'],activity:['light','fan','switch','cover','climate'],sensors:Object.keys(markerKinds),objects:Object.keys(markerKinds)}[current.overlay]??[];
-    return (current.snapshot?.markers??[]).filter(m=>(filter.includes(m.kind)||current.alertsEnabled&&(m.status==='unbound'||current.radiatorLive&&m.status==='invalid'))&&(!current.selectedRoom||m.room===current.selectedRoom)).flatMap(m=>{const room=current.model.rooms.find(r=>r.id===m.room),pos=markerPosition(room,m.positionCm);if(!pos)return [];const alert=current.alertsEnabled?deviceAlert(m.status!=='unbound',m,current.radiatorLive):null,tone=alert?'#ff5368':m.status==='unbound'?colors.unbound:m.status==='valid'?'#69e7cb':colors.invalid,short=alert?alertText(alert):m.status==='valid'?(m.reading??'OK'):m.status==='unbound'?'nicht verknüpft':'unbekannt';return [{id:m.id,room:m.room,marker:true,deviceAlert:alert,color:tone,name:short.slice(0,28),title:(m.label??markerKinds[m.kind])+' · '+short,position:pos}];});
+    return (current.snapshot?.markers??[]).filter(m=>(filter.includes(m.kind)||current.alertsEnabled&&(m.status==='unbound'&&!current.notIntended?.includes('marker|'+m.id+'|entity')||current.radiatorLive&&m.status==='invalid'))&&(!current.selectedRoom||m.room===current.selectedRoom)).flatMap(m=>{const room=current.model.rooms.find(r=>r.id===m.room),pos=markerPosition(room,m.positionCm);if(!pos)return [];const alert=current.alertsEnabled?deviceAlert(m.status!=='unbound',m,current.radiatorLive,current.notIntended?.includes('marker|'+m.id+'|entity')):null,tone=alert?'#ff5368':m.status==='unbound'?colors.unbound:m.status==='valid'?'#69e7cb':colors.invalid,short=alert?alertText(alert):m.status==='valid'?(m.reading??'OK'):m.status==='unbound'?(current.notIntended?.includes('marker|'+m.id+'|entity')?'Nicht vorgesehen':'nicht verknüpft'):'unbekannt';return [{id:m.id,room:m.room,marker:true,deviceAlert:alert,color:tone,name:short.slice(0,28),title:(m.label??markerKinds[m.kind])+' · '+short,position:pos}];});
   }
   function issueHighlights(){return current.showImportIssues===false?[]:importIssueHighlights(current.model,core,current.selectedImportIssue);}
   function issueLabels(issues=issueHighlights()){
@@ -193,9 +193,9 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
    });
   }
   function labels(metrics){return rows().filter(row=>!core.isSpecial(row.r)).map(row=>{
-    const m=metrics.get(String(row.r.id)),alert=current.alertsEnabled?deviceAlert(row.r.sensor,current.snapshot?.live?.status?.rooms?.[row.r.id]?.temps,current.radiatorLive):null;return {id:String(row.r.id),room:String(row.r.id),name:row.r.name,subtitle:alert?null:compactMetric(m,current.overlay),title:[row.r.name,alert?'Raumtemperatur: '+alertText(alert):m?.text].filter(Boolean).join(' \u00b7 '),position:anchor(row,core),...(alert?{deviceAlert:alert,color:'#ff5368'}:{})};
+    const m=metrics.get(String(row.r.id)),alert=current.alertsEnabled?deviceAlert(row.r.sensor,current.snapshot?.live?.status?.rooms?.[row.r.id]?.temps,current.radiatorLive,current.notIntended?.includes('room|'+row.r.id+'|sensor')):null;return {id:String(row.r.id),room:String(row.r.id),name:row.r.name,subtitle:alert?null:!row.r.sensor&&current.notIntended?.includes('room|'+row.r.id+'|sensor')?'Nicht vorgesehen':compactMetric(m,current.overlay),title:[row.r.name,alert?'Raumtemperatur: '+alertText(alert):m?.text].filter(Boolean).join(' \u00b7 '),position:anchor(row,core),...(alert?{deviceAlert:alert,color:'#ff5368'}:{})};
   });}
-  function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,roomLabels:false,heat:current.overlay==='heat',arrows:current.overlay==='heat',live:current.snapshot?.live??{},previousLive:current.coverPrior?.live,studioThermostats:Object.fromEntries(Object.entries(current.radiatorBindings??{}).map(([id,b])=>[id,{climate:b.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null}])),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
+  function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,roomLabels:false,heat:current.overlay==='heat',arrows:current.overlay==='heat',live:current.snapshot?.live??{},previousLive:current.coverPrior?.live,studioNotIntended:current.notIntended??[],studioThermostats:Object.fromEntries(current.model.components.filter(component=>component.type==='radiator').map(component=>{const id=component.id,b=current.radiatorBindings?.[id];return [id,{climate:b?.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null,notIntended:current.notIntended?.includes('radiator|'+id+'|climate')}];})),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
   function surfaces(){
     const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights();
     core.isoSVG(current.model,current.result,{component:current.selectedComponent}, {...options(),onSurface:s=>{
@@ -245,7 +245,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
      node.setAttribute('data-import-issue',issue.id);node.setAttribute('fill',issue.color);node.setAttribute('fill-opacity',issue.selected?'.88':'.64');node.setAttribute('stroke',issue.color);node.setAttribute('stroke-width',issue.selected?'3.5':'2');
      if(issue.selected)node.setAttribute('data-import-issue-selected','true');
     }
-    if(typeof core.projectIso==='function')for(const label of [...(current.exterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp')))):[])]),...issueLabels(issues),...(current.exterior?[]:labels(m))]){
+    if(typeof core.projectIso==='function')for(const label of [...(current.exterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp'))),current.notIntended??[]):[])]),...issueLabels(issues),...(current.exterior?[]:labels(m))]){
       const [x,y]=core.projectIso(current.model,view.yaw,view.pitch,label.position);
       const text=doc.createElementNS(NS,'text');text.setAttribute('x',x);text.setAttribute('y',y);text.setAttribute('text-anchor','middle');text.setAttribute('font-size','12');text.setAttribute('font-weight','600');text.setAttribute('fill',current.theme==='architectural'?'#204354':'#eeffff');text.setAttribute('paint-order','stroke');text.setAttribute('stroke',current.theme==='architectural'?'#ffffff':'#091724');text.setAttribute('stroke-width','3');text.setAttribute('data-room',label.room??label.id);if(label.marker){text.setAttribute('data-studio-marker',label.id);text.setAttribute('fill',label.color);text.setAttribute('font-size','12');const dot=doc.createElementNS(NS,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y-11);dot.setAttribute('r','5');dot.setAttribute('fill',label.color);dot.setAttribute('stroke','#142331');dot.setAttribute('data-room',label.room);dot.setAttribute('data-studio-marker',label.id);if(label.deviceAlert){dot.classList.add('thermostat-unbound');text.classList.add('thermostat-unbound');dot.setAttribute('data-device-alert',label.deviceAlert);text.setAttribute('data-device-alert',label.deviceAlert);}if(label.importIssue){dot.setAttribute('data-import-issue-marker',label.id);text.setAttribute('data-import-issue-marker',label.id);if(label.selected){dot.setAttribute('stroke','#ffffff');dot.setAttribute('stroke-width','2');text.setAttribute('font-size','15');}}svg.append(dot);}text.textContent=label.name;if(!label.marker){text.setAttribute("data-room-label",label.id);if(label.deviceAlert){text.setAttribute("data-device-alert",label.deviceAlert);const punkt=doc.createElementNS(NS,"tspan");punkt.textContent="\u25cf ";punkt.setAttribute("fill","#ff5368");punkt.setAttribute("class","thermostat-unbound");text.prepend(punkt);}if(label.subtitle){const zeile=doc.createElementNS(NS,"tspan");zeile.setAttribute("x",x);zeile.setAttribute("dy","13");zeile.setAttribute("font-size","10");zeile.textContent=label.subtitle;text.append(zeile);}}const title=doc.createElementNS(NS,'title');title.textContent=label.title??label.name;text.append(title);svg.append(text);
     }
@@ -261,7 +261,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
       const data=surfaces();renderer.setStyle(['neon','evening','architectural'].includes(current.theme)?current.theme:'neon');
       signature=cutSignature(core,current.model,view,current.exterior);
       renderer.setSurfaces(data.items,{fit});renderer.setHeatArrows(data.arrows);
-      renderer.setRoomLabels([...(current.exterior?[]:[...labels(data.metrics)]),...issueLabels(data.issues),...(current.exterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(data.items.filter(s=>s.attrs?.includes('data-part="door-leaf"')).map(s=>s.attrs.match(/data-comp="([^"]+)"/)?.[1]))):[])])]);
+      renderer.setRoomLabels([...(current.exterior?[]:[...labels(data.metrics)]),...issueLabels(data.issues),...(current.exterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(data.items.filter(s=>s.attrs?.includes('data-part="door-leaf"')).map(s=>s.attrs.match(/data-comp="([^"]+)"/)?.[1])),current.notIntended??[]):[])])]);
       renderer.resize();
     }catch(e){err(e);}
   }
@@ -319,7 +319,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.45')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.46')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});

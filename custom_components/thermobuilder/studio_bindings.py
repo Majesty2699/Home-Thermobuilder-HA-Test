@@ -67,7 +67,7 @@ def cover_members(model, rid, ids):
 def validate_bindings(raw, model, *, strict_locations=True):
     if not isinstance(raw, dict) or len(json.dumps(raw, ensure_ascii=False).encode("utf-8")) > 60000:
         raise ValueError("Ungültige oder zu große Zuordnungen")
-    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators"}:
+    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended"}:
         raise ValueError("Unbekannte Zuordnungsfelder")
     rooms = {r["id"] for r in model["rooms"]}
     entities = set()
@@ -109,6 +109,26 @@ def validate_bindings(raw, model, *, strict_locations=True):
         return arr
     output = {"co2": mapping("co2", rooms), "energy": mapping("energy", POWER),
               "energyCounters": mapping("energyCounters", ENERGY), "devices": [], "consumers": []}
+    if "roomSources" in raw:
+        room_sources = raw["roomSources"]
+        if not isinstance(room_sources, dict) or len(room_sources) > len(rooms) + 32:
+            raise ValueError("Ungültige Raumquellen")
+        output["roomSources"] = {}
+        def registry_id(value):
+            return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,120}", value) and value not in DISALLOWED
+        for room_id, source in room_sources.items():
+            if not isinstance(room_id, str) or not ROOM_ID.fullmatch(room_id) or room_id in DISALLOWED:
+                raise ValueError("Ungültige Raumquelle")
+            if room_id not in rooms:
+                if strict_locations:
+                    raise ValueError("Raum fehlt im Grundriss")
+                continue
+            if not isinstance(source, dict) or set(source) != {"areaId", "labelIds"}:
+                raise ValueError("Ungültiger HA-Bereich oder Label")
+            area_id, label_ids = source["areaId"], source["labelIds"]
+            if not isinstance(area_id, str) or area_id and not registry_id(area_id) or not isinstance(label_ids, list) or len(label_ids) > 32 or any(not registry_id(label_id) for label_id in label_ids):
+                raise ValueError("Ungültige HA-Quellen")
+            output["roomSources"][room_id] = {"areaId": area_id, "labelIds": sorted(set(label_ids))}
     if "radiators" in raw:
         radiator_fields = {"climate":"climate","temperature":"sensor","supply":"sensor","return":"sensor","flowRate":"sensor","valvePosition":"sensor"}
         radiators = raw["radiators"]
@@ -222,6 +242,30 @@ def validate_bindings(raw, model, *, strict_locations=True):
             extra["coverOpenings"] = target
         output["markers"].append({"id":mid,"kind":kind,"room":rid,"label":label(d.get("label"),kind),
                                   "positionCm":cm,"entity":link or "","consumer":consumer or "", **extra})
+    if "notIntended" in raw:
+        values = raw["notIntended"]
+        if not isinstance(values, list) or len(values) > 1600 or any(not isinstance(value, str) or len(value) > 250 for value in values):
+            raise ValueError("Ungültige Sensorerwartungen")
+        allowed_slots = set()
+        for room_id in rooms:
+            allowed_slots.update(f"room|{room_id}|{field}" for field in ("sensor", "thermostat", "targetSensor", "humiditySensor"))
+            allowed_slots.add(f"profile|{room_id}|co2")
+        for component in model.get("components", []):
+            object_id = component.get("id")
+            kind = component.get("type")
+            if kind in ("window", "balcony", "door"):
+                allowed_slots.add(f"component|{object_id}|contactSensor")
+                allowed_slots.update(f"component|{object_id}|leaf:{pane['leaf']['id']}" for pane in component.get("panes", []) if pane.get("leaf") and pane["leaf"].get("id"))
+            if kind == "ventilation":
+                allowed_slots.update(f"component|{object_id}|{field}" for field in ("ventStatus", "ventTempSensor"))
+            if kind == "radiator":
+                allowed_slots.update(f"radiator|{object_id}|{field}" for field in ("climate", "temperature", "supply", "return", "valvePosition", "flowRate"))
+        for marker in output.get("markers", []):
+            if marker["kind"] != "consumer":
+                allowed_slots.add(f"marker|{marker['id']}|entity")
+        if strict_locations and any(value not in allowed_slots for value in values):
+            raise ValueError("Sensorfunktion nicht im gespeicherten Grundriss")
+        output["notIntended"] = sorted(set(values).intersection(allowed_slots))
     return output
 
 def patch_model_metadata(model, patch):
