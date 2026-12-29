@@ -19,7 +19,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.loader import async_get_integration
-from .model import validate, calculate
+from .model import validate, calculate, assert_room_review_locks, assert_new_room_reviews
 from .live_data import gather
 from .resource_maintenance import ResourceMaintenance
 from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata
@@ -176,6 +176,17 @@ async def ws_save(hass, connection, msg):
         if msg["revision"] != runtime.revision:
             connection.send_error(msg["id"], "conflict", "Modell wurde in anderem Fenster gespeichert. JSON sichern, Panel neu laden.")
             return
+        if runtime.model is not None:
+            try:
+                await hass.async_add_executor_job(assert_room_review_locks, model, runtime.model)
+            except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
+                connection.send_error(msg["id"], "room_locked", str(error))
+                return
+        try:
+            await hass.async_add_executor_job(assert_new_room_reviews, model, runtime.model)
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
+            connection.send_error(msg["id"], "room_review_invalid", str(error))
+            return
         revision = runtime.revision + 1
         await runtime.store.async_save({"model": model, "revision": revision})
         runtime.model, runtime.revision = model, revision
@@ -198,6 +209,7 @@ async def ws_model_metadata(hass, connection, msg):
         try:
             model = patch_model_metadata(runtime.model, msg['patch'])
             model = await hass.async_add_executor_job(validate, model)
+            await hass.async_add_executor_job(assert_room_review_locks, model, runtime.model)
             old_scope, new_scope = project_scope(runtime.model), project_scope(model)
             previous = runtime.studio_profiles.get(old_scope)
             target = runtime.studio_profiles.get(new_scope)

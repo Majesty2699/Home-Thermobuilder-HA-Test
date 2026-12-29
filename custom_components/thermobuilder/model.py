@@ -160,7 +160,7 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
     if "underlay" in m:validate_underlay(m["underlay"])
     if "geometryOnly" in m and not isinstance(m["geometryOnly"],bool):
@@ -193,6 +193,9 @@ def validate(m):
         for k,lo,hi in [("h",.1,20),("temp",-50,60),("actual",-50,60),("air",0,50),("ceilU",0,20),("floorU",0,20),("ceilT",-60,70),("floorT",-60,70)]:
             num(r,k,lo,hi)
         validate_ventilation(r)
+        if "review" in r:
+            review=r["review"]
+            if m["version"]<10 or not isinstance(review,dict) or not {"geometry","thermal"}<=set(review)<={"geometry","thermal","noRadiator"} or any(type(v) is not bool for v in review.values()) or review["thermal"] and not review["geometry"]:raise ValueError("Invalid room review / project format")
         if not isinstance(r["walls"],dict) or len(r["walls"])>200:raise ValueError("Invalid walls")
         for w in r["walls"].values():
             num(w,"u",0,20);num(w,"neighborT",-60,70)
@@ -201,7 +204,7 @@ def validate(m):
                 num(w,"thickness",.01,3)
             if not isinstance(w.get("boundary"),str):raise ValueError("Invalid wall boundary")
     roomids=set(seen)
-    if m["version"] not in (2,3,4,5,6,7,8,9) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
+    if m["version"] not in (2,3,4,5,6,7,8,9,10) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
     for r in rooms:
         if r.get("kind","heated") not in ("heated","shaft","chimney"):raise ValueError("Invalid zone type")
         if "zoneTempConfirmed" in r and not isinstance(r["zoneTempConfirmed"],bool):raise ValueError("Invalid reference confirmation")
@@ -499,13 +502,14 @@ def wall_sections(r,w,rooms,geos):
         h=min(r["h"],other["h"])
         own=r["walls"].get(w["id"],{}).get("u");remote=other["walls"].get(a["id"],{}).get("u")
         t1=r["walls"].get(w["id"],{}).get("thickness");t2=other["walls"].get(a["id"],{}).get("thickness")
-        conflict=len(matching)>1 or (finite(own,remote) and abs(own-remote)>.0005) or (finite(t1,t2) and abs(t1-t2)>.0005)
+        geometry_conflict=len(matching)>1 or (finite(t1,t2) and abs(t1-t2)>.0005)
+        conflict=geometry_conflict or (finite(own,remote) and abs(own-remote)>.0005)
         u=None if conflict else own if own is not None else remote if remote is not None else 1
-        sections.append(dict(lo=lo,hi=hi,z0=0,z1=h,contact=other,wall=a,u=u,conflict=conflict))
+        sections.append(dict(lo=lo,hi=hi,z0=0,z1=h,contact=other,wall=a,u=u,conflict=conflict,geometry_conflict=geometry_conflict))
         if r["h"]>h+.001:sections.append(dict(lo=lo,hi=hi,z0=h,z1=r["h"]))
     return sections
 
-def section_openings(m,r,w,s):
+def section_openings(m,r,w,s,geometry_only=False):
     def source(rr,ww):
         out=[]
         for c in m["components"]:
@@ -522,7 +526,7 @@ def section_openings(m,r,w,s):
         if hi-lo<=.0005 or z1-z0<=.0005:continue
         a=dict(c,lo=lo,hi=hi,z0=z0,z1=z1,area=(hi-lo)*(z1-z0))
         duplicate=next((b for b in out if all(abs(a[k]-b[k])<.0005 for k in ("lo","hi","z0","z1"))),None)
-        if duplicate and duplicate["room"]!=a["room"] and duplicate["type"]==a["type"] and abs(uw(duplicate)-uw(a))<.0005:continue
+        if duplicate and duplicate["room"]!=a["room"] and duplicate["type"]==a["type"] and (geometry_only or abs(uw(duplicate)-uw(a))<.0005):continue
         if any(min(a["hi"],b["hi"])-max(a["lo"],b["lo"])>.0005 and min(a["z1"],b["z1"])-max(a["z0"],b["z0"])>.0005 for b in out):conflict=True
         out.append(a)
     return out,conflict
@@ -601,6 +605,159 @@ def validate_thermal_areas(m):
             if wall is None:raise ValueError("Thermal patch missing wall")
             check_patches(r,p["patches"],wall)
             if p["patches"] and any(s.get("contact") for s in wall_sections(r,wall,rooms,geos)):raise ValueError("Thermal patches on shared wall not supported")
+
+# Format 10 proposal, shared with the JS core. An engineering input check, not a norm certificate.
+# Local model comparison, not a persisted hash. Explicit unlock must be its own transaction.
+def room_review_shape(m,r,scope,rooms=None,geos=None):
+    rooms=rooms or {x['id']:x for x in m['rooms']};geos=geos or {x['id']:geometry(x) for x in m['rooms']}
+    pick=lambda o,keys:{k:o[k] for k in keys.split() if k in o}
+    def keyed(o,keys):return [[k,v] for k,x in sorted(o.items()) if (v:=pick(x,keys))]
+    def ordered(seq):return sorted(seq,key=lambda x:json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=False))
+    rid=r['id'];_,walls=geos[rid];components=sorted((c for c in m['components'] if c['room']==rid),key=lambda c:c['id']);boundaries=[]
+    for w in walls:
+        out=[]
+        for q in wall_sections(r,w,rooms,geos):
+            c=q.get('contact');op,_=section_openings(m,r,w,q)
+            if scope=='geometry':
+                def physical(rr,ww):
+                    result=[]
+                    for x in m['components']:
+                        if x['room']!=rr['id'] or x['wall']!=ww['id'] or not heat_opening(x):continue
+                        lo=max(q['lo'],ww['lo']+x['offset']);hi=min(q['hi'],ww['lo']+x['offset']+x['width']);z0=max(q['z0'],x['sill']);z1=min(q['z1'],x['sill']+x['height'])
+                        if hi-lo>.0005 and z1-z0>.0005:result.append([x['id'],x['type'],lo,hi,z0,z1])
+                    return result
+                if c:
+                    a=q['wall']['a'];gap=max(0,dot((a[0]-w['a'][0],a[1]-w['a'][1]),w['normal']))
+                out.append([q['lo'],q['hi'],q['z0'],q['z1'],[c['id'],q['wall']['id'],gap,c['walls'].get(q['wall']['id'],{}).get('thickness')] if c else None,ordered(physical(r,w)+(physical(c,q['wall']) if c else []))])
+            else:out.append([q['lo'],q['hi'],q['z0'],q['z1'],q.get('u'),c['walls'].get(q['wall']['id'],{}).get('u') if c else None,c.get('temp') if c else None,ordered([[x['id'],x['area'],uw(x)] for x in op])])
+        boundaries.append([w['id'],out])
+    if scope=='geometry':
+        return {'room':pick(r,'points rects h kind confirmed'),'walls':keyed(r['walls'],'thickness'),'boundaries':boundaries,'components':[dict(pick(c,'id type wall offset width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'),panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in c['panes']] if 'panes' in c else None) for c in components]}
+    reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
+    zones={x['id']:x for x in m.get('thermalZones',[])}
+    references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
+    return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorKind radiatorNominalConfirmed radiatorReference fanCurve hydraulic'),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
+
+
+# Explicit creation of a review lock must satisfy the same deterministic gates
+# as the editor. Existing locks are not silently re-opened on unrelated writes.
+def assert_new_room_reviews(next_model,prior=None):
+    old={r['id']:r.get('review',{}) for r in (prior or {}).get('rooms',[])}
+    geometry_codes={'room-geometry-unconfirmed','room-geometry-invalid','opening-geometry-unconfirmed','opening-geometry-invalid','shared-wall-symbolic-gap','wall-geometry-conflict','reference-room'}
+    new_thermal=[]
+    for r in next_model['rooms']:
+        review=r.get('review',{})
+        previous=old.get(r['id'],{})
+        geometry_new=review.get('geometry') is True and previous.get('geometry') is not True
+        thermal_new=review.get('thermal') is True and previous.get('thermal') is not True
+        if not geometry_new and not thermal_new:continue
+        issues=room_thermal_issues(next_model,r)
+        if geometry_new and any(i['code'] in geometry_codes for i in issues):
+            raise ValueError('Raumgeometrie zuerst vollständig prüfen.')
+        if thermal_new:
+            if room_release_issues(next_model,r):raise ValueError('Raumwärmedaten zuerst vollständig prüfen.')
+            new_thermal.append(r['id'])
+    if new_thermal:
+        result=calculate(next_model,{}, {},None)
+        if any(not finite(result[rid]['design_w']) for rid in new_thermal):
+            raise ValueError('Raumwärmebilanz ist nicht vollständig berechenbar.')
+
+def assert_room_review_locks(next_model,prior):
+    old_rooms={r['id']:r for r in prior['rooms']};new_rooms={r['id']:r for r in next_model['rooms']}
+    locked=[r for r in old_rooms.values() if r.get('review',{}).get('geometry') or r.get('review',{}).get('thermal')]
+    if not locked:return
+    old_geos={r['id']:geometry(r) for r in old_rooms.values()};new_geos={r['id']:geometry(r) for r in new_rooms.values()}
+    for old in locked:
+        r=new_rooms.get(old['id']);review=old.get('review',{})
+        if r is None or 'review' not in r:raise ValueError('Gesperrter Raum muss zuerst ausdrücklich freigegeben werden.')
+        for scope in ('geometry','thermal'):
+            if review.get(scope) is True and room_review_shape(prior,old,scope,old_rooms,old_geos)!=room_review_shape(next_model,r,scope,new_rooms,new_geos):raise ValueError('Gesperrte Raumplanung zuerst ausdrücklich freigeben.')
+
+def room_release_issues(m,r,geos=None,rooms=None):
+    issues=room_thermal_issues(m,r,geos,rooms)
+    radiators=[c for c in m['components'] if c['room']==r['id'] and c['type']=='radiator']
+    no_radiator=r.get('review',{}).get('noRadiator') is True
+    if not radiators and not no_radiator:issues.append({'code':'radiator-plan-unconfirmed','id':r['id']})
+    if radiators and no_radiator:issues.append({'code':'radiator-plan-conflict','id':r['id']})
+    for c in radiators:
+        ref=c.get('radiatorReference')
+        if c.get('radiatorNominalConfirmed') is not True or not finite(c.get('qn'),c.get('n')) or c['qn']<=0 or not .1<=c['n']<=5 or ref and (abs(ref['height']-c['height'])>1e-8 or abs(ref['length']-c['width'])>1e-8):issues.append({'code':'radiator-nominal-unconfirmed','id':c['id']})
+    return sorted(issues,key=lambda x:(x['code'],x['id']))
+
+def room_thermal_issues(m,r,geos=None,rooms=None):
+    geos=geos or {x['id']:geometry(x) for x in m['rooms']}
+    rooms=rooms or {x['id']:x for x in m['rooms']}
+    zones={x['id']:x for x in m.get('thermalZones',[])}
+    issues=set();add=lambda code,id:issues.add((code,id))
+    positive=lambda x:finite(x) and x>0
+    special=lambda x:x.get('kind','heated')!='heated'
+    area,walls=geos[r['id']];rid=r['id']
+    if special(r):add('reference-room',rid)
+    if r.get('confirmed') is not True:add('room-geometry-unconfirmed',rid)
+    if not positive(area) or not positive(r.get('h')) or any(x['id']!=rid and any(polygon_overlap(a,b) for a in polygons(r) for b in polygons(x)) for x in rooms.values()):add('room-geometry-invalid',rid)
+    if not finite(r.get('temp')):add('design-temperature-missing',rid)
+    if not finite(m.get('outside')):add('outdoor-design-temperature-missing',rid)
+    def reference(id,key):
+        if id in zones:
+            z=zones[id]
+            if z['mode']=='balance':add('balanced-reference-needs-full-model',key)
+            elif not finite(z.get('temp')):add('reference-temperature-missing',key)
+        elif id in rooms:
+            x=rooms[id]
+            if not finite(x.get('temp')) or special(x) and x.get('zoneTempConfirmed') is not True:add('reference-temperature-missing',key)
+        else:add('boundary-invalid',key)
+    def opening(c,w,owner):
+        if c.get('confirmed') is not True:add('opening-geometry-unconfirmed',c['id'])
+        if not w or c['offset']<-.001 or c['offset']+c['width']>w['length']+.001 or c['sill']<0 or c['sill']+c['height']>owner['h']+.001:add('opening-geometry-invalid',c['id'])
+        try:
+            # Positive area-weighted Uw alone can conceal a zero placeholder
+            # in one pane, infill panel, or aluminium frame.
+            missing=not positive(uw(c));frame_area=0
+            if 'panes' in c:
+                frame_area=c['width']*c['height']-sum(p['width']*p['height'] for p in c['panes'])
+                missing=missing or any(not positive(p.get('up') if p.get('kind')=='panel' else p.get('ug',c.get('ug'))) for p in c['panes'])
+            elif c['type'] in ('window','balcony'):
+                gw,gh,ug,uf,psi=(c.get(k) for k in ('glassW','glassH','ug','uf','psi'))
+                if finite(gw,gh,ug,uf,psi) and 0<gw<=c['width'] and 0<gh<=c['height']:
+                    frame_area=c['width']*c['height']-gw*gh
+                    missing=missing or not positive(ug)
+            if frame_area>1e-8 and not positive(c.get('uf')):missing=True
+            if missing:add('opening-u-missing',c['id'])
+        except (ValueError,TypeError,KeyError,ZeroDivisionError):add('opening-u-missing',c['id'])
+    for c in m['components']:
+        if c['room']==rid and heat_opening(c):opening(c,next((w for w in walls if w['id']==c['wall']),None),r)
+    for w in walls:
+        wid=w['id'];p=r['walls'].get(wid)
+        if p is None:add('wall-input-missing',wid)
+        if (not positive(p.get('u') if p else None) or any(not positive(x.get('u')) for x in (p or {}).get('patches',[]))) and (p is None or p.get('boundary')!='adiabatic'):add('wall-u-missing',wid)
+        for q in wall_sections(r,w,rooms,geos):
+            c=q.get('contact');op,conflict=section_openings(m,r,w,q)
+            net=(q['hi']-q['lo'])*(q['z1']-q['z0'])-sum(x['area'] for x in op)
+            if q.get('conflict') or conflict or net<-.001:add('wall-conflict',wid)
+            geom,geom_conflict=section_openings(m,r,w,q,True)
+            if q.get('geometry_conflict') or geom_conflict or (q['hi']-q['lo'])*(q['z1']-q['z0'])-sum(x['area'] for x in geom)<-.001:add('wall-geometry-conflict',wid)
+            if c:
+                remote=c['walls'].get(q['wall']['id'],{})
+                if not positive(p.get('u') if p else None) or not positive(remote.get('u')):add('shared-wall-u-missing',wid)
+                if (p or {}).get('patches') or remote.get('patches'):add('shared-wall-patches-unsupported',wid)
+                a=q['wall']['a'];gap=abs(dot((a[0]-w['a'][0],a[1]-w['a'][1]),w['normal']))
+                if gap<.001 and ((p or {}).get('thickness') is not None or remote.get('thickness') is not None):add('shared-wall-symbolic-gap',wid)
+                if not finite(c.get('temp')) or special(c) and c.get('zoneTempConfirmed') is not True:add('reference-temperature-missing',wid)
+                for x in op:
+                    if x['room']!=rid:opening(x,q['wall'],c)
+            elif p:
+                if p['boundary']=='neighbor':
+                    if not finite(p.get('neighborT')):add('reference-temperature-missing',wid)
+                elif p['boundary'] not in ('outside','adiabatic'):reference(p['boundary'],wid)
+    for k in ('ceil','floor'):
+        if not positive(r.get(k+'U')) or any(not positive(x.get('u')) for x in r.get(k+'Patches',[])):add('surface-u-missing',k)
+        if r.get(k+'Ref'):reference(r[k+'Ref'],k)
+        elif not finite(r.get(k+'T')):add('reference-temperature-missing',k)
+    try:
+        validate_ventilation(r);p=r.get('ventilation',{}).get('design')
+        if not positive(p['infiltration']+p['window']+p['mechanicalFlow'] if p is not None else r.get('air')):add('ventilation-missing',rid)
+    except (ValueError,TypeError,KeyError):add('ventilation-invalid',rid)
+    return [dict(code=code,id=id) for code,id in sorted(issues)]
 
 def calculate(m,temps,thermostats,outside):
     geos={r["id"]:geometry(r) for r in m["rooms"]}
@@ -689,10 +846,18 @@ def calculate(m,temps,thermostats,outside):
         current,details=one(r,temps,outside,current_refs);design,_=one(r,setpoints,m["outside"],design_refs,design=True)
         rad_power=sum(radiator_power(c,m["flow"],m["return"],temps[rid]) for c in m["components"] if c["type"]=="radiator" and c["room"]==rid) if not special(r) and finite(temps.get(rid)) else None
         result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":{k:round(v,2) if v is not None else None for k,v in details.items()}}
-    if m.get("geometryOnly") is True:
+    if m.get("geometryOnly") is True and m["version"]<10:
         for row in result.values():
             for k in ("radiator_power_w","load","net_w","design_w"):row[k]=None
             row["components_w"]={k:None for k in row["components_w"]}
+    elif m["version"]>=10:
+        for rid,row in result.items():
+            r=rooms[rid];physics_issues=room_thermal_issues(m,r,geos,rooms);issues=room_release_issues(m,r,geos,rooms);review=r.get("review",{});released=m["version"]>=10 and review.get("geometry") is True and review.get("thermal") is True and not issues
+            row["thermalReview"]={"released":released,"issues":issues,"preliminaryLoad":row["design_w"] if not physics_issues else None}
+            if not released:
+                for k in ("radiator_power_w","load","net_w","design_w"):row[k]=None
+                row["components_w"]={k:None for k in row["components_w"]}
+            elif any(c["room"]==rid and c["type"]=="radiator" and (not c.get("qn",0)>0 or c.get("radiatorNominalConfirmed") is not True) for c in m["components"]):row["radiator_power_w"]=None
     loads=[r["load"] for r in result.values() if not r["reference_zone"]];designs=[r["design_w"] for r in result.values() if not r["reference_zone"]]
-    result["__total__"]={"name":"Gesamt","load":round(sum(loads),2) if m.get("geometryOnly") is not True and finite(*loads) else None,"design_w":round(sum(designs),2) if m.get("geometryOnly") is not True and finite(*designs) else None}
+    result["__total__"]={"name":"Gesamt","load":round(sum(loads),2) if (m.get("geometryOnly") is not True or m["version"]>=10 and loads) and finite(*loads) else None,"design_w":round(sum(designs),2) if (m.get("geometryOnly") is not True or m["version"]>=10 and designs) and finite(*designs) else None}
     return result

@@ -1,12 +1,20 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.47 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.48 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
 
-## Neu in HA-Test 1.1.47
+## Neu in HA-Test 1.1.48
+
+- **Raumweise Waermefreigabe:** Geometrie und Waermedaten separat bestaetigen und sperren. Pruefpunkte fuehren direkt zum Objekt. Format 10 nur per bewusst bestaetigter Migration.
+- Vorlaeufige Modelllast erst bei vollstaendiger Waermebilanz. Endgueltige Freigabe mit bestaetigten Heizkoerper-QN/n oder ausdruecklich keinem Heizkoerper. Waermepfeile nur bei belastbaren Grenzflaechen, Gesamtsumme erst bei vollstaendiger Freigabe.
+- Revisionsgepruefte HA-Entsperrung mit Speicherrueckmeldung; Live-Daten und Zuordnungen bleiben getrennt. Keine automatische Migration, kein HA-Neustart, keine Geraetesteuerung. Modellrechnung, keine zertifizierte DIN-Normheizlast.
+
+Lokal: alle 98 Testgruppen erfolgreich (163,897 s; reine Testzeit 150,091 s). GitHub Quality Gate auf exaktem finalen Commit erfolgreich (5 min 35 s Workflow-Laufzeit; Gate 302,990 s; Testzeit 289,008 s). Praktische HA-Pruefung bleibt erforderlich.
+
+## Aenderungen 1.1.47
 
 - **Direkte Objektzuordnung:** Klick auf ein Raumobjekt oeffnet rechts unmittelbar seine individuelle HA-Zuordnung. Fenster, Fluegelkontakte, Heizkoerper und andere Modellobjekte bleiben eindeutig getrennt.
 - **Zentrale HA-Zuordnung:** Raumweise Gesamtuebersicht mit Objektliste; Klick springt in denselben konkreten Editor. Nicht gespeicherte Zuordnungsentwuerfe bleiben geschuetzt.
@@ -197,7 +205,7 @@ Lokal: 82 Testgruppen erfolgreich (90,4 s Gesamtlaufzeit); GitHub Quality Gate e
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
 2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
-3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.47 wählen.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.48 wählen.
 4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
 5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
@@ -268,4 +276,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.47** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.48** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
