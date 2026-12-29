@@ -1,7 +1,7 @@
 {
   "domain": "thermobuilder",
   "name": "ThermoBuilder",
-  "version": "1.1.46",
+  "version": "1.1.47",
   "config_flow": true,
   "documentation": "https://github.com/Majesty2699/Home-Thermobuilder",
   "dependencies": [

@@ -176,3 +176,5 @@ body{display:flex;flex-direction:column;overflow:hidden}
 .scene-wrap #dashboard-stack>*{flex:0 0 auto;min-height:0}
 .scene-wrap #dashboard-stack .dashboard{height:auto;max-height:none;min-height:0;overflow:visible}
 #room-bindings .room-source-label{display:flex;flex-direction:row;align-items:center}
+
+.binding-object-list{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.binding-object-list button{text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:100%}#room-object-heading:focus{outline:2px solid #63ddec;outline-offset:3px;border-radius:4px}

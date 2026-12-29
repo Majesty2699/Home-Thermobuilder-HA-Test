@@ -1,12 +1,21 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.46 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.47 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
 
-## Neu in HA-Test 1.1.46
+## Neu in HA-Test 1.1.47
+
+- **Direkte Objektzuordnung:** Klick auf ein Raumobjekt oeffnet rechts unmittelbar seine individuelle HA-Zuordnung. Fenster, Fluegelkontakte, Heizkoerper und andere Modellobjekte bleiben eindeutig getrennt.
+- **Zentrale HA-Zuordnung:** Raumweise Gesamtuebersicht mit Objektliste; Klick springt in denselben konkreten Editor. Nicht gespeicherte Zuordnungsentwuerfe bleiben geschuetzt.
+- Echte Browser-Nutzertests fuer Objektklick, Rollenwechsel, Zuordnung und Wiederherstellung sowie Navigation aus der Gesamtuebersicht. Geometrie, Objektname und andere Zuordnungen bleiben erhalten.
+- Kein neues Projektformat, keine automatische Migration, keine Geraetesteuerung.
+
+Lokal: alle 94 Testgruppen erfolgreich (146,372 s; reine Testzeit 134,213 s). GitHub Quality Gate auf exaktem finalen Commit erfolgreich (8 min 8 s Workflow-Laufzeit; Gate 458,916 s; Testzeit 440,604 s). Praktische HA-Pruefung bleibt erforderlich.
+
+## Aenderungen 1.1.46
 
 - **Raumweise HA-Geraetezuordnung:** HA-Bereich und Labels dauerhaft im privaten Profil speichern, auch ausdruecklich kein Bereich. Geraete und Entitaeten nach Bereich und Labels dedupliziert anzeigen, Entitaetsbereich hat Vorrang. Bestehende Zuordnungen bleiben sichtbar.
 - Explizite rollenkompatible Zuordnung zu einem Modellobjekt, unabhaengiger Objektname, Vorauswahl bleibt bei Registerrefresh erhalten. Verfuegbarkeit/Offline werden wahrheitsgetreu angezeigt.
@@ -188,7 +197,7 @@ Lokal: 82 Testgruppen erfolgreich (90,4 s Gesamtlaufzeit); GitHub Quality Gate e
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
 2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
-3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.46 wählen.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.47 wählen.
 4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
 5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
@@ -259,4 +268,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.46** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.47** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
