@@ -1,11 +1,17 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.36 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.37 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
-## Neu in HA-Test 1.1.36
+## Neu in HA-Test 1.1.37
+
+- **Fenster- und Balkontürsymbole:** Die Spitze des Öffnungsdreiecks liegt bei Dreh- und Dreh-Kippflügeln auf der Griffseite. Die reale 3D-Drehachse, Sensorzuordnungen, Maße und U-Werte bleiben unverändert. Kein Projektformatwechsel.
+
+Lokal: 86 Testgruppen erfolgreich (287,390 s Gesamtlaufzeit); GitHub Quality Gate erfolgreich (4 min 39 s Workflow-Laufzeit, Gate 253,493 s). Praktische HA-Prüfung bleibt erforderlich.
+
+## Änderungen 1.1.36 - vorheriger experimenteller Test
 
 - **Studio als Live-Ansicht:** Heizkörper zeigen Messwerte, Momentanleistung und Sensorzuordnungen. Abmessungen, Einbauposition, Nennleistung und technische Planung bleiben im Layout Builder. Der direkte Bearbeiten-Knopf öffnet das ausgewählte Bauteil.
 - **Importprüfung:** Die Detailleiste überdeckt die Importaktionen nicht mehr. Die Aktionen sind in Desktop- und Mobilansicht erreichbar.
