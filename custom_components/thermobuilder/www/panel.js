@@ -158,7 +158,7 @@ class ThermoBuilderPanel extends HTMLElement {
        if(d.type==='mapping'){if(!d.mapping||typeof d.mapping!=='object')return;this._mapping=d.mapping;this._last='';this._sendValues();this._sendEntities();return;}
        if(d.type==='ready'){this._entitySignature='';await this._load();}
        if(d.type==='save'){const data=await this._hass.callWS({type:'thermobuilder/save_model',revision:d.revision,model:d.model});this._send('saved',data);}
-    }catch(error){this._send('error',{message:String(error.message||error)});}
+    }catch(error){this._send('error',{message:String(error.message||error),code:typeof error.code==='string'?error.code:undefined});}
   }
 }
 if(!customElements.get('thermobuilder-panel'))customElements.define('thermobuilder-panel',ThermoBuilderPanel);

@@ -1,7 +1,7 @@
-import {leafState} from './pane-leaf.mjs?v=1.1.41';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.41';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.41';
-import {activityMetric} from './insights.mjs?v=1.1.41';
+import {leafState} from './pane-leaf.mjs?v=1.1.42';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.42';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.42';
+import {activityMetric} from './insights.mjs?v=1.1.42';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -155,8 +155,8 @@ function anchor(row){
 // Live warnings are derived from actual assignments and explicit current HA readings only.
 export function deviceAlert(bound,reading,live){return !bound?'unbound':live&&reading?.status==='invalid'?'offline':null;}
 const alertText=a=>a==='unbound'?'Sensor zuordnen':'Gerät offline / ungültig';
-export function contactAlerts(model,snapshot,core,live,selectedRoom=null){
- return (model.components??[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)&&(!selectedRoom||c.room===selectedRoom)).flatMap(c=>{
+export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visibleDoors=null){
+ return (model.components??[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)&&(!selectedRoom||c.room===selectedRoom)&&(c.type!=='door'||!visibleDoors||visibleDoors.has(c.id))).flatMap(c=>{
   const r=model.rooms.find(r=>r.id===c.room),w=r&&core.geometry(r).walls.find(w=>w.id===c.wall);if(!w)return [];
   const leaves=(c.panes??[]).filter(p=>p.leaf);
   const items=leaves.length?leaves.map(p=>{
@@ -179,7 +179,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   let view={yaw:-.65,pitch:.63,zoom:1,pan:[0,0]};
   let fallbackCenter=null,drag=null,lastClick=null,fallbackTween=0;
   const listeners=[];
-  const hostDisplay=host.style.display,fallbackDisplay=fallback.style.display; const setVisible=gl=>{useWebGL=gl;host.hidden=!gl;fallback.hidden=gl;host.style.display=gl?hostDisplay:'none';fallback.style.display=gl?'none':fallbackDisplay||'block';svg.style.display=gl?'none':'block';};
+  const hostDisplay=host.style.display,fallbackDisplay=fallback.style.display; const setVisible=gl=>{useWebGL=gl;host.hidden=!gl;fallback.hidden=gl;host.style.display=gl?hostDisplay:'none';fallback.style.display=gl?'none':fallbackDisplay||'block';svg.style.display=gl?'none':'block';/* Inactive render paths must not retain old interactive markers. Recovery redraws from current model. */if(gl){svg.replaceChildren();}else if(renderer){try{renderer.setRoomLabels([]);}catch{}}};
   setVisible(false);
   const notify=e=>{try{onError(e instanceof Error?e:new Error(String(e)));}catch{}};
   const err=e=>{if(disposed)return;failed=true;setVisible(false);renderFallback();notify(e);};
@@ -250,7 +250,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
      node.setAttribute('data-import-issue',issue.id);node.setAttribute('fill',issue.color);node.setAttribute('fill-opacity',issue.selected?'.88':'.64');node.setAttribute('stroke',issue.color);node.setAttribute('stroke-width',issue.selected?'3.5':'2');
      if(issue.selected)node.setAttribute('data-import-issue-selected','true');
     }
-    if(typeof core.projectIso==='function')for(const label of [...(current.exterior?[]:[...labels(m),...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom):[])]),...issueLabels(issues)]){
+    if(typeof core.projectIso==='function')for(const label of [...(current.exterior?[]:[...labels(m),...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp')))):[])]),...issueLabels(issues)]){
       const [x,y]=core.projectIso(current.model,view.yaw,view.pitch,label.position);
       const text=doc.createElementNS(NS,'text');text.setAttribute('x',x);text.setAttribute('y',y);text.setAttribute('text-anchor','middle');text.setAttribute('font-size','12');text.setAttribute('font-weight','600');text.setAttribute('fill',current.theme==='architectural'?'#204354':'#eeffff');text.setAttribute('paint-order','stroke');text.setAttribute('stroke',current.theme==='architectural'?'#ffffff':'#091724');text.setAttribute('stroke-width','3');text.setAttribute('data-room',label.room??label.id);if(label.marker){text.setAttribute('data-studio-marker',label.id);text.setAttribute('fill',label.color);text.setAttribute('font-size','12');const dot=doc.createElementNS(NS,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y-11);dot.setAttribute('r','5');dot.setAttribute('fill',label.color);dot.setAttribute('stroke','#142331');dot.setAttribute('data-room',label.room);dot.setAttribute('data-studio-marker',label.id);if(label.deviceAlert){dot.classList.add('thermostat-unbound');text.classList.add('thermostat-unbound');dot.setAttribute('data-device-alert',label.deviceAlert);text.setAttribute('data-device-alert',label.deviceAlert);}if(label.importIssue){dot.setAttribute('data-import-issue-marker',label.id);text.setAttribute('data-import-issue-marker',label.id);if(label.selected){dot.setAttribute('stroke','#ffffff');dot.setAttribute('stroke-width','2');text.setAttribute('font-size','15');}}svg.append(dot);}text.textContent=label.name;const title=doc.createElementNS(NS,'title');title.textContent=label.title??label.name;text.append(title);svg.append(text);
     }
@@ -266,7 +266,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
       const data=surfaces();renderer.setStyle(['neon','evening','architectural'].includes(current.theme)?current.theme:'neon');
       signature=cutSignature(core,current.model,view,current.exterior);
       renderer.setSurfaces(data.items,{fit});renderer.setHeatArrows(data.arrows);
-      renderer.setRoomLabels([...issueLabels(data.issues),...(current.exterior?[]:[...labels(data.metrics),...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom):[])])]);
+      renderer.setRoomLabels([...issueLabels(data.issues),...(current.exterior?[]:[...labels(data.metrics),...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(data.items.filter(s=>s.attrs?.includes('data-part="door-leaf"')).map(s=>s.attrs.match(/data-comp="([^"]+)"/)?.[1]))):[])])]);
       renderer.resize();
     }catch(e){err(e);}
   }
@@ -317,7 +317,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.41')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.42')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});
