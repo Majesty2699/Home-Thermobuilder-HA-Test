@@ -1,11 +1,19 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.39 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.40 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
-## Neu in HA-Test 1.1.39
+## Neu in HA-Test 1.1.40
+
+- **Fensterbedienung:** Die Öffnungsart wird am jeweiligen Fassadenfeld eingestellt. Eine widersprüchliche globale Flügelauswahl entfällt bei eigenständigen Flügeln. Rückmeldung zu noch nicht übernommenen, abgelehnten und übernommenen Eingaben direkt am Feld; dauerhaft in HA speichern bleibt ein eigener Schritt.
+- **Grafik:** Dreh- und Kippzeichen deutlich sichtbar, ohne den Klick auf das Glas zu blockieren.
+- **Standard-Nutzertests:** Tatsächliche Maus- und Tastatureingaben für Tür zu Dreh-Kipp, Bildprüfung, Speicherung und Ansichtswechsel sowie Raumtemperatur, Sensorzuordnung, Heizkörpername, Maße und Zentrierung. Kein neues Projektformat.
+
+Lokal: alle 90 Testgruppen erfolgreich (327,553 s); GitHub Quality Gate erfolgreich (4 min 43 s Workflow-Laufzeit, Gate 254,790 s). Praktische HA-Prüfung bleibt erforderlich.
+
+## Änderungen 1.1.39 - vorheriger experimenteller Test
 
 - **Live-Fensterkontakte:** Wenn der Einzelfluegel-Messwert in derselben Live-Aufnahme fehlt, wird ein eindeutig zugeordneter gueltiger HA-Kontakt desselben Objekts beruecksichtigt. Keine geratenen Zustaende, keine Vermischung mit dem Verlauf und keine Geraetesteuerung.
 - **Frontend-Version:** Ein Hinweis unten im HA-Panel meldet eine Abweichung zwischen geladenem Frontend und installiertem Backend. Neuladen bleibt bewusst; ein vorhandener Entwurf wird nicht automatisch gespeichert oder verworfen.
@@ -133,7 +141,7 @@ Lokal: 82 Testgruppen erfolgreich (90,4 s Gesamtlaufzeit); GitHub Quality Gate e
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
 2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
-3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.32 wählen.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.40 wählen.
 4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
 5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
@@ -204,4 +212,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.39** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.40** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).

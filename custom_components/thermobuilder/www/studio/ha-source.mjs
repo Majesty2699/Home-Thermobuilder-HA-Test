@@ -1,7 +1,7 @@
-import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.39';
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.39';
-import {stateLabel,energyCounters} from './insights.mjs?v=1.1.39';
-import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.39';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.40';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.40';
+import {stateLabel,energyCounters} from './insights.mjs?v=1.1.40';
+import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.40';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
