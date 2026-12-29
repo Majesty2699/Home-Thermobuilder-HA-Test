@@ -12,7 +12,7 @@ await fs.writeFile(path.join(root,'index.html'),rendered);
 const manifest=JSON.parse(await get('custom_components/thermobuilder/manifest.json'));
 const release=manifest.version;if(!/^\d+\.\d+\.\d+$/.test(release))throw Error('Invalid HA manifest version');
 const versioned=(source)=>source.replace(/(['"])(\.\.?\/[^'"?#\s]+\.(?:mjs|js|css))\1/g,(_,q,url)=>q+url+'?v='+release+q).replaceAll('../index.html#ha','../index.html?v='+release+'#ha');
-const nativeCard=card.replace(/(\/thermobuilder-assets\/(?:scene-3d\.mjs|studio\/(?:outdoor|room-bindings)\.mjs|panel\.js))(?:\?v=[^'"\s]+)?/g,'$1?v='+release);
+const nativeCard=card.replace(/(\/thermobuilder-assets\/(?:scene-3d\.mjs|studio\/(?:outdoor|room-bindings|statusmeldungen)\.mjs|panel\.js))(?:\?v=[^'"\s]+)?/g,'$1?v='+release);
 const haDir=path.join(root,'custom_components','thermobuilder','www');await fs.mkdir(haDir,{recursive:true});await fs.writeFile(path.join(haDir,'index.html'),rendered.replaceAll('studio/index.html#ha','studio/index.html?v='+release+'#ha'));await fs.writeFile(path.join(haDir,'live-data.module.js'),live+'\nexport {LiveData};\n');await fs.writeFile(path.join(haDir,'native-card.js'),[core,live,trends,'const THERMOPLAN_MODEL=null;',nativeCard].join('\n'));console.log('index.html, HA-Panel und native Dashboardkarte erstellt.');
 
 const {studioFiles}=await import('./studio/serve.mjs');const studioDir=path.join(haDir,'studio');await fs.mkdir(studioDir,{recursive:true});for(const file of studioFiles)await fs.writeFile(path.join(studioDir,file),/\.(?:mjs|html)$/.test(file)?versioned(await get('studio/'+file)):await get('studio/'+file));await fs.writeFile(path.join(studioDir,'core.js'),core);await fs.writeFile(path.join(studioDir,'live-data.js'),live);

@@ -67,7 +67,7 @@ def cover_members(model, rid, ids):
 def validate_bindings(raw, model, *, strict_locations=True):
     if not isinstance(raw, dict) or len(json.dumps(raw, ensure_ascii=False).encode("utf-8")) > 60000:
         raise ValueError("Ungültige oder zu große Zuordnungen")
-    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended", "expectationMode", "expectedSensors", "measurementSources", "contactPolarities"}:
+    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended", "expectationMode", "expectedSensors", "measurementSources", "contactPolarities", "customMeasurements"}:
         raise ValueError("Unbekannte Zuordnungsfelder")
     rooms = {r["id"] for r in model["rooms"]}
     entities = set()
@@ -109,6 +109,33 @@ def validate_bindings(raw, model, *, strict_locations=True):
         return arr
     output = {"co2": mapping("co2", rooms), "energy": mapping("energy", POWER),
               "energyCounters": mapping("energyCounters", ENERGY), "devices": [], "consumers": []}
+    if "customMeasurements" in raw:
+        output["customMeasurements"] = []
+        role_ids, role_names = set(), set()
+        components = {component["id"] for component in model.get("components", [])}
+        for role in rows("customMeasurements", 80):
+            if not isinstance(role, dict) or set(role) - {"id", "scope", "object", "label", "entity", "attribute", "unit"}:
+                raise ValueError("Invalid custom measurement")
+            role_id, scope, owner, name = (role.get(key) for key in ("id", "scope", "object", "label"))
+            source, attribute, unit = (role.get(key, "") for key in ("entity", "attribute", "unit"))
+            if not isinstance(role_id, str) or not ROOM_ID.fullmatch(role_id) or role_id in DISALLOWED or role_id in role_ids or scope not in ("building", "room", "component") or not isinstance(name, str) or not name.strip() or len(name) > 80 or not isinstance(unit, str) or len(unit) > 24 or not isinstance(attribute, str) or (attribute and (not re.fullmatch(r"[A-Za-z0-9_]{1,64}", attribute) or attribute in DISALLOWED)) or not isinstance(source, str):
+                raise ValueError("Invalid custom measurement")
+            if (scope == "building" and owner != "") or (scope != "building" and (not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", owner) or owner in DISALLOWED)):
+                raise ValueError("Invalid measurement owner")
+            if (scope == "room" and owner not in rooms) or (scope == "component" and owner not in components):
+                if strict_locations:
+                    raise ValueError("Measurement owner missing")
+                continue
+            domain = source.split(".")[0]
+            if source and (domain not in ("sensor", "number", "climate") or (domain == "climate" and not attribute)):
+                raise ValueError("Invalid numeric measurement source")
+            source = entity(source, domain) or ""
+            role_name = (scope, owner, name.strip().lower())
+            if role_name in role_names:
+                raise ValueError("Duplicate custom measurement name")
+            role_ids.add(role_id)
+            role_names.add(role_name)
+            output["customMeasurements"].append({"id": role_id, "scope": scope, "object": owner, "label": name.strip(), "entity": source, "attribute": attribute, "unit": unit.strip()})
     if "roomSources" in raw:
         room_sources = raw["roomSources"]
         if not isinstance(room_sources, dict) or len(room_sources) > len(rooms) + 32:

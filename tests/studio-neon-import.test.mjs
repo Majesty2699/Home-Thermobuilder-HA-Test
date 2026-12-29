@@ -121,7 +121,7 @@ test('import issues point to actual surfaces or a room only, never a fictional s
  close(target.position[0],2);close(target.position[1],0);close(target.position[2],1.55);
  const roomTarget=resolveImportIssue(model,conflict,Core);assert.equal(roomTarget.kind,'room');assert.equal(roomTarget.component,undefined);
  const highlights=importIssueHighlights(model,Core,glass.id),roomHighlight=highlights.find(x=>x.kind==='room');
- assert.equal(highlights[0].component,glass.component);assert.equal(highlights[0].selected,true);assert.equal(highlights[0].color,'#ffd16a');assert.equal(roomHighlight.severity,'error');assert.equal(roomHighlight.color,'#ff5368');assert.equal(roomHighlight.count,2);
+ assert.equal(highlights[0].component,glass.component);assert.equal(highlights[0].selected,true);assert.equal(highlights[0].color,'#ffd16a');assert.equal(roomHighlight.severity,'error');assert.equal(roomHighlight.color,'#ffd16a');assert.equal(roomHighlight.count,2);
  assert.equal(importIssueForSurface({attrs:'data-room="neon-room-1" data-comp="neon-opening-1" data-wall="p0"'},highlights).id,glass.id);
  assert.equal(importIssueForSurface({attrs:'data-room="neon-room-1" data-comp="missing" data-wall="p0"'},highlights),null);
  assert.equal(importIssueForSurface({attrs:'data-room="neon-room-1" data-wall="p0"'},highlights),null);

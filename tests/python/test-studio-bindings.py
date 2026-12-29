@@ -151,3 +151,16 @@ for invalid in [{"component|window|contactSensor":{"entitaet":"binary_sensor.dem
     else: raise AssertionError("Invalid contact polarity accepted")
 assert mod.validate_bindings({"contactPolarities":polaritaet},{**contact_model,"components":[]},strict_locations=False)["contactPolarities"]=={}
 print("PASS strictly entity- and slot-bound contact polarity, stale record pruning.")
+
+custom_model = {**model, "components": [{"id": "fixture", "room": "a"}]}
+custom_roles = [{"id": "custom_a", "scope": "building", "object": "", "label": "Pressure", "entity": "sensor.private_fixture", "attribute": "", "unit": "hPa"}, {"id": "custom_b", "scope": "component", "object": "fixture", "label": "Voltage", "entity": "climate.private_fixture", "attribute": "voltage", "unit": "V"}]
+assert mod.validate_bindings({"customMeasurements":custom_roles},custom_model)["customMeasurements"] == custom_roles
+assert len(mod.validate_bindings({"customMeasurements":custom_roles},model,strict_locations=False)["customMeasurements"]) == 1
+for invalid in [{**custom_roles[0],"entity":"binary_sensor.demo_window"}, {**custom_roles[1],"attribute":"__proto__"}, {**custom_roles[1],"attribute":""}, {**custom_roles[0],"object":"a"}, {**custom_roles[0],"scope":"room","object":"missing"}]:
+    try:
+        mod.validate_bindings({"customMeasurements":[invalid]}, custom_model)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(invalid)
+print("PASS free numeric measurement scope, strict profile schema and stale owner pruning")

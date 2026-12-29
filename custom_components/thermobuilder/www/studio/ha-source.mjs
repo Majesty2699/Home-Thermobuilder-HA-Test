@@ -1,3 +1,4 @@
+import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.1.55';
 import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.55';
 import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.55';
 import {stateLabel,energyCounters} from './insights.mjs?v=1.1.55';
@@ -52,7 +53,8 @@ function mapping(m,x) {
    if(device&&!mappedDevices.has(device)){mappedDevices.add(device);devices.push({id:device,room:item.room,kind:item.kind,label,invertiert:invertiert('marker|'+item.id+'|entity',device)});}
  }
  const radiators=Object.fromEntries(Object.entries(validateRadiatorBindings(x?.radiators??{},m)).map(([id,b])=>[id,Object.fromEntries(Object.entries(b).map(([field,value])=>[field,pick(value,field==='climate'?['climate']:field==='valvePosition'?['sensor','number']:['sensor'])]).filter(([,v])=>v))]));
- return {ids:[...ids],rooms,outside,components,energy,counters,consumers,weather,sun,devices,markers,radiators,quellen:gueltigeMessquellen(m,x)};
+ const freieMessrollen=validiereFreieMessrollen(x?.customMeasurements,m,{veralteteEntfernen:true});for(const rolle of freieMessrollen)if(rolle.entity)pick(rolle.entity,['sensor','number','climate']);
+ return {ids:[...ids],rooms,outside,components,energy,counters,consumers,weather,sun,devices,markers,radiators,quellen:gueltigeMessquellen(m,x),freieMessrollen,modell:m};
 }
 const climateActivity=new Set(['off','heating','cooling','idle','drying','fan','preheating','defrosting']);
 function kontaktOffen(record,invertiert=false){return available(record)&&['on','off'].includes(record.state)?(record.state==='on')!==invertiert:null;}
@@ -144,13 +146,13 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
    return {id:m.id,room:m.room,kind:m.kind,label:m.label,positionCm:m.positionCm,status,reading:reading==null?null:String(reading).slice(0,120),placementValid:m.placementValid,...(m.coverOpenings?{coverOpenings:m.coverOpenings,coverPosition}:{})};
  });
  const radiators=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>[id,normaliseRadiatorReadings(b,Object.fromEntries(Object.values(b).map(eid=>[eid,r(eid)])),{temperatureUnit:defaultTemperatureUnit,messquellen:Object.fromEntries(Object.keys(b).map(f=>[f,own(map.quellen,`radiator|${id}|${f}`)]))})]));
- return {at,live,co2,energy,energyCounters,energyConsumers,weather,devices,markers,...(Object.keys(radiators).length?{radiators}:{}),schedules:[],events:[]};
+ return {at,live,co2,energy,energyCounters,energyConsumers,weather,devices,markers,...(map.freieMessrollen.length?{customMeasurements:freieMessrollenLesen(map.freieMessrollen,map.modell,r)}:{}),...(Object.keys(radiators).length?{radiators}:{}),schedules:[],events:[]};
 }
 // No HA connection or credentials are passed to the returned plain object.
-export function collectHASnapshot(hass,thermalModel,extraBindings={}) {
+export function collectHASnapshot(hass,thermalModel,extraBindings={},diagnosen={}) {
  if(!admin(hass))throw new Error('HA administrator required');
  const at=Date.now(),m=mapping(thermalModel,extraBindings),connected=hass?.connected!==false&&hass?.connection?.connected!==false;
- return snapshot(id=>{if(!connected)return null;const q=normalize(own(hass.states,id),at);return q&&q.at<=at+5000?q:null;},m,at,hass?.config?.unit_system?.temperature);
+ const aktuell=snapshot(id=>{if(!connected)return null;const q=normalize(own(hass.states,id),at);return q&&q.at<=at+5000?q:null;},m,at,hass?.config?.unit_system?.temperature);if(connected){const zugeordnet=Object.fromEntries(m.ids.filter(id=>Array.isArray(own(diagnosen,id))&&diagnosen[id].length).map(id=>[id,diagnosen[id]]));if(Object.keys(zugeordnet).length)aktuell.live.geraeteDiagnosen=zugeordnet;for(const marker of aktuell.markers){const eintrag=m.markers.find(wert=>wert.id===marker.id);if(eintrag?.device&&zugeordnet[eintrag.device])marker.diagnosen=zugeordnet[eintrag.device];}}return aktuell;
 }
 export async function requestHAHistory(hass,thermalModel,extraBindings={},opts={}) {
  if(!admin(hass))throw new Error('HA administrator required');

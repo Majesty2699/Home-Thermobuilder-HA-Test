@@ -51,3 +51,10 @@ test('geometry-only cover groups are transferable and duplicate targets rejected
  await assert.rejects(encodeMarkerLayout(model,[marker,{...marker,id:'marker-duplicate',coverOpenings:['win']}],Core),/Rollladen/);
  await assert.rejects(encodeMarkerLayout({...model,components:[model.components[0],{...model.components[1],height:2.5}]},[marker],Core),/Rollladen/);
 });
+
+import {exportiereZuordnungsprofil,importiereZuordnungsprofil,profilVergleichen,profilAuswahlAnwenden} from '../studio/zuordnungsprofil-transfer.mjs';
+test('private profile files are project-bound, bounded, exclude model and require an explicit conflict selection',async()=>{
+ const modell={name:'Neutral',rooms:[{id:'one',rects:[[0,0,2,2]]}],components:[]},aktuellesProfil={energy:{houseW:'sensor.private_fixture'},customMeasurements:[]},anderesProfil={energy:{houseW:'sensor.neutral_temperature'},expectationMode:'optional'};
+ const datei=await exportiereZuordnungsprofil(modell,anderesProfil);assert.equal(JSON.stringify(datei).includes('rects'),false);assert.equal(JSON.stringify(datei).includes('Neutral'),false);assert.deepEqual(await importiereZuordnungsprofil({...modell,rooms:[{id:'one',rects:[[0,0,3,3]]}]},datei),anderesProfil);await assert.rejects(importiereZuordnungsprofil({...modell,name:'Other'},datei));await assert.rejects(importiereZuordnungsprofil(modell,{...datei,bindings:JSON.parse('{"energy":{"__proto__":1}}')}));await assert.rejects(exportiereZuordnungsprofil(modell,{unknown:true}));
+ const vorschau=profilVergleichen(aktuellesProfil,anderesProfil);assert.deepEqual(vorschau.map(zeile=>[zeile.key,zeile.konflikt]),[['energy',true],['expectationMode',false],['customMeasurements',true]]);assert.deepEqual(profilAuswahlAnwenden(aktuellesProfil,anderesProfil,[]),aktuellesProfil);assert.deepEqual(profilAuswahlAnwenden(aktuellesProfil,anderesProfil,['expectationMode']),{...aktuellesProfil,expectationMode:'optional'});assert.throws(()=>profilAuswahlAnwenden(aktuellesProfil,anderesProfil,['unknown']));assert.deepEqual(aktuellesProfil,{energy:{houseW:'sensor.private_fixture'},customMeasurements:[]});
+});

@@ -26,6 +26,8 @@ assert.equal(studioRoomMetric(r,{},'ventilation').status,'unbound');
 assert.equal(studioRoomMetric(r,{live:{temps:{demo:null}}},'sensors').status,'invalid');
 assert.equal(studioRoomMetric(r,{devices:[{room:'demo',kind:'cover',state:'stopped',position:null}]},'openings').status,'invalid');
 assert.ok(overlayLegend('energy').some(q=>q[1]==='Unbekannt / offline'));assert.deepEqual(overlayLegend('none'),[]);
+import {standardTemperaturSkala,validiereTemperaturSkala,sichereTemperaturSkala,temperaturFarbe,temperaturLegende} from '../studio/temperatur-farbskala.mjs';
+const palette=validiereTemperaturSkala({untereGrenze:19.5,obereGrenze:23,kalt:'#112233',normal:'#445566',warm:'#778899'});assert.deepEqual([temperaturFarbe(19.49,palette),temperaturFarbe(19.5,palette),temperaturFarbe(23,palette),temperaturFarbe(23.01,palette),temperaturFarbe(null,palette)],[palette.kalt,palette.normal,palette.normal,palette.warm,null]);assert.deepEqual(temperaturLegende(palette).map(([farbe])=>farbe),[palette.kalt,palette.normal,palette.warm]);assert.throws(()=>validiereTemperaturSkala({...palette,obereGrenze:18}));assert.deepEqual(sichereTemperaturSkala({}),standardTemperaturSkala);assert.equal(studioRoomMetric(r,{live:{temps:{demo:19}}},'temperature',{},palette).color,palette.kalt);assert.notEqual(studioRoomMetric(r,{live:{temps:{demo:null}}},'temperature',{},palette).color,palette.kalt);assert.equal(overlayLegend('temperature',palette)[0][0],palette.kalt);
 import {markerPosition} from '../studio/model.mjs';
 const lshape={h:2.5,rects:[[1,2,4,2],[1,4,2,2]]};
 assert.deepEqual(markerPosition(lshape,[100,300,120]),[2,5,1.2]);assert.equal(markerPosition(lshape,[300,300,120]),null);assert.equal(markerPosition(lshape,[100,100,251]),null);assert.equal(markerPosition(lshape,[100.2,100,120]),null);
@@ -45,6 +47,13 @@ const keys={
  '/studio/pane-leaf.mjs':'studio/pane-leaf.mjs',
  '/studio/outdoor.mjs':'studio/outdoor.mjs',
  '/studio/gebaeudekontext.mjs':'studio/gebaeudekontext.mjs',
+ '/studio/statusmeldungen.mjs':'studio/statusmeldungen.mjs',
+ '/studio/freie-messrollen.mjs':'studio/freie-messrollen.mjs',
+ '/studio/freie-messrollen-editor.mjs':'studio/freie-messrollen-editor.mjs',
+ '/studio/zuordnungsprofil-transfer.mjs':'studio/zuordnungsprofil-transfer.mjs',
+ '/studio/zuordnungsprofil-editor.mjs':'studio/zuordnungsprofil-editor.mjs',
+ '/studio/temperatur-farbskala.mjs':'studio/temperatur-farbskala.mjs',
+ '/studio/temperatur-skala-editor.mjs':'studio/temperatur-skala-editor.mjs',
  '/studio/insights.mjs':'studio/insights.mjs',
  '/scene-3d.mjs':'custom_components/thermobuilder/www/scene-3d.mjs',
  '/three/three.module.min.js':'custom_components/thermobuilder/www/three/three.module.min.js',
@@ -164,7 +173,8 @@ try{
  const thermostatStates=await run("(()=>{const model=fixture.cutData.model,c=model.components.find(x=>x.type===\"radiator\"),result=Core.calc(model,\"design\"),before=JSON.stringify(model),states=[];for(const [binding,reducedMotion] of [[{},false],[{climate:\"climate.neutral\",status:\"valid\"},false],[{climate:\"climate.neutral\",status:\"invalid\"},false],[{climate:\"climate.neutral\"},false],[{},true]]){const surfaces=[];Core.isoSVG(model,result,{}, {studioThermostats:{[c.id]:binding},yaw:Math.PI,pitch:.6,cut:false,reducedMotion,onSurface:s=>surfaces.push(s)});const head=surfaces.filter(s=>s.attrs.includes('data-part=\"thermostat\"'));states.push([head.length,head[0]?.attrs,head[0]?.motion?.pulse,head[0]?.fill]);}return {states,unchanged:JSON.stringify(model)===before};})()");
  assert.ok(thermostatStates.unchanged);
  assert.ok(thermostatStates.states.every(s=>s[0]===12));
- assert.match(thermostatStates.states[0][1],/data-thermostat-state="unbound"/);assert.equal(thermostatStates.states[0][2],true);
+ // Missing mapping is steady red; only an offline mapped device pulses red.
+ assert.match(thermostatStates.states[0][1],/data-thermostat-state="unbound"/);assert.equal(thermostatStates.states[0][2],false);assert.equal(thermostatStates.states[0][3],"#ff5368");
  assert.match(thermostatStates.states[1][1],/data-thermostat-state="available"/);assert.equal(thermostatStates.states[1][2],false);
  assert.match(thermostatStates.states[2][1],/data-thermostat-state="offline"/);assert.equal(thermostatStates.states[2][2],true);
  assert.match(thermostatStates.states[3][1],/data-thermostat-state="unknown"/);assert.equal(thermostatStates.states[3][2],false);

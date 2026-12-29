@@ -60,3 +60,7 @@ Pro bereits zugeordnetem Fenster-, Tür-, Flügel- oder Kontaktmarker ist die Ko
 ### Unveränderte Daten
 
 Die Integrationslogik unterdrückt identische berechnete Sensordatensätze (`always_update=False`, [HA-Entwicklerdoku](https://contributors.home-assistant.io/core/integrations/fetching-data/#skip-updates-that-change-nothing)), und einzelne Entitäten werden nur bei geänderten Nutzwerten, Attributen oder Verfügbarkeit geschrieben. Idempotente Modell-/Profilanfragen mit der aktuellen Revision quittieren `unchanged: true`, ohne Datenspeicherung oder neue Revision. Veraltete Revisionen bleiben Konflikte. Das hat keinen Einfluss auf HA Recorder-Aufbewahrung oder fremde Entitäten.
+
+### Meldungsstandard (Entwicklungsstand 1.1.56)
+
+Gelb dauerhaft: Importprüfung (auch ein geometrischer Konflikt bleibt eine Importmeldung). Gelb blinkend: tatsächliche aktuelle Gerätewarnung aus HA, zum Beispiel binäre Batteriediagnose. Rot dauerhaft: vorgesehener, aber fehlender Sensor. Rot blinkend: gebundener Sensor nicht verfügbar oder bestätigte Geräteverbindung unterbrochen. Nicht vorgesehene Rollen sind neutral. Gerätebeziehungen stammen aus der HA-Entity-Registry; die Software rät sie nicht aus Namen, und eine numerische Batterieanzeige allein wird nicht als gemeldeter Alarm interpretiert. Ein Popup/Tooltip nennt alle erkannten Ursachen. Bei reduzierter Bewegung bleiben Farben und Texte statisch.

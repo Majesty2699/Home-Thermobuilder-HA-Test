@@ -1,3 +1,5 @@
+import {standardTemperaturSkala,temperaturFarbe,temperaturLegende} from './temperatur-farbskala.mjs';
+import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs';
 import {leafState} from './pane-leaf.mjs';
 import {outdoorSurfaces} from './outdoor.mjs';
 import {nachbarGeschossFlaechen} from './gebaeudekontext.mjs';
@@ -11,7 +13,7 @@ const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const fmt=(n,d=0)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
 const roomId=s=>s.room??String(s.attrs??'').match(/(?:^|\s)data-room="([^"]+)"/)?.[1];
 const isFloor=s=>s.kind==='floor'||(/data-zone-type=/.test(s.attrs??'')&&!/data-zone-top=/.test(s.attrs??''));
-const colors={invalid:'#ff647c',unbound:'#ffd16a'};
+const colors={invalid:'#ff647c',unbound:'#8799a6'};
 export {nachbarGeschossFlaechen} from './gebaeudekontext.mjs';
 
 function reading(raw,binding,status,min,max) {
@@ -85,9 +87,9 @@ export const overlayLegends={
  ventilation:[[tones.active,'Lüfter aktiv'],[tones.idle,'Lüfter aus']],
  sensors:[[tones.active,'Verfügbar']],objects:[[tones.active,'Verfügbares Gerät']]
 };
-export function overlayLegend(overlay){const l=overlayLegends[overlay];return l?[...l,...(overlay==='heat'?[]:[[colors.unbound,'Nicht verknüpft'],[colors.invalid,'Unbekannt / offline']])]:[];}
+export function overlayLegend(overlay,skala=standardTemperaturSkala){const l=overlay==='temperature'?temperaturLegende(skala):overlayLegends[overlay];return l?[...l,...(overlay==='heat'?[]:[[colors.unbound,'Nicht verknüpft'],[colors.invalid,'Unbekannt / offline']])]:[];}
 /** Model values are deliberately not substituted for missing sensor readings. */
-export function studioRoomMetric(row,snapshot={},overlay='heat',model={}) {
+export function studioRoomMetric(row,snapshot={},overlay='heat',model={},skala=standardTemperaturSkala) {
   const r=row.r||{},id=r.id,l=snapshot.live||{},s=l.status?.rooms?.[id]||{};
   if(overlay==='heat')return finite(row.load)?{status:'model',value:row.load,text:fmt(row.load)+' W (Modell)',color:row.load<0?'#62bde8':row.load>0?'#ff965b':'#9bc7bf'}:{status:'invalid',value:null,text:'Modellwert fehlt',color:colors.invalid};
   if(overlay==='activity'){const a=activityMetric(snapshot,id,model);return {status:a.known?'valid':a.unknown?'invalid':'unbound',value:a.known?a.active:null,text:a.known?a.active+' aktive Zustände'+(a.unknown?' · '+a.unknown+' unbekannt':''):a.unknown?'Zustand unbekannt':'Keine Zustandsdaten',color:a.known?(a.active?'#67e2c4':'#718da6'):a.unknown?colors.invalid:colors.unbound};}
@@ -98,7 +100,7 @@ export function studioRoomMetric(row,snapshot={},overlay='heat',model={}) {
  if(overlay==='sensors')return sensorMetric(row,snapshot,model);
  if(overlay==='none'||!overlay)return {status:'none',value:null,text:'',color:null};
   let m,unit,d,paint;
-  if(overlay==='temperature'){m=reading(l.temps?.[id],r.sensor,s.temps,-50,80);unit=' °C';d=1;paint=v=>v<18?'#68a9ed':v>24?'#ff9569':'#67e2c4';}
+  if(overlay==='temperature'){m=reading(l.temps?.[id],r.sensor,s.temps,-50,80);unit=' °C';d=1;paint=wert=>temperaturFarbe(wert,skala);}
   else if(overlay==='humidity'){m=reading(l.humidity?.[id],r.humiditySensor,s.humidity,0,100);unit=' %';d=1;paint=v=>v<30?'#e9b86a':v>65?'#72a5f2':'#69dfca';}
   else if(overlay==='co2'){const data=snapshot.co2?.[id];m=reading(typeof data==='object'?data?.value:data,r.co2Sensor??data?.entity??data?.entityId??(Object.hasOwn(snapshot.co2||{},id)?'mapped':null),typeof data==='object'?data:undefined,250,100000);unit=' ppm';d=0;paint=v=>v>1500?'#ff7b82':v>1000?'#e9b86a':'#67e2c4';}
   else return {status:'none',value:null,text:'',color:null};
@@ -118,7 +120,7 @@ export function coverOverlay(model,snapshot={},previous={}){
  }
  return out;
 }
-const importColors={warning:'#ffd16a',error:'#ff5368'};
+const importColors={warning:meldungsStile.import.farbe,error:meldungsStile.import.farbe};
 /** Import problems are historical validation findings, distinct from sensor overlays. */
 export function importIssueHighlights(model,core,selectedId=null){
  const grouped=new Map();
@@ -150,18 +152,20 @@ function cutSignature(core,model,view,exterior){
 }
 function anchor(row,core){return [...core.roomLabelAnchor(row.r,row.g),.12];}
 // Live warnings are derived from actual assignments and explicit current HA readings only.
-export function deviceAlert(bound,reading,live,notIntended=false){return !bound&&notIntended?null:!bound?'unbound':live&&reading?.status==='invalid'?'offline':null;}
-const alertText=a=>a==='unbound'?'Sensor zuordnen':'Gerät offline / ungültig';
+export function deviceAlert(bound,reading,live,notIntended=false,diagnosen=[]){return klassifiziereMeldung({gebunden:!!bound,erwartet:!notIntended,live,lesung:reading,diagnosen})?.art??null;}
+const alertText=a=>meldungsStile[a]?.text??'Prüfen';
+const alertColor=a=>meldungsStile[a]?.farbe??'#ff5368';
+const details=(snapshot,entitaet)=>snapshot?.live?.geraeteDiagnosen?.[entitaet]??[];
 export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visibleDoors=null,notIntended=[]){
  return (model.components??[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)&&(!selectedRoom||c.room===selectedRoom)&&(c.type!=='door'||!visibleDoors||visibleDoors.has(c.id))).flatMap(c=>{
   const r=model.rooms.find(r=>r.id===c.room),w=r&&core.geometry(r).walls.find(w=>w.id===c.wall);if(!w)return [];
   const leaves=(c.panes??[]).filter(p=>p.leaf);
   const items=leaves.length?leaves.map(p=>{
    const reading=snapshot?.live?.components?.[c.id]?.leaves?.[p.leaf.id];
-   const state=deviceAlert(p.leaf.contactSensor,reading,live,notIntended.includes("component|"+c.id+"|leaf:"+p.leaf.id)),t=core.tangent(w),n=core.normal(w),reverse=t[0]*n[1]-t[1]*n[0]>0,x=p.left+p.width/2;
-   return {id:'sensor-'+c.id+'-'+p.leaf.id,state,offset:c.offset+(reverse?c.width-x:x),z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel'};
-  }):[{id:'sensor-'+c.id,state:deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live,notIntended.includes('component|'+c.id+'|'+(c.type==='ventilation'?'ventStatus':'contactSensor'))),offset:c.offset+c.width/2,z:c.sill+c.height/2,label:core.types[c.type]?.label||c.type}];
-  return items.filter(q=>q.state).map(q=>({id:q.id,room:r.id,component:c.type==="door"?c.id:undefined,marker:true,deviceAlert:q.state,color:'#ff5368',name:alertText(q.state),title:q.label+' · '+alertText(q.state),position:[...core.position(w,q.offset),Math.min(r.h,q.z)]}));
+   const state=deviceAlert(p.leaf.contactSensor,reading,live,notIntended.includes("component|"+c.id+"|leaf:"+p.leaf.id),details(snapshot,p.leaf.contactSensor)),t=core.tangent(w),n=core.normal(w),reverse=t[0]*n[1]-t[1]*n[0]>0,x=p.left+p.width/2;
+   return {id:'sensor-'+c.id+'-'+p.leaf.id,state,offset:c.offset+(reverse?c.width-x:x),z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel',diagnosen:details(snapshot,p.leaf.contactSensor)};
+  }):[{id:'sensor-'+c.id,state:deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live,notIntended.includes('component|'+c.id+'|'+(c.type==='ventilation'?'ventStatus':'contactSensor')),details(snapshot,c.type==='ventilation'?c.ventStatus:c.contactSensor)),diagnosen:details(snapshot,c.type==='ventilation'?c.ventStatus:c.contactSensor),offset:c.offset+c.width/2,z:c.sill+c.height/2,label:core.types[c.type]?.label||c.type}];
+  return items.filter(q=>q.state).map(q=>({id:q.id,room:r.id,component:c.type==="door"?c.id:undefined,marker:true,deviceAlert:q.state,color:alertColor(q.state),name:alertText(q.state),title:q.label+' · '+alertText(q.state)+(q.diagnosen?.length?' · '+q.diagnosen.map(meldung=>meldung.text).join(' · '):''),position:[...core.position(w,q.offset),Math.min(r.h,q.z)]}));
  });
 }
 /** Create a responsive 3D viewport with a functional local SVG fallback. No HA write APIs. */
@@ -181,11 +185,11 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   const notify=e=>{try{onError(e instanceof Error?e:new Error(String(e)));}catch{}};
   const err=e=>{if(disposed)return;failed=true;setVisible(false);renderFallback();notify(e);};
   function rows(){return current?.result?.rooms||[];}
-  function metricMap(){return new Map(rows().map(row=>[String(row.r.id),studioRoomMetric(row,current.snapshot,current.overlay,current.model)]));}
+  function metricMap(){return new Map(rows().map(row=>[String(row.r.id),studioRoomMetric(row,current.snapshot,current.overlay,current.model,current.temperaturSkala)]));}
   function compactMetric(m,overlay){if(!m?.text)return '';if(overlay==='energy'&&finite(m.value))return fmt(m.value)+' W';if(overlay==='sensors')return m.status==='invalid'?'Störung':m.status==='unbound'?'Sensor fehlt':'OK';if(m.status==='invalid')return 'Offline';if(m.status==='unbound')return 'Nicht verknüpft';if(overlay==='lighting')return m.text.split(' · ')[0];if(overlay==='openings')return m.text.split(' · ')[0];if(overlay==='ventilation')return m.text.split(' · ')[0];return m.text.split(' · ')[0];}
   function markerLabels(){
     const filter={lighting:['light'],energy:['consumer'],openings:['cover','window','door'],ventilation:['fan'],temperature:['sensor','climate'],humidity:['sensor'],co2:['sensor'],activity:['light','fan','switch','cover','climate'],sensors:Object.keys(markerKinds),objects:Object.keys(markerKinds)}[current.overlay]??[];
-    return (current.snapshot?.markers??[]).filter(m=>(filter.includes(m.kind)||current.alertsEnabled&&(m.status==='unbound'&&!current.notIntended?.includes('marker|'+m.id+'|entity')||current.radiatorLive&&m.status==='invalid'))&&(!current.selectedRoom||m.room===current.selectedRoom)).flatMap(m=>{const room=current.model.rooms.find(r=>r.id===m.room),pos=markerPosition(room,m.positionCm);if(!pos)return [];const alert=current.alertsEnabled?deviceAlert(m.status!=='unbound',m,current.radiatorLive,current.notIntended?.includes('marker|'+m.id+'|entity')):null,tone=alert?'#ff5368':m.status==='unbound'?colors.unbound:m.status==='valid'?'#69e7cb':colors.invalid,short=alert?alertText(alert):m.status==='valid'?(m.reading??'OK'):m.status==='unbound'?(current.notIntended?.includes('marker|'+m.id+'|entity')?'Nicht vorgesehen':'nicht verknüpft'):'unbekannt';return [{id:m.id,room:m.room,marker:true,deviceAlert:alert,color:tone,name:short.slice(0,28),title:(m.label??markerKinds[m.kind])+' · '+short,position:pos}];});
+    return (current.snapshot?.markers??[]).filter(m=>(filter.includes(m.kind)||current.alertsEnabled&&(m.status==='unbound'&&!current.notIntended?.includes('marker|'+m.id+'|entity')||current.radiatorLive&&(m.status==='invalid'||m.diagnosen?.length)))&&(!current.selectedRoom||m.room===current.selectedRoom)).flatMap(m=>{const room=current.model.rooms.find(r=>r.id===m.room),pos=markerPosition(room,m.positionCm);if(!pos)return [];const alert=current.alertsEnabled?deviceAlert(m.status!=='unbound',m,current.radiatorLive,current.notIntended?.includes('marker|'+m.id+'|entity'),m.diagnosen):null,tone=alert?alertColor(alert):m.status==='unbound'?colors.unbound:m.status==='valid'?'#69e7cb':colors.invalid,short=alert?alertText(alert):m.status==='valid'?(m.reading??'OK'):m.status==='unbound'?(current.notIntended?.includes('marker|'+m.id+'|entity')?'Nicht vorgesehen':'nicht verknüpft'):'unbekannt';return [{id:m.id,room:m.room,marker:true,deviceAlert:alert,color:tone,name:short.slice(0,28),title:(m.label??markerKinds[m.kind])+' · '+short,position:pos}];});
   }
   function issueHighlights(){return current.showImportIssues===false?[]:importIssueHighlights(current.model,core,current.selectedImportIssue);}
   function issueLabels(issues=issueHighlights()){
@@ -195,9 +199,9 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
    });
   }
   function labels(metrics){return rows().filter(row=>!core.isSpecial(row.r)).map(row=>{
-    const m=metrics.get(String(row.r.id)),alert=current.alertsEnabled?deviceAlert(row.r.sensor,current.snapshot?.live?.status?.rooms?.[row.r.id]?.temps,current.radiatorLive,current.notIntended?.includes('room|'+row.r.id+'|sensor')):null;return {id:String(row.r.id),room:String(row.r.id),name:row.r.name,selected:current.previewRoom===row.r.id,subtitle:alert?null:!row.r.sensor&&current.notIntended?.includes('room|'+row.r.id+'|sensor')?'Nicht vorgesehen':compactMetric(m,current.overlay),title:[row.r.name,alert?'Raumtemperatur: '+alertText(alert):m?.text].filter(Boolean).join(' \u00b7 '),position:anchor(row,core),...(alert?{deviceAlert:alert,color:'#ff5368'}:{})};
+    const m=metrics.get(String(row.r.id)),alert=current.alertsEnabled?deviceAlert(row.r.sensor,current.snapshot?.live?.status?.rooms?.[row.r.id]?.temps,current.radiatorLive,current.notIntended?.includes('room|'+row.r.id+'|sensor'),details(current.snapshot,row.r.sensor)):null;return {id:String(row.r.id),room:String(row.r.id),name:row.r.name,selected:current.previewRoom===row.r.id,subtitle:alert?null:!row.r.sensor&&current.notIntended?.includes('room|'+row.r.id+'|sensor')?'Nicht vorgesehen':compactMetric(m,current.overlay),title:[row.r.name,alert?'Raumtemperatur: '+alertText(alert)+(details(current.snapshot,row.r.sensor).length?' · '+details(current.snapshot,row.r.sensor).map(meldung=>meldung.text).join(' · '):''):m?.text].filter(Boolean).join(' \u00b7 '),position:anchor(row,core),...(alert?{deviceAlert:alert,color:alertColor(alert)}:{})};
   });}
-  function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,roomLabels:false,heat:!current.presentationMode&&current.overlay==='heat',arrows:!current.presentationMode&&current.overlay==='heat',live:current.snapshot?.live??{},previousLive:current.coverPrior?.live,studioNotIntended:current.notIntended??[],studioProfileReady:current.profileReady!==false,studioThermostats:Object.fromEntries(current.model.components.filter(component=>component.type==='radiator').map(component=>{const id=component.id,b=current.radiatorBindings?.[id];return [id,{climate:b?.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null,notIntended:current.notIntended?.includes('radiator|'+id+'|climate')}];})),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
+  function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,roomLabels:false,heat:!current.presentationMode&&current.overlay==='heat',arrows:!current.presentationMode&&current.overlay==='heat',live:current.snapshot?.live??{},previousLive:current.coverPrior?.live,studioNotIntended:current.notIntended??[],studioProfileReady:current.profileReady!==false,studioThermostats:Object.fromEntries(current.model.components.filter(component=>component.type==='radiator').map(component=>{const id=component.id,b=current.radiatorBindings?.[id];return [id,{climate:b?.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null,notIntended:current.notIntended?.includes('radiator|'+id+'|climate'),diagnosen:details(current.snapshot,b?.climate)}];})),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
   function surfaces(){
     const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights(),sichtVarianten=new Map();
     const wandNormalen=new Map(),bauteilNormalen=new Map();for(const raum of current.model.rooms){for(const wand of core.geometry(raum).walls){const norm=core.normal(wand);wandNormalen.set(raum.id+"|"+wand.id,norm);}}for(const bauteil of current.model.components)bauteilNormalen.set(bauteil.id,wandNormalen.get(bauteil.room+"|"+bauteil.wall));
@@ -205,7 +209,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     function sammleFlaechen(richtung,mask){teilflaechen=[];core.isoSVG(current.model,current.result,{component:current.selectedComponent}, {...options(),cutFacingOverride:richtung,onSurface:s=>{
       const id=String(roomId(s)),m=metrics.get(id),issue=s.attrs?.includes('data-part="thermostat"')?null:importIssueForSurface(s,issues);
       if(issue&&s.fill!=='none'){
-       const attrs=String(s.attrs??'').replace(/\sdata-component-status="[^"]*"/g,'')+' data-import-issue="'+issue.id+'" data-component-status="'+(issue.severity==='error'?'invalid':'unbound')+'"'+(issue.selected?' data-import-issue-selected="true"':'');
+       const attrs=String(s.attrs??'').replace(/\sdata-component-status="[^"]*"/g,'')+' data-import-issue="'+issue.id+'" data-component-status="import"'+(issue.selected?' data-import-issue-selected="true"':'');
        teilflaechen.push({...s,attrs,fill:issue.color,stroke:issue.color,motion:issue.selected?{...s.motion,pulse:true}:s.motion});
        return;
       }
@@ -214,7 +218,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
       teilflaechen.push({...s,fill:m.color,stroke:m.color,attrs:s.attrs+' data-studio-overlay="true"'});
       // Existing renderer intentionally uses muted neon floors. Provide a real
       // outline for unavailable bindings, without pretending these are temperatures.
-      if(m.status==='invalid'||m.status==='unbound')teilflaechen.push({...s,points:s.points.map(([x,y,z])=>[x,y,z+.012]),fill:'none',stroke:m.color,attrs:s.attrs+' data-component-status="'+m.status+'"'});
+      if(m.status==='invalid')teilflaechen.push({...s,points:s.points.map(([x,y,z])=>[x,y,z+.012]),fill:'none',stroke:m.color,attrs:s.attrs+' data-component-status="'+m.status+'"'});
     },onHeatArrow:a=>{if(mask===1)arrows.push(a);}});
     for(const flaeche of teilflaechen){const bauteil=surfaceAttr(flaeche,"comp"),wand=surfaceAttr(flaeche,"wall"),norm=bauteil?bauteilNormalen.get(bauteil):wand?wandNormalen.get(roomId(flaeche)+"|"+wand):null;const attrs=String(flaeche.attrs??"").replace(/\sdata-cut-wall="[^"]*"/g,"");const key=JSON.stringify({...flaeche,attrs});const bisher=sichtVarianten.get(key);if(bisher)bisher.mask|=mask;else sichtVarianten.set(key,{flaeche,norm,mask});}}
     if(current.exterior){sammleFlaechen(undefined,1);for(const {flaeche} of sichtVarianten.values())items.push(flaeche);}else{for(const [richtung,mask] of [[-1,1],[0,2],[1,4]])sammleFlaechen(richtung,mask);for(const {flaeche,norm,mask} of sichtVarianten.values())items.push(norm&&mask!==7?{...flaeche,cutaway:[norm[0],norm[1],mask]}:flaeche);}
@@ -240,13 +244,13 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     for(const node of svg.querySelectorAll('[data-studio-marker],[data-room-label]'))node.remove();
     if(typeof core.projectIso==='function')for(const label of [...(current.exterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp'))),current.notIntended??[]):[])]),...issueLabels(issues),...(current.exterior?[]:labels(m))]){
       const [x,y]=core.projectIso(current.model,view.yaw,view.pitch,label.position);
-      const text=doc.createElementNS(NS,'text');text.setAttribute('x',x);text.setAttribute('y',y);text.setAttribute('text-anchor','middle');text.setAttribute('font-size','12');text.setAttribute('font-weight','600');text.setAttribute('fill',['architectural','daylight'].includes(current.theme)?'#204354':'#eeffff');text.setAttribute('paint-order','stroke');text.setAttribute('stroke',['architectural','daylight'].includes(current.theme)?'#ffffff':'#091724');text.setAttribute('stroke-width','3');text.setAttribute('data-room',label.room??label.id);if(label.marker){text.setAttribute('data-studio-marker',label.id);text.setAttribute('fill',label.color);text.setAttribute('font-size','12');const dot=doc.createElementNS(NS,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y-11);dot.setAttribute('r','5');dot.setAttribute('fill',label.color);dot.setAttribute('stroke','#142331');dot.setAttribute('data-room',label.room);dot.setAttribute('data-studio-marker',label.id);if(label.deviceAlert){dot.classList.add('thermostat-unbound');text.classList.add('thermostat-unbound');dot.setAttribute('data-device-alert',label.deviceAlert);text.setAttribute('data-device-alert',label.deviceAlert);}if(label.importIssue){dot.setAttribute('data-import-issue-marker',label.id);text.setAttribute('data-import-issue-marker',label.id);if(label.selected){dot.setAttribute('stroke','#ffffff');dot.setAttribute('stroke-width','2');text.setAttribute('font-size','15');}}svg.append(dot);}text.textContent=label.name;if(!label.marker){text.setAttribute("data-room-label",label.id);if(label.deviceAlert){text.setAttribute("data-device-alert",label.deviceAlert);const punkt=doc.createElementNS(NS,"tspan");punkt.textContent="\u25cf ";punkt.setAttribute("fill","#ff5368");punkt.setAttribute("class","thermostat-unbound");text.prepend(punkt);}if(label.subtitle){const zeile=doc.createElementNS(NS,"tspan");zeile.setAttribute("x",x);zeile.setAttribute("dy","13");zeile.setAttribute("font-size","10");zeile.textContent=label.subtitle;text.append(zeile);}}const title=doc.createElementNS(NS,'title');title.textContent=label.title??label.name;text.append(title);svg.append(text);
+      const text=doc.createElementNS(NS,'text');text.setAttribute('x',x);text.setAttribute('y',y);text.setAttribute('text-anchor','middle');text.setAttribute('font-size','12');text.setAttribute('font-weight','600');text.setAttribute('fill',['architectural','daylight'].includes(current.theme)?'#204354':'#eeffff');text.setAttribute('paint-order','stroke');text.setAttribute('stroke',['architectural','daylight'].includes(current.theme)?'#ffffff':'#091724');text.setAttribute('stroke-width','3');text.setAttribute('data-room',label.room??label.id);if(label.marker){text.setAttribute('data-studio-marker',label.id);text.setAttribute('fill',label.color);text.setAttribute('font-size','12');const dot=doc.createElementNS(NS,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y-11);dot.setAttribute('r','5');dot.setAttribute('fill',label.color);dot.setAttribute('stroke','#142331');dot.setAttribute('data-room',label.room);dot.setAttribute('data-studio-marker',label.id);if(label.deviceAlert){if(meldungsStile[label.deviceAlert]?.blinken){dot.classList.add('thermostat-unbound');text.classList.add('thermostat-unbound');}dot.setAttribute('data-device-alert',label.deviceAlert);text.setAttribute('data-device-alert',label.deviceAlert);}if(label.importIssue){dot.setAttribute('data-import-issue-marker',label.id);text.setAttribute('data-import-issue-marker',label.id);if(label.selected){dot.setAttribute('stroke','#ffffff');dot.setAttribute('stroke-width','2');text.setAttribute('font-size','15');}}svg.append(dot);}text.textContent=label.name;if(!label.marker){text.setAttribute("data-room-label",label.id);if(label.deviceAlert){text.setAttribute("data-device-alert",label.deviceAlert);const punkt=doc.createElementNS(NS,"tspan");punkt.textContent="\u25cf ";punkt.setAttribute("fill",alertColor(label.deviceAlert));if(meldungsStile[label.deviceAlert]?.blinken)punkt.setAttribute("class","thermostat-unbound");text.prepend(punkt);}if(label.subtitle){const zeile=doc.createElementNS(NS,"tspan");zeile.setAttribute("x",x);zeile.setAttribute("dy","13");zeile.setAttribute("font-size","10");zeile.textContent=label.subtitle;text.append(zeile);}}const title=doc.createElementNS(NS,'title');title.textContent=label.title??label.name;text.append(title);svg.append(text);
     }
   }
   function renderFallback(){
     if(disposed||useWebGL||!current?.model||!current?.result)return;
     const m=metricMap(),issues=issueHighlights(),scene=core.isoSVG(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),reducedMotion:true,smoothCutaway:true});
-    svg.innerHTML=scene.body;for(const node of svg.querySelectorAll('[data-thermostat-state=unbound],[data-thermostat-state=offline]'))node.classList.add('thermostat-unbound');
+    svg.innerHTML=scene.body;for(const node of svg.querySelectorAll('[data-thermostat-state=offline],[data-thermostat-state=warning]'))node.classList.add('thermostat-unbound');
     sceneViewBox=core.ansichtOrbitBox(current.model,view.yaw,view.pitch);
     if(sceneViewBox.length!==4||!sceneViewBox.every(finite))sceneViewBox=[-400,-300,800,600];
     pulsBodenFallback(current.previewRoom??current.selectedRoom);

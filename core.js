@@ -290,15 +290,15 @@ function removeWallGroup(model,id){
   return true;
  }
  function componentLiveState(c,options={}){
-  if(options.live==null||!(contactKinds.includes(c.type)||visualVent(c)))return null;
+  if(options.live==null||options.studioProfileReady===false||!(contactKinds.includes(c.type)||visualVent(c)))return null;
   let v=Object.hasOwn(options.live.components??{},c.id)?options.live.components[c.id]:null,bound=visualVent(c)?c.ventStatus:c.contactSensor;
   if(v?.status==='pending')return null;
   if(hasPaneLeaves(c)&&!bound)return null;
-  if(!bound&&(options.studioProfileReady===false||options.studioNotIntended?.includes('component|'+c.id+'|'+(visualVent(c)?'ventStatus':'contactSensor'))))return null;
-  if(!bound||v?.status==='unbound')return {status:'unbound',reason:v?.reason||'Keine Zustandssensor-Zuordnung',label:'Nicht verknüpft',color:'#e4b934'};
-  const valid=v?.status==='valid'&&(visualVent(c)?typeof v.running==='boolean':typeof v.open==='boolean');
-  if(!valid)return {status:'invalid',reason:v?.reason||'Zustand nicht verfügbar oder ungültig',label:'Unbekannt / offline',color:'#c84141'};
-  if(!visualVent(c))return {status:'valid',open:v.open,label:v.open?(indivisibleContact(c)?'Offen (Flügel/Öffnungsart unbekannt)':'Offen (schematisch)'):'Geschlossen',reason:v.reason||'Gültiger Kontaktsensor',color:'#307b62'};
+  const schluessel='component|'+c.id+'|'+(visualVent(c)?'ventStatus':'contactSensor'),profil=options.live.sensorErwartungen,optional=profil?.expectationMode==='optional'?!(profil.expectedSensors??[]).includes(schluessel):(profil?.notIntended??[]).includes(schluessel);if(!bound&&(options.studioProfileReady===false||options.studioNotIntended?.includes(schluessel)||optional))return null;
+  if(!bound||v?.status==='unbound')return {status:'unbound',reason:v?.reason||'Keine Zustandssensor-Zuordnung',label:'Nicht verknüpft',color:'#c84141',deviceAlert:'unbound'};
+  const diagnosen=options.live.geraeteDiagnosen?.[bound]??[],offline=diagnosen.find(meldung=>meldung.art==='offline'),warnung=diagnosen.find(meldung=>meldung.art==='warning');if(offline)return {status:'invalid',reason:offline.text,label:'Gerät offline',color:'#c84141',deviceAlert:'offline'};const valid=v?.status==='valid'&&(visualVent(c)?typeof v.running==='boolean':typeof v.open==='boolean');
+  if(!valid)return {status:'invalid',reason:v?.reason||'Zustand nicht verfügbar oder ungültig',label:'Unbekannt / offline',color:'#c84141',deviceAlert:'offline'};
+  if(!visualVent(c))return {status:'valid',open:v.open,label:v.open?(indivisibleContact(c)?'Offen (Flügel/Öffnungsart unbekannt)':'Offen (schematisch)'):'Geschlossen',reason:warnung?.text||v.reason||'Gültiger Kontaktsensor',color:warnung?'#ffd16a':'#307b62',...(warnung?{deviceAlert:'warning'}:{})};
   const direction=['supply','exhaust'].includes(v.direction)?v.direction:null,temperature=Number.isFinite(v.temperature)&&v.temperature>=-50&&v.temperature<=80?v.temperature:null;
   return {status:'valid',running:v.running,direction,temperature,label:v.running?'Läuft · '+(direction==='supply'?'Zuluft':direction==='exhaust'?'Abluft':'Richtung unbekannt')+(temperature!==null&&direction?' · '+fmt(temperature,1)+' °C':''):'Aus',reason:v.reason||'Gültiger Betriebszustand',color:'#307b62'};
  }
@@ -309,7 +309,7 @@ function removeWallGroup(model,id){
   const tip=p.map((v,i)=>v+(q[i]-v)*Math.cos(angle)+n[i]*c.width*Math.sin(angle)*sign);
   return hingeAtA?[p,tip]:[tip,p];
  }
- const stateAttrs=st=>st?'data-component-status="'+st.status+'" aria-label="'+esc(st.label+' · '+st.reason)+'"':'';
+ const stateAttrs=st=>st?'data-component-status="'+st.status+'"'+(st.deviceAlert?' data-device-alert="'+st.deviceAlert+'"':'')+' aria-label="'+esc(st.label+' · '+st.reason)+'"':'';
  const liveMotion=(options,c,st)=>{if(options.reducedMotion||st?.status!=='valid')return null;const p=componentLiveState(c,{live:options.previousLive});return p?.status==='valid'&&typeof p.open==='boolean'&&p.open!==st.open?p:null;};
  function planLiveComponent(c,w,a,b,st,options,selected){
   const attrs='data-comp="'+esc(c.id)+'" data-room="'+esc(c.room)+'" class="component" '+stateAttrs(st),n=normal(w),t=tangent(w),mid=a.map((v,i)=>(v+b[i])/2),point=(along,depth)=>mid.map((v,i)=>v+t[i]*along+n[i]*depth),line=(p,q,stroke,extra='')=>'<line x1="'+p[0]+'" y1="'+p[1]+'" x2="'+q[0]+'" y2="'+q[1]+'" stroke="'+stroke+'" '+extra+'/>';
@@ -1896,9 +1896,9 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
  // Schematic thermostat head: shared geometry for the selected editor radiator and Studio.
  // This visual is not a thermal component, measured footprint or valve model.
  if(options.studioThermostats||options.editorStyle&&(selection.component===c.id||c.thermostatMount)){
-  const studio=!!options.studioThermostats,bound=typeof options.studioThermostats?.[c.id]?.climate==='string'&&options.studioThermostats[c.id].climate.startsWith('climate.'),offline=bound&&options.studioThermostats?.[c.id]?.status==='invalid',notIntended=!bound&&options.studioThermostats?.[c.id]?.notIntended===true,alert=studio&&options.studioProfileReady!==false&&(!bound&&!notIntended||offline),state=!studio?'planning':options.studioProfileReady===false?'unknown':notIntended?'not-intended':!bound?'unbound':offline?'offline':options.studioThermostats?.[c.id]?.status==='valid'?'available':'unknown',mount=thermostatGeometry(c,w),{base,tip,axis,u,v,radius}=mount,face=(center,rad)=>Array.from({length:10},(_,i)=>{const a=i*Math.PI/5;return center.map((x,j)=>x+rad*(u[j]*Math.cos(a)+v[j]*Math.sin(a)));}),
-    lower=face(base,radius*.82),upper=face(tip,radius),headAttrs=attrs+' data-part="thermostat" data-thermostat-axis="'+(c.thermostatMount?.axis??'vertical')+'" data-thermostat-level="'+(c.thermostatMount?.level??'top')+'" data-thermostat-bound="'+bound+'" data-thermostat-state="'+state+'"'+(studio?' data-studio-overlay="true"':'')+(alert&&!options.reducedMotion?' class="thermostat-unbound"':''),
-    fill=alert?'#ff5368':'#dcebf0',rim=alert?'#ff5368':'#5c849a',motion={label:state==='planning'?'Thermostat – schematische Montage':state==='not-intended'?'Thermostat – Sensor nicht vorgesehen':state==='unbound'?'Thermostat · Sensor zuordnen':state==='offline'?'Thermostat · Gerät offline / nicht verfügbar':state==='available'?'Thermostat · verfügbar':'Thermostat · zugeordnet, keine aktuellen Daten',pulse:alert&&!options.reducedMotion};
+  const studio=!!options.studioThermostats,bound=typeof options.studioThermostats?.[c.id]?.climate==='string'&&options.studioThermostats[c.id].climate.startsWith('climate.'),offline=bound&&(options.studioThermostats?.[c.id]?.status==='invalid'||options.studioThermostats?.[c.id]?.diagnosen?.some(meldung=>meldung.art==='offline')),warnung=bound&&!offline&&options.studioThermostats?.[c.id]?.diagnosen?.find(meldung=>meldung.art==='warning'),notIntended=!bound&&options.studioThermostats?.[c.id]?.notIntended===true,alert=studio&&options.studioProfileReady!==false&&(!bound&&!notIntended||offline||warnung),state=!studio?'planning':options.studioProfileReady===false?'unknown':notIntended?'not-intended':!bound?'unbound':offline?'offline':warnung?'warning':options.studioThermostats?.[c.id]?.status==='valid'?'available':'unknown',mount=thermostatGeometry(c,w),{base,tip,axis,u,v,radius}=mount,face=(center,rad)=>Array.from({length:10},(_,i)=>{const a=i*Math.PI/5;return center.map((x,j)=>x+rad*(u[j]*Math.cos(a)+v[j]*Math.sin(a)));}),
+    lower=face(base,radius*.82),upper=face(tip,radius),headAttrs=attrs+' data-part="thermostat" data-thermostat-axis="'+(c.thermostatMount?.axis??'vertical')+'" data-thermostat-level="'+(c.thermostatMount?.level??'top')+'" data-thermostat-bound="'+bound+'" data-thermostat-state="'+state+'"'+(studio?' data-studio-overlay="true"':'')+((offline||warnung)&&!options.reducedMotion?' class="thermostat-unbound"':''),
+    fill=alert?(warnung?'#ffd16a':'#ff5368'):'#dcebf0',rim=alert?(warnung?'#ffd16a':'#ff5368'):'#5c849a',motion={label:state==='planning'?'Thermostat – schematische Montage':state==='not-intended'?'Thermostat – Sensor nicht vorgesehen':state==='unbound'?'Thermostat · Sensor zuordnen':state==='offline'?'Thermostat · Gerät offline / nicht verfügbar':state==='warning'?'Thermostat · '+warnung.text:state==='available'?'Thermostat · verfügbar':'Thermostat · zugeordnet, keine aktuellen Daten',pulse:!!(offline||warnung)&&!options.reducedMotion};
   for(let i=0;i<lower.length;i++){const j=(i+1)%lower.length;drawAdd([lower[i],lower[j],upper[j],upper[i]],fill,rim,headAttrs,.12,1,motion);}
   drawAdd(upper,fill,rim,headAttrs,.13,1,motion);
   drawAdd(face(tip.map((x,i)=>x+axis[i]*.002),radius*.54),alert?'#ff9aa6':'#314552',rim,headAttrs,.14,1,motion);
