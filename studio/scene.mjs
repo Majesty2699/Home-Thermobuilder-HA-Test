@@ -1,3 +1,4 @@
+import {tageslichtModell} from './tageslicht.mjs';
 import {standardTemperaturSkala,temperaturFarbe,temperaturLegende} from './temperatur-farbskala.mjs';
 import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs';
 import {leafState} from './pane-leaf.mjs';
@@ -279,9 +280,10 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     if(focused&&typeof core.projectIso==='function'){
       const row=rows().find(row=>String(row.r.id)===focused);fallbackCenter=row?core.projectIso(current.model,view.yaw,view.pitch,anchor(row,core)):null;
     }
-    svg.style.background=current.theme==='daylight'?'radial-gradient(ellipse at 38% 30%,#fbfaf6,#e2e8e5 65%,#c6d1d1)':current.theme==='architectural'?'#dce8e9':current.theme==='evening'?'radial-gradient(ellipse at 42% 42%,#65515b,#293045 55%,#151b2a 90%)':'#071723';applyFallbackBox();
+    svg.style.background=current.theme==='tageslauf'?tageslichtModell(current.model.northAzimuthDegrees,current.snapshot).hintergrund:current.theme==='daylight'?'radial-gradient(ellipse at 38% 30%,#fbfaf6,#e2e8e5 65%,#c6d1d1)':current.theme==='architectural'?'#dce8e9':current.theme==='evening'?'radial-gradient(ellipse at 42% 42%,#65515b,#293045 55%,#151b2a 90%)':'#071723';applyFallbackBox();
   }
   function aktualisiereWebGLAnzeige(data){
+    renderer.setSolarLighting?.(current.theme==='tageslauf'?tageslichtModell(current.model.northAzimuthDegrees,current.snapshot):null);
     if(current.presentationMode)renderer.setPresentationColors?.([...data.metrics].map(([id,m])=>({id,color:m.color,opacity:['invalid','unbound'].includes(m.status)?.32:.65})));renderer.setHeatArrows(current.presentationMode&&current.overlay==='heat'?core.heatFlowArrows(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),arrows:true}):data.arrows);
       const tuerSichtregeln=new Map();for(const flaeche of data.items.filter(s=>surfaceAttr(s,"part")==="door-leaf")){const id=surfaceAttr(flaeche,"comp"),regel=flaeche.cutaway;if(!tuerSichtregeln.has(id))tuerSichtregeln.set(id,regel??null);else{const bisher=tuerSichtregeln.get(id);tuerSichtregeln.set(id,bisher&&regel?[bisher[0],bisher[1],bisher[2]|regel[2]]:null);}}
       const kontaktHinweise=current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(tuerSichtregeln.keys()),current.notIntended??[]).map(hinweis=>({...hinweis,cutaway:hinweis.component?tuerSichtregeln.get(hinweis.component):undefined})):[];
@@ -292,7 +294,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     if(disposed||!current?.model||!current?.result)return;
     if(!renderer||!useWebGL){renderFallback();return;}
     try{
-      const data=surfaces();current.dynamischerSchnitt=data.dynamisch;renderer.setStyle(['neon','evening','architectural','daylight'].includes(current.theme)?current.theme:'neon');
+      const data=surfaces();current.dynamischerSchnitt=data.dynamisch;renderer.setStyle(current.theme==='tageslauf'?'daylight':['neon','evening','architectural','daylight'].includes(current.theme)?current.theme:'neon');
       signature=cutSignature(core,current.model,view,current.exterior);
       renderer.setSurfaces(data.items,{fit,praesentation:!!current.presentationMode});letzteSzenenDaten=data;aktualisiereWebGLAnzeige(data);renderer.resize();
     }catch(e){err(e);}
