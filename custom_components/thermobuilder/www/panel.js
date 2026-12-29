@@ -26,15 +26,15 @@ function frontendVersionNotice(data,panel,child){
 }
 
 class ThermoBuilderPanel extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:'open'});this._frame=null;this._hass=null;this._mapping=null;this._last='';this._entitySignature='';this._receive=this._receive.bind(this);this._fitHeight=this._fitHeight.bind(this);}
+  constructor(){super();this.attachShadow({mode:'open'});this._frame=null;this._hass=null;this._mapping=null;this._kontaktProfil=null;this._last='';this._entitySignature='';this._receive=this._receive.bind(this);this._fitHeight=this._fitHeight.bind(this);}
   connectedCallback(){
     if(!this._frame){this.shadowRoot.innerHTML='<style>:host{display:block;height:100vh;height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column}iframe{display:block;flex:1;min-height:0;border:0;width:100%;background:var(--primary-background-color)}.version-notice{flex:none;padding:8px 12px;color:var(--primary-text-color);background:var(--card-background-color);border-top:2px solid #efa928;font-size:13px}.version-notice[hidden]{display:none}</style><iframe title="ThermoBuilder" sandbox="allow-scripts allow-same-origin allow-downloads" ></iframe><div class="version-notice" role="status" hidden></div>';this._frame=this.shadowRoot.querySelector('iframe');this._frame.src=asset(this.hasAttribute('studio-dashboard')?'./studio/index.html':'./index.html')+'#ha';}
     window.addEventListener('message',this._receive);window.addEventListener('resize',this._fitHeight);window.visualViewport?.addEventListener('resize',this._fitHeight);window.visualViewport?.addEventListener('scroll',this._fitHeight);this._fitHeight();window.requestAnimationFrame?.(()=>{if(this.isConnected)this._fitHeight();});this._timer=setInterval(()=>this._sendValues(),10000);this._versionGeneration=(this._versionGeneration||0)+1;this._versionTimer=setInterval(()=>this._checkFrontendVersion(),60000);this._checkFrontendVersion();
   }
   // HA's custom panel parent can be auto-height. Measure against the available viewport, not a percentage of an indefinite parent.
   _fitHeight(){const top=this.getBoundingClientRect?.().top??0,v=window.visualViewport,bottom=v?v.height+v.offsetTop:window.innerHeight;if(Number.isFinite(bottom)&&this.style){const h=Math.max(0,Math.floor(bottom-Math.max(0,top)));const value=h+'px';if(this.style.height!==value)this.style.height=value;}}
-  disconnectedCallback(){clearInterval(this._timer);clearInterval(this._versionTimer);this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;window.removeEventListener('message',this._receive);window.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('scroll',this._fitHeight);this._mapping=null;this._last='';this._entitySignature='';}
-  set hass(value){const wasAdmin=this._hass?.user?.is_admin===true,previousUser=this._hass?.user?.id;this._hass=value;if(previousUser!==value?.user?.id||wasAdmin!== (value?.user?.is_admin===true)){this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;this._showVersionNotice('');this._checkFrontendVersion();}if(wasAdmin&&(value?.user?.is_admin!==true||previousUser!==value?.user?.id)){this._mapping=null;this._last='';this._studioModel=null;this._studioRevision=null;this._studioBindings={};this._studioGeneration=(this._studioGeneration||0)+1;if(this._studio)this._send('studio-revoke',{});else this._send('editor-revoke',{});this._send('live',{live:{}});this._send('error',{message:'Administrator-Anmeldung erforderlich.'});}if(this._pendingReady&&value?.user){this._pendingReady=false;if(this._studio)this._loadStudio();else this._load();}this._sendValues();}
+  disconnectedCallback(){clearInterval(this._timer);clearInterval(this._versionTimer);this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;window.removeEventListener('message',this._receive);window.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('scroll',this._fitHeight);this._mapping=null;this._kontaktProfil=null;this._last='';this._entitySignature='';}
+  set hass(value){const wasAdmin=this._hass?.user?.is_admin===true,previousUser=this._hass?.user?.id;this._hass=value;if(previousUser!==value?.user?.id||wasAdmin!== (value?.user?.is_admin===true)){this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;this._showVersionNotice('');this._checkFrontendVersion();}if(wasAdmin&&(value?.user?.is_admin!==true||previousUser!==value?.user?.id)){this._mapping=null;this._kontaktProfil=null;this._last='';this._studioModel=null;this._studioRevision=null;this._studioBindings={};this._studioGeneration=(this._studioGeneration||0)+1;if(this._studio)this._send('studio-revoke',{});else this._send('editor-revoke',{});this._send('live',{live:{}});this._send('error',{message:'Administrator-Anmeldung erforderlich.'});}if(this._pendingReady&&value?.user){this._pendingReady=false;if(this._studio)this._loadStudio();else this._load();}this._sendValues();}
   _showVersionNotice(text){const e=this.shadowRoot?.querySelector('.version-notice');if(e){e.textContent=text;e.hidden=!text;}}
   async _checkFrontendVersion(){
     if(!this.isConnected||this._hass?.user?.is_admin!==true||this._versionRequest)return;
@@ -47,12 +47,12 @@ class ThermoBuilderPanel extends HTMLElement {
   _sendEntities(){if(this._hass?.user?.is_admin!==true)return;const entities=LiveData.candidates(this._hass),sig=JSON.stringify(entities);if(sig===this._entitySignature)return;this._entitySignature=sig;this._send('entities',{entities});}
   _sendValues(){
     if(this._hass?.user?.is_admin!==true)return;if(this._studio){this._studioValues();return;}if(!this._mapping)return;
-    const live=LiveData.collect(this._hass,this._mapping),signature=JSON.stringify(live);
+    const live=LiveData.collect(this._hass,this._mapping,this._kontaktProfil),signature=JSON.stringify(live);
     if(signature===this._last)return;this._last=signature;this._send('live',{live});
   }
   async _load(){
     if(this._hass?.user?.is_admin!==true){this._send('error',{message:'Administrator-Anmeldung erforderlich.'});return;}
-    try{const user=this._hass.user.id,data=await this._hass.callWS({type:'thermobuilder/get_model'});if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._send('model',{...data,draftScope:typeof user==='string'?user:null});this._sendEntities();}
+    try{const user=this._hass.user.id,data=await this._hass.callWS({type:'thermobuilder/get_model'});if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._kontaktProfil=null;this._send('model',{...data,draftScope:typeof user==='string'?user:null});this._sendEntities();try{const profil=await this._hass.callWS({type:'thermobuilder/get_studio_bindings'});if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._kontaktProfil=profil?.model_revision===data.revision?profil.bindings??{}:null;}catch{if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._kontaktProfil={};}this._last='';this._sendValues();}
     catch(error){this._send('error',{message:String(error.message||error)});}
   }
 
@@ -80,6 +80,13 @@ class ThermoBuilderPanel extends HTMLElement {
       this._studioLoadingProfile=false;this._sendValues();
     }catch(error){this._send('studio-error',{message:String(error.message||error)});}
   }
+  async _loadChartHistory(requestId){
+    if(typeof requestId!=='string'||!/^grafik-\d{1,12}$/.test(requestId)||!this._studioModel||this._hass?.user?.is_admin!==true)return;
+    const generation=this._studioGeneration,model=this._studioModel,bindings=this._studioBindings,user=this._hass.user.id;
+    const aktuell=()=>this._studio&&generation===this._studioGeneration&&model===this._studioModel&&bindings===this._studioBindings&&this._hass?.user?.is_admin===true&&this._hass.user.id===user;
+    try{const {requestHAHistory}=await import(asset('./studio/ha-source.mjs'));const history=await requestHAHistory(this._hass,model,bindings,{stepMs:300000});if(aktuell())this._send('studio-chart-history',{requestId,history});else if(this._studio&&generation===this._studioGeneration)this._send('studio-chart-history-error',{requestId});}
+    catch(error){if(aktuell())this._send('studio-chart-history-error',{requestId,message:String(error.message||error)});}
+  }
   async _loadStudioHistory(){
     if(!this._studioModel||this._historyInFlight)return;
     this._historyInFlight=true;const generation=this._studioGeneration;
@@ -101,7 +108,7 @@ class ThermoBuilderPanel extends HTMLElement {
     const d=e.data;
     if(d.type==='ready'||d.type==='studio-ready'){this._childVersion=childFrontendVersion(this._frame,d.version);this._checkFrontendVersion();}
     if(d.type==='studio-ready'){
-      this._studio=true;this._studioModel=null;this._studioRevision=null;this._studioNominalPending=false;this._studioNominalRequest=null;this._studioBindings={};this._studioProfile=null;this._studioLoadingProfile=true;this._studioSavePending=false;this._mapping=null;this._last='';this._studioSentAt=0;this._studioGeneration=(this._studioGeneration||0)+1;
+      this._studio=true;this._studioModel=null;this._studioRevision=null;this._studioNominalPending=false;this._studioNominalRequest=null;this._studioBindings={};this._studioProfile=null;this._studioLoadingProfile=true;this._studioSavePending=false;this._mapping=null;this._kontaktProfil=null;this._last='';this._studioSentAt=0;this._studioGeneration=(this._studioGeneration||0)+1;
       if(!this._hass?.user){this._pendingReady=true;return;}
       if(this._hass.user.is_admin!==true){this._send('studio-error',{message:'Administrator-Anmeldung erforderlich.'});return;}
       await this._loadStudio();return;
@@ -113,14 +120,23 @@ class ThermoBuilderPanel extends HTMLElement {
       if(d.type==='studio-model-meta'){
         const requestId=d.requestId;if(typeof requestId!=='string'||requestId.length>100||!this._studioModel||d.revision!==this._studioRevision||this._studioSavePending||this._studioNominalPending||this._studioLoadingProfile){this._send('studio-model-meta-error',{requestId,message:'Projekt nicht aktuell oder Speicherung läuft.'});return;}
         this._studioSavePending=true;const generation=this._studioGeneration,user=this._hass.user.id;
-        try{const saved=await this._hass.callWS({type:'thermobuilder/patch_model_metadata',revision:d.revision,patch:d.patch});if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;if(saved.revision!==d.revision+1||!saved.model)throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioModel=saved.model;this._studioRevision=saved.revision;if(this._studioProfile)this._studioProfile={...this._studioProfile,model_revision:saved.revision};this._send('studio-model-meta-saved',{requestId,model:saved.model,revision:saved.revision});this._sendValues();}
+        try{const saved=await this._hass.callWS({type:'thermobuilder/patch_model_metadata',revision:d.revision,patch:d.patch});if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;if((saved.revision!==d.revision+1&&!(saved.unchanged===true&&saved.revision===d.revision))||!saved.model)throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioModel=saved.model;this._studioRevision=saved.revision;if(this._studioProfile)this._studioProfile={...this._studioProfile,model_revision:saved.revision};this._send('studio-model-meta-saved',{requestId,model:saved.model,revision:saved.revision});this._sendValues();}
         catch(error){if(this._studio&&generation===this._studioGeneration)this._send('studio-model-meta-error',{requestId,message:String(error.message||error)});}finally{this._studioSavePending=false;}return;
       }
       if(d.type==='studio-room-binding'){
         if(this._studioSavePending||this._studioNominalPending||this._studioLoadingProfile||!this._studioModel||d.revision!==this._studioRevision||typeof d.requestId!=='string'){this._send('studio-room-binding-error',{requestId:d.requestId,message:'Modell oder Zuordnung ist nicht aktuell. Studio neu laden.'});return;}
         this._studioSavePending=true;const generation=this._studioGeneration,user=this._hass.user.id;
-        try{const {applyModelRoomBinding,applyRoomBindingBatch}=await import(asset('./studio/room-bindings.mjs'));if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;const next=d.patch?.fields?applyRoomBindingBatch(this._studioModel,d.patch,LiveData):applyModelRoomBinding(this._studioModel,d.patch,LiveData);const result=await this._hass.callWS({type:'thermobuilder/save_model',revision:d.revision,model:next});if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;if(!Number.isSafeInteger(result.revision)||result.revision!==d.revision+1)throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioModel=next;this._studioRevision=result.revision;if(this._studioProfile)this._studioProfile={...this._studioProfile,model_revision:result.revision};this._studioGeneration++;this._last='';this._studioSentAt=0;this._send('studio-room-binding-saved',{requestId:d.requestId,model:next,revision:result.revision});this._sendValues();}
+        try{const {applyModelRoomBinding,applyRoomBindingBatch}=await import(asset('./studio/room-bindings.mjs'));if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;const next=d.patch?.fields?applyRoomBindingBatch(this._studioModel,d.patch,LiveData):applyModelRoomBinding(this._studioModel,d.patch,LiveData);const result=await this._hass.callWS({type:'thermobuilder/save_model',revision:d.revision,model:next});if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;if(!Number.isSafeInteger(result.revision)||(result.revision!==d.revision+1&&!(result.unchanged===true&&result.revision===d.revision)))throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioModel=next;this._studioRevision=result.revision;if(this._studioProfile)this._studioProfile={...this._studioProfile,model_revision:result.revision};this._studioGeneration++;this._last='';this._studioSentAt=0;this._send('studio-room-binding-saved',{requestId:d.requestId,model:next,revision:result.revision});this._sendValues();}
         catch(error){if(this._studio&&generation===this._studioGeneration)this._send('studio-room-binding-error',{requestId:d.requestId,message:String(error.message||error)});}finally{this._studioSavePending=false;}return;
+      }
+      if(d.type==='studio-measurement-preview'){
+        if(!this._studioModel||typeof d.key!=='string'||typeof d.requestId!=='string'||d.key.length>250)return;
+        const generation=this._studioGeneration,user=this._hass.user.id;
+        try{const [{roomSlots,slotKey},{messzahl,messwertRolle}]=await Promise.all([import(asset('./studio/room-bindings.mjs')),import(asset('./studio/messwerte.mjs'))]);if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;
+          const slot=this._studioModel.rooms.flatMap(r=>roomSlots(this._studioModel,this._studioBindings,r.id)).find(s=>slotKey(s)===d.key);if(!slot?.current||!messwertRolle(slot)||slot.current!==d.entity)throw Error('Messquelle nicht mehr zugeordnet');
+          const raw=this._hass.states?.[slot.current],valid=raw&&typeof raw.state==='string'&&!['unknown','unavailable','offline',''].includes(raw.state),attrs=valid?Object.entries(raw.attributes??{}).filter(([k,v])=>/^[A-Za-z0-9_]{1,64}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k)&&messzahl(v)!==null).slice(0,40).map(([name,value])=>({name,value:messzahl(value)})):[];
+          this._send('studio-measurement-preview',{requestId:d.requestId,key:d.key,entity:slot.current,attributes:attrs,state:valid?messzahl(raw.state):null,available:!!valid});
+        }catch(error){if(this._studio&&generation===this._studioGeneration)this._send('studio-measurement-preview',{requestId:d.requestId,key:d.key,entity:d.entity,attributes:[],state:null,available:false});}return;
       }
       if(d.type==='studio-bindings'){
         if(this._studioSavePending||this._studioNominalPending)return;
@@ -132,7 +148,7 @@ class ThermoBuilderPanel extends HTMLElement {
         this._studioSavePending=true;const generation=this._studioGeneration;
         try{const profile=await this._hass.callWS({type:'thermobuilder/save_studio_bindings',model_revision:this._studioProfile.model_revision,profile_revision:this._studioProfile.profile_revision,bindings:d.bindings});
           if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
-          this._studioProfile=profile;this._studioBindings=profile.bindings;this._studioGeneration++;this._last='';this._studioSentAt=0;this._send('studio-profile-saved',{supported:true,...profile});this._sendValues();
+          this._studioProfile=profile;this._studioBindings=profile.bindings;if(profile.unchanged!==true){this._studioGeneration++;this._last='';this._studioSentAt=0;}this._send('studio-profile-saved',{supported:true,...profile});if(profile.unchanged!==true)this._sendValues();
         }catch(error){if(this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true)this._send('studio-profile-error',{message:String(error.message||error)});}finally{this._studioSavePending=false;}return;
       }
       if(d.type==='studio-save-radiator'){
@@ -144,13 +160,14 @@ class ThermoBuilderPanel extends HTMLElement {
           const next=applyStudioRadiatorNominal(this._studioModel,id,d.patch);
           const saved=await this._hass.callWS({type:'thermobuilder/save_model',revision,model:next});
           if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
-          if(!Number.isSafeInteger(saved.revision)||saved.revision!==revision+1)throw Error('Speicherbestätigung unklar. Studio neu laden.');
+          if(!Number.isSafeInteger(saved.revision)||(saved.revision!==revision+1&&!(saved.unchanged===true&&saved.revision===revision)))throw Error('Speicherbestätigung unklar. Studio neu laden.');
           this._studioModel=next;this._studioRevision=saved.revision;
           if(this._studioProfile)this._studioProfile={...this._studioProfile,model_revision:saved.revision};
           this._last='';this._send('studio-radiator-saved',{requestId,componentId:id,model:next,revision:saved.revision});this._sendValues();
         }catch(error){if(this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true)this._send('studio-radiator-error',{requestId,message:String(error.message||error)});}finally{if(this._studioNominalRequest===requestId){this._studioNominalPending=false;this._studioNominalRequest=null;}}return;
       }
       if(d.type==='studio-history')await this._loadStudioHistory();
+      if(d.type==='studio-chart-history')await this._loadChartHistory(d.requestId);
       return;
     }
 

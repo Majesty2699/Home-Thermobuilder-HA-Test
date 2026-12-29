@@ -1,0 +1,58 @@
+/* Non-browser, synthetic DOM fixture: exercise the app's event handlers on its own generated HTML. */
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const elements=new Map();let all=[];let stored={};
+class E{constructor(tag,attrs={},parent=null){this.tagName=tag.toUpperCase();this.attrs=attrs;this.parent=parent;this.id=attrs.id;this.dataset={};for(const [k,v] of Object.entries(attrs))if(k.startsWith('data-'))this.dataset[k.slice(5).replace(/-([a-z])/g,(_,x)=>x.toUpperCase())]=v;this.value=attrs.value??'';this.checked='checked'in attrs;this.min=attrs.min??'';this.max=attrs.max??'';this.handlers={};this.textContent='';this.classList={add(){},remove(){},toggle(){}};this.children=[];if(this.id)elements.set(this.id,this);}
+ set innerHTML(h){this._html=h;for(const ch of this.children){if(ch.id)elements.delete(ch.id);}this.children=parse(h,this);}
+ get innerHTML(){return this._html||'';}get valueAsNumber(){return Number(this.value);}
+ addEventListener(k,f){(this.handlers[k]??=[]).push(f);}setAttribute(k,v){this.attrs[k]=v;}getAttribute(k){return this.attrs[k]??null;}
+ querySelectorAll(q){return this.children.filter(x=>match(x,q));}
+ closest(q){if(q.split(',').some(s=>match(this,s)))return this;return this.parent?.closest(q)||null;}
+ setPointerCapture(){}createSVGPoint(){const scale=this.id==='plan'?.01:1;return {x:0,y:0,matrixTransform(){return {x:this.x*scale,y:this.y*scale}}};}getScreenCTM(){return {inverse:()=>({})}};click(){this.emit('click');}
+ emit(k,opts={}){const e={target:this,currentTarget:this,button:0,clientX:0,clientY:0,pointerId:1,preventDefault(){},...opts};for(const f of this.handlers[k]??[])f(e);if(typeof this['on'+k]==='function')this['on'+k](e);}
+}
+function match(el,q){if(q==='button')return el.tagName==='BUTTON';let m=q.match(/^\[([a-z-]+)(?:="([^"]*)")?\]$/);return m?m[1] in el.attrs&&(m[2]===undefined||el.attrs[m[1]]===m[2]):false;}
+function parse(h,parent){let out=[];for(const m of h.matchAll(/<([a-z][a-z0-9-]*)([^<>]*?)>/gi)){let a={};for(const x of m[2].matchAll(/([\w:-]+)(?:="([^"]*)")?/g))a[x[1]]=x[2]??'';const e=new E(m[1],a,parent);out.push(e);}return out;}
+const html=fs.readFileSync('index.html','utf8');const markup=html.split('<script>')[0];all=parse(markup,null);const ctx={console,location:{protocol:'file:',hostname:''},document:{getElementById:id=>elements.get(id)||null,querySelectorAll:q=>all.filter(x=>match(x,q)),addEventListener(){}},localStorage:{getItem:k=>stored[k]||null,setItem:(k,v)=>stored[k]=v},setTimeout:f=>f(),Math,JSON,Number,Array,Object,confirm:()=>true};vm.createContext(ctx);for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],ctx);
+const el=id=>elements.get(id),read=()=>JSON.parse(stored['thermoplan-project-v1']);assert.ok(el('kpis').innerHTML.includes('12,00'));assert.ok(el('plan').innerHTML.includes('data-comp="demo-window"'));
+
+let C=vm.runInContext('Core',ctx);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const fixture=()=>C.initial();
+const wallOf=(r,id)=>C.geometry(r).walls.find(w=>w.id===id);
+const apply=(m,n)=>{assert.equal(n.ok,true,n.reason);for(const v of [n,...(n.neighbors??[])]){const r=m.rooms.find(x=>x.id===v.rid);if(v.rects!==undefined)r.rects=v.rects;if(v.points!==undefined)r.points=v.points;r.walls=v.walls;for(const c of v.components??[])Object.assign(m.components.find(x=>x.id===c.id),{wall:c.wall,offset:c.offset});}};
+let m=fixture(),r=m.rooms[0],w=wallOf(r,'n0');
+let n=C.resizeWall(m,r.id,w.id,4.5,'start',false);assert.equal(n.ok,true,n.reason);apply(m,n);let resized=wallOf(r,n.selectedWid);assert.equal(resized.len,4.5);assert.equal(resized.a[0],0);assert.equal(resized.b[0],4.5);
+m=fixture();r=m.rooms[0];w=wallOf(r,'n0');n=C.resizeWall(m,r.id,w.id,4.6,'end',false);assert.equal(n.ok,true,n.reason);apply(m,n);resized=wallOf(r,n.selectedWid);assert.equal(resized.len,4.6);assert.equal(resized.a[0],-.6);assert.equal(resized.b[0],4);
+console.log('PASS exact wall dimensions, fixed start and end, component offsets retained.');
+
+m=fixture();r=m.rooms[0];w=wallOf(r,'n0');C.setWallConstraint(m,r,w,'length',true);
+assert.equal(r.walls.n0.constraints.length,4);let before=JSON.stringify(m);n=C.moveWall(m,r.id,'e0',.25,false);assert.equal(n.ok,false);assert.match(n.reason,/Maßkonflikt/);assert.equal(JSON.stringify(m),before);
+n=C.resizeWall(m,r.id,'n0',4.5,'start',false);assert.equal(n.ok,false);assert.match(n.reason,/Maßkonflikt/);
+C.setWallConstraint(m,r,w,'length',false);assert.equal(C.resizeWall(m,r.id,'n0',4.5,'start',false).ok,true);
+C.setWallConstraint(m,r,w,'thickness',true);let thick=r.walls.n0.thickness;r.walls.n0.thickness=thick+.01;assert.throws(()=>C.assertConstraints(m),/Wandstärke/);r.walls.n0.thickness=thick;
+C.setWallConstraint(m,r,w,'angle',true);assert.equal(r.walls.n0.constraints.angle,0);r.walls.n0.constraints.angle=90;assert.throws(()=>C.assertConstraints(m),/Wandwinkel/);r.walls.n0.constraints.angle=0;C.assertConstraints(m);
+assert.throws(()=>{const broken=clone(m);broken.rooms[0].walls.n0.constraints={length:-1};C.assertConstraints(broken)},/Sperrwert/);
+console.log('PASS wall length/angle/thickness locks and conflict guards.');
+
+m=fixture();let c=m.components[0];C.setComponentConstraint(m,c,'end',true);assert.equal(c.distanceConstraints.end,1.4);
+n=C.moveWall(m,'demo','e0',.2,false);assert.equal(n.ok,false);assert.match(n.reason,/Wandende/);
+C.setComponentConstraint(m,c,'end',false);C.setComponentConstraint(m,c,'start',true);c.offset+=.2;assert.throws(()=>C.assertConstraints(m),/Wandanfang/);c.offset-=.2;
+C.setComponentConstraint(m,c,'width',true);c.width+=.1;assert.throws(()=>C.assertConstraints(m),/Bauteilbreite/);c.width-=.1;C.assertConstraints(m);
+assert.match(C.planSVG(m,C.calc(m),{room:'demo',component:c.id}).body,/🔒/);
+console.log('PASS independent opening-distance constraints, component width lock and lock indicator.');
+
+const plan=el('plan'),hit=plan.children.find(e=>e.dataset.room==='demo'&&e.dataset.wall==='n0'&&!e.dataset.comp);assert.ok(hit);plan.emit('click',{target:hit});
+assert.ok(el('wlength'));assert.ok(el('adjlength0'));assert.ok(el('lock-w-length'));el('wanchor').value='start';el('wlength').value='4.4';el('wlength').emit('change');assert.equal(read().rooms[0].rects[0][2],4.4);
+let lock=el('lock-w-length');lock.checked=true;lock.emit('change');assert.equal(read().rooms[0].walls.n0.constraints.length,4.4);
+el('wanchor').value='start';el('wlength').value='4.6';el('wlength').emit('change');assert.equal(read().rooms[0].rects[0][2],4.4);assert.match(el('status').textContent,/Maßkonflikt/);
+lock=el('lock-w-length');lock.checked=false;lock.emit('change');assert.equal(read().rooms[0].walls.n0.constraints,undefined);
+let opening=el('plan').children.find(e=>e.dataset.comp==='demo-window');el('plan').emit('click',{target:opening});
+let cLock=el('lock-c-start');assert.ok(cLock);cLock.checked=true;cLock.emit('change');
+el('coffset').value='1.3';el('coffset').emit('change');assert.equal(read().components[0].offset,1.4);assert.match(el('status').textContent,/Maßkonflikt/);
+console.log('PASS live inspector target input, wall lock checkbox, blocked numeric edit, opening lock checkbox.');
+
+// A previously recorded geometry change must not bypass the global lock via undo.
+let wallTarget=el('plan').children.find(e=>e.dataset.room==='demo'&&e.dataset.wall==='n0'&&!e.dataset.comp);el('plan').emit('click',{target:wallTarget});el('wanchor').value='start';el('wlength').value='4.5';el('wlength').emit('change');assert.equal(read().rooms[0].rects[0][2],4.5);
+el('geometry-lock').checked=true;el('geometry-lock').emit('change');el('undo').click();assert.equal(read().rooms[0].rects[0][2],4.5);assert.match(el('status').textContent,/Grundriss gesperrt/);assert.equal(read().geometryLocked,true);
+el('geometry-lock').checked=false;el('geometry-lock').emit('change');el('undo').click();assert.equal(read().rooms[0].rects[0][2],4.4);assert.equal(read().geometryLocked,undefined);
+console.log('PASS locked geometry history cannot bypass global lock; unlock restores normal undo.');

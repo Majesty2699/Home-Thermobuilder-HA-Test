@@ -1,60 +1,72 @@
-# ThermoBuilder für Home Assistant
+# ThermoBuilder
 
-**2D-/3D-Gebäudeplaner und digitaler Zwilling für Raumklima, Heizlast und Smart Home.**
+**Ein lokal betriebener 2D-/3D-Gebäudeplaner für raumweise Wärmebilanzen und die Visualisierung von Home-Assistant-Messdaten.**
 
-> **Developer 1.1.54 · experimenteller HA-Teststand** – noch keine HA-Stable-Freigabe.
+[Bedienung](docs/bedienung.md) · [Home Assistant](docs/ha-installation.md) · [Architektur](docs/architekturstandard.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-[**Aktuelle Vorabversion 1.1.54**](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases/tag/1.1.54) · [**Alle Versionen und Release Notes**](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases) · [Fehler melden](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues)
+![Neutraler Beispielgrundriss und isometrische Vorschau](docs/thermobuilder-vorschau.svg)
 
-## Funktionen
+*Vorschau aus einem neutralen Beispielmodell. Keine echte Wohnung oder Live-Sensordaten.*
 
-- Maßstäbliche Grundrisse, Raumkonturen, Wände, Türen, Fenster, Heizkörper und Außenbereiche im Layout Builder.
-- Raumweise modellierte Wärmebilanzen, U-Werte, Öffnungsflächen, Lüftung und Heizkörperauslegung mit expliziter Prüfung und Freigabe.
-- Studio mit interaktiver 3D-Ansicht, Raumfokus, mehreren Darstellungsstilen, Messwerten, Fensterkontakten und optionaler 24-Stunden-Zeitachse.
-- Native Home-Assistant-Integration: Sensorfunktionen ausdrücklich zuordnen, Modell lokal speichern, keine Geräte- oder Heizungssteuerbefehle.
+## Was kann ThermoBuilder?
 
-Berechnungen sind Modellwerte, keine zertifizierte Norm-Heizlastberechnung oder unmittelbare Wärmestrommessung.
-
-## Installation
-
-1. Home Assistant **2026.12.0 oder neuer**; vor Änderungen den bisherigen Projektstand und bei Bedarf HA sichern.
-2. Unter **Einstellungen → Marketplace → Aus Link hinzufügen** dieses [Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) als Integration hinzufügen.
-3. Im Marketplace die Vorabversionen einbeziehen und eine nummerierte Version auswählen. Installieren, erforderlichen Core-Neustart bewusst durchführen, Browser vollständig neu laden.
-4. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** ThermoBuilder auswählen, sofern noch nicht eingerichtet. Der Planer ist für Administratoren verfügbar.
-5. Mit dem neutralen Beispielmodell beginnen, anschließend eigene Planung laden und bewusst in HA speichern.
-
-## Dashboard
-
-Die Integration registriert die nativen Dashboardkarten automatisch; keine zusätzliche manuelle JavaScript-Ressource erforderlich.
-
-| Ansicht | Kartentyp |
+| Arbeitsbereich | Funktionen im Entwicklungsstand |
 | --- | --- |
-| Vollflächiges Studio (Layout Panel: eine Karte) | `custom:thermobuilder-dashboard-card` |
-| 3D-Hausansicht und Aktivität | `custom:thermobuilder-live-card` |
-| Wärmedaten und Raumwerte | `custom:thermobuilder-thermal-card` |
+| Layout Builder | Maßstäbliche 2D-Grundrisse, freie Raumkonturen, Wandstärken, Türen, Fenster, Heizkörper, Außenbereiche und 3D-Ansicht. |
+| Thermische Planung | Raumweise U-Werte, Fenster-Teilflächen, angrenzende Referenztemperaturen, Lüftung, Heizkörperkennlinien und berechnete Wärmebilanzen. |
+| Prüfung & Freigabe | Geometrie und Wärmedaten separat prüfen und sperren. Unvollständige Räume liefern keine scheinbar gültigen Ergebnisse. |
+| Studio | Interaktive Haus- und Raumansichten mit Temperatur, Feuchte, Geräte- und Heizungsstatus, optionaler Zeitachse und mehreren 3D-Stilen. |
+| Home Assistant | Experimentelle native Integration und Dashboardkarten, explizite Sensorzuordnungen und private Modellspeicherung. Keine Geräte-Steuerbefehle. |
 
-Beispiel für eine manuelle Karte:
+Die Berechnung ist eine stationäre Modellnäherung (U · A · ΔT, Lüftungs- und Heizkörpermodell), keine zertifizierte DIN-Heizlastberechnung oder unmittelbare Wärmestrommessung. Siehe [Modellgrenzen](docs/thermal-validation.md).
 
-```yaml
-type: custom:thermobuilder-dashboard-card
-```
+## Schnellstart
 
-Statische Exportkarten sind weiterhin möglich. Sie enthalten das eigene Projektmodell und dürfen nicht öffentlich geteilt werden. Weitere Hinweise: [frühere HA-Dokumentation](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/blob/50709f18dcc54e5e3d11b4b574357d1ace3517e0/README.md).
+1. Node.js und Git installieren; den gewünschten Branch in einem separaten Arbeitsordner auschecken oder mit GitHub Desktop klonen.
+2. Unter Windows die entsprechende Startdatei ausführen. Der lokale Server bindet ausschließlich an Loopback (`127.0.0.1`); keine Cloud-Datenbank oder Portfreigabe erforderlich.
+3. Mit dem neutralen Beispiel starten oder die eigene Projekt-JSON bewusst laden. Eigene Projekte separat sichern; nur Programmcode in Git aufnehmen.
 
-## Updates und Release-Kanäle
+| Kanal | Branch | Startdatei | Lokaler Port |
+| --- | --- | --- | --- |
+| Stable | `main` | `Start_ThermoPlan.cmd` | 8766 |
+| Beta | `beta` | `Start_ThermoBuilder_Beta.cmd` | 8767 |
+| Developer | `developer` | `Start_ThermoBuilder_Dev.cmd` | 8768 |
 
-| Kanal | Bedeutung |
+Die Startdateien und der lokale Updater prüfen ausschließlich ihren zugehörigen Kanal. Bei lokalen Änderungen oder Konflikten werden keine Dateien überschrieben. Ohne Server kann der generierte Planer direkt über `index.html` geöffnet werden.
+
+## Home Assistant
+
+Die native Integration befindet sich in `custom_components/thermobuilder/`. Sie wird experimentell als HA-Teststand veröffentlicht; noch keine allgemeine Stable-Freigabe. Bis zur Zusammenführung bleibt die Installation aus dem bestehenden [HA-Test-Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) möglich.
+
+- Installation, Dashboardkarte und Einrichtung: [HA-Installationsanleitung](docs/ha-installation.md).
+- Marketplace-Updates und Frontend-Neuladen: [HA-Marketplace](docs/ha-marketplace.md).
+- Persönliche Projekte und Sensordaten bleiben lokal in HA. Die manuell exportierte statische HA-Karte enthält das eigene Modell und gehört nicht ins Repository.
+
+## Architektur und Dateistruktur
+
+| Bestandteil | Aufgabe |
 | --- | --- |
-| Developer | Geprüfte Entwicklungspakete (aktuelle HA-Teststände) |
-| Beta | Eingefrorener, intensiver getesteter Stand (geplant) |
-| Stable | Freigegebener Produktivstand (für HA noch nicht verfügbar) |
+| `core.js` | Geometrie, thermisches Rechenmodell, fachliche Validierung und SVG-Projektion |
+| `ui.js`, `index-template.html` | Layout Builder und Bedienlogik |
+| `studio/` | Studio-Ansicht, Sensorzuordnungen, Verlauf und Präsentation |
+| `custom_components/thermobuilder/` | Python-/HA-Adapter und generierte Frontend-Runtime |
+| `tools/`, `tests/` | Entwicklerwerkzeuge und automatisierte Prüfungen |
+| `docs/` | Fach-, Bedienungs-, Architektur- und Release-Dokumentation |
 
-Im [HA-Marketplace](https://www.home-assistant.io/integrations/marketplace/#keeping-installations-up-to-date) sind Vorabversionen nur bei entsprechender Einstellung für die Aktualisierung vorgesehen. GitHub zeigt sie im [Releasearchiv](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases), auch wenn die Startseite rechts noch keine Stable-Version hervorhebt. Ein eigener fein abgestufter Kanal-Wähler ist geplant. Updates, Projektformatmigrationen und Neustarts erfolgen nicht ohne die jeweils erforderliche Benutzeraktion.
+Die Struktur wird schrittweise nach dem [Architekturstandard](docs/architekturstandard.md) in Model, Services, Adapter, Validierung und Views überführt. Der [Entwicklungsleitfaden](docs/entwicklung.md) beschreibt Build, Tests und Freigabe.
 
-Änderungen und Prüfergebnisse sind in den einzelnen Releases beschrieben, nicht in der Projektstartseite. Historische Hinweise sind weiterhin in der [bisherigen Dokumentation vom Stand 1.1.53](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/blob/50709f18dcc54e5e3d11b4b574357d1ace3517e0/README.md) erhalten.
+## Releases und Mitarbeit
+
+- **Developer:** geprüfte Entwicklungspakete (ab 1.1.55 jeweils zehn eigenständige Punkte).
+- **Beta:** eingefrorener, vollständig getesteter Developer-Stand.
+- **Stable:** ausdrücklich freigegebener Beta-Snapshot; kein ungeprüfter Dev-Code.
+
+Das öffentliche HA-Repository ist das alleinige Hauptrepo. `developer` enthält aktive Entwicklung, Quellen und neutrale Tests. `main` enthält freigegebene Beta-/Stable-Stände ohne Entwickler-Tests. Dev und Beta werden als GitHub Pre-Release veröffentlicht, Stable als reguläres Release. Versionsschema X.Y.Z: X Stable-Generation, Y Beta-Zyklus, Z laufende Developer-Ausgabe; nächste Beta erhöht Y und setzt Z auf 0, nächste Stable erhöht X und setzt Y/Z auf 0. Home Assistant unterscheidet Stable von Vorabversionen (Beta und Dev). Ein eigener Update-Kanal-Wähler für die gezielte Anzeige des passenden Releases ist geplant. Numerische Bestandsreleases bleiben unverändert; die Version im HA-Manifest stimmt mit dem jeweiligen Release-Tag überein. Eine Stable-Freigabe des lokalen Planers ist nicht automatisch eine Stable-Freigabe der HA-Integration.
+
+Aktuelle Änderungen stehen ausschließlich im [Changelog](CHANGELOG.md), offene Aufgaben in der [Roadmap](ROADMAP.md). Ein Fehlerbericht sollte die Version, reproduzierbare Schritte und erwartetes Verhalten enthalten – bitte ohne echte Sensor-IDs, Wohnungspläne oder Zugangsdaten.
 
 ## Datenschutz und Lizenz
 
-Keine echten Wohnungen, Zugangsdaten, Nutzerprojekte, Sensorzuordnungen oder Entwicklungs-Tests im veröffentlichten HA-Testpaket. Keine Telemetrie oder externe Laufzeit-CDN. Persönliche Projektdaten bitte nicht öffentlich in Issues hochladen.
+ThermoBuilder benötigt für die lokale Planung keine Registrierung. HA-Zuordnungen werden nur nach ausdrücklicher Auswahl gespeichert; Messwerte ohne gültige Quelle bleiben unbekannt. Projektdateien und HA-Daten sind von Code und Testdaten getrennt.
 
-ThermoBuilder soll für private Nutzung kostenlos bleiben. Das Lizenzkonzept für den eigenen Kern, mögliche kommerzielle Lizenzen und eine separat lizenzierte Add-on-Schnittstelle wird vorbereitet; dies ist keine neue Lizenzvergabe. Drittanbieter-Lizenzen bleiben unverändert: [Three.js](custom_components/thermobuilder/www/three/LICENSE) und [PDF.js](custom_components/thermobuilder/www/pdfjs/LICENSE), weitere Lizenzhinweise in den jeweiligen Bibliotheksordnern.
+**Lizenzkonzept (in Vorbereitung):** ThermoBuilder soll privat kostenlos und ohne Konto, Lizenzschlüssel oder Pflichtspende nutzbar bleiben. Ziel ist eine Source-Available-Lizenz für den eigenen Kern mit gesonderter kommerzieller Lizenzmöglichkeit und einer offenen, getrennt lizenzierten Add-on-Schnittstelle. Derzeit ist dieses Konzept noch keine verbindliche Lizenz. Der Quellcode ist öffentlich einsehbar; damit wird noch keine allgemeine Open-Source-Lizenz gewährt. Eine gesonderte rechtliche Lizenzprüfung bleibt vor Stable vorgesehen. Mitgelieferte Bibliotheken behalten ihre jeweiligen Lizenz- und Urheberrechtshinweise; siehe [Three.js](docs/three-vendor.md) und [PDF.js](docs/pdfjs-vendor.md).

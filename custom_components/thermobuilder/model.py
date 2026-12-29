@@ -848,19 +848,24 @@ def calculate(m,temps,thermostats,outside):
     for rid,r in rooms.items():
         current,details=one(r,temps,outside,current_refs);design,_=one(r,setpoints,m["outside"],design_refs,design=True)
         rad_power=sum(radiator_power(c,m["flow"],m["return"],temps[rid]) for c in m["components"] if c["type"]=="radiator" and c["room"]==rid) if not special(r) and finite(temps.get(rid)) else None
-        result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":{k:round(v,2) if v is not None else None for k,v in details.items()}}
+        result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"design_net_w":round(design,2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":{k:round(v,2) if v is not None else None for k,v in details.items()}}
     if m.get("geometryOnly") is True and m["version"]<10:
         for row in result.values():
-            for k in ("radiator_power_w","load","net_w","design_w"):row[k]=None
+            for k in ("radiator_power_w","load","net_w","design_w","design_net_w"):row[k]=None
             row["components_w"]={k:None for k in row["components_w"]}
     elif m["version"]>=10:
         for rid,row in result.items():
             r=rooms[rid];physics_issues=room_thermal_issues(m,r,geos,rooms);issues=room_release_issues(m,r,geos,rooms);review=r.get("review",{});released=m["version"]>=10 and review.get("geometry") is True and review.get("thermal") is True and not issues
             row["thermalReview"]={"released":released,"issues":issues,"preliminaryLoad":row["design_w"] if not physics_issues else None}
             if not released:
-                for k in ("radiator_power_w","load","net_w","design_w"):row[k]=None
+                for k in ("radiator_power_w","load","net_w","design_w","design_net_w"):row[k]=None
                 row["components_w"]={k:None for k in row["components_w"]}
             elif any(c["room"]==rid and c["type"]=="radiator" and (not c.get("qn",0)>0 or c.get("radiatorNominalConfirmed") is not True) for c in m["components"]):row["radiator_power_w"]=None
     loads=[r["load"] for r in result.values() if not r["reference_zone"]];designs=[r["design_w"] for r in result.values() if not r["reference_zone"]]
     result["__total__"]={"name":"Gesamt","load":round(sum(loads),2) if (m.get("geometryOnly") is not True or m["version"]>=10 and loads) and finite(*loads) else None,"design_w":round(sum(designs),2) if (m.get("geometryOnly") is not True or m["version"]>=10 and designs) and finite(*designs) else None}
+    # Signed building energy balance is distinct from the sum of nonnegative room heating demands.
+    net_values=[raum["net_w"] for raum in result.values() if raum.get("reference_zone") is False]
+    design_net_values=[raum["design_net_w"] for raum in result.values() if raum.get("reference_zone") is False]
+    result["__total__"]["net_w"]=round(sum(net_values),2) if net_values and finite(*net_values) else None
+    result["__total__"]["design_net_w"]=round(sum(design_net_values),2) if design_net_values and finite(*design_net_values) else None
     return result

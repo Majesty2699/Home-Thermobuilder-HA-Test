@@ -1,0 +1,30 @@
+/* Real browser regression for physical radiator placement through the editor. */
+import {spawn} from 'node:child_process';
+import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';import vm from 'node:vm';
+const ctx=vm.createContext({console,Math});vm.runInContext(await fs.readFile('core.js','utf8')+';this.C=Core;',ctx);const C=ctx.C,r=C.freshRoom('Neutraler Prüfraum',0,0,4,3);r.id='neutral-room';r.points=[[0,0],[4,0],[3,3],[1,3]];delete r.rects;
+const w=C.geometry(r).walls.find(w=>w.a[1]===0&&w.b[1]===0),c={id:'neutral-radiator',room:r.id,wall:w.id,type:'radiator',offset:1.5,width:1,height:.6,sill:.15,visualDepth:.2,visualWallOffset:.30000000000000004,u:0,qn:1000,n:1.3,confirmed:false},model={...C.initial(),version:3,rooms:[r],components:[c]};
+const profile=await fs.mkdtemp(path.join(os.tmpdir(),'thermobuilder-corner-')),chrome=process.env.CHROME_BIN||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',child=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
+let ws;
+try{
+ let file='';for(let i=0;i<100;i++){try{file=await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8');break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(file,'Chrome DevTools port ready');
+ const port=file.split(/\r?\n/)[0],tabs=await fetch('http://127.0.0.1:'+port+'/json').then(r=>r.json());ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true})});
+ let num=0;const waiting=new Map();ws.addEventListener('message',e=>{const a=JSON.parse(e.data),p=waiting.get(a.id);if(p){waiting.delete(a.id);a.error?p[1](Error(a.error.message)):p[0](a.result)}});
+ const send=(method,params={})=>new Promise((ok,no)=>{const id=++num;waiting.set(id,[ok,no]);ws.send(JSON.stringify({id,method,params}));});
+ const run=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+ const pause=ms=>new Promise(r=>setTimeout(r,ms));
+ await send('Emulation.setDeviceMetricsOverride',{width:1450,height:950,deviceScaleFactor:1,mobile:false});await send('Page.navigate',{url:pathToFileURL(path.resolve('index.html')).href});
+ for(let i=0;i<40;i++){if(await run('!!document.querySelector("#plan [data-room]")'))break;await pause(100);}
+ await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(model))+');true');await send('Page.reload',{ignoreCache:true});
+ let loaded=false;for(let i=0;i<50;i++){if(await run('!!document.querySelector("#plan [data-comp=neutral-radiator]")')){loaded=true;break;}await pause(100);}assert.ok(loaded,'fixture loaded');
+ await run('document.querySelector("[data-view=plan]").click();document.getElementById("plan").scrollIntoView({block:"center"});const g=document.getElementById("grid-mode");g.value="grid";g.dispatchEvent(new Event("change"));const cm=document.getElementById("grid-cm");cm.value="5";cm.dispatchEvent(new Event("change"));true');await pause(200);
+ const coords=await run('(()=>{const s=document.querySelector("#plan");const p=(x,y)=>{const a=s.createSVGPoint();a.x=x;a.y=y;const b=a.matrixTransform(s.getScreenCTM());return{x:b.x,y:b.y}};return [p(2,.3),p(.1,.3)]})()');
+ const get=()=>run('JSON.parse(localStorage.getItem("thermoplan-project-v1")).components[0]'),input=(type,p,extra={})=>send('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,...extra});
+ assert.equal(await run('document.elementFromPoint('+coords[0].x+','+coords[0].y+')?.getAttribute("data-comp")'),'neutral-radiator');
+ await input('mousePressed',coords[0],{button:'left',buttons:1,clickCount:1});await input('mouseMoved',coords[1],{button:'left',buttons:1});await input('mouseReleased',coords[1],{button:'left',buttons:0,clickCount:1});await pause(180);
+ let current=await get();assert.equal(current.offset,.15);assert.equal(current.visualDepth,.2);assert.equal(await run('document.querySelector("#rad-wall-distance").value'),"0.20");
+ await run('(()=>{const e=document.getElementById("coffset");e.value="0";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');assert.equal((await get()).offset,.15,'typed overlapping position rejected');
+ assert.equal(await run('document.querySelector("#plan [data-comp=neutral-radiator]").getAttribute("stroke-linecap")'),'butt');
+ await run('(()=>{const e=document.getElementById("rad-depth");e.value="0.60";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');assert.equal((await get()).visualDepth,.2,'depth edit crossing neighbor rejected');
+ await run('(()=>{const e=document.getElementById("rad-wall-distance");e.value="5 cm";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');assert.ok(Math.abs((await get()).visualWallOffset-.15)<1e-8);assert.equal(await run('document.querySelector("#rad-wall-distance").value'),"0.05");await run('(()=>{const e=document.getElementById("rad-kind");e.value="22";e.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');assert.equal((await get()).visualDepth,.102);assert.equal((await get()).radiatorKind,'22');assert.equal(await run('document.querySelector("#rad-depth").value'),'0.102');assert.equal(await run('document.querySelector("#rad-wall-distance").value'),"0.05");
+ console.log('PASS actual Chromium layout editor: body drag clamps at 15 cm with 5 cm grid, typed offset and oversized depth rejected, accurate butt cap retained.');
+}finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-corner-"))await fs.rm(target,{recursive:true,force:true});}catch{}}

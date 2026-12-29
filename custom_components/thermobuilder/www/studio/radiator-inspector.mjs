@@ -1,3 +1,4 @@
+import {normalisiereMesswert,messwertEinheiten,messquelleValidieren,messquellenwert} from './messwerte.mjs?v=1.1.55';
 /* Radiator detail inspector. No network, HA command or persistence side effects. */
 const kinds=Object.freeze({'11':'Typ 11','21':'Typ 21 (manuell)','21S':'Typ 21S (Katalogreihe)','22':'Typ 22','33':'Typ 33',bath:'Badheizkörper (manuell)',custom:'Individuell / unbekannt'});
 export const radiatorKinds=kinds;
@@ -89,24 +90,13 @@ export function validateRadiatorBindings(raw,model){
  }
  return out;
 }
-function stateNumber(v){
- if(typeof v==='number')return finite(v)?v:null;
- if(typeof v!=='string'||!v.trim()||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(v.trim()))return null;
- const n=Number(v);return finite(n)?n:null;
-}
-function celsius(raw,unit,min=-80,max=180){
- let n=stateNumber(raw);if(n===null)return null;
- if(['°F','F','fahrenheit'].includes(unit))n=(n-32)*5/9;
- else if(!['°C','C','celsius'].includes(unit))return null;
- return n>=min&&n<=max&&finite(n)?n:null;
-}
-const flowFactors=Object.freeze({'l/h':1,'L/h':1,'l/min':60,'L/min':60,'m³/h':1000,'m3/h':1000});
+const celsius=(rohwert,einheit,min=-80,max=180)=>normalisiereMesswert('temperatur',rohwert,einheit,{min,max});
 const climateModes=new Set(['off','heat','cool','heat_cool','auto','dry','fan_only']);
 const climateActions=new Set(['off','heating','cooling','idle','drying','fan','preheating','defrosting']);
 /** Read only explicitly assigned entities. Raw or recorder-normalized HA state rows accepted.
  * Absence, unsupported units, offline state and implausible values remain null.
  */
-export function normaliseRadiatorReadings(raw,states,{temperatureUnit=null,connected=true}={}){
+export function normaliseRadiatorReadings(raw,states,{temperatureUnit=null,connected=true,messquellen={}}={}){
  const b=validateRadiatorBinding(raw??{}),out={};
  const get=id=>typeof states==='function'?states(id):own(states,id);
  for(const field of Object.keys(radiatorBindingFields)){
@@ -121,8 +111,7 @@ export function normaliseRadiatorReadings(raw,states,{temperatureUnit=null,conne
    out[field]={status:'valid',mode:state,activity:climateActions.has(a.hvac_action)?a.hvac_action:null,currentTempC:celsius(a.current_temperature,unit,-80,80),targetTempC:celsius(a.temperature,unit,-20,80)};
   }else{
    const unit=a.unit_of_measurement;
-   const value=stateNumber(state),factor=own(flowFactors,unit);
-   const n=field==='flowRate'?value!==null&&finite(factor)?value*factor:null:field==='valvePosition'?unit==='%'?value:null:celsius(state,unit,-80,field==='temperature'?120:180);
+   const rolle=field==='flowRate'?'volumenstrom':field==='valvePosition'?'ventil':'temperatur',quelle=messquelleValidieren(own(messquellen,field),id,rolle);const n=quelle?messquellenwert({state,attributes:a},quelle,id,rolle,rolle==='temperatur'?{min:-80,max:field==='temperature'?120:180}:{}):field==='flowRate'?normalisiereMesswert('volumenstrom',state,unit):field==='valvePosition'?normalisiereMesswert('ventil',state,unit):celsius(state,unit,-80,field==='temperature'?120:180);
    const v=finite(n)&&(field!=='valvePosition'||n>=0&&n<=100)&&(field!=='flowRate'||n>=0&&n<=10000)?n:null;out[field]=v===null?empty('invalid'):{status:'valid',value:v};
   }
  }
@@ -152,14 +141,14 @@ export function estimateRadiatorOutput(component,readings,roomTempC){
  else out.estimateReason='Keine gültige logarithmische Übertemperatur.';
  return out;
 }
-const units=['°C','C','°F','F','celsius','fahrenheit'];
+const units=messwertEinheiten.temperatur;
 function catalogOptions(field,catalog,{roomClimate,areaId}={}){
  if(!Array.isArray(catalog))return [];
  const seen=new Set(),rows=[];
  for(const q of catalog){
   if(!q||!entityId(field,q.id)||seen.has(q.id))continue;
   if(field==='valvePosition'&&q.unit!=='%')continue;
-  if(field==='flowRate'&&!has(flowFactors,q.unit))continue;
+  if(field==='flowRate'&&!messwertEinheiten.volumenstrom.includes(q.unit))continue;
   if(!['climate','valvePosition','flowRate'].includes(field)&&q.deviceClass!=='temperature'&&!units.includes(q.unit))continue;
   seen.add(q.id);const name=typeof q.name==='string'?q.name.slice(0,200):q.id,preferred=field==='climate'&&q.id===roomClimate,areaMatch=!!areaId&&q.areaId===areaId;rows.push({id:q.id,name:(preferred?'✓ Raumthermostat · ':areaMatch?'✓ HA-Bereich · ':'')+(field==='climate'&&q.deviceName?q.deviceName+' · '+name:name),rank:preferred?0:areaMatch?1:2});
  }

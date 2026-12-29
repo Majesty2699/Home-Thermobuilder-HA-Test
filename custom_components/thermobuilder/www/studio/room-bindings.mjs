@@ -1,5 +1,6 @@
+import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.1.55';
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
-import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs?v=1.1.54';
+import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs?v=1.1.55';
 const clean=x=>String(x??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 const validId=id=>typeof id==='string'&&id.length<=250&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&!id.startsWith('sensor.thermobuilder_');
@@ -83,10 +84,32 @@ export function roomSlots(model,bindings,rid){
  for(const d of bindings?.markers??[])if(d.room===rid&&d.kind!=='consumer')add('marker',d.id,'entity','marker:'+d.kind,'HA-Entität',d.entity,d.label||d.kind);
  return out.map(slot=>({...slot,notIntended:sensorNichtVorgesehen(bindings,slotKey(slot),!!slot.current)}));
 }
+export function gueltigeMessquellen(model,bindings){
+ const slots=new Map((model?.rooms??[]).flatMap(r=>roomSlots(model,bindings,r.id)).map(slot=>[slotKey(slot),slot]));const output={};
+ for(const [key,quelle] of Object.entries(bindings?.measurementSources??{})){const slot=slots.get(key),geprueft=slot&&messquelleValidieren(quelle,slot.current,messwertRolle(slot));if(geprueft)output[key]=geprueft;}
+ return output;
+}
+export function messquelleSpeichern(model,bindings,key,quelle){
+ const slot=(model?.rooms??[]).flatMap(r=>roomSlots(model,bindings,r.id)).find(s=>slotKey(s)===key);if(!slot||!slot.current||!messwertRolle(slot))throw Error('Keine numerische Zuordnung vorhanden.');const next=structuredClone(bindings??{}),quellen=gueltigeMessquellen(model,next);
+ if(quelle===null)delete quellen[key];else{const neu=messquelleValidieren(quelle,slot.current,messwertRolle(slot));if(!neu)throw Error('Ungültige Attributquelle oder Einheit.');quellen[key]=neu;}
+ next.measurementSources=quellen;return next;
+}
+// Standard contact semantics: HA on means open, unless explicitly inverted
+// for the exact saved slot and entity. Reassignment never inherits polarity.
+export const istKontaktRolle=slot=>['window','door','marker:window','marker:door'].includes(slot?.kind);
+export function gueltigeKontaktPolaritaeten(modell,bindungen){
+ const slots=new Map((modell?.rooms??[]).flatMap(raum=>roomSlots(modell,bindungen,raum.id)).filter(istKontaktRolle).map(slot=>[slotKey(slot),slot])),ausgabe={};
+ for(const [key,eintrag] of Object.entries(bindungen?.contactPolarities??{})){const slot=slots.get(key);if(!slot?.current||!slot.current.startsWith('binary_sensor.')||!eintrag||Object.keys(eintrag).length!==2||eintrag.entitaet!==slot.current||eintrag.invertiert!==true)continue;ausgabe[key]={entitaet:slot.current,invertiert:true};}
+ return ausgabe;
+}
+export function kontaktPolaritaetSpeichern(modell,bindungen,key,invertiert){
+ const slot=(modell?.rooms??[]).flatMap(raum=>roomSlots(modell,bindungen,raum.id)).find(eintrag=>slotKey(eintrag)===key);if(!istKontaktRolle(slot)||!slot.current?.startsWith('binary_sensor.')||typeof invertiert!=='boolean')throw Error('Keine gültige Kontaktzuordnung vorhanden.');
+ const next=structuredClone(bindungen??{}),werte=gueltigeKontaktPolaritaeten(modell,next);if(invertiert)werte[key]={entitaet:slot.current,invertiert:true};else delete werte[key];next.contactPolarities=werte;return next;
+}
 // Capability rules do not depend on brand, device name or entity ID prefixes.
 // Public role keys remain compatible with existing model/profile data.
 export const sensorRollen=Object.freeze({
- temperature:{name:'Temperatur',einheit:'°C',domains:['sensor'],klassen:['temperature'],einheiten:['°C','°F','C','F']},
+ temperature:{name:'Temperatur',einheit:'°C',domains:['sensor'],klassen:['temperature'],einheiten:messwertEinheiten.temperatur},
  thermostat:{name:'Thermostat-Ist',einheit:'°C',domains:['sensor','climate'],attribut:'current_temperature'},
  target:{name:'Solltemperatur',einheit:'°C',domains:['sensor','climate'],attribut:'temperature'},
  climate:{name:'Klimagerät',domains:['climate']},
@@ -96,16 +119,16 @@ export const sensorRollen=Object.freeze({
  door:{name:'Türkontakt',domains:['binary_sensor'],klassen:['window','door','opening','garage_door']},
  run:{name:'Betriebszustand',domains:['fan','switch','binary_sensor']},
  valve:{name:'Ventilstellung',einheit:'%',domains:['sensor','number'],einheiten:['%']},
- flow:{name:'Volumenstrom',einheit:'l/h',domains:['sensor'],einheiten:['l/h','L/h','l/min','L/min','m³/h','m3/h']},
- power:{name:'Leistung',einheit:'W',domains:['sensor'],einheiten:['W','kW']},
- energy:{name:'Energiezähler',einheit:'kWh',domains:['sensor'],einheiten:['Wh','kWh','MWh']},
+ flow:{name:'Volumenstrom',einheit:'l/h',domains:['sensor'],einheiten:messwertEinheiten.volumenstrom},
+ power:{name:'Leistung',einheit:'W',domains:['sensor'],einheiten:messwertEinheiten.leistung},
+ energy:{name:'Energiezähler',einheit:'kWh',domains:['sensor'],einheiten:messwertEinheiten.energie},
 });
 const diagnoseKlassen=new Set(['battery','battery_charging','connectivity','problem','tamper','update','safety','power']);
 const kontaktDiagnose=entity=>diagnoseKlassen.has(entity.deviceClass)||/battery|batterie|connectivity|connection|verbindung|online|offline|tamper|manipulation|problem|fault|fehler/.test(semanticName(entity));
 function klimaAttribut(entity,feld,empfehlung){const vorhanden=feld==='temperature'?entity.climateTarget:entity.climateCurrent;return vorhanden===true||(!empfehlung&&vorhanden!==true&&entity.availability!=='available');}
 export function compatible(slot,entity,{recommend=false}={}){
  if(!slot||!validId(entity?.id))return false;
- const domain=entity.id.split('.')[0],einheit=String(entity.unit||''),klasse=entity.deviceClass||'',temperatur=domain==='sensor'&&(sensorRollen.temperature.klassen.includes(klasse)||sensorRollen.temperature.einheiten.includes(einheit));
+ const domain=entity.id.split('.')[0],einheit=String(entity.unit||''),klasse=entity.deviceClass||'',temperatur=domain==='sensor'&&(sensorRollen.temperature.einheiten.includes(einheit)||!einheit&&sensorRollen.temperature.klassen.includes(klasse));
  if(slot.kind.startsWith('marker:')){const art=slot.kind.slice(7);if(['window','door'].includes(art))return compatible({kind:art},entity,{recommend});const domains={light:['light'],sensor:['sensor'],switch:['switch'],fan:['fan'],cover:['cover'],climate:['climate']}[art]??[];return domains.includes(domain);}
  const rolle=sensorRollen[slot.kind];if(!rolle)return false;
  if(slot.kind==='temperature')return temperatur||(slot.scope==='room'&&domain==='climate'&&klimaAttribut(entity,'current_temperature',recommend));
@@ -113,8 +136,8 @@ export function compatible(slot,entity,{recommend=false}={}){
  switch(slot.kind){
  case 'thermostat':case 'target':return temperatur||domain==='climate'&&klimaAttribut(entity,rolle.attribut,recommend);
  case 'climate':return true;
- case 'humidity':return klasse==='humidity'||(!recommend&&!klasse&&einheit==='%');
- case 'co2':return klasse==='carbon_dioxide'||(!klasse&&einheit==='ppm'&&!recommend);
+ case 'humidity':return (!einheit||einheit==='%')&&(klasse==='humidity'||(!recommend&&!klasse&&einheit==='%'));
+ case 'co2':return (!einheit||einheit==='ppm')&&(klasse==='carbon_dioxide'||(!klasse&&einheit==='ppm'&&!recommend));
  case 'window':case 'door':return rolle.klassen.includes(klasse)||(!recommend&&!klasse&&entity.suggestible!==false&&!kontaktDiagnose(entity));
  case 'run':return domain!=='binary_sensor'||!kontaktDiagnose(entity)&&(!recommend||!klasse||klasse==='running');
  case 'valve':return einheit==='%'&&(!recommend||!klasse&&/ventil|valve/i.test(entity.name+' '+entity.id)||['position','opening'].includes(klasse));

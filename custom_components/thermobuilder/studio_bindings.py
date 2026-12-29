@@ -67,7 +67,7 @@ def cover_members(model, rid, ids):
 def validate_bindings(raw, model, *, strict_locations=True):
     if not isinstance(raw, dict) or len(json.dumps(raw, ensure_ascii=False).encode("utf-8")) > 60000:
         raise ValueError("Ungültige oder zu große Zuordnungen")
-    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended", "expectationMode", "expectedSensors"}:
+    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended", "expectationMode", "expectedSensors", "measurementSources", "contactPolarities"}:
         raise ValueError("Unbekannte Zuordnungsfelder")
     rooms = {r["id"] for r in model["rooms"]}
     entities = set()
@@ -242,6 +242,69 @@ def validate_bindings(raw, model, *, strict_locations=True):
             extra["coverOpenings"] = target
         output["markers"].append({"id":mid,"kind":kind,"room":rid,"label":label(d.get("label"),kind),
                                   "positionCm":cm,"entity":link or "","consumer":consumer or "", **extra})
+    if "measurementSources" in raw:
+        sources = raw["measurementSources"]
+        if not isinstance(sources, dict) or len(sources) > 400:
+            raise ValueError("Ungültige Messwertquellen")
+        temp_units = {"°C", "C", "celsius", "°F", "F", "fahrenheit"}
+        allowed_sources = {}
+        for r in model["rooms"]:
+            for field in ("sensor", "thermostat", "targetSensor", "humiditySensor"):
+                allowed_sources[f"room|{r['id']}|{field}"] = (r.get(field), {"%"} if field == "humiditySensor" else temp_units)
+            allowed_sources[f"profile|{r['id']}|co2"] = (output["co2"].get(r["id"]), {"ppm"})
+        for c in model.get("components", []):
+            cid = c.get("id")
+            if c.get("type") == "ventilation":
+                allowed_sources[f"component|{cid}|ventTempSensor"] = (c.get("ventTempSensor"), temp_units)
+            if c.get("type") == "radiator":
+                rb = output.get("radiators", {}).get(cid, {})
+                for field in ("temperature", "supply", "return", "valvePosition", "flowRate"):
+                    units = {"%"} if field == "valvePosition" else {"l/h", "L/h", "l/min", "L/min", "m³/h", "m3/h"} if field == "flowRate" else temp_units
+                    allowed_sources[f"radiator|{cid}|{field}"] = (rb.get(field), units)
+        checked = {}
+        for key, source in sources.items():
+            if not isinstance(key, str) or len(key) > 250 or not isinstance(source, dict) or set(source) != {"entitaet", "attribut", "einheit"}:
+                raise ValueError("Ungültige Attributquelle")
+            eid, attr, unit = source["entitaet"], source["attribut"], source["einheit"]
+            if not isinstance(eid, str) or not re.fullmatch(r"(?:sensor|climate|number)\.[a-z0-9_]+", eid) or len(eid) > 250 or not isinstance(attr, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,64}", attr) or attr in DISALLOWED or not isinstance(unit, str):
+                raise ValueError("Ungültige Attributquelle")
+            slot = allowed_sources.get(key)
+            if slot is None or eid != slot[0]:
+                if strict_locations:
+                    raise ValueError("Messwertquelle passt nicht zur gespeicherten Zuordnung")
+                continue
+            if unit not in slot[1]:
+                raise ValueError("Ungültige Einheit für die Sensorfunktion")
+            checked[key] = {"entitaet": eid, "attribut": attr, "einheit": unit}
+        output["measurementSources"] = checked
+    if "contactPolarities" in raw:
+        polaritaeten = raw["contactPolarities"]
+        if not isinstance(polaritaeten, dict) or len(polaritaeten) > 1600:
+            raise ValueError("Ungültige Kontaktlogik")
+        slots = {}
+        for bauteil in model.get("components", []):
+            if bauteil.get("type") not in ("window", "balcony", "door"):
+                continue
+            object_id = bauteil.get("id")
+            leaves = [pane["leaf"] for pane in bauteil.get("panes", []) if pane.get("leaf")]
+            if leaves:
+                for leaf in leaves:
+                    slots[f"component|{object_id}|leaf:{leaf.get('id')}"] = leaf.get("contactSensor")
+            else:
+                slots[f"component|{object_id}|contactSensor"] = bauteil.get("contactSensor")
+        for marker in output.get("markers", []):
+            if marker.get("kind") in ("window", "door"):
+                slots[f"marker|{marker['id']}|entity"] = marker.get("entity")
+        output["contactPolarities"] = {}
+        for key, eintrag in polaritaeten.items():
+            if not isinstance(key, str) or len(key) > 250 or not isinstance(eintrag, dict) or set(eintrag) != {"entitaet", "invertiert"} or eintrag["invertiert"] is not True:
+                raise ValueError("Ungültige Kontaktlogik")
+            eid = entity(eintrag["entitaet"], "binary_sensor", True)
+            if slots.get(key) != eid:
+                if strict_locations:
+                    raise ValueError("Kontaktlogik passt nicht zur gespeicherten Zuordnung")
+                continue
+            output["contactPolarities"][key] = {"entitaet": eid, "invertiert": True}
     if "expectationMode" in raw:
         if raw["expectationMode"] != "optional":
             raise ValueError("Unbekannter Sensorstandard")

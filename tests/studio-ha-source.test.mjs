@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {collectHASnapshot,requestHAHistory} from '../studio/ha-source.mjs';
+import {normalizeHistory,sampleAt} from '../studio/timeline.mjs';
+import {historyForModel} from '../studio/model.mjs';
+const m={outsideSensor:'sensor.outside',rooms:[{id:'one',sensor:'sensor.temp',thermostat:'climate.test',humiditySensor:'sensor.humidity'},{id:'missing',sensor:'sensor.absent'}],components:[{id:'window',type:'window',contactSensor:'binary_sensor.window'},{id:'vent',type:'ventilation',ventStatus:'fan.test',ventDirection:'supply',ventTempSensor:'sensor.vent'}]};
+const extras={co2:{one:'sensor.co2'},energy:{solarW:'sensor.solar',gridW:'sensor.grid',houseW:'sensor.house',priceEurKWh:'sensor.price'},weather:'weather.home',sun:'sun.sun',devices:[{entity:'light.light',room:'one',kind:'light',label:'Lamp'},{entity:'person.secret',room:'one',kind:'light'},{entity:'sensor.secret',room:'foreign',kind:'sensor'}]};
+const mk=(state,attributes={})=>({state,attributes});
+const states={'sensor.outside':mk('44.6',{unit_of_measurement:'°F'}),'sensor.temp':mk('68',{unit_of_measurement:'°F'}),'sensor.humidity':mk('unavailable',{unit_of_measurement:'%'}),'climate.test':mk('heat',{current_temperature:21,temperature:22}),'binary_sensor.window':mk('on'),'fan.test':mk('off'),'sensor.vent':mk('unknown',{unit_of_measurement:'°C'}),'sensor.co2':mk('500',{unit_of_measurement:'ppm'}),'sensor.solar':mk('1.5',{unit_of_measurement:'kW'}),'sensor.grid':mk('-150',{unit_of_measurement:'W'}),'sensor.house':mk('350',{unit_of_measurement:'kWh'}),'sensor.price':mk('35',{unit_of_measurement:'ct/kWh'}),'weather.home':mk('sunny',{temperature:68,temperature_unit:'°F'}),'sun.sun':mk('above_horizon',{elevation:32}),'light.light':mk('on'),'sensor.secret':mk('secret')};
+const hass={user:{is_admin:true},config:{unit_system:{temperature:'°C'}},states};
+test('small HA client-clock skew does not briefly hide received live temperature',()=>{const t=Date.now(),state=hass.states['sensor.temp'];const small={...hass,states:{...hass.states,'sensor.temp':{...state,last_updated:new Date(t+2000).toISOString()}}};assert.equal(collectHASnapshot(small,m,extras).live.temps.one,20);const future={...small,states:{...small.states,'sensor.temp':{...state,last_updated:new Date(t+60000).toISOString()}}};assert.equal(collectHASnapshot(future,m,extras).live.temps.one,null);});
+test('live explicitly bound, normalized and offline values remain unknown',()=>{const q=collectHASnapshot(hass,m,extras);
+ assert.ok(Math.abs(q.live.outside-7)<1e-10);assert.equal(q.live.temps.one,20);assert.equal(q.live.temps.missing,null);assert.equal(q.live.thermostats.one,21);assert.equal(q.live.targets.one,22);assert.equal(q.live.humidity.one,null);assert.equal(q.live.components.window.open,true);assert.equal(q.live.components.vent.status,'invalid');assert.equal(q.co2.one,500);assert.deepEqual(q.energy,{solarW:1500,gridW:-150,batteryW:null,houseW:null,priceEurKWh:0.35});assert.deepEqual(q.weather,{condition:'sunny',temperature:20,sunElevation:32});assert.deepEqual(q.devices,[{id:'light.light',room:'one',kind:'light',label:'Lamp',state:'on'},{id:'climate.test',room:'one',kind:'climate',label:'Thermostat',state:'heat'}]);assert.equal(JSON.stringify(q).includes('secret'),false);
+ const offline=collectHASnapshot({...hass,connected:false},m,extras);assert.equal(offline.live.temps.one,null);assert.equal(offline.live.components.window.status,'invalid');assert.equal(offline.devices[0].state,null);
+});
+test('history bounded, exact allowlisted websocket args and no current backfill',async()=>{
+ const end=Date.UTC(2026,1,1,12),start=end-4*60000;let request;
+ const response={'sensor.temp':[{s:'68',a:{unit_of_measurement:'°F'},lu:(start+60000)/1000},{s:'unknown',lu:(start+120000)/1000},{s:'99',lu:(end+60000)/1000}],'sensor.outside':[{state:'2',attributes:{unit_of_measurement:'°C'},last_updated:new Date(start-60000).toISOString()}],'binary_sensor.window':[{s:'on',lc:start/1000},{s:'off',lu:(start+180000)/1000}],'sensor.grid':[{s:'2',a:{unit_of_measurement:'kW'},lu:start/1000}],'climate.test':[{s:'heat',a:{temperature:19,current_temperature:18,unit_of_measurement:'°C'},lu:start/1000},{s:'heat',a:{temperature:23,current_temperature:22},lu:(start+180000)/1000},{s:'heat',a:{temperature:24},lu:end/1000}],'sensor.secret':[{s:'999',lu:start/1000}]};
+ const h=await requestHAHistory({...hass,callWS:async q=>(request=q,response)},m,extras,{start,end,now:end});
+ assert.equal(request.type,'history/history_during_period');assert.equal(request.include_start_time_state,true);assert.equal(request.significant_changes_only,false);assert.equal(request.minimal_response,false);assert.equal(request.no_attributes,false);assert.ok(!request.entity_ids.includes('person.secret'));assert.ok(!request.entity_ids.includes('sensor.secret'));
+ assert.equal(h.frames.length,5);assert.deepEqual(h.frames.map(q=>q.live.temps.one),[null,20,null,null,null]);assert.deepEqual(h.frames.map(q=>q.live.outside),[2,2,2,2,2]);assert.equal(h.frames[0].live.thermostats.one,18);assert.equal(h.frames[3].live.thermostats.one,22);assert.equal(h.frames[3].live.targets.one,23);assert.equal(h.frames[4].live.thermostats.one,null);assert.equal(h.frames[4].live.targets.one,24);assert.equal(h.frames[4].live.components.window.open,false);assert.equal(h.frames[0].energy.gridW,2000);assert.equal(h.frames[4].weather.condition,null);const events=h.frames.flatMap(q=>q.events);assert.ok(events.some(e=>/geschlossen|Geschlossen/.test(e.label)&&e.at===start+180000));assert.ok(events.some(e=>e.severity==='error'&&e.at===start+120000));assert.ok(events.every(e=>e.at<=end));
+});
+test('no recorded data, unavailable connection, future data and insufficient permissions',async()=>{
+ assert.throws(()=>collectHASnapshot({user:{is_admin:false}},m),/administrator/);
+ await assert.rejects(requestHAHistory({user:{is_admin:false}},m),/administrator/);
+ assert.deepEqual((await requestHAHistory({...hass,callWS:async()=>({})},m)).frames,[]);
+ assert.deepEqual((await requestHAHistory({...hass,callWS:async()=>{throw Error('must not call')},connected:false},m)).frames,[]);
+ const end=Date.now();assert.deepEqual((await requestHAHistory({...hass,callWS:async()=>({'sensor.temp':[{s:'30',a:{unit_of_measurement:'°C'},lu:(end+5000)/1000}]})},m,{}, {end,now:end})).frames,[]);
+ const h=await requestHAHistory({...hass,callWS:async()=>({'sensor.temp':[{s:'20',a:{unit_of_measurement:'°C'},lu:(end-86400000)/1000}]})},m,{}, {end,now:end,start:end-3*86400000});
+ assert.equal(h.frames.length,1441);assert.equal(h.frames[0].at,end-86400000);
+});
+
+test('mapped cumulative energy counters normalize Wh/kWh/MWh; no unsupported units or state classes',async()=>{
+ const bindings={energyCounters:{houseKWh:'sensor.house',gridImportKWh:'sensor.grid',solarKWh:'sensor.solar'}};
+ const actual={...hass,states:{...states,'sensor.grid':mk('1250000',{unit_of_measurement:'Wh',state_class:'total_increasing'}),'sensor.solar':mk('1.5',{unit_of_measurement:'MWh',state_class:'total'})}};
+ const q=collectHASnapshot(actual,m,bindings);
+ assert.deepEqual(q.energyCounters,{solarKWh:{entity:'sensor.solar',value:1500},houseKWh:{entity:'sensor.house',value:350},gridImportKWh:{entity:'sensor.grid',value:1250}});
+ assert.equal(collectHASnapshot({...actual,connected:false},m,bindings).energyCounters.houseKWh.value,null);
+ assert.equal(collectHASnapshot(hass,m,bindings).energyCounters.solarKWh.value,null);
+ assert.throws(()=>collectHASnapshot(actual,m,{energyCounters:{houseKWh:'sensor.house',solarKWh:'sensor.house'}}),/assigned twice/);
+ const end=Date.UTC(2026,1,1,12),start=end-60000;
+ const h=await requestHAHistory({...actual,callWS:async req=>{assert.ok(req.entity_ids.includes('sensor.house'));return {'sensor.house':[{s:'350',a:{unit_of_measurement:'kWh'},lu:start/1000},{s:'350.1',a:{unit_of_measurement:'kWh'},lu:end/1000}]};}},m,bindings,{start,end,now:end});
+ assert.deepEqual(h.frames.map(f=>f.energyCounters.houseKWh.value),[350,350.1]);
+});
+
+test('consumer mappings are bounded and explicitly read-only, one sensor per device; history includes consumers',async()=>{
+ const bindings={consumers:[{id:'fridge',room:'one',label:'Kühlgerät',power:'sensor.solar',counter:'sensor.house'},{id:'missing',room:'one',label:'Ausfall',power:'sensor.absent'}]};
+ const q=collectHASnapshot(hass,m,bindings),rows=q.energyConsumers;
+ assert.equal(rows[0].powerW,1500);assert.equal(rows[0].counter.value,350);assert.equal(rows[1].powerW,null);
+ assert.throws(()=>collectHASnapshot(hass,m,{consumers:[...bindings.consumers,{id:'dup',room:'one',power:'sensor.solar'}]}),/assigned twice/);
+ assert.throws(()=>collectHASnapshot(hass,m,{consumers:[{id:'foreign',room:'foreign',power:'sensor.solar'}]}),/Invalid consumer/);
+ const end=Date.UTC(2026,1,1,12),start=end-60000;
+ const h=await requestHAHistory({...hass,callWS:async req=>{assert.ok(req.entity_ids.includes('sensor.house'));assert.ok(req.entity_ids.includes('sensor.solar'));assert.ok(!req.entity_ids.includes('sensor.secret'));return {'sensor.house':[{s:'350',a:{unit_of_measurement:'kWh'},lu:start/1000},{s:'350.1',a:{unit_of_measurement:'kWh'},lu:end/1000}]};}},m,bindings,{start,end,now:end});
+ assert.deepEqual(h.frames.map(f=>f.energyConsumers[0].counter.value),[350,350.1]);assert.equal(h.frames[0].energyConsumers[0].powerW,null);
+});
+
+test('explicit physical marker bindings are read-only, unbound/invalid distinguished and geometry checked',async()=>{
+ const model={...m,rooms:[{id:'one',h:2.5,rects:[[1,1,4,2],[1,3,2,2]]}]};
+ const mkMarker=(id,kind,entity,positionCm=[100,300,120])=>({id,room:'one',kind,label:id,entity,positionCm});
+ const extra={markers:[mkMarker('light','light','light.light'),mkMarker('unbound','sensor',''),mkMarker('outside','sensor','sensor.temp',[300,300,120]),mkMarker('bad','sensor','sensor.absent')]};
+ const q=collectHASnapshot(hass,model,extra);
+ assert.equal(q.markers.length,4);assert.deepEqual(q.markers.map(x=>[x.status,x.placementValid]),[['valid',true],['unbound',true],['valid',false],['invalid',true]]);
+ const end=Date.UTC(2026,1,1,12),start=end-60000;
+ const h=await requestHAHistory({...hass,callWS:async req=>{assert.ok(req.entity_ids.includes('light.light'));assert.ok(!req.entity_ids.includes('sensor.secret'));return {'light.light':[{s:'off',lu:start/1000},{s:'on',lu:end/1000,a:{brightness:128}}]};}},model,extra,{start,end,now:end});
+ assert.equal(h.frames[0].markers[0].reading,'Aus');assert.match(h.frames[1].markers[0].reading,/50 %/);
+});
+
+test('physical cover position is explicit and never guessed from state',()=>{
+ const model={...m,rooms:[{id:'one',h:2.5,rects:[[0,0,4,3]]}],components:[{id:'win',room:'one',wall:'north',type:'window',offset:.2,width:1,sill:1,height:1.1,groupId:'g'},{id:'door',room:'one',wall:'north',type:'balcony',offset:1.2,width:1,sill:0,height:2.1,groupId:'g'}]};
+ const marker={id:'shade',room:'one',kind:'cover',label:'Neutral',positionCm:[100,100,210],entity:'cover.test',coverOpenings:['win','door']};
+ const bindings={markers:[marker]};
+ const read=(state,p)=>collectHASnapshot({...hass,states:{...states,'cover.test':mk(state,p==null?{}:{current_position:p})}},model,bindings).markers[0];
+ assert.equal(read('open',35).coverPosition,35);assert.equal(read('closed',0).coverPosition,0);assert.equal(read('open',100).coverPosition,100);
+ for(const [state,p] of [['open',0],['closed',99],['open',null],['open',101],['unavailable',35]]){const q=read(state,p);assert.equal(q.status,'invalid');assert.equal(q.coverPosition,null);}
+ const unbound=collectHASnapshot(hass,model,{markers:[{...marker,entity:''}]}).markers[0];assert.equal(unbound.status,'unbound');assert.equal(unbound.coverPosition,null);
+});
+
+test('per-radiator measured temperatures, valve and flow are explicitly mapped and replayed',async()=>{
+ const model={...m,components:[...m.components,{id:'rad',room:'one',type:'radiator'}]};
+ const bindings={radiators:{rad:{climate:'climate.test',temperature:'sensor.temp',supply:'sensor.vent',return:'sensor.outside',valvePosition:'sensor.grid',flowRate:'sensor.solar'}}};
+ const st={...states,'sensor.vent':mk('55',{unit_of_measurement:'°C'}),'sensor.outside':mk('45',{unit_of_measurement:'°C'}),'sensor.grid':mk('50',{unit_of_measurement:'%'}),'sensor.solar':mk('1.2',{unit_of_measurement:'l/min'})};
+ const q=collectHASnapshot({...hass,states:st},model,bindings).radiators.rad;
+ assert.equal(q.supply.value,55);assert.equal(q.return.value,45);assert.equal(q.flowRate.value,72);assert.equal(q.valvePosition.value,50);assert.equal(q.temperature.value,20);assert.equal(q.climate.currentTempC,21);
+ const offline=collectHASnapshot({...hass,states:st,connected:false},model,bindings).radiators.rad;assert.equal(offline.flowRate.value,null);assert.equal(offline.supply.status,'invalid');
+ assert.throws(()=>collectHASnapshot(hass,model,{radiators:{window:{supply:'sensor.vent'}}}),/Heizkörper/);
+ const end=Date.UTC(2026,1,1,12),start=end-60000;
+ const h=await requestHAHistory({...hass,states:st,callWS:async req=>{assert.ok(req.entity_ids.includes('sensor.vent'));assert.ok(req.entity_ids.includes('sensor.solar'));assert.ok(!req.entity_ids.includes('sensor.secret'));return {'sensor.vent':[{s:'55',a:{unit_of_measurement:'°C'},lu:start/1000}],'sensor.solar':[{s:'72',a:{unit_of_measurement:'l/h'},lu:end/1000}]};}},model,bindings,{start,end,now:end});
+ assert.equal(h.frames[0].radiators.rad.supply.value,55);assert.equal(h.frames[0].radiators.rad.flowRate.value,null);assert.equal(h.frames[1].radiators.rad.flowRate.value,72);
+});
+
+
+test('an arbitrary explicitly mapped numeric sensor retains its unit in live and historical data',async()=>{
+ const zuordnung={devices:[{entity:'sensor.grid',room:'one',kind:'sensor',label:'Neutraler Messwert'}]},live=collectHASnapshot(hass,m,zuordnung);assert.deepEqual(live.devices.find(d=>d.id==='sensor.grid'),{id:'sensor.grid',room:'one',kind:'sensor',label:'Neutraler Messwert',state:'-150',unit:'W'});
+ const start=Date.UTC(2026,1,1,12),end=start+60000,archiv=await requestHAHistory({...hass,callWS:async()=>({'sensor.grid':[{s:'0',a:{unit_of_measurement:'W'},lu:start/1000},{s:'unavailable',lu:end/1000}]})},m,zuordnung,{start,end,now:end});assert.equal(archiv.frames[0].devices.find(d=>d.id==='sensor.grid').state,'0');assert.equal(archiv.frames[0].devices.find(d=>d.id==='sensor.grid').unit,'W');assert.equal(archiv.frames[1].devices.find(d=>d.id==='sensor.grid').state,null);
+});
+
+test('exact recorder contact transitions between five-minute samples survive replay and do not synthesize temperature',async()=>{
+ const end=Date.UTC(2026,1,1,12),start=end-300000;
+ const thermal={rooms:[{id:'one',name:'Neutraler Raum',sensor:'sensor.temp'}],components:[{id:'window',room:'one',type:'window',name:'Neutrales Fenster',contactSensor:'binary_sensor.window'}]};
+ const response={'sensor.temp':[{s:'20',a:{unit_of_measurement:'°C'},lu:start/1000},{s:'22',a:{unit_of_measurement:'°C'},lu:(start+120000)/1000}],
+ 'binary_sensor.window':[{s:'off',lu:start/1000},{s:'on',lu:(start+30000)/1000},{s:'unavailable',lu:(start+60000)/1000},{s:'off',lu:(start+90000)/1000}]};
+ const raw=await requestHAHistory({...hass,callWS:async()=>response},thermal,{}, {start,end,now:end,stepMs:300000});
+ const h=historyForModel(normalizeHistory(raw,{now:end}),thermal);assert.equal(h.frames.length,2);
+ const events=h.frames[1].events.filter(e=>e.kontakt);assert.equal(events.length,3);assert.ok(events.every(e=>e.label.includes('Neutraler Raum')&&e.label.includes('Neutrales Fenster')));
+ assert.equal(sampleAt(h,start+29999).live.components.window.open,false);
+ assert.equal(sampleAt(h,start+30000).live.components.window.open,true);
+ assert.equal(sampleAt(h,start+60000).live.components.window.open,null);assert.equal(sampleAt(h,start+60000).live.components.window.status,'invalid');
+ assert.equal(sampleAt(h,start+90000).live.components.window.open,false);assert.equal(sampleAt(h,start+200000).live.temps.one,20);assert.equal(sampleAt(h,start+200000).at,start);
+ assert.equal(sampleAt(h,end).live.temps.one,22);assert.equal(h.frames[0].live.components.window.open,false);
+ const wrong=structuredClone(h);wrong.frames[1].events.find(e=>e.kontakt).kontakt.componentId='foreign';assert.throws(()=>historyForModel(wrong,thermal),/Öffnungskontakt/);
+});
+test('marker contact polarity is independent in current values and recorder history',async()=>{
+ const model={...m,rooms:[{id:'one',h:2.5,rects:[[0,0,4,3]]}],components:[]},entity='binary_sensor.demo_window',marker={id:'door',room:'one',kind:'door',label:'Neutral',positionCm:[100,100,120],entity};const profile={markers:[marker],contactPolarities:{'marker|door|entity':{entitaet:entity,invertiert:true}}};
+ const current=collectHASnapshot({...hass,states:{[entity]:{state:'off'}}},model,profile);assert.equal(current.markers[0].reading,'Offen');assert.equal(current.devices[0].state,'on');const end=Date.now(),start=end-60000;
+ const history=await requestHAHistory({...hass,callWS:async()=>({[entity]:[{s:'off',lu:start},{s:'on',lu:end}]})},model,profile,{start,end,now:end});assert.equal(history.frames[0].markers[0].reading,'Offen');assert.equal(history.frames.at(-1).markers[0].reading,'Geschlossen');assert.match(history.frames.at(-1).events[0].label,/Geschlossen/);
+});

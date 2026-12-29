@@ -1,0 +1,231 @@
+"""Focused HA lifecycle test with documented frontend API mocked, no live HA required."""
+import asyncio
+import importlib.util
+import json
+from pathlib import Path
+import sys
+from types import ModuleType, SimpleNamespace
+
+SRC = Path(__file__).resolve().parents[2] / "custom_components" / "thermobuilder"
+MANIFEST = json.loads((SRC / "manifest.json").read_text(encoding="utf-8"))
+assert MANIFEST["single_config_entry"] is True
+assert {"frontend", "http"}.issubset(MANIFEST["dependencies"])
+
+# Mock the external APIs at their real import paths. HA stores extra module URLs
+# in a set, and remove_extra_js_url requires the URL to be present.
+def module(name, **attrs):
+    result = ModuleType(name)
+    result.__dict__.update(attrs)
+    sys.modules[name] = result
+    parent, _, child = name.rpartition(".")
+    if parent:
+        if parent not in sys.modules:
+            module(parent, __path__=[])
+        setattr(sys.modules[parent], child, result)
+    return result
+
+calls = []
+registered = set()
+panels = {}
+version = MANIFEST["version"]
+fail_unload = False
+fail_panel = False
+
+def add_extra(hass, url, es5=False):
+    assert not es5
+    registered.add(url)
+    calls.append(("add", url))
+
+def remove_extra(hass, url, es5=False):
+    assert not es5
+    registered.remove(url)
+    calls.append(("remove", url))
+
+async def register_panel(hass, **options):
+    if fail_panel:
+        raise RuntimeError("synthetic setup failure")
+    key = options["frontend_url_path"]
+    assert key not in panels
+    panels[key] = options
+    calls.append(("panel", options["module_url"]))
+
+def remove_panel(hass, key):
+    panels.pop(key)
+    calls.append(("unpanel", key))
+
+async def integration(hass, domain):
+    assert domain == "thermobuilder"
+    return SimpleNamespace(manifest={"version": version})
+
+class Store:
+    data = {}
+    writes = 0
+    def __init__(self, hass, version, key, *, private):
+        assert private is True
+        self.key = key
+    async def async_load(self):
+        return self.data.get(self.key)
+    async def async_save(self, value):
+        Store.writes += 1
+        self.data[self.key] = value
+
+class Coordinator:
+    def __init__(self, *args, **kwargs):
+        assert kwargs.get("always_update") is False
+    async def async_config_entry_first_refresh(self):
+        calls.append(("refresh",))
+    async def async_request_refresh(self):
+        calls.append(("refresh",))
+
+async def static_paths(paths):
+    assert len(paths) == 1
+    assert paths[0][0] == "/thermobuilder-assets"
+    assert paths[0][2] is False
+    calls.append(("static",))
+
+async def forward(entry, platforms):
+    calls.append(("forward", entry.entry_id))
+
+async def unload(entry, platforms):
+    calls.append(("unload", entry.entry_id))
+    return not fail_unload
+
+module("probatio", Required=lambda key: key)
+module("homeassistant.components.frontend", add_extra_js_url=add_extra,
+       remove_extra_js_url=remove_extra, async_remove_panel=remove_panel)
+module("homeassistant.components.panel_custom", async_register_panel=register_panel)
+module("homeassistant.components.websocket_api", require_admin=lambda f: f,
+       websocket_command=lambda schema: lambda f: f, async_response=lambda f: f,
+       async_register_command=lambda hass, fn: calls.append(("ws", fn.__name__)))
+module("homeassistant.components.http", StaticPathConfig=lambda *args: args)
+module("homeassistant.config_entries", ConfigEntry=SimpleNamespace)
+module("homeassistant.const", Platform=SimpleNamespace(SENSOR="sensor"))
+module("homeassistant.core", HomeAssistant=SimpleNamespace)
+module("homeassistant.helpers.config_validation", config_entry_only_config_schema=lambda domain: {})
+module("homeassistant.helpers.storage", Store=Store)
+module("homeassistant.helpers.update_coordinator", DataUpdateCoordinator=Coordinator)
+module("homeassistant.loader", async_get_integration=integration)
+
+spec = importlib.util.spec_from_file_location(
+    "thermobuilder_fixture", SRC / "__init__.py",
+    submodule_search_locations=[str(SRC)],
+)
+mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
+spec.loader.exec_module(mod)
+
+async def main():
+    global fail_unload, version, fail_panel
+    hass = SimpleNamespace(
+        data={},
+        http=SimpleNamespace(async_register_static_paths=static_paths),
+        config_entries=SimpleNamespace(async_forward_entry_setups=forward, async_unload_platforms=unload),
+    )
+    entry = SimpleNamespace(entry_id="fixture")
+    assert await mod.async_setup(hass, {})
+    assert not registered
+    assert await mod.async_setup_entry(hass, entry)
+    card_url = "/thermobuilder-assets/native-card.js?v=" + version
+    panel_url = "/thermobuilder-assets/panel.js?v=" + version
+    assert registered == {card_url}
+    assert panels[mod.DOMAIN]["module_url"] == panel_url
+    assert panels[mod.DOMAIN]["require_admin"] is True
+    assert mod.get_runtime(hass) is entry.runtime_data
+    # Profile store is separate, scoped and only written on explicit save.
+    rt = entry.runtime_data
+    rt.model = {"name":"Fixture", "rooms":[{"id":"one"}]}
+    rt.revision = 7
+    class Connection:
+        def send_result(self, mid, result):
+            self.result, self.error = result, None
+        def send_error(self, mid, code, message):
+            self.result, self.error = None, code
+    conn = Connection()
+    await mod.ws_studio_get(hass, conn, {"id": 1})
+    assert conn.result == {"model_revision":7, "profile_revision":0, "bindings":None}
+    assert not Store.data
+    payload = {"id":2,"model_revision":7,"profile_revision":0,"bindings":{"consumers":[{"id":"load","room":"one","label":"Neutral","power":"sensor.w"}]}}
+    await mod.ws_studio_save(hass, conn, payload)
+    assert conn.result["profile_revision"] == 1
+    assert list(Store.data) == ["thermobuilder.fixture.studio"]
+    writes_before=Store.writes
+    for _ in range(50):
+        await mod.ws_studio_save(hass, conn, {**payload,"profile_revision":1})
+        assert conn.result["unchanged"] is True and conn.result["profile_revision"]==1
+    assert rt.studio_profiles[mod.project_scope(rt.model)]["revision"]==1 and Store.writes==writes_before
+    print("PASS unchanged profile requests keep revision and store content unchanged")
+    await mod.ws_studio_save(hass, conn, payload)
+    assert conn.error == "conflict"
+    await mod.ws_studio_save(hass, conn, {**payload,"model_revision":6,"profile_revision":1})
+    assert conn.error == "conflict"
+    await mod.ws_studio_save(hass, conn, {**payload,"profile_revision":1,"bindings":{"consumers":[{"id":"load","room":"foreign","power":"sensor.w"}]}})
+    assert conn.error == "invalid_bindings"
+    rt.model["rooms"][0]["h"] = 2.9
+    await mod.ws_studio_get(hass, conn, {"id":3})
+    assert conn.result["bindings"]["consumers"][0]["power"] == "sensor.w"
+    # Use a valid thermal model for actual revision-safe metadata editing and profile migration.
+    async def executor(fn, *args):
+        return fn(*args)
+    hass.async_add_executor_job = executor
+    rt.model.update(version=1, outside=-10, currentOutside=5, flow=55, **{'return':45}, outsideSensor='', components=[])
+    rt.model['rooms'][0].update(name='Neutral', rects=[[0,0,4,3]], temp=20, actual=20, air=.5, ceilU=1.25,ceilT=15,floorU=2.5,floorT=20,walls={},confirmed=False,sensor='',thermostat='')
+    rt.model['geometryImportIssues']=[{'id':'review-one','severity':'warning','message':'Neutrale Prüfung','room':'one'}]
+    old_scope=mod.project_scope(rt.model)
+    await mod.ws_model_metadata(hass,conn,{'id':9,'revision':7,'patch':{'op':'rename','value':'Neuer Name'}})
+    assert conn.error is None, conn.error
+    assert rt.revision==8 and rt.model['name']=='Neuer Name' and old_scope not in rt.studio_profiles
+    assert rt.studio_profiles[mod.project_scope(rt.model)]['bindings']['consumers'][0]['power']=='sensor.w'
+    await mod.ws_studio_get(hass,conn,{'id':10})
+    assert conn.result['model_revision']==8 and conn.result['profile_revision']==1
+    await mod.ws_model_metadata(hass,conn,{'id':11,'revision':7,'patch':{'op':'rename','value':'Konflikt'}})
+    assert conn.error=='conflict' and rt.model['name']=='Neuer Name'
+    await mod.ws_model_metadata(hass,conn,{'id':12,'revision':8,'patch':{'op':'review_import','value':'review-one'}})
+    assert conn.error is None and rt.revision==9 and rt.model['geometryImportIssues'][0]['severity']=='info'
+    assert 'Neutrale Prüfung' in rt.model['geometryImportIssues'][0]['message']
+    rt.model = {"name":"Other", "rooms":[{"id":"other"}]}
+    await mod.ws_studio_get(hass, conn, {"id":4})
+    assert conn.result["bindings"] is None
+    before = len(calls)
+    assert await mod.async_setup_entry(hass, entry)
+    assert len(calls) == before  # same entry cannot register twice
+    fail_unload = True
+    assert not await mod.async_unload_entry(hass, entry)
+    assert registered == {card_url}
+    assert panels and mod.get_runtime(hass) is entry.runtime_data
+    fail_unload = False
+    version = "9.8.7"
+    assert await mod.async_unload_entry(hass, entry)
+    assert not registered and not panels and mod.get_runtime(hass) is None
+    assert calls.count(("remove", card_url)) == 1  # remove the previously registered URL
+    before = len(calls)
+    assert await mod.async_unload_entry(hass, entry)
+    assert len(calls) == before  # repeat unload cannot remove an absent URL
+    assert await mod.async_setup_entry(hass, entry)
+    new_url = "/thermobuilder-assets/native-card.js?v=9.8.7"
+    assert registered == {new_url}
+    assert entry.runtime_data.model['name'] == 'Neuer Name'
+    assert entry.runtime_data.model['geometryImportIssues'][0]['severity'] == 'info'
+    await mod.ws_studio_get(hass, conn, {"id":5})
+    assert conn.result["profile_revision"] == 1
+    assert conn.result["bindings"]["consumers"][0]["label"] == "Neutral"
+    assert panels[mod.DOMAIN]["module_url"] == "/thermobuilder-assets/panel.js?v=9.8.7"
+    assert await mod.async_unload_entry(hass, entry)
+    assert calls.count(("add", new_url)) == calls.count(("remove", new_url)) == 1
+    assert calls.count(("static",)) == 1
+    fail_panel = True
+    try:
+        await mod.async_setup_entry(hass, entry)
+    except RuntimeError as err:
+        assert str(err) == "synthetic setup failure"
+    else:
+        raise AssertionError("Expected failed panel setup")
+    assert not registered  # do not register JS until the entry setup succeeds
+    fail_panel = False
+    assert await mod.async_setup_entry(hass, entry)
+    assert registered == {new_url}
+    assert await mod.async_unload_entry(hass, entry)
+    assert not registered and not panels
+    assert {call[1] for call in calls if call[0] == "ws"} == {"ws_get", "ws_save", "ws_studio_get", "ws_studio_save", "ws_model_metadata", "ws_frontend_version"}
+    print("PASS HA frontend: automatic native card registration from manifest; idempotent entry setup/unload, failed unload, exact URL cleanup, upgraded version, retry after failed setup, once-per-HA-run static assets; admin panel preserved.")
+
+asyncio.run(main())

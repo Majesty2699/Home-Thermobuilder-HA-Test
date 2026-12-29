@@ -44,6 +44,7 @@ class Runtime:
         self.coordinator = DataUpdateCoordinator(
             hass, _LOGGER, config_entry=entry, name=DOMAIN,
             update_method=self.update, update_interval=timedelta(seconds=30),
+            always_update=False,  # Equal calculated snapshots do not notify HA entities.
         )
 
     async def update(self):
@@ -176,6 +177,10 @@ async def ws_save(hass, connection, msg):
         if msg["revision"] != runtime.revision:
             connection.send_error(msg["id"], "conflict", "Modell wurde in anderem Fenster gespeichert. JSON sichern, Panel neu laden.")
             return
+        # Revision is still validated first: a stale tab never gets success.
+        if runtime.model is not None and model == runtime.model:
+            connection.send_result(msg["id"], {"revision": runtime.revision, "unchanged": True})
+            return
         if runtime.model is not None:
             try:
                 await hass.async_add_executor_job(assert_room_review_locks, model, runtime.model)
@@ -210,6 +215,9 @@ async def ws_model_metadata(hass, connection, msg):
             model = patch_model_metadata(runtime.model, msg['patch'])
             model = await hass.async_add_executor_job(validate, model)
             await hass.async_add_executor_job(assert_room_review_locks, model, runtime.model)
+            if model == runtime.model:
+                connection.send_result(msg['id'], {'model': runtime.model, 'revision': runtime.revision, 'unchanged': True})
+                return
             old_scope, new_scope = project_scope(runtime.model), project_scope(model)
             previous = runtime.studio_profiles.get(old_scope)
             target = runtime.studio_profiles.get(new_scope)
@@ -288,6 +296,10 @@ async def ws_studio_save(hass, connection, msg):
             bindings = validate_bindings(msg["bindings"], runtime.model)
         except (ValueError, TypeError, KeyError) as error:
             connection.send_error(msg["id"], "invalid_bindings", str(error))
+            return
+        if previous is not None and previous["bindings"] == bindings:
+            connection.send_result(msg["id"], {"model_revision": runtime.revision,
+                                                "profile_revision": current_revision, "bindings": bindings, "unchanged": True})
             return
         revision = current_revision + 1
         updated = {**runtime.studio_profiles, scope: {"revision": revision, "bindings": bindings}}

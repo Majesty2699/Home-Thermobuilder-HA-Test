@@ -1,16 +1,29 @@
+# Personal model data never belongs in the code repository.
+*.json
+!package.json
+!package-lock.json
 data/
 projects/
 backup/
-backups/
-*.env
-*.pem
-*.key
-*.pfx
 *.xlsx
 *.csv
-*.log
 *.zip
-*.pyc
-__pycache__/
+*.png
+*.pdf
+*.log
+*.env
+node_modules/
+Thumbs.db
+Desktop.ini
+
+# Generated private Home Assistant export and backups
 thermoplan-card.js
+*.bundle
 ThermoPlan_Projekt*
+
+# HA integration metadata, not personal project data
+!custom_components/thermobuilder/manifest.json
+!custom_components/thermobuilder/translations/de.json
+!custom_components/thermobuilder/translations/en.json
+__pycache__/
+*.pyc

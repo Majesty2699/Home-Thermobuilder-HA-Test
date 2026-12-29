@@ -1,0 +1,32 @@
+import {spawn} from 'node:child_process';
+import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
+const profile=await fs.mkdtemp(path.join(os.tmpdir(),'thermobuilder-wall-distribution-')),chrome=process.env.CHROME_BIN||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',child=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
+let ws;
+try{
+ let file='';for(let i=0;i<100;i++){try{file=await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8');break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(file,'Chrome DevTools port ready');
+ const port=file.split(/\r?\n/)[0],tabs=await fetch('http://127.0.0.1:'+port+'/json').then(r=>r.json());ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true})});
+ let num=0;const waiting=new Map();ws.addEventListener('message',e=>{const a=JSON.parse(e.data),p=waiting.get(a.id);if(p){waiting.delete(a.id);a.error?p[1](Error(a.error.message)):p[0](a.result)}});
+ const send=(method,params={})=>new Promise((ok,no)=>{const id=++num;waiting.set(id,[ok,no]);ws.send(JSON.stringify({id,method,params}));});
+ const run=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
+ const pause=ms=>new Promise(r=>setTimeout(r,ms));
+ await send('Emulation.setDeviceMetricsOverride',{width:1200,height:900,deviceScaleFactor:1,mobile:false});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});await send('Page.navigate',{url:pathToFileURL(path.resolve('index.html')).href});
+ for(let i=0;i<40;i++){if(await run('!!document.querySelector("#iso svg, #iso [data-room]")'))break;await pause(100);}
+ const model=JSON.parse(await run('JSON.stringify(Core.initial())'));model.rooms[0].rects=[[0,0,10,4]];model.rooms[0].h=2.8;
+ const part=(id,type,offset,width,sill,height)=>({id,room:'demo',wall:'n0',type,offset,width,sill,height,u:1.3,qn:type==='radiator'?1000:0,n:1.3,confirmed:true});
+ model.components=[part('win-a','window',.5,2,.8,1.3),part('rad-a','radiator',.9,1.2,.1,.6),part('win-b','window',5,2,.8,1.3),part('rad-b','radiator',5.4,1.2,.1,.6)];
+ await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(model))+')');await send('Page.reload');
+ for(let i=0;i<80;i++){if(await run('!!document.querySelector("#plan [data-comp=win-a]")'))break;await pause(100);}
+ await run('document.querySelector("#plan [data-comp=win-a]").dispatchEvent(new MouseEvent("click",{bubbles:true}))');
+ assert.ok(await run('!!document.getElementById("distribution-equal")&&!!document.getElementById("centercomp")'));
+ const read=()=>run('JSON.parse(localStorage.getItem("thermoplan-project-v1"))'),offsets=async()=> (await read()).components.map(c=>c.offset);
+ const old=await offsets();assert.deepEqual(old,[.5,.9,5,5.4]);
+ await run('document.getElementById("distribution-equal").click()');assert.deepEqual(await offsets(),[2,2.4,6,6.4]);
+ await run('document.getElementById("undo").click()');assert.deepEqual(await offsets(),old);
+ await run('document.getElementById("distribution-margin").value="100";document.getElementById("distribution-symmetric").click()');assert.deepEqual(await offsets(),[1,1.4,7,7.4]);
+ await run('document.getElementById("undo").click()');assert.deepEqual(await offsets(),old);
+ await run('document.getElementById("opening-spacing-gap").value="79";document.getElementById("opening-spacing-apply").click()');assert.deepEqual(await offsets(),[2.605,.9,5.395,5.4]);await run('document.getElementById("undo").click()');assert.deepEqual(await offsets(),old);
+ // Existing center control still wired after our appended section.
+ await run('document.getElementById("centercomp").click()');
+ assert.match(await run('document.getElementById("status").textContent'),/Bauteilgruppe|zentriert|überlappen/);
+ console.log('PASS actual Chromium selected window inspector: distribution controls, fixed margin, atomic undo and existing handlers.');
+}finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-wall-distribution-"))await fs.rm(target,{recursive:true,force:true});}catch{}}

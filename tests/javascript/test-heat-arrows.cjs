@@ -1,0 +1,71 @@
+/* Neutral C23 regressions: physically directed, calculated heat-stream overlays. */
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const context=vm.createContext({});vm.runInContext(fs.readFileSync('core.js','utf8')+';globalThis.C=Core;',context);const C=context.C;
+const close=(a,b,tol=1e-6)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
+const room=(id,x,y,w,h,temp=20)=>({...C.freshRoom(id,x,y,w,h),id,temp,actual:temp,air:0,ceilU:0,floorU:0,confirmed:true});
+const model=(rs,components=[])=>({...C.initial(),rooms:rs,components}),deltas=a=>a.to.map((v,i)=>v-a.from[i]);
+let a=room('a',0,0,4,4,20),b=room('b',4,1,3,2,16),door={id:'door',room:'b',wall:'w0',type:'door',offset:.5,width:1,height:2,sill:0,u:2,confirmed:true};
+let m=model([a,b],[door]),result=C.calc(m);
+const sharedFrom=(arrows,room)=>arrows.filter(x=>x.room===room&&x.wall===(room==='a'?'e0':'w0')&&(x.component==='door'||Math.abs(x.q)===12));
+let streams=C.heatFlowArrows(m,result,{room:'a'}),shared=streams.filter(x=>x.room==='a'&&x.wall==='e0'&&x.component==='door');
+assert.equal(shared.length,1);close(shared[0].q,16);assert.ok(deltas(shared[0])[0]>0);assert.equal(streams.filter(x=>x.component==='door').length,1);
+let wall=streams.find(x=>x.room==='a'&&x.wall==='e0'&&Math.abs(x.q-12)<1e-8);assert.ok(wall);assert.ok(deltas(wall)[0]>0);
+streams=C.heatFlowArrows(m,result,{room:'b'});shared=streams.filter(x=>x.room==='b'&&x.wall==='w0');assert.equal(shared.length,2);assert.ok(shared.every(x=>x.q<0&&deltas(x)[0]>0));assert.equal(streams.filter(x=>x.component==='door').length,1);
+console.log('PASS shared partial wall and mirrored opening drawn once; signed gain/loss and physical arrow direction invariant under room selection.');
+
+a=room('warm',0,0,4,3,20);a.ceilU=1;a.ceilT=10;a.floorU=1;a.floorT=25;m=model([a]);m.outside=28;
+result=C.calc(m);streams=C.heatFlowArrows(m,result);const north=streams.find(x=>x.wall==='n0'),ceil=streams.find(x=>x.kind==='ceil'),floor=streams.find(x=>x.kind==='floor');
+assert.ok(north.q<0&&deltas(north)[1]>0);close(ceil.q,120);assert.ok(deltas(ceil)[2]>0);close(floor.q,-60);assert.ok(floor.from[2]<0&&floor.to[2]>0);assert.ok(ceil.qLabel.includes('120 W')&&floor.qLabel.includes('60 W'));
+assert.ok(!C.planSVG(m,result).body.includes('data-heat-arrow'));const plan=C.planSVG(m,result,{}, {arrows:true,heat:false}).body;
+assert.ok(plan.includes('data-heat-streams="modeled"'));assert.ok(plan.includes('data-heat-arrow="ceil"')&&plan.includes('data-heat-arrow="floor"'));assert.ok(plan.includes('keine Messung'));assert.ok(plan.includes('Decke +120 W'));assert.ok(plan.includes('Boden \u221260 W'));
+console.log('PASS outdoor gain, ceiling loss and floor gain; independent optional plan overlay and modeled W labels.');
+
+result=C.calc(m,'live',{temps:{warm:20},outside:null});streams=C.heatFlowArrows(m,result);assert.ok(streams.length>0&&streams.every(x=>['ceil','floor'].includes(x.kind)));
+result=C.calc(m,'live',{temps:{},outside:5});assert.equal(C.heatFlowArrows(m,result).length,0);
+result=C.calc(m);for(const pitch of [.06,.63,Math.PI/2])for(const yaw of [-.65,0,Math.PI/2]){
+ const iso=C.isoSVG(m,result,{}, {arrows:true,yaw,pitch}).body,match=iso.match(/data-heat-arrow="ceil"[^>]+data-screen-from="([^"]+)" data-screen-to="([^"]+)"/);
+ assert.ok(match);const from=match[1].split(',').map(Number),to=match[2].split(',').map(Number),a2=C.projectIso(m,yaw,pitch,ceil.from),b2=C.projectIso(m,yaw,pitch,ceil.to);
+ for(let i=0;i<2;i++){close(from[i],a2[i],.001);close(to[i],b2[i],.001);}
+ assert.ok(!iso.includes('NaN'));assert.ok(iso.includes('data-heat-streams="modeled"'));
+ const focused=C.isoSVG(m,result,{room:'warm',wall:'n0'},{arrows:true,yaw,pitch,focus:{room:'warm',wall:'n0'}}).body;
+ assert.ok(focused.includes('data-heat-wall="n0"'));assert.ok(!focused.includes('data-heat-arrow="ceil"'));assert.ok(!focused.includes('data-heat-wall="s0"'));
+}
+console.log('PASS unknown rows omitted, 3D projected arrows follow camera at elevation/oblique/zenith, focus excludes unrelated surfaces.');
+
+a=room('mixed',0,0,4,3,20);a.walls.n0={u:1,boundary:'outside',neighborT:20,patches:[{x:0,y:0,width:1,height:1,u:.5,name:'Patch'}]};
+const win={id:'window',room:'mixed',wall:'n0',type:'window',offset:1.3,width:1,height:1,sill:1,u:1.3,confirmed:true};m=model([a],[win]);m.outside=0;result=C.calc(m);
+streams=C.heatFlowArrows(m,result);const patch=streams.find(x=>x.detail==='n0-patch-0'),opening=streams.find(x=>x.component==='window'),residual=streams.find(x=>x.detail==='n0');
+assert.ok(patch&&opening&&residual);assert.ok(patch.anchor[0]<1&&patch.anchor[2]<1);assert.ok(opening.anchor[0]>1.3&&opening.anchor[0]<2.3&&opening.anchor[2]>1&&opening.anchor[2]<2);
+assert.ok(!(residual.anchor[0]>1.3&&residual.anchor[0]<2.3&&residual.anchor[2]>1&&residual.anchor[2]<2));close(patch.q,10);close(opening.q,26);
+const triangle={...room('diagonal',0,0,4,3),points:[[0,0],[4,0],[2,3]]};delete triangle.rects;m=model([triangle]);m.outside=0;streams=C.heatFlowArrows(m,C.calc(m));const diag=streams.find(x=>Math.abs(x.normal[0])>0.1&&Math.abs(x.normal[1])>0.1);
+assert.ok(diag&&diag.q>0);const v=deltas(diag);assert.ok(v[0]*diag.normal[0]+v[1]*diag.normal[1]>0);close(v[0]*diag.normal[1]-v[1]*diag.normal[0],0);
+console.log('PASS partial wall and opening anchor on the corresponding surface, diagonal wall arrow follows exact normal.');
+
+// A full facade opening has no residual wall, but the opening heat loss is nonzero.
+const facade=room('facade',0,0,4,3,20);facade.walls.n0={u:1.6,boundary:'outside',neighborT:20};
+const full={id:'full',room:facade.id,wall:'n0',type:'window',offset:0,width:4,height:facade.h,sill:0,u:0,ug:1.6,uf:3,psi:.04,confirmed:true};
+C.setWindowPanes(full,[{left:.1,bottom:.1,width:3.8,height:facade.h-.2}]);
+let front=model([facade],[full]);front.outside=0;let balance=C.calc(front),rows=balance.rooms[0].details;
+close(rows.find(d=>d.id==='n0').area,0);close(rows.find(d=>d.id==='n0').q,0);close(rows.find(d=>d.id==='full').q,C.uw(full)*4*facade.h*20);assert.ok(rows.find(d=>d.id==='full').q>0);
+const labels=(m,r,wall)=>[C.planSVG(m,r,{room:m.rooms[0].id}, {heat:true}).body,C.isoSVG(m,r,{room:m.rooms[0].id,wall},{heat:true,yaw:0,pitch:.1,focus:{room:m.rooms[0].id,wall}}).body].map(html=>html.match(new RegExp('data-thermal-wall-label="'+wall+'"[^>]*>([^<]+)<'))?.[1]);
+for(const label of labels(front,balance,'n0')){assert.equal(label,'Fenster '+C.fmt(rows.find(d=>d.id==='full').q,0)+' W');assert.ok(!label.includes('Wand'));}
+// Partial wall: each opening is deducted once and keeps its independent U.
+const partial={...full,id:'partial',width:1,height:1,sill:1,offset:.2,u:1.4};delete partial.panes;
+const door2={id:'door2',room:facade.id,wall:'n0',type:'door',offset:2,width:1,height:2,sill:0,u:2,confirmed:true};front=model([facade],[partial,door2]);front.outside=0;balance=C.calc(front);rows=balance.rooms[0].details;close(rows.find(d=>d.id==='n0').area,7);close(rows.find(d=>d.id==='n0').q,224);close(rows.find(d=>d.id==='partial').q,28);close(rows.find(d=>d.id==='door2').q,80);
+for(const label of labels(front,balance,'n0'))assert.equal(label,'Wand 224 W · Fenster 28 W · Tür 80 W');
+front.outside=25;balance=C.calc(front);for(const label of labels(front,balance,'n0'))assert.equal(label,'Wand -56 W · Fenster -7 W · Tür -20 W');
+front.geometryOnly=true;balance=C.calc(front);assert.deepEqual(labels(front,balance,'n0'),[undefined,undefined]);
+const narrow=room('narrow',0,0,.7,3,20),tinyDoor={id:'tiny',room:'narrow',wall:'n0',type:'door',offset:0,width:.7,height:2,sill:0,u:2,confirmed:true};narrow.walls.n0={u:1,boundary:'outside',neighborT:20};front=model([narrow],[tinyDoor]);front.outside=0;balance=C.calc(front);for(const label of labels(front,balance,'n0'))assert.equal(label,'Wand 7 W · Tür 56 W');
+// A door belonging to the other room is still labelled exactly once in the selected room balance.
+const aa=room('aa',0,0,4,4,20),bb=room('bb',4,1,3,2,16),sharedDoor={...door,room:'bb'};front=model([aa,bb],[sharedDoor]);balance=C.calc(front);const matching=labels(front,balance,'e0');for(const label of matching){assert.ok(label.includes('Tür 16 W'));assert.equal(label.split('Tür').length,2);}
+console.log('PASS full facade and partial wall with window and door: exact area deduction, effective detailed U, separate 2D/3D labels, negative heat gain and unreleased suppression.');
+
+const warmraum=room('warm_balance',0,0,2,2,24),kaltraum=room('cold_balance',2,0,2,2,20);
+for(const raum of [warmraum,kaltraum])for(const wand of C.geometry(raum).walls)raum.walls[wand.id]={u:1,boundary:'adiabatic',neighborT:20};
+warmraum.walls.e0.boundary=kaltraum.id;kaltraum.walls.w0.boundary=warmraum.id;
+const nurInnenwand=model([warmraum,kaltraum]),innereBilanz=C.calc(nurInnenwand);
+close(innereBilanz.rooms[0].total,20);close(innereBilanz.rooms[1].total,-20);close(innereBilanz.total,20);close(innereBilanz.netTotal,0);
+const waermeAus=C.heatFlowArrows(nurInnenwand,innereBilanz,{room:warmraum.id})[0],waermeEin=C.heatFlowArrows(nurInnenwand,innereBilanz,{room:kaltraum.id})[0];
+close(waermeAus.q,-waermeEin.q);assert.ok(deltas(waermeAus)[0]>0&&deltas(waermeEin)[0]>0);
+assert.equal(C.calc(nurInnenwand,'live',{temps:{warm_balance:24},outside:0}).netTotal,null);
+console.log('PASS signed building net cancels internal gains/losses, distinct nonnegative heating demand, same physical arrow direction.');

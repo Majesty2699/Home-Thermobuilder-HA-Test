@@ -1,0 +1,40 @@
+
+"""B17 passive/fan parity and hydraulic metadata validation (Python)."""
+import importlib.util
+import pathlib
+import math
+import copy
+src=pathlib.Path(__file__).resolve().parents[2]/"custom_components"/"thermobuilder"/"model.py"
+spec=importlib.util.spec_from_file_location("model",src)
+mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+r={"type":"radiator","qn":1709,"n":1.336,"radiatorReference":{"type":"22","height":.6,"length":1},"fanCurve":{"enabled":True,"extraQN":300,"n":1,"source":"Estimate"},"hydraulic":{"valve":"fixture","dpKPa":None,"curve":[["1",.1],["2",.2]]}}
+mod.validate_heating(r)
+assert math.isclose(mod.radiator_power(r,55,45,20),1709*.6**1.336+180)
+assert mod.radiator_power(r,20,20,20)==0
+assert mod.radiator_power(r,55,45,None) is None
+r["fanCurve"]["enabled"]=False
+assert math.isclose(mod.radiator_power(r,55,45,20),1709*.6**1.336)
+bad=copy.deepcopy(r);bad["hydraulic"]["curve"].append(["1",.1])
+try:mod.validate_heating(bad)
+except ValueError:pass
+else:raise AssertionError("Duplicate valve setting accepted")
+bad=copy.deepcopy(r);bad["fanCurve"]["extraQN"]=-1
+try:mod.validate_heating(bad)
+except ValueError:pass
+else:raise AssertionError("Invalid fan curve accepted")
+print("PASS: Python passive / fan parity, valid and invalid hydraulic metadata.")
+
+r["hydraulic"]={"mode":"flow","valve":"fixture flow","dpKPa":15,"curve":[["1",10,10,60],["2",20,10,60]]}
+mod.validate_heating(r)
+for row in (["1",10],["1",20,30,20],["2",-1,10,60]):
+    bad=copy.deepcopy(r);bad["hydraulic"]["curve"]=[row]
+    try:mod.validate_heating(bad)
+    except ValueError:pass
+    else:raise AssertionError("Invalid pressure independent curve accepted")
+print("PASS: Python pressure-independent valve metadata and range guards.")
+
+# A copied manufacturer table is ordinary pressure-dependent model metadata.
+r["hydraulic"]={"mode":"kv","valve":"Oventrop AV 6 (1,5 K)","dpKPa":10,
+                "curve":[["1",.055],["2",.170],["3",.296],["4",.370],["5",.42],["6",.49]]}
+mod.validate_heating(r)
+print("PASS: pressure-dependent catalog copied into existing model format.")

@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {updateOnStart} from '../../startup-update.mjs';
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'thermoplan-update-test-'));
+const remote=path.join(tmp,'remote.git'),dev=path.join(tmp,'dev'),client=path.join(tmp,'client');
+const git=(cwd,...args)=>execFileSync('git',args,{cwd,stdio:['ignore','pipe','pipe'],encoding:'utf8'}).trim();
+const write=(dir,file,value)=>fs.writeFileSync(path.join(dir,file),value);
+git(tmp,'init','--bare','--initial-branch=main',remote);
+git(tmp,'clone',remote,dev);
+git(dev,'config','user.name','Test');git(dev,'config','user.email','test@example.invalid');
+write(dev,'.gitignore','data/\n');write(dev,'code.txt','v1');git(dev,'add','.gitignore','code.txt');git(dev,'commit','-m','v1');git(dev,'push','origin','main');
+git(tmp,'clone',remote,client); fs.mkdirSync(path.join(client,'data'));write(client,'data/private.json','PRIVATE');
+assert.equal(updateOnStart(client).state,'current');
+write(dev,'code.txt','v2');git(dev,'add','code.txt');git(dev,'commit','-m','v2');git(dev,'push','origin','main');
+assert.equal(updateOnStart(client).state,'updated');assert.equal(fs.readFileSync(path.join(client,'code.txt'),'utf8'),'v2');
+assert.equal(fs.readFileSync(path.join(client,'data/private.json'),'utf8'),'PRIVATE');
+write(client,'code.txt','local edit');assert.equal(updateOnStart(client).state,'dirty');assert.equal(fs.readFileSync(path.join(client,'code.txt'),'utf8'),'local edit');
+git(client,'restore','code.txt');git(client,'remote','set-url','origin',path.join(tmp,'missing.git'));assert.equal(updateOnStart(client).state,'skipped');assert.equal(fs.readFileSync(path.join(client,'code.txt'),'utf8'),'v2');
+git(client,'remote','set-url','origin',remote);fs.mkdirSync(path.join(dev,'data'));write(dev,'data/private.json','remote');git(dev,'add','-f','data/private.json');git(dev,'commit','-m','collision');git(dev,'push','origin','main');assert.equal(updateOnStart(client).state,'skipped');assert.equal(fs.readFileSync(path.join(client,'data/private.json'),'utf8'),'PRIVATE');
+console.log('PASS current, fast-forward update, local change protection, unavailable remote, ignored private file collision.');
+
+// Beta starts and updates only its configured branch; stable clients never switch automatically.
+git(dev,'switch','-c','beta');write(dev,'code.txt','beta1');git(dev,'add','code.txt');git(dev,'commit','-m','beta1');git(dev,'push','origin','beta');
+const betaClient=path.join(tmp,'beta-client');git(tmp,'clone','--branch','beta',remote,betaClient);
+assert.equal(updateOnStart(betaClient,'git','main').state,'branch');assert.equal(updateOnStart(client,'git','beta').state,'branch');
+assert.equal(updateOnStart(betaClient,'git','beta').state,'current');
+write(dev,'code.txt','beta2');git(dev,'add','code.txt');git(dev,'commit','-m','beta2');git(dev,'push','origin','beta');
+assert.equal(updateOnStart(betaClient,'git','beta').state,'updated');assert.equal(fs.readFileSync(path.join(betaClient,'code.txt'),'utf8'),'beta2');
+assert.equal(fs.readFileSync(path.join(client,'code.txt'),'utf8'),'v2');
+console.log('PASS beta fast-forward and stable/beta branch isolation.');

@@ -1,0 +1,56 @@
+/* Non-browser, synthetic DOM fixture: exercise the app's event handlers on its own generated HTML. */
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const elements=new Map();let all=[];let stored={};
+class E{constructor(tag,attrs={},parent=null){this.tagName=tag.toUpperCase();this.attrs=attrs;this.parent=parent;this.id=attrs.id;this.dataset={};for(const [k,v] of Object.entries(attrs))if(k.startsWith('data-'))this.dataset[k.slice(5).replace(/-([a-z])/g,(_,x)=>x.toUpperCase())]=v;this.value=attrs.value??'';this.checked='checked'in attrs;this.min=attrs.min??'';this.max=attrs.max??'';this.handlers={};this.textContent='';this.classList={add(){},remove(){},toggle(){}};this.children=[];if(this.id)elements.set(this.id,this);}
+ set innerHTML(h){this._html=h;for(const ch of this.children){if(ch.id)elements.delete(ch.id);}this.children=parse(h,this);}
+ get innerHTML(){return this._html||'';}get valueAsNumber(){return Number(this.value);}
+ addEventListener(k,f){(this.handlers[k]??=[]).push(f);}setAttribute(k,v){this.attrs[k]=v;}getAttribute(k){return this.attrs[k]??null;}
+ querySelectorAll(q){return this.children.filter(x=>match(x,q));}
+ closest(q){if(q.split(',').some(s=>match(this,s)))return this;return this.parent?.closest(q)||null;}
+ setPointerCapture(){}createSVGPoint(){const scale=this.id==='plan'?.01:1;return {x:0,y:0,matrixTransform(){return {x:this.x*scale,y:this.y*scale}}};}getScreenCTM(){return {inverse:()=>({})}};click(){this.emit('click');}
+ emit(k,opts={}){const e={target:this,currentTarget:this,button:0,clientX:0,clientY:0,pointerId:1,preventDefault(){},...opts};for(const f of this.handlers[k]??[])f(e);if(typeof this['on'+k]==='function')this['on'+k](e);}
+}
+function match(el,q){if(q==='button')return el.tagName==='BUTTON';let m=q.match(/^\[([a-z-]+)(?:="([^"]*)")?\]$/);return m?m[1] in el.attrs&&(m[2]===undefined||el.attrs[m[1]]===m[2]):false;}
+function parse(h,parent){let out=[];for(const m of h.matchAll(/<([a-z][a-z0-9-]*)([^<>]*?)>/gi)){let a={};for(const x of m[2].matchAll(/([\w:-]+)(?:="([^"]*)")?/g))a[x[1]]=x[2]??'';const e=new E(m[1],a,parent);out.push(e);}return out;}
+const html=fs.readFileSync('index.html','utf8');const markup=html.split('<script>')[0];all=parse(markup,null);const ctx={console,location:{protocol:'file:',hostname:''},document:{getElementById:id=>elements.get(id)||null,querySelectorAll:q=>all.filter(x=>match(x,q)),addEventListener(){}},localStorage:{getItem:k=>stored[k]||null,setItem:(k,v)=>stored[k]=v},setTimeout:f=>f(),Math,JSON,Number,Array,Object,confirm:()=>true};vm.createContext(ctx);for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],ctx);
+const el=id=>elements.get(id),read=()=>JSON.parse(stored['thermoplan-project-v1']);assert.ok(el('kpis').innerHTML.includes('12,00'));assert.ok(el('plan').innerHTML.includes('data-comp="demo-window"'));
+
+const C=vm.runInContext('Core',ctx);
+const m=C.initial(),r=m.rooms[0],w=m.components[0],wall=C.geometry(r).walls.find(a=>a.id==='n0'),base=C.calc(m).total;
+const device=C.addComponent(m,'ventilation',r,wall,.4);
+assert.ok(device);assert.equal(m.version,4);assert.equal(C.calc(m).total,base);assert.ok(!C.calc(m).rooms[0].details.some(a=>a.id===device.id));
+w.contactSensor='binary_sensor.demo_window';w.hinge='left';w.openDirection='inward';device.ventStatus='fan.demo_vent';device.ventDirectionSensor='sensor.demo_dir';device.ventTempSensor='sensor.demo_t';device.ventDirection='unknown';
+for(const c of m.components)assert.equal(C.validateComponentLive(c),true);
+assert.equal(C.requiredProjectVersion(m),4);
+assert.throws(()=>C.validateComponentLive({...w,contactSensor:'sensor.wrong'}),/Ungültige/);assert.throws(()=>C.validateComponentLive({...device,ventDirection:'sideways'}),/Ungültige/);
+const result=C.calc(m),ids={[w.id]:{status:'valid',open:true},[device.id]:{status:'valid',running:true,direction:'supply',temperature:12}},live={components:ids};
+const plan=opts=>C.planSVG(m,result,{},opts).body,iso=opts=>C.isoSVG(m,result,{room:r.id},{yaw:-.65,pitch:.6,cut:false,...opts}).body;
+assert.ok(!plan({}).includes('data-component-status'));assert.ok(!iso({}).includes('data-component-status'));assert.ok(plan({}).includes('data-ventilation="true"'));assert.ok(iso({}).includes('data-ventilation="true"'));
+for(const body of [plan({live}),iso({live})]){
+ assert.ok(body.includes('data-contact-leaf="open"'));assert.ok(body.includes('data-airflow="supply"'));assert.ok(body.includes('data-vent-running="true"'));assert.ok(body.includes('repeatCount="indefinite"'));assert.ok(body.includes('12,0 °C'));
+}
+const shut={components:{[w.id]:{status:'valid',open:false},[device.id]:{status:'valid',running:false,direction:'exhaust',temperature:12}}};
+for(const body of [plan({live:shut,previousLive:live}),iso({live:shut,previousLive:live})]){assert.ok(body.includes('data-contact-leaf="closed"'));assert.ok(body.includes('dur=".35s"'));assert.ok(!body.includes('data-airflow='));assert.ok(!body.includes('repeatCount="indefinite"'));}
+const fixedFrame=reading=>{const parts=[];C.isoSVG(m,result,{room:r.id},{yaw:-.65,pitch:.6,cut:false,live:reading,previousLive:live,onSurface:surface=>{if(surface.attrs?.includes('data-stationary-jamb="true"'))parts.push(surface);}});return parts;};
+const openFrame=fixedFrame(live),closedFrame=fixedFrame(shut);
+assert.equal(openFrame.length,4,'four physical stationary window jamb bands');
+assert.equal(closedFrame.length,4);assert.deepEqual(JSON.parse(JSON.stringify(openFrame.map(s=>s.points))),JSON.parse(JSON.stringify(closedFrame.map(s=>s.points))));
+assert.ok(openFrame.every(s=>!s.motion?.frames&&!s.attrs.includes('data-contact-leaf')),'fixed jamb never swings');
+assert.ok(iso({live}).includes('data-stationary-jamb="true"'));assert.equal(C.calc(m).total,base);
+console.log('PASS stationary legacy window jamb in open/closed state; moving leaf and thermal area independent.');
+const bad={components:{[w.id]:{status:'invalid',reason:'<bad>'},[device.id]:{status:'valid',running:true,direction:null}}};
+for(const body of [plan({live:bad}),iso({live:bad})]){assert.ok(body.includes('data-component-status="invalid"'));assert.ok(body.includes('&lt;bad&gt;'));assert.ok(!body.includes('data-contact-leaf='));assert.ok(body.includes('data-vent-running="true"'));assert.ok(!body.includes('data-airflow='));}
+const unbound=JSON.parse(JSON.stringify(m));delete unbound.components.find(a=>a.id===w.id).contactSensor;
+assert.ok(C.planSVG(unbound,C.calc(unbound),{},{live}).body.includes('data-component-status="unbound"'));
+const red=C.planSVG(m,result,{},{live:{components:{[w.id]:{status:'valid',open:'false'},[device.id]:{status:'valid',running:'on'}}}}).body;assert.ok(red.includes('data-component-status="invalid"'));assert.ok(!red.includes('data-contact-leaf='));
+for(const body of [plan({live,reducedMotion:true}),iso({live,reducedMotion:true})])assert.ok(!body.includes('<animate'));
+const T=vm.runInContext(fs.readFileSync('templates.js','utf8')+';TemplateTools',ctx),winCopy=T.captureComponent(w),ventCopy=T.captureComponent(device);
+for(const key of ['contactSensor','ventStatus','ventTempSensor','ventDirectionSensor'])assert.ok(!(key in winCopy.component)&&!(key in ventCopy.component));
+assert.equal(winCopy.component.hinge,'left');assert.equal(ventCopy.component.ventDirection,'unknown');
+const copied=T.createComponent(m,winCopy,'demo','s0',true);assert.equal(copied.hinge,'right');assert.ok(!copied.contactSensor);
+console.log('PASS C21/C22: unchanged heat calculation, visual-only placements, contact validity, state transitions & reduced motion, ventilation direction, temperature, sensor redaction, mirror geometry.');
+const target=el('plan').children.find(e=>e.dataset.comp==='demo-window');el('plan').emit('click',{target});
+assert.ok(el('contact-sensor'));el('contact-sensor').value='binary_sensor.demo_contact';el('contact-sensor').emit('change');assert.equal(read().components[0].contactSensor,'binary_sensor.demo_contact');assert.equal(read().version,4);
+el('contact-hinge').value='right';el('contact-hinge').emit('change');assert.equal(read().components[0].hinge,'right');
+el('backroom').click();assert.ok(el('quickVent'));el('quickVent').click();const saved=read();assert.ok(saved.components.some(c=>c.type==='ventilation'));assert.ok(el('vent-status'));el('vent-status').value='fan.demo';el('vent-status').emit('change');assert.equal(read().components.find(c=>c.type==='ventilation').ventStatus,'fan.demo');
+console.log('PASS C21/C22: generated editor input saves valid contact settings and ventilation placements/bindings.');

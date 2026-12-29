@@ -1,0 +1,29 @@
+// Real local three-channel switch in disposable Git repositories (never the user's ports/models).
+import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import net from 'node:net';import assert from 'node:assert/strict';import {execFileSync,spawn} from 'node:child_process';import {randomInt} from 'node:crypto';
+const base=fs.mkdtempSync(path.join(os.tmpdir(),'thermobuilder-channels-')),remote=path.join(base,'remote.git'),author=path.join(base,'author'),client=path.join(base,'client');
+const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+const reserve=async port=>{const s=net.createServer();await new Promise((ok,no)=>{s.once('error',no);s.listen(port,'127.0.0.1',ok)});return s};
+let first,second,third;for(let i=0;i<20;i++){try{first=await reserve(randomInt(18000,38000));const p=first.address().port;if(p>=65533)throw Error('port');second=await reserve(p+1);third=await reserve(p+2);break;}catch{for(const s of [first,second,third])if(s?.listening)await new Promise(r=>s.close(r));first=second=third=null;}}
+assert.ok(third);const mainPort=first.address().port;const release=async s=>{if(s?.listening)await new Promise(r=>s.close(r));};
+const origin=ch=>'http://127.0.0.1:'+(mainPort+({main:0,beta:1,developer:2}[ch]));
+const html=v=>'<span id="version">3D · Version '+v+'</span>';
+git(base,'init','--bare','--initial-branch=main',remote);git(base,'clone',remote,author);git(author,'config','user.name','Test');git(author,'config','user.email','test@example.invalid');
+let server=fs.readFileSync('server.mjs','utf8').replace('PORT=8766','PORT='+mainPort).replace('port:8766','port:'+mainPort).replace('port:8767','port:'+(mainPort+1)).replace('port:8768','port:'+(mainPort+2)).replace('channels:true,token','channels:true,testPid:process.pid,token');
+let startup=fs.readFileSync('startup-update.mjs','utf8').replace("?8767:channel==='developer'?8768:8766","?"+(mainPort+1)+":channel==='developer'?"+(mainPort+2)+":"+mainPort);
+fs.writeFileSync(path.join(author,'server.mjs'),server);fs.writeFileSync(path.join(author,'startup-update.mjs'),startup);fs.writeFileSync(path.join(author,'channel-runner.mjs'),fs.readFileSync('channel-runner.mjs','utf8').replace("import {spawn,spawnSync}","import fs from 'node:fs';import path from 'node:path';import {spawn,spawnSync}").replace('const env=',"const fd=fs.openSync(path.join(root,'.fixture-runner.log'),'a');const env=").replaceAll("stdio:'ignore'","stdio:['ignore',fd,fd]"));fs.writeFileSync(path.join(author,'index.html'),html('1.0.0'));fs.writeFileSync(path.join(author,'.gitignore'),'data/\n.fixture-runner.log\n');
+git(author,'add','.gitignore','server.mjs','startup-update.mjs','channel-runner.mjs','index.html');git(author,'commit','-m','stable');git(author,'push','origin','main');
+for(const [ch,v] of [['beta','1.1.0-beta.1'],['developer','1.1.0-dev.1']]){git(author,'switch','-c',ch);fs.writeFileSync(path.join(author,'index.html'),html(v));git(author,'add','index.html');git(author,'commit','-m',ch);git(author,'push','origin',ch);git(author,'switch','main');}
+git(base,'clone',remote,client);fs.mkdirSync(path.join(client,'data'));fs.writeFileSync(path.join(client,'data','private.json'),'LOCAL ONLY');
+await release(first);let proc=spawn(process.execPath,['server.mjs'],{cwd:client,env:{...process.env,THERMOPLAN_CHANNEL:'main',THERMOPLAN_NO_OPEN:'1',THERMOPLAN_RESTART_MANAGED:'1'},windowsHide:true,stdio:'ignore'});const pids=new Set();
+async function version(ch){for(let i=0;i<70;i++){try{const r=await fetch(origin(ch)+'/api/version',{signal:AbortSignal.timeout(600)});if(r.ok){let v=await r.json();if(v.testPid)pids.add(v.testPid);return v;}}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Server channel unavailable: '+ch);}
+async function update(ch,v,target,ack,customOrigin=origin(ch)){const r=await fetch(origin(ch)+'/api/update',{method:'POST',headers:{Origin:customOrigin,'Content-Type':'application/json','X-Thermoplan-Token':v.token},body:JSON.stringify({channel:target,acknowledged:ack})});return {status:r.status,...await r.json()};}
+try{
+ let v=await version('main');assert.equal(v.channel,'main');assert.equal((await update('main',v,'beta',false)).status,409);assert.equal((await update('main',v,'__proto__',true)).status,409);assert.equal((await update('main',v,'beta',true,'http://example.invalid')).status,403);
+ await release(second);let d=await update('main',v,'beta',true);assert.equal(d.ok,true,d.message);assert.equal(d.switchUrl,origin('beta')+'/');let b=await version('beta');assert.equal(b.channel,'beta');assert.match(b.version,/1\.1\.0-beta\.1/);assert.equal(git(client,'branch','--show-current'),'main');assert.equal(fs.readFileSync(path.join(client,'data','private.json'),'utf8'),'LOCAL ONLY');assert.equal(fs.existsSync(path.join(base,'client-Beta','data','private.json')),false);
+ await release(third);d=await update('beta',b,'developer',true);assert.equal(d.ok,true,d.message);let dev=await version('developer');assert.equal(dev.channel,'developer');assert.match(dev.version,/1\.1\.0-dev\.1/);
+ d=await update('developer',dev,'main',false);assert.equal(d.ok,true,d.message);assert.equal(d.switchUrl,origin('main')+'/');assert.equal((await version('main')).channel,'main');console.log('PASS real Stable → Beta → Dev → Stable, approval, malicious channel/origin rejection, separate models and worktrees.');
+}catch(e){for(const p of [client, path.join(base,'client-Beta'),path.join(base,'client-Dev')]){const log=path.join(p,'.fixture-runner.log');if(fs.existsSync(log))console.error(path.basename(p)+': ' + fs.readFileSync(log,'utf8').slice(-4000));}throw e;}finally{
+ for(const s of [first,second,third])await release(s);
+ for(const pid of pids)if(pid!==process.pid){try{process.kill(pid)}catch{}}
+ if(proc.exitCode===null)proc.kill();
+}

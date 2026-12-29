@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import {spawn} from 'node:child_process';
+import {studioRoomMetric,overlayLegend,coverOverlay} from '../studio/scene.mjs';
+
+const r={r:{id:'demo',sensor:'sensor.temp'},load:218.4};
+assert.equal(studioRoomMetric(r,{},'heat').text,'218 W (Modell)');
+assert.equal(studioRoomMetric(r,{live:{temps:{demo:null}}},'temperature').status,'invalid');
+assert.equal(studioRoomMetric({r:{id:'demo'}},{},'humidity').status,'unbound');
+assert.equal(studioRoomMetric(r,{live:{temps:{demo:21.3}}},'temperature').text,'21,3 °C');
+assert.equal(studioRoomMetric(r,{live:{temps:{demo:21.3},status:{rooms:{demo:{temps:{status:'invalid'}}}}}},'temperature').value,null);
+assert.equal(studioRoomMetric(r,{co2:{demo:{value:950,status:'valid'}}},'co2').text,'950 ppm');
+assert.equal(studioRoomMetric(r,{co2:{demo:{value:0,status:'invalid'}}},'co2').status,'invalid');
+const overlayModel={components:[{id:'win',room:'demo',type:'window',contactSensor:'sensor.temp'},{id:'vent',room:'demo',type:'ventilation',ventStatus:'fan.test'}]};
+const overlayData={live:{temps:{demo:20},humidity:{demo:48},components:{win:{status:'valid',open:true},vent:{status:'valid',running:true,direction:'supply'}}},devices:[{id:'lamp',room:'demo',kind:'light',state:'on',brightness:80},{id:'shade',room:'demo',kind:'cover',state:'open',position:35},{id:'fan.test',room:'demo',kind:'fan',state:'on'}],energyConsumers:[{id:'one',room:'demo',label:'Neutral',powerEntity:'sensor.solar',powerW:120,counter:null},{id:'two',room:'demo',label:'Second',powerEntity:'sensor.grid',powerW:80,counter:null}]};
+assert.match(studioRoomMetric(r,overlayData,'lighting',overlayModel).text,/1\/1 Licht an.*80 %/);
+assert.match(studioRoomMetric(r,overlayData,'openings',overlayModel).text,/1 Fenster\/Türen offen.*35 % offen/);
+assert.match(studioRoomMetric(r,overlayData,'ventilation',overlayModel).text,/1\/1 Lüfter aktiv.*1 Zuluft/);
+assert.equal(studioRoomMetric(r,overlayData,'energy').value,120);
+assert.equal(studioRoomMetric(r,{energyConsumers:[{room:'demo',counter:{entity:'sensor.house',value:null}}]},'energy').status,'invalid');
+assert.equal(studioRoomMetric(r,{devices:[{room:'demo',kind:'light',state:'unavailable'}]},'lighting').status,'invalid');
+assert.equal(studioRoomMetric(r,{},'ventilation').status,'unbound');
+assert.equal(studioRoomMetric(r,{live:{temps:{demo:null}}},'sensors').status,'invalid');
+assert.equal(studioRoomMetric(r,{devices:[{room:'demo',kind:'cover',state:'stopped',position:null}]},'openings').status,'invalid');
+assert.ok(overlayLegend('energy').some(q=>q[1]==='Unbekannt / offline'));assert.deepEqual(overlayLegend('none'),[]);
+import {markerPosition} from '../studio/model.mjs';
+const lshape={h:2.5,rects:[[1,2,4,2],[1,4,2,2]]};
+assert.deepEqual(markerPosition(lshape,[100,300,120]),[2,5,1.2]);assert.equal(markerPosition(lshape,[300,300,120]),null);assert.equal(markerPosition(lshape,[100,100,251]),null);assert.equal(markerPosition(lshape,[100.2,100,120]),null);
+const polygon={h:3,points:[[0,0],[4,0],[4,2],[2,2],[2,4],[0,4]]};assert.ok(markerPosition(polygon,[100,300,100]));assert.equal(markerPosition(polygon,[300,300,100]),null);
+const shadeModel={components:[{id:'win',room:'demo',wall:'north',type:'window',offset:.2,width:1,sill:1,height:1.1,groupId:'g'},{id:'door',room:'demo',wall:'north',type:'balcony',offset:1.2,width:1,sill:0,height:2.1,groupId:'g'}]};
+const shade={id:'shade',room:'demo',kind:'cover',label:'Neutral',status:'valid',coverOpenings:['win','door'],coverPosition:35};
+const physical=coverOverlay(shadeModel,{markers:[shade]},{markers:[{...shade,coverPosition:100}]});
+assert.equal(physical.win.top,2.1);assert.equal(physical.door.bottom,0);assert.equal(physical.win.previousPosition,100);assert.equal(physical.door.position,35);
+assert.equal(coverOverlay(shadeModel,{markers:[{...shade,status:'invalid'}]}).win.position,null);
+assert.equal(coverOverlay(shadeModel,{markers:[{...shade,coverOpenings:['missing']}]}).win,undefined);
+const root=path.resolve('.');
+const keys={
+ '/core.js':'core.js',
+ '/materials.js':'materials.js',
+ '/studio/scene.mjs':'studio/scene.mjs',
+ '/studio/model.mjs':'studio/model.mjs',
+ '/studio/pane-leaf.mjs':'studio/pane-leaf.mjs',
+ '/studio/outdoor.mjs':'studio/outdoor.mjs',
+ '/studio/gebaeudekontext.mjs':'studio/gebaeudekontext.mjs',
+ '/studio/insights.mjs':'studio/insights.mjs',
+ '/scene-3d.mjs':'custom_components/thermobuilder/www/scene-3d.mjs',
+ '/three/three.module.min.js':'custom_components/thermobuilder/www/three/three.module.min.js',
+ '/three/three.core.min.js':'custom_components/thermobuilder/www/three/three.core.min.js',
+};
+const page=`<!doctype html><meta charset="UTF-8"><style>#host,#fallback,#fallback2,#host2{width:680px;height:420px}</style>
+<div id="host"></div><div id="fallback"></div><div id="host2"></div><svg id="fallback2"></svg>
+<script src="/materials.js"></script><script src="/core.js"></script>
+<script type="module">
+import {createStudioScene} from '/studio/scene.mjs';
+import {createScene3D} from '/scene-3d.mjs';
+try {
+ const model=Core.initial(); model.rooms[0].sensor='sensor.demo_temperature';
+ const snapshot={live:{outside:2,temps:{demo:21},humidity:{demo:50},thermostats:{demo:20},targets:{demo:21},components:{}}};
+ const result=Core.calc(model,'design');const data={model,result,snapshot,theme:'neon',overlay:'temperature',fit:true};
+ const errors=[],selections=[],fallbackSelections=[],previews=[],componentSelections=[];
+ let actualRenderer,actualSurfaces=[];const rendererFactory=(host,options)=>{actualRenderer=createScene3D(host,options);const original=actualRenderer.setSurfaces;actualRenderer.setSurfaces=(surfaces,...args)=>{actualSurfaces=surfaces;return original(surfaces,...args);};return actualRenderer;};
+ const api=createStudioScene({host:document.querySelector('#host'),fallback:document.querySelector('#fallback'),core:Core,rendererFactory,onRoomSelect:id=>selections.push(id),onError:e=>errors.push(String(e))});
+ const fallback=createStudioScene({host:document.querySelector('#host2'),fallback:document.querySelector('#fallback2'),core:Core,roomActivation:'double',onRoomSelect:id=>fallbackSelections.push(id),onRoomPreview:id=>previews.push(id),onComponentSelect:(id,hit)=>componentSelections.push([id,hit?.part]),onError:e=>errors.push(String(e)),rendererFactory:()=>{throw Error('test fallback');}});
+ api.update(data);fallback.update(data);
+ window.fixture={api,fallback,data,errors,selections,fallbackSelections,previews,componentSelections,actualRenderer,get actualSurfaces(){return actualSurfaces;}};
+}catch(e){window.failure=String(e.stack||e);}
+</script>`;
+const server=http.createServer(async(req,res)=>{try{
+ const route=new URL(req.url,'http://127.0.0.1').pathname;if(route==='/'){res.setHeader('content-type','text/html');return res.end(page);}
+ if(!keys[route]){res.writeHead(404);return res.end();}
+ res.setHeader('content-type','application/javascript');res.end(await fs.readFile(path.join(root,keys[route])));
+}catch(err){res.writeHead(500);res.end(String(err));}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const profile=await fs.mkdtemp(path.join(os.tmpdir(),'thermobuilder-studio-scene-'));
+const chrome=process.env.CHROME_BIN||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const child=spawn(chrome,['--headless=new','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore',windowsHide:true});
+let ws;
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+try{
+ let file='';for(let i=0;i<80;i++){try{file=await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8');break;}catch{await pause(100);}}
+ assert.ok(file,'Chrome DevTools port ready');
+ const port=file.split(/\r?\n/)[0];const tabs=await fetch('http://127.0.0.1:'+port+'/json').then(r=>r.json());ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+ await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true});});
+ let num=0;const waiting=new Map();ws.addEventListener('message',e=>{const a=JSON.parse(e.data),p=waiting.get(a.id);if(p){waiting.delete(a.id);a.error?p[1](Error(a.error.message)):p[0](a.result);}});
+ const send=(method,params={})=>new Promise((ok,no)=>{const id=++num;waiting.set(id,[ok,no]);ws.send(JSON.stringify({id,method,params}));});
+ const run=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
+ await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
+ for(let i=0;i<70&&!await run('!!window.fixture||!!window.failure');i++)await pause(100);
+ assert.equal(await run('window.failure||null'),null);
+ for(let i=0;i<70&&!await run('!!document.querySelector("#host canvas")');i++)await pause(100);
+ assert.equal(await run('!!document.querySelector("#host canvas")'),true);
+ assert.equal(await run('document.querySelector("#host").hidden'),false);
+ assert.equal(await run('document.querySelector("#fallback").hidden'),true);
+ assert.equal(await run('document.querySelector("#host [data-scene-style]").dataset.sceneStyle'),'neon');
+ assert.match(await run('document.querySelector("#host button").textContent'),/21,0 °C/);
+ assert.equal(await run('document.querySelector("#fallback2").hidden'),false);
+ assert.ok(await run('document.querySelectorAll("#fallback2 polygon").length')>0);
+ assert.match(await run('document.querySelector("#fallback2 text[data-room]").textContent'),/21,0 °C/);
+ const fallbackClick=await run('(()=>{window.fixture.clickFallback=()=>{const t=document.querySelector("#fallback2 text[data-room]");t.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:1,button:0,clientX:100,clientY:100}));t.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:1,button:0,clientX:100,clientY:100}));};window.fixture.clickFallback();const first={selections:[...fixture.fallbackSelections],previews:[...fixture.previews],wide:Number(document.querySelector("#fallback2").getAttribute("viewBox").split(" ")[2])};window.fixture.clickFallback();return first;})()');
+ assert.deepEqual(fallbackClick.selections,[]);assert.deepEqual(fallbackClick.previews,['demo']);
+ const wide=fallbackClick.wide;
+ await pause(450);assert.deepEqual(await run('window.fixture.fallbackSelections'),['demo']);
+ for(let i=0;i<30&&!(await run('Number(document.querySelector("#fallback2").getAttribute("viewBox").split(" ")[2])')<wide*.7);i++)await pause(100);assert.ok(await run('Number(document.querySelector("#fallback2").getAttribute("viewBox").split(" ")[2])')<wide*.7);
+ await run('window.fixture.fallback.reset();true');await pause(450);for(let i=0;i<30&&Math.abs((await run('Number(document.querySelector("#fallback2").getAttribute("viewBox").split(" ")[2])'))-wide)>=1;i++)await pause(100);assert.ok(Math.abs((await run('Number(document.querySelector("#fallback2").getAttribute("viewBox").split(" ")[2])'))-wide)<1);
+
+ await run('fixture.api.update({...fixture.data,theme:"daylight",fit:false});fixture.fallback.update({...fixture.data,theme:"daylight",fit:false});true');
+ assert.equal(await run('document.querySelector("#host [data-scene-style]").dataset.sceneStyle'),'daylight');assert.match(await run('document.querySelector("#fallback2").style.background'),/#|rgb|gradient/);
+ await run('fixture.api.update({...fixture.data,gebaeudekontext:true,fit:false});fixture.fallback.update({...fixture.data,gebaeudekontext:true,fit:false});true');
+ const kontext=await run('fixture.actualSurfaces.filter(s=>s.kind==="context").map(s=>({pts:s.points,attrs:s.attrs,opacity:s.opacity}))');assert.ok(kontext.length>6);assert.ok(kontext.every(s=>s.opacity===1&&s.pts.every(p=>p[2]<0)&&!s.attrs.includes("data-room")&&!s.attrs.includes("data-comp")));assert.ok(kontext.some(s=>s.attrs.includes('window-glass')));assert.equal(await run('document.querySelectorAll("#fallback2 [data-building-context]").length'),kontext.length);assert.equal(await run('Array.from(document.querySelectorAll("#fallback2 [data-building-context]")).every(p=>p.getAttribute("fill-opacity")==="1"&&p.getAttribute("pointer-events")==="none")'),true);const contextView=await run('fixture.actualRenderer.getView()');assert.ok(contextView.contextMaterialCount>0);assert.equal(contextView.contextMaterialCount,contextView.opaqueContextMaterialCount);for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5]){await run('fixture.actualRenderer.setView({yaw:'+yaw+',pitch:.6});document.querySelector("#fallback2").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));true');await pause(100);assert.equal(await run('fixture.actualRenderer.getView().opaqueContextMaterialCount'),contextView.contextMaterialCount);assert.equal(await run('document.querySelectorAll("#fallback2 [data-building-context]").length'),kontext.length);}console.log('PASS opaque lower facade with closed windows, no room identity, WebGL/SVG rotation and no context picking.');
+ await run('fixture.api.update(fixture.data);fixture.fallback.update(fixture.data);true');assert.equal(await run('fixture.actualSurfaces.filter(s=>s.kind==="context").length'),0);
+ await run('window.praesentationFixture={...fixture.data,fit:false,presentationMode:true,overlay:"temperature",snapshot:{...fixture.data.snapshot,devices:[{id:"neutral-light",room:"demo",kind:"light",state:"on",brightness:75}]}};fixture.api.update(praesentationFixture);fixture.fallback.update(praesentationFixture);window.praesentationBoden=document.querySelector("#fallback2 [data-zone-type]");true');await pause(650);
+ const aufbau=await run('fixture.actualRenderer.getView().geometryBuildCount');assert.ok(await run('fixture.actualRenderer.getView().presentationMaterialCount')>0);
+ await run('fixture.api.update({...praesentationFixture,overlay:"lighting"});fixture.fallback.update({...praesentationFixture,overlay:"lighting"});true');assert.equal(await run('fixture.actualRenderer.getView().geometryBuildCount'),aufbau);assert.equal(await run('fixture.actualRenderer.getView().presentationTransitionActive'),true);assert.equal(await run('document.querySelector("#fallback2 [data-zone-type]")===praesentationBoden'),true);assert.match(await run('praesentationBoden.style.transition'),/500ms|0.5s/);await pause(650);assert.equal(await run('fixture.actualRenderer.getView().presentationTransitionActive'),false);
+ await run('fixture.api.update({...praesentationFixture,overlay:"heat"});fixture.fallback.update({...praesentationFixture,overlay:"heat"});true');assert.equal(await run('fixture.actualRenderer.getView().geometryBuildCount'),aufbau);assert.equal(await run('document.querySelector("#fallback2 [data-zone-type]")===praesentationBoden'),true);assert.ok(await run('fixture.actualRenderer.getView().heatArrowCount')>=0);
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await run('fixture.api.update({...praesentationFixture,overlay:"heat"});fixture.fallback.update({...praesentationFixture,overlay:"heat"});true');const ruhigerAufbau=await run('fixture.actualRenderer.getView().geometryBuildCount');await run('fixture.api.update({...praesentationFixture,overlay:"none"});fixture.fallback.update({...praesentationFixture,overlay:"none"});true');assert.equal(await run('fixture.actualRenderer.getView().presentationTransitionActive'),false);assert.equal(await run('fixture.actualRenderer.getView().geometryBuildCount'),ruhigerAufbau);await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});await run('fixture.api.update(fixture.data);fixture.fallback.update(fixture.data);true');console.log('PASS 500ms presentation colour transition, geometry unchanged across temperature, lighting and heat; reduced-motion immediate and SVG model nodes retained.');
+
+ assert.equal(await run('window.fixture.api.focusRoom("demo")'),true);
+ await pause(500);
+ await run('window.fixture.api.reset();window.fixture.api.update({...window.fixture.data,theme:"architectural",overlay:"heat",fit:false});true');
+ assert.equal(await run('document.querySelector("#host [data-scene-style]").dataset.sceneStyle'),'architectural');
+ await run('window.fixture.api.update({...window.fixture.data,theme:"evening",overlay:"heat",fit:false});true');
+ assert.equal(await run('document.querySelector("#host [data-scene-style]").dataset.sceneStyle'),'evening');
+ assert.ok(await run('document.querySelector("#host [data-scene-style]").style.background.includes("radial-gradient")'));
+
+ assert.match(await run('document.querySelector("#host button").textContent'),/W \(Modell\)/);
+ await run('window.fixture.api.update({...window.fixture.data,snapshot:{},overlay:"temperature",fit:false});true');
+ assert.match(await run('document.querySelector("#host button").textContent'),/ungültig|offline/i);
+ await run('window.fixture.api.update({...window.fixture.data,overlay:"lighting",snapshot:{devices:[{room:"demo",kind:"light",state:"on",brightness:75}]}});window.fixture.fallback.update({...window.fixture.data,overlay:"lighting",snapshot:{devices:[{room:"demo",kind:"light",state:"on",brightness:75}]}});true');
+ assert.match(await run('document.querySelector("#host button").textContent'),/1\/1 Licht an/);assert.match(await run('document.querySelector("#fallback2 text[data-room]").textContent'),/75 %/);
+ assert.equal(await run('document.querySelector("#fallback2 [data-zone-type]:not([data-zone-top])").getAttribute("fill")'),'#ffdb75');
+ await run('const markers=[{id:"marker",room:"demo",kind:"sensor",label:"Neutral",positionCm:[100,100,120],status:"valid",reading:"21 °C"},{id:"outside",room:"demo",kind:"sensor",label:"Outside",positionCm:[9999,100,120],status:"valid",reading:"20 °C"}];fixture.api.update({...fixture.data,overlay:"objects",snapshot:{markers}});fixture.fallback.update({...fixture.data,overlay:"objects",snapshot:{markers}});true');
+ assert.equal(await run('document.querySelector("#host [data-studio-marker=marker]").textContent'),'21 °C');assert.ok(await run('!!document.querySelector("#fallback2 [data-studio-marker=marker]")'));assert.equal(await run('!!document.querySelector("[data-studio-marker=outside]")'),false);
+ await run('(()=>{const model={...fixture.data.model,geometryImportIssues:[{id:"import-issue-1",severity:"warning",message:"Glasbreite prüfen",room:"demo",component:"demo-window"},{id:"import-issue-2",severity:"error",message:"Nicht übernommene Tür",room:"demo"}]};const data={...fixture.data,model,overlay:"none",selectedImportIssue:"import-issue-1",showImportIssues:true};fixture.api.update(data);fixture.fallback.update(data);fixture.issueData=data;return true;})()');
+ assert.equal(await run('fixture.api.focusIssue("import-issue-1")'),true);
+ assert.equal(await run('fixture.fallback.focusIssue("import-issue-1")'),true);await pause(450);
+ assert.ok(await run('document.querySelector("#host [data-studio-marker=import-issue-1]").textContent.includes("PRÜFEN")'));
+ assert.ok(await run('document.querySelector("#host [data-studio-marker=import-issue-2]").textContent.includes("KONFLIKT")'));
+ assert.ok(await run('!!document.querySelector("#fallback2 polygon[data-comp=demo-window][data-import-issue-selected=true]")'));
+ assert.equal(await run('document.querySelector("#fallback2 polygon[data-comp=demo-window][data-import-issue-selected=true]").getAttribute("fill")'),'#ffd16a');
+ assert.equal(await run('!!document.querySelector("#fallback2 polygon[data-import-issue=import-issue-2]")'),false);
+ assert.ok(await run('!!document.querySelector("#fallback2 [data-import-issue-marker=import-issue-2]")'));
+ await run('fixture.api.update({...fixture.issueData,showImportIssues:false});fixture.fallback.update({...fixture.issueData,showImportIssues:false});true');
+ assert.equal(await run('!!document.querySelector("#host [data-studio-marker^=import-issue-],#fallback2 [data-import-issue-marker],#fallback2 [data-import-issue]")'),false);
+ // North face is visible initially; a south-wall radiator faces the camera and must vanish unless selected. Use both actual renderers.
+ await run('(()=>{const model=Core.initial(),r=model.rooms[0],w=Core.geometry(r).walls.find(w=>w.side==="s");model.components.find(c=>c.type==="radiator").wall=w.id;const data={...fixture.data,model,result:Core.calc(model,"design"),fit:false};fixture.cutData=data;fixture.api.update(data);fixture.fallback.update(data);return true;})()');
+ await run('fixture.actualRenderer.setView({yaw:0,pitch:.6});true');await pause(100);
+ const actualRadiators=()=>run('fixture.actualSurfaces.filter(s=>fixture.actualRenderer.cutawayOpacity(s.cutaway)>.5&&s.attrs?.includes("data-radiator=\\"true\\"")).length');
+ assert.equal(await actualRadiators(),0);
+ // Orient via repeated keyboard steps to a camera whose south face is cut. Current camera may have been changed by focusIssue.
+ await run('(()=>{const svg=document.querySelector("#fallback2");for(let i=0;i<52&&svg.querySelector("polygon[data-comp=demo-radiator]");i++)svg.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));return true;})()');
+ assert.equal(await run('!!document.querySelector("#fallback2 polygon[data-comp=demo-radiator]")'),false);
+ await run('fixture.api.update({...fixture.cutData,selectedComponent:"demo-radiator"});fixture.fallback.update({...fixture.cutData,selectedComponent:"demo-radiator"});true');
+ assert.ok(await run('!!document.querySelector("#fallback2 polygon[data-comp=demo-radiator][data-studio-selected=true]")'));
+ assert.ok(await actualRadiators()>0);
+ await run('fixture.api.update(fixture.cutData);fixture.fallback.update(fixture.cutData);true');
+ assert.equal(await actualRadiators(),0);await run('fixture.actualRenderer.setView({yaw:Math.PI,pitch:.6});true');for(let i=0;i<30&&!await actualRadiators();i++)await pause(100);assert.ok(await actualRadiators()>0);
+ assert.equal(await run('!!document.querySelector("#fallback2 polygon[data-comp=demo-radiator]")'),false);
+ await run('(()=>{const svg=document.querySelector("#fallback2");for(let i=0;i<52&&!svg.querySelector("polygon[data-comp=demo-radiator]");i++)svg.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));return true;})()');
+ assert.ok(await run('!!document.querySelector("#fallback2 polygon[data-comp=demo-radiator]")'));
+ // The extra geometry is purely visual; the same exact radiator owns the head.
+ const thermostatStates=await run("(()=>{const model=fixture.cutData.model,c=model.components.find(x=>x.type===\"radiator\"),result=Core.calc(model,\"design\"),before=JSON.stringify(model),states=[];for(const [binding,reducedMotion] of [[{},false],[{climate:\"climate.neutral\",status:\"valid\"},false],[{climate:\"climate.neutral\",status:\"invalid\"},false],[{climate:\"climate.neutral\"},false],[{},true]]){const surfaces=[];Core.isoSVG(model,result,{}, {studioThermostats:{[c.id]:binding},yaw:Math.PI,pitch:.6,cut:false,reducedMotion,onSurface:s=>surfaces.push(s)});const head=surfaces.filter(s=>s.attrs.includes('data-part=\"thermostat\"'));states.push([head.length,head[0]?.attrs,head[0]?.motion?.pulse,head[0]?.fill]);}return {states,unchanged:JSON.stringify(model)===before};})()");
+ assert.ok(thermostatStates.unchanged);
+ assert.ok(thermostatStates.states.every(s=>s[0]===12));
+ assert.match(thermostatStates.states[0][1],/data-thermostat-state="unbound"/);assert.equal(thermostatStates.states[0][2],true);
+ assert.match(thermostatStates.states[1][1],/data-thermostat-state="available"/);assert.equal(thermostatStates.states[1][2],false);
+ assert.match(thermostatStates.states[2][1],/data-thermostat-state="offline"/);assert.equal(thermostatStates.states[2][2],true);
+ assert.match(thermostatStates.states[3][1],/data-thermostat-state="unknown"/);assert.equal(thermostatStates.states[3][2],false);
+ assert.equal(thermostatStates.states[4][2],false);assert.equal(thermostatStates.states[4][3],"#ff5368");
+ assert.equal(await run("(()=>{const t=document.querySelector('#fallback2 polygon[data-part=\"thermostat\"]');if(!t)return false;for(const kind of [\"pointerdown\",\"pointerup\"])t.dispatchEvent(new PointerEvent(kind,{bubbles:true,pointerId:8,button:0,clientX:100,clientY:100}));return true;})()"),true);
+ assert.deepEqual(await run("fixture.componentSelections"),[["demo-radiator","thermostat"]]);
+ // Real WebGL and fallback share exactly the same two visible internal doors, even in cutaway.
+ await run("(()=>{const model=Core.initial(),a=Object.assign(Core.freshRoom('A',0,0,4,3),{id:'doorroom-a'}),b=Object.assign(Core.freshRoom('B',0,3.2,4,3),{id:'doorroom-b'});model.rooms=[a,b];model.components=[];for(const r of model.rooms)for(const w of Core.geometry(r).walls)r.walls[w.id]={u:1,boundary:'outside',neighborT:20,thickness:.2};const wa=Core.geometry(a).walls.find(w=>w.side==='s'),wb=Core.geometry(b).walls.find(w=>w.side==='n'),door=(id,r,w,offset)=>({id,room:r.id,wall:w.id,type:'door',width:.8,height:2,sill:0,offset,u:2,qn:0,n:1,confirmed:true});model.components=[door('door-a',a,wa,.4),door('door-b',b,wb,2.4)];fixture.doorData={...fixture.data,model,result:Core.calc(model,'design'),snapshot:{live:{components:{}}},overlay:'none',alertsEnabled:true};fixture.api.update(fixture.doorData);fixture.fallback.update(fixture.doorData);return true;})()");
+ const currentDoorLeaves=()=>run("fixture.actualSurfaces.filter(s=>fixture.actualRenderer.cutawayOpacity(s.cutaway)>.5&&s.attrs.includes('data-part=\"door-leaf\"')).map(s=>s.attrs.match(/data-comp=\"([^\"]+)\"/)[1]).sort()");
+ for(const yaw of [0,Math.PI]){await run('fixture.actualRenderer.setView({yaw:'+yaw+',pitch:.6});true');await pause(150);assert.deepEqual(await currentDoorLeaves(),['door-a','door-b']);assert.equal(await run('document.querySelectorAll("#fallback2 polygon[data-part=door-leaf]").length'),2);}
+ await run('fixture.api.update({...fixture.doorData,theme:"evening"});fixture.fallback.update({...fixture.doorData,theme:"evening"});true');assert.deepEqual(await currentDoorLeaves(),['door-a','door-b']);assert.equal(await run('document.querySelectorAll("#fallback2 polygon[data-part=door-frame]").length'),6);
+ console.log('PASS real WebGL and SVG cutaway: both room-owned internal doors, stationary jambs, both camera directions and two themes.');
+ assert.deepEqual(await run('window.fixture.errors'),['Error: test fallback']);
+ await run('window.fixture.api.dispose();window.fixture.fallback.dispose();true');
+ assert.equal(await run('document.querySelector("#host canvas")'),null);
+ assert.equal(await run('document.querySelector("#fallback2 polygon")'),null);
+ console.log('Studio scene: browser WebGL, room focus/reset, themes, truthful overlay, SVG fallback, disposal passed.');
+}finally{
+ ws?.close();child.kill();server.close();await pause(500);
+ // Browser profile is a dedicated mkdtemp in the OS temp folder, never user data.
+ try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-studio-scene-'))await fs.rm(real,{recursive:true,force:true});}catch{}
+}
+

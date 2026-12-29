@@ -1,7 +1,8 @@
-import {leafState} from './pane-leaf.mjs?v=1.1.54';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.54';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.54';
-import {activityMetric} from './insights.mjs?v=1.1.54';
+import {leafState} from './pane-leaf.mjs?v=1.1.55';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.55';
+import {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.1.55';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.55';
+import {activityMetric} from './insights.mjs?v=1.1.55';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -11,19 +12,7 @@ const fmt=(n,d=0)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFrac
 const roomId=s=>s.room??String(s.attrs??'').match(/(?:^|\s)data-room="([^"]+)"/)?.[1];
 const isFloor=s=>s.kind==='floor'||(/data-zone-type=/.test(s.attrs??'')&&!/data-zone-top=/.test(s.attrs??''));
 const colors={invalid:'#ff647c',unbound:'#ffd16a'};
-/** Rein visuelles Volumen unter dem bekannten Wohnungsbereich; kein Grundriss der Nachbarwohnung. */
-export function nachbarGeschossFlaechen(model,core,theme){
- const grenzen=model.rooms.map(raum=>core.geometry(raum).bbox).filter(box=>box?.length===4&&box.every(finite)&&box[2]>box[0]&&box[3]>box[1]);
- if(!grenzen.length)return [];
- const links=Math.min(...grenzen.map(box=>box[0])),rechts=Math.max(...grenzen.map(box=>box[2])),oben=Math.min(...grenzen.map(box=>box[1])),unten=Math.max(...grenzen.map(box=>box[3]));
- const kontur=[[links,oben],[rechts,oben],[rechts,unten],[links,unten]],oberkante=-.12,unterkante=-2.82;
- const farbe=theme==='neon'?'#41566b':'#9da6ac',kante=theme==='neon'?'#8aa5ba':'#647881';
- const flaechen=[],hinzu=(punkte,part)=>flaechen.push({points:punkte,fill:farbe,stroke:kante,opacity:.43,kind:'context',attrs:'data-building-context="'+part+'"',motion:null});
- const obenFlaeche=kontur.map(punkt=>[...punkt,oberkante]),untenFlaeche=kontur.map(punkt=>[...punkt,unterkante]);
- hinzu(obenFlaeche,'top');hinzu(untenFlaeche.slice().reverse(),'bottom');
- for(let index=0;index<4;index++){const naechster=(index+1)%4;hinzu([obenFlaeche[index],obenFlaeche[naechster],untenFlaeche[naechster],untenFlaeche[index]],'side');}
- return flaechen;
-}
+export {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.1.55';
 
 function reading(raw,binding,status,min,max) {
   if(['invalid','offline','unavailable'].includes(status?.status))return {status:'invalid',value:null};
@@ -183,7 +172,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   svg.setAttribute('role','img');svg.setAttribute('aria-label','Interaktive Ersatzansicht des Gebäudes');
   svg.setAttribute('tabindex','0');svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   Object.assign(svg.style,{width:'100%',height:'100%',display:'block',touchAction:'none',userSelect:'none',cursor:'grab'});
-  let current=null,renderer=null,disposed=false,useWebGL=false,failed=false,signature='',fitPending=true,focused=null,cutTimer=0,sceneViewBox=null;
+  let current=null,renderer=null,disposed=false,useWebGL=false,failed=false,signature='',fitPending=true,focused=null,cutTimer=0,sceneViewBox=null,letzteSzenenDaten=null;
   let view={yaw:-.65,pitch:.63,zoom:1,pan:[0,0]};
   let fallbackCenter=null,drag=null,lastClick=null,fallbackTween=0,fallbackDraw=0;
   const listeners=[];
@@ -208,7 +197,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   function labels(metrics){return rows().filter(row=>!core.isSpecial(row.r)).map(row=>{
     const m=metrics.get(String(row.r.id)),alert=current.alertsEnabled?deviceAlert(row.r.sensor,current.snapshot?.live?.status?.rooms?.[row.r.id]?.temps,current.radiatorLive,current.notIntended?.includes('room|'+row.r.id+'|sensor')):null;return {id:String(row.r.id),room:String(row.r.id),name:row.r.name,selected:current.previewRoom===row.r.id,subtitle:alert?null:!row.r.sensor&&current.notIntended?.includes('room|'+row.r.id+'|sensor')?'Nicht vorgesehen':compactMetric(m,current.overlay),title:[row.r.name,alert?'Raumtemperatur: '+alertText(alert):m?.text].filter(Boolean).join(' \u00b7 '),position:anchor(row,core),...(alert?{deviceAlert:alert,color:'#ff5368'}:{})};
   });}
-  function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,roomLabels:false,heat:current.overlay==='heat',arrows:current.overlay==='heat',live:current.snapshot?.live??{},previousLive:current.coverPrior?.live,studioNotIntended:current.notIntended??[],studioProfileReady:current.profileReady!==false,studioThermostats:Object.fromEntries(current.model.components.filter(component=>component.type==='radiator').map(component=>{const id=component.id,b=current.radiatorBindings?.[id];return [id,{climate:b?.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null,notIntended:current.notIntended?.includes('radiator|'+id+'|climate')}];})),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
+  function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,roomLabels:false,heat:!current.presentationMode&&current.overlay==='heat',arrows:!current.presentationMode&&current.overlay==='heat',live:current.snapshot?.live??{},previousLive:current.coverPrior?.live,studioNotIntended:current.notIntended??[],studioProfileReady:current.profileReady!==false,studioThermostats:Object.fromEntries(current.model.components.filter(component=>component.type==='radiator').map(component=>{const id=component.id,b=current.radiatorBindings?.[id];return [id,{climate:b?.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null,notIntended:current.notIntended?.includes('radiator|'+id+'|climate')}];})),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
   function surfaces(){
     const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights(),sichtVarianten=new Map();
     const wandNormalen=new Map(),bauteilNormalen=new Map();for(const raum of current.model.rooms){for(const wand of core.geometry(raum).walls){const norm=core.normal(wand);wandNormalen.set(raum.id+"|"+wand.id,norm);}}for(const bauteil of current.model.components)bauteilNormalen.set(bauteil.id,wandNormalen.get(bauteil.room+"|"+bauteil.wall));
@@ -221,7 +210,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
        return;
       }
       if(current.selectedComponent&&s.attrs?.includes('data-comp="'+current.selectedComponent+'"')){teilflaechen.push({...s,stroke:'#6af2ff',attrs:s.attrs+' data-studio-selected="true"',motion:{...s.motion,pulse:true}});return;}
-      if(!m?.color||!isFloor(s)){teilflaechen.push(s);return;}
+      if(current.presentationMode||!m?.color||!isFloor(s)){teilflaechen.push(s);return;}
       teilflaechen.push({...s,fill:m.color,stroke:m.color,attrs:s.attrs+' data-studio-overlay="true"'});
       // Existing renderer intentionally uses muted neon floors. Provide a real
       // outline for unavailable bindings, without pretending these are temperatures.
@@ -230,31 +219,49 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     for(const flaeche of teilflaechen){const bauteil=surfaceAttr(flaeche,"comp"),wand=surfaceAttr(flaeche,"wall"),norm=bauteil?bauteilNormalen.get(bauteil):wand?wandNormalen.get(roomId(flaeche)+"|"+wand):null;const attrs=String(flaeche.attrs??"").replace(/\sdata-cut-wall="[^"]*"/g,"");const key=JSON.stringify({...flaeche,attrs});const bisher=sichtVarianten.get(key);if(bisher)bisher.mask|=mask;else sichtVarianten.set(key,{flaeche,norm,mask});}}
     if(current.exterior){sammleFlaechen(undefined,1);for(const {flaeche} of sichtVarianten.values())items.push(flaeche);}else{for(const [richtung,mask] of [[-1,1],[0,2],[1,4]])sammleFlaechen(richtung,mask);for(const {flaeche,norm,mask} of sichtVarianten.values())items.push(norm&&mask!==7?{...flaeche,cutaway:[norm[0],norm[1],mask]}:flaeche);}
     if(items.length>22000&&dynamisch){items.length=0;sichtVarianten.clear();arrows.length=0;sammleFlaechen(undefined,1);for(const {flaeche} of sichtVarianten.values())items.push(flaeche);dynamisch=false;}
-    if(current.gebaeudekontext)items.push(...nachbarGeschossFlaechen(current.model,core,current.theme));items.push(...outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight}));return {items,arrows,metrics,issues,dynamisch};
+    if(current.gebaeudekontext)items.push(...nachbarGeschossFlaechen(current.model,core,current.theme,{gelaenderHoehe:current.railingHeight}));items.push(...outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight}));return {items,arrows,metrics,issues,dynamisch};
   }
   function applyFallbackBox(){
     if(!sceneViewBox)return;
-    const [x,y,w,h]=sceneViewBox,cx=(fallbackCenter?.[0]??x+w/2)+view.pan[0],cy=(fallbackCenter?.[1]??y+h/2)+view.pan[1],z=clamp(view.zoom,.35,8);
+    const [x,y,w,h]=sceneViewBox,cx=(fallbackCenter?.[0]??x+w/2)+view.pan[0],cy=(fallbackCenter?.[1]??y+h/2)+view.pan[1],z=clamp(view.zoom,.8,8);
     svg.setAttribute('viewBox',[cx-w/z/2,cy-h/z/2,w/z,h/z].join(' '));
+  }
+  function aktualisiereFallbackFarben(m){
+    const weich=current.presentationMode&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    for(const node of svg.querySelectorAll('[data-zone-type]:not([data-zone-top])')){const metric=m.get(node.getAttribute('data-room'));if(!node.hasAttribute('data-presentation-base-fill'))node.setAttribute('data-presentation-base-fill',node.getAttribute('fill')??'#d7dede');node.style.transition=weich?'fill 500ms ease, fill-opacity 500ms ease':'';node.style.fill=metric?.color??node.getAttribute('data-presentation-base-fill');node.style.fillOpacity=metric?.color?(current.theme!=='neon'?'.72':'.44'):'1';}
+    for(const node of svg.querySelectorAll('[data-floor-boundary]:not([data-zone-top])')){const metric=m.get(node.getAttribute('data-room'));if(!node.hasAttribute('data-presentation-base-stroke'))node.setAttribute('data-presentation-base-stroke',node.getAttribute('stroke')??'#aabfc9');node.style.transition=weich?'stroke 500ms ease':'';node.style.stroke=metric?.color??node.getAttribute('data-presentation-base-stroke');node.style.strokeWidth=metric?.status==='invalid'||metric?.status==='unbound'?'2.3':'';}
+  }
+  function fallbackPraesentationPfeile(){
+    for(const node of svg.querySelectorAll('[data-heat-arrow]'))node.remove();
+    if(current.overlay!=='heat')return;
+    const projection=core.isoSVG(current.model,current.result,{}, {...options(),arrows:true,heat:false});const temp=doc.createElementNS(NS,'svg');temp.innerHTML=projection.body;for(const node of temp.querySelectorAll('[data-heat-arrow]'))svg.append(node);
+  }
+  function renderFallbackLabels(m,issues){
+    for(const node of svg.querySelectorAll('[data-studio-marker],[data-room-label]'))node.remove();
+    if(typeof core.projectIso==='function')for(const label of [...(current.exterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp'))),current.notIntended??[]):[])]),...issueLabels(issues),...(current.exterior?[]:labels(m))]){
+      const [x,y]=core.projectIso(current.model,view.yaw,view.pitch,label.position);
+      const text=doc.createElementNS(NS,'text');text.setAttribute('x',x);text.setAttribute('y',y);text.setAttribute('text-anchor','middle');text.setAttribute('font-size','12');text.setAttribute('font-weight','600');text.setAttribute('fill',['architectural','daylight'].includes(current.theme)?'#204354':'#eeffff');text.setAttribute('paint-order','stroke');text.setAttribute('stroke',['architectural','daylight'].includes(current.theme)?'#ffffff':'#091724');text.setAttribute('stroke-width','3');text.setAttribute('data-room',label.room??label.id);if(label.marker){text.setAttribute('data-studio-marker',label.id);text.setAttribute('fill',label.color);text.setAttribute('font-size','12');const dot=doc.createElementNS(NS,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y-11);dot.setAttribute('r','5');dot.setAttribute('fill',label.color);dot.setAttribute('stroke','#142331');dot.setAttribute('data-room',label.room);dot.setAttribute('data-studio-marker',label.id);if(label.deviceAlert){dot.classList.add('thermostat-unbound');text.classList.add('thermostat-unbound');dot.setAttribute('data-device-alert',label.deviceAlert);text.setAttribute('data-device-alert',label.deviceAlert);}if(label.importIssue){dot.setAttribute('data-import-issue-marker',label.id);text.setAttribute('data-import-issue-marker',label.id);if(label.selected){dot.setAttribute('stroke','#ffffff');dot.setAttribute('stroke-width','2');text.setAttribute('font-size','15');}}svg.append(dot);}text.textContent=label.name;if(!label.marker){text.setAttribute("data-room-label",label.id);if(label.deviceAlert){text.setAttribute("data-device-alert",label.deviceAlert);const punkt=doc.createElementNS(NS,"tspan");punkt.textContent="\u25cf ";punkt.setAttribute("fill","#ff5368");punkt.setAttribute("class","thermostat-unbound");text.prepend(punkt);}if(label.subtitle){const zeile=doc.createElementNS(NS,"tspan");zeile.setAttribute("x",x);zeile.setAttribute("dy","13");zeile.setAttribute("font-size","10");zeile.textContent=label.subtitle;text.append(zeile);}}const title=doc.createElementNS(NS,'title');title.textContent=label.title??label.name;text.append(title);svg.append(text);
+    }
   }
   function renderFallback(){
     if(disposed||useWebGL||!current?.model||!current?.result)return;
     const m=metricMap(),issues=issueHighlights(),scene=core.isoSVG(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),reducedMotion:true,smoothCutaway:true});
     svg.innerHTML=scene.body;for(const node of svg.querySelectorAll('[data-thermostat-state=unbound],[data-thermostat-state=offline]'))node.classList.add('thermostat-unbound');
-    sceneViewBox=String(scene.viewBox).trim().split(/[ ,]+/).map(Number);
+    sceneViewBox=core.ansichtOrbitBox(current.model,view.yaw,view.pitch);
     if(sceneViewBox.length!==4||!sceneViewBox.every(finite))sceneViewBox=[-400,-300,800,600];
     pulsBodenFallback(current.previewRoom??current.selectedRoom);
     if(current.selectedComponent)for(const node of svg.querySelectorAll('polygon[data-comp]'))if(node.getAttribute('data-comp')===current.selectedComponent){node.setAttribute('stroke','#6af2ff');node.setAttribute('stroke-width','2.3');node.setAttribute('data-studio-selected','true');}
-    const outside=[...(current.gebaeudekontext?nachbarGeschossFlaechen(current.model,core,current.theme):[]),...outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight})],projected=[],outdoorGroup=doc.createElementNS(NS,'g');svg.insertBefore(outdoorGroup,svg.firstChild);
+    const tiefe=flaeche=>flaeche.points.reduce((summe,[x,y,z])=>summe+(x*Math.sin(view.yaw)+y*Math.cos(view.yaw))*Math.cos(view.pitch)+z*Math.sin(view.pitch),0)/flaeche.points.length;
+    const kontext=current.gebaeudekontext?nachbarGeschossFlaechen(current.model,core,current.theme,{gelaenderHoehe:current.railingHeight}).sort((a,b)=>tiefe(a)-tiefe(b)):[],outside=[...kontext,...outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight})],projected=[],outdoorGroup=doc.createElementNS(NS,'g');svg.insertBefore(outdoorGroup,svg.firstChild);
     for(const s of outside){
       const ps=s.points.map(p=>core.projectIso(current.model,view.yaw,view.pitch,p));projected.push(...ps);
-      const poly=doc.createElementNS(NS,'polygon');poly.setAttribute('points',ps.map(p=>p.slice(0,2).join(',')).join(' '));poly.setAttribute('fill',s.fill);poly.setAttribute('fill-opacity',String(s.opacity));poly.setAttribute('stroke',s.stroke);poly.setAttribute('stroke-width','1.2');if(s.kind==='context'){poly.setAttribute('data-building-context','schematic');poly.setAttribute('stroke-dasharray','5 3');outdoorGroup.append(poly);continue;}poly.setAttribute('data-outdoor',String(s.attrs.match(/data-outdoor="([^"]+)"/)?.[1]??''));const part=s.attrs.match(/data-outdoor-part="([^"]+)"/)?.[1]??'';poly.setAttribute('data-outdoor-part',part);if(!part.startsWith('railing-')&&s.attrs.includes('data-outdoor-elevation="unknown"'))poly.setAttribute('stroke-dasharray','5 3');outdoorGroup.append(poly);
+      const poly=doc.createElementNS(NS,'polygon');poly.setAttribute('points',ps.map(p=>p.slice(0,2).join(',')).join(' '));poly.setAttribute('fill',s.fill);poly.setAttribute('fill-opacity',String(s.opacity));poly.setAttribute('stroke',s.stroke);poly.setAttribute('stroke-width','1.2');if(s.kind==='context'){poly.setAttribute('data-building-context',s.attrs.match(/data-building-context="([^"]+)"/)?.[1]??'schematic');poly.setAttribute('pointer-events','none');outdoorGroup.append(poly);continue;}poly.setAttribute('data-outdoor',String(s.attrs.match(/data-outdoor="([^"]+)"/)?.[1]??''));const part=s.attrs.match(/data-outdoor-part="([^"]+)"/)?.[1]??'';poly.setAttribute('data-outdoor-part',part);if(!part.startsWith('railing-')&&s.attrs.includes('data-outdoor-elevation="unknown"'))poly.setAttribute('stroke-dasharray','5 3');outdoorGroup.append(poly);
     }
-    if(projected.length){const [x,y,w,h]=sceneViewBox,l=Math.min(x,...projected.map(p=>p[0]-15)),top=Math.min(y,...projected.map(p=>p[1]-15)),r=Math.max(x+w,...projected.map(p=>p[0]+15)),b=Math.max(y+h,...projected.map(p=>p[1]+15));sceneViewBox=[l,top,r-l,b-top];}
-    for(const node of svg.querySelectorAll('[data-zone-type]:not([data-zone-top])')){
+    if(outside.length)sceneViewBox=core.ansichtOrbitBox(current.model,view.yaw,view.pitch,outside.flatMap(flaeche=>flaeche.points));
+    if(current.presentationMode)aktualisiereFallbackFarben(m);else for(const node of svg.querySelectorAll('[data-zone-type]:not([data-zone-top])')){
       const metric=m.get(node.getAttribute('data-room'));if(metric?.color){node.setAttribute('fill',metric.color);node.setAttribute('fill-opacity',current.theme!=='neon'?'.72':'.44');}
     }
-    for(const node of svg.querySelectorAll('[data-floor-boundary]:not([data-zone-top])')){
+    if(!current.presentationMode)for(const node of svg.querySelectorAll('[data-floor-boundary]:not([data-zone-top])')){
       const metric=m.get(node.getAttribute('data-room'));if(metric?.color){node.setAttribute('stroke',metric.color);if(metric.status==='invalid'||metric.status==='unbound')node.setAttribute('stroke-width','2.3');}
     }
     for(const node of svg.querySelectorAll('polygon[data-comp],polygon[data-wall]')){
@@ -264,14 +271,18 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
      node.setAttribute('data-import-issue',issue.id);node.setAttribute('fill',issue.color);node.setAttribute('fill-opacity',issue.selected?'.88':'.64');node.setAttribute('stroke',issue.color);node.setAttribute('stroke-width',issue.selected?'3.5':'2');
      if(issue.selected)node.setAttribute('data-import-issue-selected','true');
     }
-    if(typeof core.projectIso==='function')for(const label of [...(current.exterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp'))),current.notIntended??[]):[])]),...issueLabels(issues),...(current.exterior?[]:labels(m))]){
-      const [x,y]=core.projectIso(current.model,view.yaw,view.pitch,label.position);
-      const text=doc.createElementNS(NS,'text');text.setAttribute('x',x);text.setAttribute('y',y);text.setAttribute('text-anchor','middle');text.setAttribute('font-size','12');text.setAttribute('font-weight','600');text.setAttribute('fill',['architectural','daylight'].includes(current.theme)?'#204354':'#eeffff');text.setAttribute('paint-order','stroke');text.setAttribute('stroke',['architectural','daylight'].includes(current.theme)?'#ffffff':'#091724');text.setAttribute('stroke-width','3');text.setAttribute('data-room',label.room??label.id);if(label.marker){text.setAttribute('data-studio-marker',label.id);text.setAttribute('fill',label.color);text.setAttribute('font-size','12');const dot=doc.createElementNS(NS,'circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y-11);dot.setAttribute('r','5');dot.setAttribute('fill',label.color);dot.setAttribute('stroke','#142331');dot.setAttribute('data-room',label.room);dot.setAttribute('data-studio-marker',label.id);if(label.deviceAlert){dot.classList.add('thermostat-unbound');text.classList.add('thermostat-unbound');dot.setAttribute('data-device-alert',label.deviceAlert);text.setAttribute('data-device-alert',label.deviceAlert);}if(label.importIssue){dot.setAttribute('data-import-issue-marker',label.id);text.setAttribute('data-import-issue-marker',label.id);if(label.selected){dot.setAttribute('stroke','#ffffff');dot.setAttribute('stroke-width','2');text.setAttribute('font-size','15');}}svg.append(dot);}text.textContent=label.name;if(!label.marker){text.setAttribute("data-room-label",label.id);if(label.deviceAlert){text.setAttribute("data-device-alert",label.deviceAlert);const punkt=doc.createElementNS(NS,"tspan");punkt.textContent="\u25cf ";punkt.setAttribute("fill","#ff5368");punkt.setAttribute("class","thermostat-unbound");text.prepend(punkt);}if(label.subtitle){const zeile=doc.createElementNS(NS,"tspan");zeile.setAttribute("x",x);zeile.setAttribute("dy","13");zeile.setAttribute("font-size","10");zeile.textContent=label.subtitle;text.append(zeile);}}const title=doc.createElementNS(NS,'title');title.textContent=label.title??label.name;text.append(title);svg.append(text);
-    }
+    renderFallbackLabels(m,issues);if(current.presentationMode)fallbackPraesentationPfeile();
     if(focused&&typeof core.projectIso==='function'){
       const row=rows().find(row=>String(row.r.id)===focused);fallbackCenter=row?core.projectIso(current.model,view.yaw,view.pitch,anchor(row,core)):null;
     }
     svg.style.background=current.theme==='daylight'?'radial-gradient(ellipse at 38% 30%,#fbfaf6,#e2e8e5 65%,#c6d1d1)':current.theme==='architectural'?'#dce8e9':current.theme==='evening'?'radial-gradient(ellipse at 42% 42%,#65515b,#293045 55%,#151b2a 90%)':'#071723';applyFallbackBox();
+  }
+  function aktualisiereWebGLAnzeige(data){
+    if(current.presentationMode)renderer.setPresentationColors?.([...data.metrics].map(([id,m])=>({id,color:m.color,opacity:['invalid','unbound'].includes(m.status)?.32:.65})));renderer.setHeatArrows(current.presentationMode&&current.overlay==='heat'?core.heatFlowArrows(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),arrows:true}):data.arrows);
+      const tuerSichtregeln=new Map();for(const flaeche of data.items.filter(s=>surfaceAttr(s,"part")==="door-leaf")){const id=surfaceAttr(flaeche,"comp"),regel=flaeche.cutaway;if(!tuerSichtregeln.has(id))tuerSichtregeln.set(id,regel??null);else{const bisher=tuerSichtregeln.get(id);tuerSichtregeln.set(id,bisher&&regel?[bisher[0],bisher[1],bisher[2]|regel[2]]:null);}}
+      const kontaktHinweise=current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(tuerSichtregeln.keys()),current.notIntended??[]).map(hinweis=>({...hinweis,cutaway:hinweis.component?tuerSichtregeln.get(hinweis.component):undefined})):[];
+      renderer.setRoomLabels([...(current.exterior?[]:[...labels(data.metrics)]),...issueLabels(data.issues),...(current.exterior?[]:[...markerLabels(),...kontaktHinweise])]);
+      renderer.setPreviewRoom?.(current.previewRoom??current.selectedRoom);
   }
   function draw(fit=false){
     if(disposed||!current?.model||!current?.result)return;
@@ -279,11 +290,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     try{
       const data=surfaces();current.dynamischerSchnitt=data.dynamisch;renderer.setStyle(['neon','evening','architectural','daylight'].includes(current.theme)?current.theme:'neon');
       signature=cutSignature(core,current.model,view,current.exterior);
-      renderer.setSurfaces(data.items,{fit});renderer.setHeatArrows(data.arrows);
-      const tuerSichtregeln=new Map();for(const flaeche of data.items.filter(s=>surfaceAttr(s,"part")==="door-leaf")){const id=surfaceAttr(flaeche,"comp"),regel=flaeche.cutaway;if(!tuerSichtregeln.has(id))tuerSichtregeln.set(id,regel??null);else{const bisher=tuerSichtregeln.get(id);tuerSichtregeln.set(id,bisher&&regel?[bisher[0],bisher[1],bisher[2]|regel[2]]:null);}}
-      const kontaktHinweise=current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(tuerSichtregeln.keys()),current.notIntended??[]).map(hinweis=>({...hinweis,cutaway:hinweis.component?tuerSichtregeln.get(hinweis.component):undefined})):[];
-      renderer.setRoomLabels([...(current.exterior?[]:[...labels(data.metrics)]),...issueLabels(data.issues),...(current.exterior?[]:[...markerLabels(),...kontaktHinweise])]);
-      renderer.setPreviewRoom?.(current.previewRoom??current.selectedRoom);renderer.resize();
+      renderer.setSurfaces(data.items,{fit,praesentation:!!current.presentationMode});letzteSzenenDaten=data;aktualisiereWebGLAnzeige(data);renderer.resize();
     }catch(e){err(e);}
   }
   function queueFallbackDraw(){if(fallbackDraw||disposed)return;fallbackDraw=requestAnimationFrame(()=>{fallbackDraw=0;if(!disposed&&!useWebGL)renderFallback();});}
@@ -323,9 +330,9 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   }
   function update(data){
     if(disposed||!data?.model||!data?.result)return;
-    const prior=current;current={...data,theme:data.theme||'neon',overlay:data.overlay??'heat',snapshot:data.snapshot||{},coverPrior:prior?.model===data.model?prior.snapshot:{}};
+    const prior=current;current={...data,theme:data.theme||'neon',overlay:data.overlay??'heat',snapshot:data.snapshot||{},coverPrior:prior?.model===data.model?prior.snapshot:{},bewegungReduziert:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches};
     const fit=data.fit===true||!prior;fitPending=fitPending||fit;if(fit&&(!prior||prior.model!==data.model)){if(fallbackTween)cancelAnimationFrame(fallbackTween);fallbackTween=0;view.zoom=1;view.pan=[0,0];fallbackCenter=null;focused=null;}
-    draw(fit);if(useWebGL)fitPending=false;
+    const nurPraesentation=!fit&&prior?.presentationMode&&current.presentationMode&&prior.overlay!==current.overlay&&prior.model===current.model&&prior.snapshot===current.snapshot&&prior.result===current.result&&prior.theme===current.theme&&prior.gebaeudekontext===current.gebaeudekontext&&prior.bewegungReduziert===current.bewegungReduziert;if(nurPraesentation&&useWebGL&&letzteSzenenDaten){current.dynamischerSchnitt=prior.dynamischerSchnitt;aktualisiereWebGLAnzeige({...letzteSzenenDaten,metrics:metricMap()});}else if(nurPraesentation&&!useWebGL){const m=metricMap();aktualisiereFallbackFarben(m);fallbackPraesentationPfeile();renderFallbackLabels(m,issueHighlights());}else draw(fit);if(useWebGL)fitPending=false;
     if(data.selectedRoom!=null&&String(data.selectedRoom)!==focused&&(!prior||prior.selectedRoom!==data.selectedRoom))focusRoom(data.selectedRoom);
     else if(prior?.selectedRoom!=null&&data.selectedRoom==null&&focused)reset();
   }
@@ -338,13 +345,13 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   });
   const end=(e,canceled=false)=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;if(!canceled&&!d.moved&&!d.pan){if(d.idIssue&&onImportIssueSelect){lastClick=null;onImportIssueSelect(d.idIssue);return;}if(d.idComponent&&onComponentSelect){lastClick=null;onComponentSelect(d.idComponent,{part:d.componentPart});return;}if(roomActivation==='double'){const now=performance.now(),prior=lastClick;lastClick={id:d.idRoom,at:now,x:e.clientX,y:e.clientY};if(prior&&prior.id===d.idRoom&&now-prior.at<=420&&Math.hypot(e.clientX-prior.x,e.clientY-prior.y)<=24){lastClick=null;if(d.idRoom)focusRoom(d.idRoom);else reset();onRoomSelect(d.idRoom??null);}else onRoomPreview(d.idRoom);}else if(d.idRoom){focusRoom(d.idRoom);onRoomSelect(d.idRoom);}}};
   listen(svg,'pointerup',e=>end(e));listen(svg,'pointercancel',e=>end(e,true));listen(svg,'lostpointercapture',e=>end(e,true));
-  listen(svg,'wheel',e=>{e.preventDefault();view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*.0015),.35,8);applyFallbackBox();},{passive:false});
+  listen(svg,'wheel',e=>{e.preventDefault();view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?svg.clientHeight:1)*.0015),.8,8);applyFallbackBox();},{passive:false});
   listen(svg,'dblclick',e=>{e.preventDefault();if(roomActivation!=='double')reset();});
   listen(svg,'keydown',e=>{const moves={ArrowLeft:[.12,0],ArrowRight:[-.12,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(moves[e.key]){e.preventDefault();view.yaw+=moves[e.key][0];view.pitch=clamp(view.pitch+moves[e.key][1],.04,LIMIT);renderFallback();}else if(e.key==='Home'||e.key==='Escape'){e.preventDefault();reset();if(roomActivation==='double')onRoomSelect(null);}});
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.54')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.55')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});

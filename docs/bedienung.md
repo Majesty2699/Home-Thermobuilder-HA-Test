@@ -1,0 +1,33 @@
+# Bedienung und Projektverwaltung
+
+## Layout-Arbeitsansichten (Dev in Entwicklung)
+
+- Grundriss: lichte Raum- und Wandgeometrie, Maße, Konturen und Anschlüsse.
+- Objekte: Fenster, Türen, Glasfelder, Heizkörper, andere Bauteile sowie ihre Positionen und Sensorzuordnungen.
+- Thermo: U-Werte, Temperaturen, Lüftung, Referenzbereiche, Leistung und Wärmebilanz; die globale Berechnung befindet sich links.
+- Prüfung & Freigabe: raumweiser Fortschritt, bestätigte Öffnungsmaße und Heizkörper-Nenndaten, Konflikte, offene Eingaben, gezielte Sprünge und ausdrücklich zu bestätigende Sperren.
+
+Die Arbeitsansicht trennt die Bedienfelder, nicht das Projekt. Umschalten ändert weder die ausgewählte Geometrie noch den gespeicherten Grundriss. Die Kameraansichten 2D/3D sind separat.
+
+## Planen
+
+- Räume als Rechtecke oder freie Kontur zeichnen; lichte Innenmaße und Wandstärken getrennt eingeben. Teilräume, einrastende Gegenwände und Schachtaussparungen fachlich prüfen. Maßsperren, Undo/Redo und wiederverwendbare Vorlagen helfen bei der Geometrie.
+- Bauteile aus der Palette auf eine Wand setzen. Abstände und Breiten numerisch in m oder cm bearbeiten. Fenstergruppen, Pfosten/Riegel, feste Glasfelder und Flügel getrennt bearbeiten; opake Felder sind keine Glasflächen. Türen: Einbauebene, Anschlag und Öffnungsrichtung separat.
+- 2D: Mausrad zoomt, rechte oder mittlere Maustaste verschiebt, Klick wählt aus. 3D: Mausrad zoomt, linke Maustaste dreht, rechte/mittlere verschiebt. In der direkten Bauteilansicht können auswählbare Profile oder Objekte bewegt werden; Maß- und Geometriesperren beachten.
+
+## Heizlast und Freigabe
+
+1. Raumform, angrenzende Wände und alle Öffnungsmaße prüfen.
+2. U-Werte und Referenztemperaturen für Wände, Boden, Decke und Fenster angeben. Teilflächen werden separat gerechnet; Öffnungen reduzieren die Wandrestfläche.
+3. Lüftungsmodell und Heizkörper-Nenndaten prüfen. Ein Detail-U-Wert ersetzt den pauschalen Wert. Nennleistung und Exponent sind Modellparameter, keine Messdaten.
+4. Geometrie zuerst bestätigen und sperren. Wärmedaten anschließend bestätigen. Raumweise Wärmebilanz und Wärmepfeile werden erst bei vollständigen, plausiblen, freigegebenen Eingaben angezeigt. Gesamtberichte erst bei vollständigem Projekt.
+
+## Studio und Home Assistant
+
+Studio zeigt die Hausübersicht oder Raumdetails. Ein Klick wählt einen Raum aus, Doppelklick öffnet seine Details. Zuordnungen je Raum und Objekt ausdrücklich wählen und speichern; optional nicht vorgesehene Funktionen erzeugen keine fehlende-Sensor-Warnung. Zugeordnete, ungültige Zustände bleiben erkennbar. Siehe [HA-Installation](ha-installation.md).
+
+## Projekte, Import und Sicherungen
+
+- JSON-Export für die eigene Planung lokal sichern; keine Projektdateien in Git.
+- Ausgewählte NeoPlan3D-Exporte und PDF-/Bildgrundrisse sind als Planungshilfen importierbar. Importhinweise und Maße überprüfen; thermische Daten und Sensorzuordnungen werden nicht geraten.
+- Formatänderungen müssen ausdrücklich bestätigt werden. Vor Migration oder Kanalwechsel die bisherige JSON-Datei sichern, um den vorherigen Stand wiederherstellen zu können. [Projektformat und Migration](../PROJECT_FORMAT.md).

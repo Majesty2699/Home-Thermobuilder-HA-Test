@@ -1,0 +1,84 @@
+/* Developer-only release profile; release candidates never contain test harness code. */
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+export const SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+export const vendorPrefix='custom_components/thermobuilder/www/pdfjs/';
+export const threePrefix='custom_components/thermobuilder/www/three/';
+export const threeVendor=Object.freeze({[threePrefix+'LICENSE']:'bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601',[threePrefix+'three.core.min.js']:'61ba0df005b05991361d040d8ff670e1aadfd0ce7aeebd1fdb0725957a8957de',[threePrefix+'three.module.min.js']:'e2b5ee6bccd38fd6d8a2428546b83c5f2426d84b152ef82be8055556e3b40eb6'});
+export const isVendor=f=>f.startsWith(vendorPrefix)||Object.hasOwn(threeVendor,f);
+export const publicBrandHashes=Object.freeze({"custom_components/thermobuilder/brand/icon.png": "d81c620ad96d2ecbfaaf5672846e181643a6498a2c3d125dd42858e0b09ed96c", "custom_components/thermobuilder/brand/icon@2x.png": "601ce226ae585b63dfb8e4634647f5c07a6ed3989a82fd1bfabfc879417919fd"});
+export const generated=new Set(['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js']);
+export function developerOnly(f){
+ return /^(?:(?:tools|tests\/(?:javascript|python|browser|integration|update))\/)?test[-_][^/]+\.(?:cjs|mjs|py)$/.test(f) ||
+   /^tests\/studio-.*\.mjs$/.test(f) ||
+   ['tools/verify-release.mjs','tools/architektur-graph.mjs','tools/check-promotion.mjs','tools/release-profile.mjs','.github/workflows/quality.yml','docs/lizenz-entwurf.md'].includes(f);
+}
+export function regularPath(f){
+ return typeof f==='string' && f.length>0 && !path.isAbsolute(f) && !f.includes('\\') && !f.includes(':') && !f.split('/').some(s=>!s||s==='.'||s==='..');
+}
+export function privatePath(f){
+ if(!regularPath(f))return true;
+ if(/(?:^|\/)(?:data|projects?|backup|backups|node_modules|\.storage|__pycache__)(?:\/|$)/i.test(f))return true;
+ if(/(?:^|\/)(?:\.env(?:\.|$)|secrets\.ya?ml$|thermoplan-card\.js$|ThermoPlan_Projekt[^/]*$)/i.test(f))return true;
+ if(Object.hasOwn(publicBrandHashes,f))return false; // exact previously public branding; gate verifies SHA-256
+ if(f.startsWith(threePrefix))return !Object.hasOwn(threeVendor,f);
+ if(f.startsWith(vendorPrefix))return false;
+ if(/\.(?:pem|pfx|key|kdbx|xlsx|csv|zip|pdf|png|jpe?g|webp|log|bundle)$/i.test(f))return true;
+ return /\.json$/i.test(f)&&!['package.json','package-lock.json','hacs.json','custom_components/thermobuilder/manifest.json','custom_components/thermobuilder/translations/de.json','custom_components/thermobuilder/translations/en.json'].includes(f);
+}
+export function privateContent(f,text){
+ if(isVendor(f))return [];
+ const reasons=[];
+ if(/-----BEGIN (?:OPENSSH |RSA |EC |DSA |ENCRYPTED )?PRIVATE KEY-----/.test(text))reasons.push('private-key');
+ if(/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{16,})\b/.test(text))reasons.push('token');
+ if(/https?:\/\/[A-Za-z0-9-]+\.ui\.nabu\.casa\b/i.test(text))reasons.push('remote-ha-url');
+ const ips=Array.from(text.matchAll(/(?<![\d.])(?:10|192|172|169)\.\d{1,3}\.\d{1,3}\.\d{1,3}(?![\d.])/g),m=>m[0].split('.').map(Number));
+ if(ips.some(([a,b,c,d])=>[a,b,c,d].every(n=>n<256)&&(a===10||a===192&&b===168||a===172&&b>=16&&b<=31||a===169&&b===254)))reasons.push('private-ipv4');
+ const paths=Array.from(text.matchAll(/(?:[A-Z]:[\\/]{1,2}Users[\\/]{1,2}|\/(?:home|Users)\/)([A-Za-z0-9._-]+)/gi),m=>m[1].toLowerCase());
+ if(paths.some(n=>!['example','username','user','runner','runneradmin','public','default'].includes(n)))reasons.push('personal-home-path');
+ // The exact pre-existing public branding path is a filename, not an email address.
+ const emailText=f==='tools/release-profile.mjs'?text.replaceAll('custom_components/thermobuilder/brand/icon@2x.png','<public-brand-file>'):text;
+ const emails=Array.from(emailText.matchAll(/\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g),m=>m[1].toLowerCase());
+ if(emails.some(d=>!/(?:^|\.)(?:example\.(?:invalid|com|net|org)|github\.com|users\.noreply\.github\.com)$/.test(d)))reasons.push('email');
+ // Explicitly neutral UI examples, not real entity mappings. New literals require review.
+ const studioFixtureIds=new Set(["sensor.a","sensor.outside","sensor.temp","climate.test","sensor.humidity","sensor.absent","binary_sensor.window","binary_sensor.battery","binary_sensor.used","binary_sensor.device_batteriestand","binary_sensor.network","binary_sensor.unknown","fan.test","sensor.vent","sensor.co2","sensor.solar","sensor.grid","sensor.house","sensor.price","light.light","sensor.secret","sensor.demo_temperature","cover.test","sensor.newtemp","sensor.labeltemp","sensor.assigned","sensor.hidden","sensor.other","sensor.valve","switch.invalid"]);
+ const neutral=new Set(['sensor.thermobuilder_','sensor.aussentemperatur','sensor.dachboden','binary_sensor.fenster','fan.lueftung','sensor.lueftungsrichtung','sensor.lufttemperatur','sensor.zimmer_temperatur','sensor.solltemperatur','sensor.luftfeuchte']);
+ if(developerOnly(f))for(const id of ['cover.test','sensor.private_fixture','sensor.attic','binary_sensor.demo_contact','fan.demo_vent','sensor.demo_direction','sensor.demo_air','sensor.invalid','sensor.thermobuilder_feedback','binary_sensor.demo_window','sensor.demo_dir','sensor.demo_t','sensor.wrong','fan.demo','sensor.room','climate.rad','sensor.hum','sensor.out','sensor.humidity','sensor.bad','sensor.empty','sensor.unknown','binary_sensor.win','fan.device','sensor.direction','sensor.air','sensor.missing','switch.foo','sensor.thermobuilder_loop','sensor.h','sensor.no','sensor.w','switch.x','climate.private_fixture','binary_sensor.demo','sensor.shaft','binary_sensor.private_fixture','sensor.neutral_temperature'])neutral.add(id);
+ if(f!=='tools/release-profile.mjs'){
+   const ids=Array.from(text.matchAll(/(["'])(?:sensor|binary_sensor|switch|fan|light|cover|climate|number|input_number|input_boolean)\.[a-z0-9_]+\1/g),m=>m[0].slice(1,-1));
+   if(ids.some(id=>!neutral.has(id)&&!((f.startsWith('studio/')||f.startsWith('custom_components/thermobuilder/www/studio/'))&&/^(?:sensor|fan)\.demo_[a-z0-9_]+$/.test(id))&&!(developerOnly(f)&&f.startsWith('tests/studio-')&&/^(?:sensor|binary_sensor|switch|fan|light|climate)\.(?:demo_[a-z0-9_]+|[a-z][a-z0-9_]{0,20})$/.test(id)&&studioFixtureIds.has(id))))reasons.push('unreviewed-ha-entity-literal');
+ }
+ return reasons;
+}
+export function privacyId(f){return createHash('sha256').update(f).digest('hex').slice(0,12);}
+export function readTreeEntries(git,rev){
+ const result=git('ls-tree','-r','-z',rev).split('\0').filter(Boolean).map(line=>{
+   const m=/^([0-9]+) (\w+) ([a-f0-9]+)\t([\s\S]+)$/.exec(line);
+   if(!m||m[2]!=='blob'||!['100644','100755'].includes(m[1])||!regularPath(m[4]))throw Error('Ungültiger oder nicht regulärer Eintrag im Git-Tree');
+   return [m[4],m[3]];
+ });
+ if(new Set(result.map(([file])=>file)).size!==result.length)throw Error('Doppelte Git-Pfade');
+ return new Map(result);
+}
+export function readTree(git,rev){return [...readTreeEntries(git,rev).keys()];}
+export function validateReleaseTree(files){const entries=files.filter(developerOnly);if(entries.length)throw Error('Release-Kandidat enthält '+entries.length+' Developer-Dateien; diese bleiben ausschließlich auf developer.');}
+export function allowedRuntimeChange(f,source,candidate,get){
+ if(['README.md','CHANGELOG.md','ROADMAP.md','PROJECT_FORMAT.md'].includes(f)||f.startsWith('docs/')||generated.has(f))return true;
+ if(f==='index-template.html'){const norm=s=>s.replace(/(\bVersion\s+)\d+\.\d+\.\d+(?:-[\w.]+)?/,'$1VERSION');try{return norm(get(source,f))===norm(get(candidate,f));}catch{return false;}}
+ if(f==='custom_components/thermobuilder/manifest.json'){const norm=r=>{const o=JSON.parse(get(r,f));delete o.version;return JSON.stringify(o);};try{return norm(source)===norm(candidate);}catch{return false;}}
+ if(f==='custom_components/thermobuilder/__init__.py'){const norm=r=>get(r,f).replace(/panel\.js\?v=\d+\.\d+\.\d+(?:-[\w.]+)?/,'panel.js?v=VERSION');try{return norm(source)===norm(candidate);}catch{return false;}}
+ return false;
+}
+export function validateFrozenRuntime(git,source,candidate){
+ const src=readTree(git,source),dest=readTree(git,candidate);
+ validateReleaseTree(dest);
+ for(const f of [...src,...dest])if(privatePath(f))throw Error('Unzulässige oder private Datei im Git-Stand (Pfad-ID '+privacyId(f)+')');
+ const sourceSet=new Set(src),destSet=new Set(dest);
+ const changed=git('diff','--name-only','-z',source,candidate).split('\0').filter(Boolean),get=(r,f)=>git('show',r+':'+f).replace(/\r\n/g,'\n');
+ for(const f of changed){
+   if(developerOnly(f)&&sourceSet.has(f)&&!destSet.has(f))continue;
+   if(allowedRuntimeChange(f,source,candidate,get))continue;
+   throw Error('Nicht freigegebene Codeänderung gegenüber dem eingefrorenen Quellstand: '+f);
+ }
+ return changed;
+}
