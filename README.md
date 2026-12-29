@@ -1,12 +1,20 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.50 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.51 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
 
-## Neu in HA-Test 1.1.50
+## Neu in HA-Test 1.1.51
+
+- Einheitliche HA-Sensorrollen: kompatible Entitaeten und beliebige numerische Raum-Sensoren mit ihrer Einheit in Live- und Verlaufsmesswerten. Zuordnungen direkt bearbeiten und entfernen.
+- Heizkoerper im Grundriss besser erkennbar. Waehle Typ 11, 21S, 22 oder 33 mit genauer Purmo-Compact-Bautiefe; individuelle Werte bleiben moeglich. Thermostatlage und Achse klarer bezeichnet.
+- Keine ungefragte Zuordnung, kein Modellformatwechsel, keine Geraetesteuerung.
+
+Lokal: alle 98 Testdateien erfolgreich (147,079 s; Testzeit 133,311 s). GitHub Quality Gate auf exaktem finalen Commit erfolgreich (8 min 16 s Workflow-Laufzeit; Gate 454,808 s; Testzeit 432,017 s). Praktische HA-Pruefung bleibt erforderlich.
+
+## Aenderungen 1.1.50
 - Globale Wand-U-Werte mit Vorschau, individuelle und gesperrte Werte bleiben erhalten.
 - Gemeinsame physische Tueren in der Wandansicht, ausdrueckliche Raumzuordnung, symmetrische Oeffnungen mit festem lichtem Abstand und unveraenderten Heizkoerpern.
 - Keine voruebergehenden Sensorwarnungen beim Laden. Einpassen bleibt in der aktuellen Ansicht. Einfachklick waehlt einen Raum, Doppelklick oeffnet seine Details. Hausansicht und Raumansicht zeigen die jeweiligen Messwerte und Modellkennzahlen.
@@ -220,7 +228,7 @@ Lokal: 82 Testgruppen erfolgreich (90,4 s Gesamtlaufzeit); GitHub Quality Gate e
 
 1. Vollständiges HA-Backup und vorhandenes Planerprojekt sichern.
 2. Einstellungen → Marketplace → Aus Link hinzufügen → https://github.com/Majesty2699/Home-Thermobuilder-HA-Test. Kategorie Integration, falls erforderlich.
-3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.50 wählen.
+3. Im Repository-Menü **Vorabversionen einbeziehen** einschalten. **Informationen aktualisieren** prüft auf die aktuelle nummerierte Version; falls bisher als Commit installiert, **Andere Version installieren** → 1.1.51 wählen.
 4. Integration installieren/aktualisieren. Bei bereits geladener Integration bietet HA den notwendigen Core-Neustart ggf. als Reparaturmeldung an. Einen passenden Zeitpunkt wählen und den Browser anschließend vollständig neu laden.
 5. Einstellungen → Geräte & Dienste → Integration hinzufügen → ThermoBuilder (nur wenn noch nicht eingerichtet). Als Administrator den Planer in der Seitenleiste öffnen. Erst ein neutrales Testprojekt prüfen, dann eigene Planung laden, Sensoren zuordnen und ausdrücklich **In HA speichern**.
 
@@ -291,4 +299,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.50** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.51** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).

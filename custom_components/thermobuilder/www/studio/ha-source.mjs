@@ -1,7 +1,7 @@
-import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.50';
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.50';
-import {stateLabel,energyCounters} from './insights.mjs?v=1.1.50';
-import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.50';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.51';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.51';
+import {stateLabel,energyCounters} from './insights.mjs?v=1.1.51';
+import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.51';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
@@ -107,7 +107,7 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  const condition=available(w)&&/^[a-z_ -]{1,40}$/.test(w.state)?w.state:null;
  const weather={condition,temperature:available(w)?tempC(own(w.attributes,'temperature'),own(w.attributes,'temperature_unit')||(allowWeatherConfig?defaultTemperatureUnit:undefined)):null,sunElevation:available(sun)?valid(num(own(sun.attributes,'elevation')),-90,90):null};
  const stateAllowed={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],window:['on','off'],door:['on','off'],contact:['on','off'],binary_sensor:['on','off']};
- const devices=map.devices.map(d=>{const s=r(d.id);let state=null;if(available(s)){if(d.kind==='sensor'){state=Number.isFinite(num(s.state))?s.state:null;}else if(stateAllowed[d.kind]?.includes(s.state))state=s.state;}const activity=d.kind==='climate'&&available(s)&&climateActivity.has(s.attributes.hvac_action)?s.attributes.hvac_action:null,position=d.kind==='cover'&&available(s)?valid(num(s.attributes.current_position),0,100):null,brightness=d.kind==='light'&&available(s)&&s.state==='on'?valid(num(s.attributes.brightness)*100/255,0,100):null;return {...d,state,...(activity!==null?{activity}:{}),...(position!==null?{position}:{}),...(brightness!==null?{brightness}: {})};});
+ const devices=map.devices.map(d=>{const s=r(d.id);let state=null;if(available(s)){if(d.kind==='sensor'){state=Number.isFinite(num(s.state))?s.state:null;}else if(stateAllowed[d.kind]?.includes(s.state))state=s.state;}const activity=d.kind==='climate'&&available(s)&&climateActivity.has(s.attributes.hvac_action)?s.attributes.hvac_action:null,position=d.kind==='cover'&&available(s)?valid(num(s.attributes.current_position),0,100):null,brightness=d.kind==='light'&&available(s)&&s.state==='on'?valid(num(s.attributes.brightness)*100/255,0,100):null;const unit=d.kind==='sensor'&&typeof s?.attributes?.unit_of_measurement==='string'?s.attributes.unit_of_measurement.slice(0,24):null;return {...d,state,...(unit?{unit}:{}),...(activity!==null?{activity}:{}),...(position!==null?{position}:{}),...(brightness!==null?{brightness}: {})};});
  const markers=map.markers.map(m=>{
    let status='unbound',reading=null,coverPosition=null;
    if(m.device){const raw=r(m.device),d=devices.find(d=>d.id===m.device);status='invalid';
