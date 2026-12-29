@@ -110,3 +110,5 @@ Die Geometriesperre schützt Maße, Wandanschlüsse und Öffnungsgeometrie. Die 
 ### Optionale Nordausrichtung für die Visualisierung
 
 `northAzimuthDegrees` ist die Richtung von geografisch Nord im gezeichneten Grundriss, im Uhrzeigersinn ab Plan-oben (0° = oben, 90° = rechts). Erlaubt sind endliche Zahlen in [0, 360). Fehlt das Feld, ist Nord unbekannt. Die Angabe beeinflusst ausschließlich die Darstellung; Raumkoordinaten, Grenzen, Flächen, Maße und Wärmeberechnungen unverändert. Kein automatischer Geometriedreh.
+
+`badheizkoerperReferenz` speichert optional den Katalogtyp (`flores2025` oder `santoriniM2025`) sowie die exakten Referenzmaße `height` und `length` in m. QN/n und physische Tiefe bleiben in den bestehenden Feldern. Alte Leser können die Zusatzherkunft ignorieren und die bereits gespeicherten Werte weiter berechnen; bestehende Plattenheizkörper-Referenzen bleiben unverändert. Bei geänderten Maßen ist die Referenz nicht mehr freigegeben.

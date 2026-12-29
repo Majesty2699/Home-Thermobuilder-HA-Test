@@ -1,7 +1,8 @@
 import {normalisiereMesswert,messwertEinheiten,messquelleValidieren,messquellenwert} from './messwerte.mjs';
 /* Radiator detail inspector. No network, HA command or persistence side effects. */
-const kinds=Object.freeze({'11':'Typ 11','21':'Typ 21 (manuell)','21S':'Typ 21S (Katalogreihe)','22':'Typ 22','33':'Typ 33',bath:'Badheizkörper (manuell)',custom:'Individuell / unbekannt'});
+const kinds=Object.freeze({'11':'Typ 11','21':'Typ 21 (manuell)','21S':'Typ 21 (Purmo 21S)','22':'Typ 22','33':'Typ 33',bath:'Badheizkörper (Katalog / manuell)',custom:'Individuell / unbekannt'});
 export const radiatorKinds=kinds;
+const badReihen=new Set(['flores2025','santoriniM2025']);const passendeReferenz=(kind,typ)=>typ===kind||kind==='bath'&&badReihen.has(typ);
 export const radiatorBindingFields=Object.freeze({
  climate:{label:'Thermostat / Klima',domains:['climate']},
  temperature:{label:'Heizkörper-Temperatursensor',domains:['sensor']},
@@ -25,7 +26,7 @@ export function radiatorDraft(c,{geometryOnly=false}={}){
  const kind=has(kinds,c.radiatorKind)?c.radiatorKind:has(kinds,c.radiatorReference?.type)?c.radiatorReference.type:'custom';
  // Unknown nominal values in imported geometry are not real zero or a default exponent.
  const unknown=geometryOnly&&!(c.qn>0)&&c.radiatorNominalConfirmed!==true;
- return {kind,qn:!unknown&&finite(c.qn)&&c.qn>0?c.qn:'',n:!unknown&&finite(c.n)?c.n:'',referenceType:has(kinds,c.radiatorReference?.type)?c.radiatorReference.type:null};
+ return {kind,qn:!unknown&&finite(c.qn)&&c.qn>0?c.qn:'',n:!unknown&&finite(c.n)?c.n:'',referenceType:has(kinds,c.radiatorReference?.type)?c.radiatorReference.type:badReihen.has(c.badheizkoerperReferenz?.type)?c.badheizkoerperReferenz.type:null};
 }
 /** Validated patch only. A null reference is deliberate deletion, not a stored model value. */
 export function validateRadiatorPatch(c,draft,Core){
@@ -36,7 +37,7 @@ export function validateRadiatorPatch(c,draft,Core){
  let reference=null;
  const referenceType=own(draft,'referenceType');
  if(referenceType!==undefined&&referenceType!==null&&referenceType!==''){
-  if(referenceType!==kind||!has(Core?.radiatorCatalog,referenceType))throw Error('Katalogreihe passt nicht zur Typauswahl.');
+  if(!passendeReferenz(kind,referenceType)||!has(Core?.radiatorCatalog,referenceType)&&!has(Core?.badheizkoerperKatalog,referenceType))throw Error('Katalogreihe passt nicht zur Typauswahl.');
   // A changed geometry or manually adjusted values invalidate provenance, not the entered QN / n.
   try{
    const ref=Core.radiatorReference(c,referenceType);
@@ -50,7 +51,7 @@ export function validateRadiatorPatch(c,draft,Core){
 export function applyRadiatorPatch(c,patch){
  radiator(c);
  const out={...c,qn:patch.qn,n:patch.n,radiatorKind:patch.radiatorKind,radiatorNominalConfirmed:patch.radiatorNominalConfirmed===true};
- if(patch.radiatorReference)out.radiatorReference={...patch.radiatorReference};else delete out.radiatorReference;
+ delete out.radiatorReference;delete out.badheizkoerperReferenz;if(patch.radiatorReference){if(badReihen.has(patch.radiatorReference.type))out.badheizkoerperReferenz={...patch.radiatorReference};else out.radiatorReference={...patch.radiatorReference};}
  return out;
 }
 /** Targeted, immutable model edit shared by HA bridge and Studio. The backend still validates the full model and revision. */
@@ -59,7 +60,7 @@ export function applyStudioRadiatorNominal(model,componentId,patch){
  const allowed=['qn','n','radiatorKind','radiatorNominalConfirmed','radiatorReference'];
  if(Object.keys(patch).length!==allowed.length||Object.keys(patch).some(k=>!allowed.includes(k))||!has(kinds,patch.radiatorKind)||patch.radiatorNominalConfirmed!==true||!finite(patch.qn)||patch.qn<.01||patch.qn>100000||!finite(patch.n)||patch.n<.1||patch.n>5)throw Error('Ungültige Heizkörper-Nenndaten.');
  const ref=patch.radiatorReference;
- if(ref!==null&&(!record(ref)||Object.keys(ref).length!==3||Object.keys(ref).some(k=>!['type','height','length'].includes(k))||ref.type!==patch.radiatorKind||!finite(ref.height)||ref.height<=0||ref.height>20||!finite(ref.length)||ref.length<=0||ref.length>100))throw Error('Ungültiger Katalogverweis.');
+ if(ref!==null&&(!record(ref)||Object.keys(ref).length!==3||Object.keys(ref).some(k=>!['type','height','length'].includes(k))||!passendeReferenz(patch.radiatorKind,ref.type)||!finite(ref.height)||ref.height<=0||ref.height>20||!finite(ref.length)||ref.length<=0||ref.length>100))throw Error('Ungültiger Katalogverweis.');
  const next=structuredClone(model),i=next.components.findIndex(c=>c.id===componentId&&c.type==='radiator');if(i<0)throw Error('Heizkörper fehlt oder wurde geändert.');
  next.components[i]=applyRadiatorPatch(next.components[i],patch);if(ref)next.version=Math.max(next.version,4);return next;
 }
@@ -160,7 +161,7 @@ const actions={off:'Aus',heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',drying:
 const instances=new WeakMap();
 function signature(p){
  const c=p.component,r=p.room??{},b=validateRadiatorBinding(p.bindings??{});
- return JSON.stringify([c.id,c.name,c.width,c.height,c.sill,c.visualDepth,c.qn,c.n,c.radiatorKind,c.radiatorNominalConfirmed,c.radiatorReference,r.id,r.name,!!p.geometryOnly,!!p.liveOnly,!!p.editable,!!p.haSave,typeof p.onSave==='function',typeof p.onBind==='function',!!p.canPersistBindings,typeof p.onOpenEditor==='function',p.manualBindings===true||!Array.isArray(p.entityCatalog),b]);
+ return JSON.stringify([c.id,c.name,c.width,c.height,c.sill,c.visualDepth,c.qn,c.n,c.radiatorKind,c.radiatorNominalConfirmed,c.radiatorReference,c.badheizkoerperReferenz,r.id,r.name,!!p.geometryOnly,!!p.liveOnly,!!p.editable,!!p.haSave,typeof p.onSave==='function',typeof p.onBind==='function',!!p.canPersistBindings,typeof p.onOpenEditor==='function',p.manualBindings===true||!Array.isArray(p.entityCatalog),b]);
 }
 function statusFor(field,bound,row){
  if(!bound)return 'unbound';
@@ -193,24 +194,26 @@ export function renderRadiatorInspector(host,props){
  const form=el('div','ri-grid'),kind=el('select');kind.dataset.riField='kind';kind.disabled=!editable;
  for(const [k,l] of Object.entries(kinds)){const o=el('option','',l);o.value=k;kind.append(o);}
  kind.value=draft.kind;
+ const badReihe=el('select');badReihe.dataset.riField='bath-series';for(const [id,reihe] of Object.entries(props.Core?.badheizkoerperKatalog??{})){const option=el('option','',reihe.name+' · '+reihe.tiefe+' mm');option.value=id;badReihe.append(option);}if(badReihen.has(draft.referenceType))badReihe.value=draft.referenceType;badReihe.disabled=!editable;const badFeld=labeled('Badheizkörperreihe',badReihe);badFeld.hidden=kind.value!=='bath';nominal.append(badFeld);const gewaehlteReihe=()=>kind.value==='bath'?badReihe.value:kind.value;
  const qn=input(draft.qn,.01,100000,'any'),exponent=input(draft.n,.1,5,'any');qn.dataset.riField='qn';exponent.dataset.riField='n';
  add(form,labeled('Bauart',kind),labeled('QN gesamt (W)',qn),labeled('Exponent n',exponent));nominal.append(form);
  const source=el('p','ri-muted');
  const updateSource=()=>{
   if(!draft.referenceType){source.textContent='Manuelle Nennwerte / keine bestätigte Katalogreferenz.';return;}
-  try{const ref=state.props.Core.radiatorReference(state.props.component,draft.referenceType);source.textContent=Math.abs(Number(qn.value)-ref.qn)<1e-8&&Math.abs(Number(exponent.value)-ref.n)<1e-8?'Katalogreferenz: '+(kinds[draft.referenceType]??draft.referenceType)+'; nur für passende Abmessungen.':'Katalogreferenz weicht von Abmessungen / Nennwerten ab. Manuelle Daten bleiben erhalten; bei Bedarf Katalog neu übernehmen.';}catch{source.textContent='Katalogreferenz passt nicht zur aktuellen Geometrie. Manuelle Daten bleiben erhalten.';}
+  try{const ref=state.props.Core.radiatorReference(state.props.component,draft.referenceType);source.textContent=Math.abs(Number(qn.value)-ref.qn)<1e-8&&Math.abs(Number(exponent.value)-ref.n)<1e-8?'Katalogreferenz: '+(state.props.Core.badheizkoerperKatalog?.[draft.referenceType]?.name??kinds[draft.referenceType]??draft.referenceType)+'; nur für passende Abmessungen.':'Katalogreferenz weicht von Abmessungen / Nennwerten ab. Manuelle Daten bleiben erhalten; bei Bedarf Katalog neu übernehmen.';}catch{source.textContent='Katalogreferenz passt nicht zur aktuellen Geometrie. Manuelle Daten bleiben erhalten.';}
  };
  updateSource();nominal.append(source);
  const sourceLink=props.Core?.radiatorCatalogSource;
+ if(props.Core?.badheizkoerperKatalogQuelle){const a=el('a','ri-source','Badheizkörper-Herstellerdaten 2025, S. 40 / 50');a.href=props.Core.badheizkoerperKatalogQuelle;a.target='_blank';a.rel='noopener noreferrer';nominal.append(a);}
  if(typeof sourceLink==='string'&&sourceLink.startsWith('https://www.purmo.com/')){const a=el('a','ri-source','Hersteller-Katalog (Purmo, 75/65/20)');a.href=sourceLink;a.target='_blank';a.rel='noopener noreferrer';nominal.append(a);}
  const note=el('p','ri-caption',props.geometryOnly?'Nur Geometrie: individuelle Nenndaten ergänzen. Die gesamte Heizlast bleibt bis zur gesonderten Freigabe der thermischen Planung unbekannt.':'QN ist die Nennleistung des Heizkörpers, nicht gemessene Leistung oder Heizlast des Raumes.');nominal.append(note);
  const nominalStatus=el('p','ri-status');nominalStatus.setAttribute('role','status');
  if(editable){
   const row=el('div','ri-actions'),reference=button('Katalogwert übernehmen'),save=button(props.haSave?'Nenndaten in HA speichern':'Nenndaten speichern','button primary');reference.dataset.riAction='reference';save.dataset.riAction='save';row.append(reference,save);nominal.append(row);
-  const referenceAvailable=()=>{try{state.props.Core.radiatorReference(state.props.component,kind.value);reference.disabled=false;reference.title='Hersteller-Referenz explizit in die Eingabefelder übernehmen.';}catch{reference.disabled=true;reference.title='Für diese Bauart oder Abmessungen ist kein passender Katalogwert vorhanden.';}};
-  kind.onchange=()=>{draft.kind=kind.value;if(draft.referenceType!==kind.value)draft.referenceType=null;updateSource();referenceAvailable();};
+  const referenceAvailable=()=>{try{state.props.Core.radiatorReference(state.props.component,gewaehlteReihe());reference.disabled=false;reference.title='Hersteller-Referenz explizit in die Eingabefelder übernehmen.';}catch{reference.disabled=true;reference.title='Für diese Bauart oder Abmessungen ist kein passender Katalogwert vorhanden.';}};
+  kind.onchange=()=>{draft.kind=kind.value;badFeld.hidden=kind.value!=='bath';if(!passendeReferenz(kind.value,draft.referenceType))draft.referenceType=null;updateSource();referenceAvailable();};badReihe.onchange=()=>{draft.referenceType=null;updateSource();referenceAvailable();};
   const manual=()=>{draft.referenceType=null;updateSource();};qn.oninput=manual;exponent.oninput=manual;
-  reference.onclick=()=>{try{const ref=state.props.Core.radiatorReference(state.props.component,kind.value);qn.value=String(ref.qn);exponent.value=String(ref.n);draft.referenceType=ref.type;updateSource();mark(nominalStatus,'Katalogwerte im Entwurf. Erst Speichern übernimmt diese Werte.');}catch(e){mark(nominalStatus,e.message,true);}};
+  reference.onclick=()=>{try{const ref=state.props.Core.radiatorReference(state.props.component,gewaehlteReihe());qn.value=String(ref.qn);exponent.value=String(ref.n);draft.referenceType=ref.type;updateSource();mark(nominalStatus,'Katalogwerte im Entwurf. Erst Speichern übernimmt diese Werte.');}catch(e){mark(nominalStatus,e.message,true);}};
   save.onclick=async()=>{try{save.disabled=true;const patch=validateRadiatorPatch(state.props.component,{kind:kind.value,qn:qn.value,n:exponent.value,referenceType:draft.referenceType},state.props.Core);await state.props.onSave(patch);mark(nominalStatus,'Nenndaten übernommen.');}catch(e){mark(nominalStatus,e.message,true);}finally{save.disabled=false;}};
   referenceAvailable();
  }else{

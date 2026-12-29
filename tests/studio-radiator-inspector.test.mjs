@@ -15,6 +15,7 @@ assert.deepEqual(patch,{qn:1524,n:1.3,radiatorKind:'21',radiatorNominalConfirmed
 const filled=applyRadiatorPatch(imported,patch);
 assert.equal(filled.qn,1524);assert.equal(filled.confirmed,false);assert.equal(imported.qn,0);
 const project={geometryOnly:true,components:[filled]};assert.equal(project.geometryOnly,true);
+const bad={...imported,height:1.222,width:.5,visualDepth:.105,radiatorKind:'bath'},badRef=Core.radiatorReference(bad,'flores2025'),badPatch=validateRadiatorPatch(bad,{kind:'bath',qn:badRef.qn,n:badRef.n,referenceType:'flores2025'},Core);assert.equal(badPatch.qn,581);assert.equal(badPatch.radiatorReference.type,'flores2025');assert.equal(applyRadiatorPatch(bad,badPatch).visualDepth,.105);assert.equal(validateRadiatorPatch(bad,{kind:'bath',qn:700,n:badRef.n,referenceType:'flores2025'},Core).radiatorReference,null);
 const reference=Core.radiatorReference(imported,'22');
 const catalogPatch=validateRadiatorPatch(imported,{kind:'22',qn:reference.qn,n:reference.n,referenceType:'22'},Core);
 assert.deepEqual(catalogPatch.radiatorReference,{type:'22',height:.6,length:1});

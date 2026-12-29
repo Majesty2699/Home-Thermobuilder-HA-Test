@@ -38,3 +38,15 @@ r["hydraulic"]={"mode":"kv","valve":"Oventrop AV 6 (1,5 K)","dpKPa":10,
                 "curve":[["1",.055],["2",.170],["3",.296],["4",.370],["5",.42],["6",.49]]}
 mod.validate_heating(r)
 print("PASS: pressure-dependent catalog copied into existing model format.")
+
+bath={"type":"radiator","radiatorKind":"bath","qn":581,"n":1.3115,"badheizkoerperReferenz":{"type":"flores2025","height":1.222,"length":.5}}
+mod.validate_heating(bath)
+assert math.isclose(mod.radiator_power(bath,75,65,20),581)
+for invalid in [{**bath,"radiatorKind":"22"},{**bath,"badheizkoerperReferenz":{**bath["badheizkoerperReferenz"],"length":.51}},{**bath,"badheizkoerperReferenz":{**bath["badheizkoerperReferenz"],"type":[]}}]:
+    try:
+        mod.validate_heating(invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(invalid)
+print("PASS exact bath reference metadata, total power and rejected mismatches")

@@ -28,7 +28,7 @@ const TemplateTools=(()=>{
   for(const key of ['offset','width','height','sill'])if(!Number.isFinite(out[key]))throw Error('Ungültige Bauteilmaße.');
   numeric(c,out,['u','qn','n','glassW','glassH','glassLeft','glassBottom','ug','uf','psi']);if(c.panes!==undefined)out.panes=copy(c.panes).map(p=>p.leaf?{...p,leaf:{...p.leaf,contactSensor:''}}:p);if(c.windowWings!==undefined)out.windowWings=copy(c.windowWings);if(c.shutterThermal!==undefined)out.shutterThermal=copy(c.shutterThermal);for(const k of ['shutterVariant','shutterDepth'])if(Object.hasOwn(c,k))out[k]=c[k];Core.validateOpeningThermal(out);
   if(c.type==='radiator'){
-   if(c.radiatorReference){const {type,height,length}=c.radiatorReference;out.radiatorReference={type,height,length};}
+   if(c.radiatorReference){const {type,height,length}=c.radiatorReference;out.radiatorReference={type,height,length};}if(c.badheizkoerperReferenz){const {type,height,length}=c.badheizkoerperReferenz;out.badheizkoerperReferenz={type,height,length};}
    if(c.fanCurve){const {enabled,extraQN,n,source}=c.fanCurve;out.fanCurve={enabled,extraQN,n,source};}
    // A copied valve keeps its manufacturer curve, never the pressure of its original location.
    if(c.hydraulic){const {valve,curve,mode}=c.hydraulic;out.hydraulic={valve,dpKPa:null,curve:copy(curve)};if(mode!==undefined)out.hydraulic.mode=mode;}
