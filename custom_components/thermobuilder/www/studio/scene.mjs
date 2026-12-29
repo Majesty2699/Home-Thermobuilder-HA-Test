@@ -1,7 +1,7 @@
-import {leafState} from './pane-leaf.mjs?v=1.1.53';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.53';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.53';
-import {activityMetric} from './insights.mjs?v=1.1.53';
+import {leafState} from './pane-leaf.mjs?v=1.1.54';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.54';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.54';
+import {activityMetric} from './insights.mjs?v=1.1.54';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -172,7 +172,7 @@ export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visible
    const state=deviceAlert(p.leaf.contactSensor,reading,live,notIntended.includes("component|"+c.id+"|leaf:"+p.leaf.id)),t=core.tangent(w),n=core.normal(w),reverse=t[0]*n[1]-t[1]*n[0]>0,x=p.left+p.width/2;
    return {id:'sensor-'+c.id+'-'+p.leaf.id,state,offset:c.offset+(reverse?c.width-x:x),z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel'};
   }):[{id:'sensor-'+c.id,state:deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live,notIntended.includes('component|'+c.id+'|'+(c.type==='ventilation'?'ventStatus':'contactSensor'))),offset:c.offset+c.width/2,z:c.sill+c.height/2,label:core.types[c.type]?.label||c.type}];
-  return items.filter(q=>q.state).map(q=>({id:q.id,room:r.id,marker:true,deviceAlert:q.state,color:'#ff5368',name:alertText(q.state),title:q.label+' · '+alertText(q.state),position:[...core.position(w,q.offset),Math.min(r.h,q.z)]}));
+  return items.filter(q=>q.state).map(q=>({id:q.id,room:r.id,component:c.type==="door"?c.id:undefined,marker:true,deviceAlert:q.state,color:'#ff5368',name:alertText(q.state),title:q.label+' · '+alertText(q.state),position:[...core.position(w,q.offset),Math.min(r.h,q.z)]}));
  });
 }
 /** Create a responsive 3D viewport with a functional local SVG fallback. No HA write APIs. */
@@ -210,22 +210,27 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   });}
   function options(){return {dashboard:true,dashboardStyle:current.theme==='neon'?'neon':'architectural',compactLabels:true,labels:false,roomLabels:false,heat:current.overlay==='heat',arrows:current.overlay==='heat',live:current.snapshot?.live??{},previousLive:current.coverPrior?.live,studioNotIntended:current.notIntended??[],studioProfileReady:current.profileReady!==false,studioThermostats:Object.fromEntries(current.model.components.filter(component=>component.type==='radiator').map(component=>{const id=component.id,b=current.radiatorBindings?.[id];return [id,{climate:b?.climate,status:current.radiatorLive===true?current.snapshot?.radiators?.[id]?.climate?.status:null,notIntended:current.notIntended?.includes('radiator|'+id+'|climate')}];})),reducedMotion:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,studioCovers:coverOverlay(current.model,current.snapshot,current.coverPrior),cut:!current.exterior,outside:!!current.exterior,yaw:view.yaw,pitch:view.pitch};}
   function surfaces(){
-    const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights();
-    core.isoSVG(current.model,current.result,{component:current.selectedComponent}, {...options(),onSurface:s=>{
+    const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights(),sichtVarianten=new Map();
+    const wandNormalen=new Map(),bauteilNormalen=new Map();for(const raum of current.model.rooms){for(const wand of core.geometry(raum).walls){const norm=core.normal(wand);wandNormalen.set(raum.id+"|"+wand.id,norm);}}for(const bauteil of current.model.components)bauteilNormalen.set(bauteil.id,wandNormalen.get(bauteil.room+"|"+bauteil.wall));
+    let teilflaechen=[],dynamisch=!current.exterior;
+    function sammleFlaechen(richtung,mask){teilflaechen=[];core.isoSVG(current.model,current.result,{component:current.selectedComponent}, {...options(),cutFacingOverride:richtung,onSurface:s=>{
       const id=String(roomId(s)),m=metrics.get(id),issue=s.attrs?.includes('data-part="thermostat"')?null:importIssueForSurface(s,issues);
       if(issue&&s.fill!=='none'){
        const attrs=String(s.attrs??'').replace(/\sdata-component-status="[^"]*"/g,'')+' data-import-issue="'+issue.id+'" data-component-status="'+(issue.severity==='error'?'invalid':'unbound')+'"'+(issue.selected?' data-import-issue-selected="true"':'');
-       items.push({...s,attrs,fill:issue.color,stroke:issue.color,motion:issue.selected?{...s.motion,pulse:true}:s.motion});
+       teilflaechen.push({...s,attrs,fill:issue.color,stroke:issue.color,motion:issue.selected?{...s.motion,pulse:true}:s.motion});
        return;
       }
-      if(current.selectedComponent&&s.attrs?.includes('data-comp="'+current.selectedComponent+'"')){items.push({...s,stroke:'#6af2ff',attrs:s.attrs+' data-studio-selected="true"',motion:{...s.motion,pulse:true}});return;}
-      if(!m?.color||!isFloor(s)){items.push(s);return;}
-      items.push({...s,fill:m.color,stroke:m.color,attrs:s.attrs+' data-studio-overlay="true"'});
+      if(current.selectedComponent&&s.attrs?.includes('data-comp="'+current.selectedComponent+'"')){teilflaechen.push({...s,stroke:'#6af2ff',attrs:s.attrs+' data-studio-selected="true"',motion:{...s.motion,pulse:true}});return;}
+      if(!m?.color||!isFloor(s)){teilflaechen.push(s);return;}
+      teilflaechen.push({...s,fill:m.color,stroke:m.color,attrs:s.attrs+' data-studio-overlay="true"'});
       // Existing renderer intentionally uses muted neon floors. Provide a real
       // outline for unavailable bindings, without pretending these are temperatures.
-      if(m.status==='invalid'||m.status==='unbound')items.push({...s,points:s.points.map(([x,y,z])=>[x,y,z+.012]),fill:'none',stroke:m.color,attrs:s.attrs+' data-component-status="'+m.status+'"'});
-    },onHeatArrow:a=>arrows.push(a)});
-    if(current.gebaeudekontext)items.push(...nachbarGeschossFlaechen(current.model,core,current.theme));items.push(...outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight}));return {items,arrows,metrics,issues};
+      if(m.status==='invalid'||m.status==='unbound')teilflaechen.push({...s,points:s.points.map(([x,y,z])=>[x,y,z+.012]),fill:'none',stroke:m.color,attrs:s.attrs+' data-component-status="'+m.status+'"'});
+    },onHeatArrow:a=>{if(mask===1)arrows.push(a);}});
+    for(const flaeche of teilflaechen){const bauteil=surfaceAttr(flaeche,"comp"),wand=surfaceAttr(flaeche,"wall"),norm=bauteil?bauteilNormalen.get(bauteil):wand?wandNormalen.get(roomId(flaeche)+"|"+wand):null;const attrs=String(flaeche.attrs??"").replace(/\sdata-cut-wall="[^"]*"/g,"");const key=JSON.stringify({...flaeche,attrs});const bisher=sichtVarianten.get(key);if(bisher)bisher.mask|=mask;else sichtVarianten.set(key,{flaeche,norm,mask});}}
+    if(current.exterior){sammleFlaechen(undefined,1);for(const {flaeche} of sichtVarianten.values())items.push(flaeche);}else{for(const [richtung,mask] of [[-1,1],[0,2],[1,4]])sammleFlaechen(richtung,mask);for(const {flaeche,norm,mask} of sichtVarianten.values())items.push(norm&&mask!==7?{...flaeche,cutaway:[norm[0],norm[1],mask]}:flaeche);}
+    if(items.length>22000&&dynamisch){items.length=0;sichtVarianten.clear();arrows.length=0;sammleFlaechen(undefined,1);for(const {flaeche} of sichtVarianten.values())items.push(flaeche);dynamisch=false;}
+    if(current.gebaeudekontext)items.push(...nachbarGeschossFlaechen(current.model,core,current.theme));items.push(...outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight}));return {items,arrows,metrics,issues,dynamisch};
   }
   function applyFallbackBox(){
     if(!sceneViewBox)return;
@@ -234,7 +239,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   }
   function renderFallback(){
     if(disposed||useWebGL||!current?.model||!current?.result)return;
-    const m=metricMap(),issues=issueHighlights(),scene=core.isoSVG(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),reducedMotion:true});
+    const m=metricMap(),issues=issueHighlights(),scene=core.isoSVG(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),reducedMotion:true,smoothCutaway:true});
     svg.innerHTML=scene.body;for(const node of svg.querySelectorAll('[data-thermostat-state=unbound],[data-thermostat-state=offline]'))node.classList.add('thermostat-unbound');
     sceneViewBox=String(scene.viewBox).trim().split(/[ ,]+/).map(Number);
     if(sceneViewBox.length!==4||!sceneViewBox.every(finite))sceneViewBox=[-400,-300,800,600];
@@ -272,10 +277,12 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     if(disposed||!current?.model||!current?.result)return;
     if(!renderer||!useWebGL){renderFallback();return;}
     try{
-      const data=surfaces();renderer.setStyle(['neon','evening','architectural','daylight'].includes(current.theme)?current.theme:'neon');
+      const data=surfaces();current.dynamischerSchnitt=data.dynamisch;renderer.setStyle(['neon','evening','architectural','daylight'].includes(current.theme)?current.theme:'neon');
       signature=cutSignature(core,current.model,view,current.exterior);
       renderer.setSurfaces(data.items,{fit});renderer.setHeatArrows(data.arrows);
-      renderer.setRoomLabels([...(current.exterior?[]:[...labels(data.metrics)]),...issueLabels(data.issues),...(current.exterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(data.items.filter(s=>s.attrs?.includes('data-part="door-leaf"')).map(s=>s.attrs.match(/data-comp="([^"]+)"/)?.[1])),current.notIntended??[]):[])])]);
+      const tuerSichtregeln=new Map();for(const flaeche of data.items.filter(s=>surfaceAttr(s,"part")==="door-leaf")){const id=surfaceAttr(flaeche,"comp"),regel=flaeche.cutaway;if(!tuerSichtregeln.has(id))tuerSichtregeln.set(id,regel??null);else{const bisher=tuerSichtregeln.get(id);tuerSichtregeln.set(id,bisher&&regel?[bisher[0],bisher[1],bisher[2]|regel[2]]:null);}}
+      const kontaktHinweise=current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(tuerSichtregeln.keys()),current.notIntended??[]).map(hinweis=>({...hinweis,cutaway:hinweis.component?tuerSichtregeln.get(hinweis.component):undefined})):[];
+      renderer.setRoomLabels([...(current.exterior?[]:[...labels(data.metrics)]),...issueLabels(data.issues),...(current.exterior?[]:[...markerLabels(),...kontaktHinweise])]);
       renderer.setPreviewRoom?.(current.previewRoom??current.selectedRoom);renderer.resize();
     }catch(e){err(e);}
   }
@@ -286,6 +293,8 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   function queueViewDraw(){
     if(disposed||!useWebGL||!current)return;
     if(cutTimer)clearTimeout(cutTimer);cutTimer=0;
+    // Camera-dependent visibility is updated by the native renderer; no CPU/GL rebuild.
+    if(renderer?.cutawayOpacity&&current.dynamischerSchnitt)return;
     if(view.interacting)return;
     cutTimer=setTimeout(()=>{cutTimer=0;if(disposed||!useWebGL||!current)return;const next=cutSignature(core,current.model,view,current.exterior);if(next!==signature)draw(false);},100);
   }
@@ -335,7 +344,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.53')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.54')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});
