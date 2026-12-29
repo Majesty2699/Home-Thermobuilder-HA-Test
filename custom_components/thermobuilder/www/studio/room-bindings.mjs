@@ -1,5 +1,5 @@
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
-import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs?v=1.1.51';
+import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs?v=1.1.52';
 const clean=x=>String(x??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 const validId=id=>typeof id==='string'&&id.length<=250&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&!id.startsWith('sensor.thermobuilder_');
@@ -31,7 +31,7 @@ export function roomDeviceOverview(model,bindings,rid,source,catalog,devices=[])
   const assigned=slots.filter(slot=>slot.current===entity.id);
   if(!assigned.length&&!matches(entity))continue;
   const id=entity.deviceId??entity.id;if(!groups.has(id))groups.set(id,{id,name:entity.deviceName||entity.name||entity.id,entities:[]});
-  const candidates=entity.suggestible!==false?slots.filter(slot=>!slot.current&&!slot.notIntended&&compatible(slot,entity,{recommend:true})&&(!used.has(entity.id)||erneutVorschlagen(model,bindings,slot,entity))):[];
+  const candidates=entity.suggestible!==false?slots.filter(slot=>!slot.current&&vorschlagErlaubt(bindings,slot)&&compatible(slot,entity,{recommend:true})&&(!used.has(entity.id)||erneutVorschlagen(model,bindings,slot,entity))):[];
   groups.get(id).entities.push({...entity,assigned,candidates,assignment:assigned.length?'assigned':used.has(entity.id)?'elsewhere':candidates.length?'available':'unsupported'});
  }
  return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(group=>({...group,entities:group.entities.sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id))}));
@@ -58,12 +58,15 @@ export function applyRoomBindingBatch(model,patch,LiveData){
 export function matchingArea(room,areas){const matches=areas.filter(a=>clean(a.name)===clean(room?.name));return matches.length===1?matches[0].id:'';}
 
 export function slotKey(slot){return [slot.scope,slot.object,slot.field].join('|');}
+export function sensorNichtVorgesehen(profil,schluessel,zugeordnet=false){return !zugeordnet&&(profil?.expectationMode==='optional'?!(profil.expectedSensors??[]).includes(schluessel):(profil?.notIntended??[]).includes(schluessel));}
+export function sensorVorgabenOptional(profil={}){const neu=structuredClone(profil);neu.expectationMode='optional';neu.expectedSensors=[];delete neu.notIntended;return neu;}
+export function effektiveNichtVorgesehen(modell,profil){return [...new Set((modell?.rooms??[]).flatMap(raum=>roomSlots(modell,profil,raum.id).filter(slot=>slot.notIntended).map(slotKey)))].sort();}
+const vorschlagErlaubt=(profil,slot)=>!slot.notIntended||profil?.expectationMode==='optional';
+
 export function normalizeSlotExpectation(model,bindings,rid,key,notIntended){
  const slot=roomSlots(model,bindings,rid).find(slot=>slotKey(slot)===key);
  if(!slot||typeof notIntended!=='boolean'||(slot.current&&notIntended))throw Error('Zuerst vorhandene Zuordnung entfernen.');
- const next=structuredClone(bindings??{}),keys=new Set(next.notIntended??[]);
- if(notIntended)keys.add(key);else keys.delete(key);
- next.notIntended=[...keys].sort();return next;
+ const next=structuredClone(bindings??{});if(next.expectationMode==='optional'){const keys=new Set(next.expectedSensors??[]);if(notIntended)keys.delete(key);else keys.add(key);next.expectedSensors=[...keys].sort();}else{const keys=new Set(next.notIntended??[]);if(notIntended)keys.add(key);else keys.delete(key);next.notIntended=[...keys].sort();}return next;
 }
 
 export function roomSlots(model,bindings,rid){
@@ -78,7 +81,7 @@ export function roomSlots(model,bindings,rid){
   if(c.type==='radiator')for(const [field,v] of Object.entries(radiatorBindingFields))add('radiator',c.id,field,({climate:'climate',temperature:'temperature',supply:'temperature',return:'temperature',valvePosition:'valve',flowRate:'flow'})[field],v.label,own(own(bindings?.radiators,c.id),field),name);
  }
  for(const d of bindings?.markers??[])if(d.room===rid&&d.kind!=='consumer')add('marker',d.id,'entity','marker:'+d.kind,'HA-Entität',d.entity,d.label||d.kind);
- return out.map(slot=>({...slot,notIntended:!slot.current&&(bindings?.notIntended??[]).includes(slotKey(slot))}));
+ return out.map(slot=>({...slot,notIntended:sensorNichtVorgesehen(bindings,slotKey(slot),!!slot.current)}));
 }
 // Capability rules do not depend on brand, device name or entity ID prefixes.
 // Public role keys remain compatible with existing model/profile data.
@@ -137,9 +140,7 @@ export function roomAssignmentStatus(model,bindings,roomId,objectId=null){
 }
 export function normalizeRoomExpectations(model,bindings,roomId,notIntended){
  if(typeof notIntended!=='boolean'||!model.rooms.some(room=>room.id===roomId))throw Error('Ungültiger Raum.');
- const next=structuredClone(bindings??{}),keys=new Set(next.notIntended??[]);
- for(const slot of roomSlots(model,bindings,roomId))if(!slot.current){if(notIntended)keys.add(slotKey(slot));else keys.delete(slotKey(slot));}
- next.notIntended=[...keys].sort();return next;
+ const next=structuredClone(bindings??{}),optional=next.expectationMode==='optional',feld=optional?'expectedSensors':'notIntended',keys=new Set(next[feld]??[]);for(const slot of roomSlots(model,bindings,roomId))if(!slot.current){if(notIntended!==optional)keys.add(slotKey(slot));else keys.delete(slotKey(slot));}next[feld]=[...keys].sort();return next;
 }
 export function contactAssignmentConflict(model,bindings,slot,entityId){
  if(!['window','door','marker:window','marker:door'].includes(slot.kind))return [];
@@ -150,7 +151,7 @@ export function usedEntityIds(model,bindings){
  const used=new Set();const visit=x=>{if(typeof x==='string'){if(validId(x))used.add(x);}else if(x&&typeof x==='object')for(const v of Object.values(x))visit(v);};visit(model);visit(bindings);return used;
 }
 export function recommendations(model,bindings,rid,area,catalog,labelIds=[]){
- if(!area&&!labelIds.length)return [];const slots=roomSlots(model,bindings,rid).filter(x=>!x.current&&!x.notIntended),used=usedEntityIds(model,bindings);
+ if(!area&&!labelIds.length)return [];const slots=roomSlots(model,bindings,rid).filter(x=>!x.current&&vorschlagErlaubt(bindings,x)),used=usedEntityIds(model,bindings);
  return catalog.filter(e=>((!!area&&e.areaId===area)||e.labelIds?.some(id=>labelIds.includes(id)))&&e.suggestible!==false&&slots.some(s=>compatible(s,e,{recommend:true})&&(!used.has(e.id)||erneutVorschlagen(model,bindings,s,e))));
 }
 export function applyModelRoomBinding(model,patch,LiveData){

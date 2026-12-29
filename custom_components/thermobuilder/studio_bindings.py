@@ -67,7 +67,7 @@ def cover_members(model, rid, ids):
 def validate_bindings(raw, model, *, strict_locations=True):
     if not isinstance(raw, dict) or len(json.dumps(raw, ensure_ascii=False).encode("utf-8")) > 60000:
         raise ValueError("Ungültige oder zu große Zuordnungen")
-    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended"}:
+    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended", "expectationMode", "expectedSensors"}:
         raise ValueError("Unbekannte Zuordnungsfelder")
     rooms = {r["id"] for r in model["rooms"]}
     entities = set()
@@ -242,8 +242,18 @@ def validate_bindings(raw, model, *, strict_locations=True):
             extra["coverOpenings"] = target
         output["markers"].append({"id":mid,"kind":kind,"room":rid,"label":label(d.get("label"),kind),
                                   "positionCm":cm,"entity":link or "","consumer":consumer or "", **extra})
-    if "notIntended" in raw:
-        values = raw["notIntended"]
+    if "expectationMode" in raw:
+        if raw["expectationMode"] != "optional":
+            raise ValueError("Unbekannter Sensorstandard")
+        output["expectationMode"] = "optional"
+    if "expectedSensors" in raw and raw.get("expectationMode") != "optional":
+        raise ValueError("Explizite Sensorerwartungen benötigen optionalen Sensorstandard")
+    if "notIntended" in raw and raw.get("expectationMode") == "optional":
+        raise ValueError("Widersprüchliche Sensorerwartungsfelder")
+    for feld in ("notIntended", "expectedSensors"):
+        if feld not in raw:
+            continue
+        values = raw[feld]
         if not isinstance(values, list) or len(values) > 1600 or any(not isinstance(value, str) or len(value) > 250 for value in values):
             raise ValueError("Ungültige Sensorerwartungen")
         allowed_slots = set()
@@ -265,7 +275,7 @@ def validate_bindings(raw, model, *, strict_locations=True):
                 allowed_slots.add(f"marker|{marker['id']}|entity")
         if strict_locations and any(value not in allowed_slots for value in values):
             raise ValueError("Sensorfunktion nicht im gespeicherten Grundriss")
-        output["notIntended"] = sorted(set(values).intersection(allowed_slots))
+        output[feld] = sorted(set(values).intersection(allowed_slots))
     return output
 
 def patch_model_metadata(model, patch):

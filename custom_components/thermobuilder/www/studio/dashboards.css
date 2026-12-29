@@ -8,3 +8,5 @@
 .td-price-panel{grid-column:1/-1}.td-price-metrics{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))!important}.td-price-metrics .td-metric{padding:10px}.td-price-metrics .td-value{font-size:clamp(17px,2vw,22px)}.td-price-chart{width:100%;max-height:320px;max-width:860px;justify-self:center;overflow:visible}.td-price-grid{stroke:#294858;stroke-width:1}.td-price-axis{fill:#b8cbd7;font-size:10px;font-variant-numeric:tabular-nums}.td-price-zero{stroke:#819aab;stroke-width:1.2;stroke-dasharray:4 4}.td-price-line{fill:none;stroke:#e7b974;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}.td-price-dot{fill:#ffd293;stroke:#0d1b26;stroke-width:.7}.td-price-panel .td-caption{overflow-wrap:anywhere}
 
 .import-review-feedback{padding:8px 12px;border-radius:8px;margin:6px 0;color:var(--text);background:var(--panel2);border:1px solid var(--border);font-size:13px}.import-review-feedback[data-kind="good"]{color:#8de9b7}.import-review-feedback[data-kind="bad"]{color:#ffb1ac;border-color:#a04a48}.import-review-feedback[data-kind="pending"]{color:#ffd16a}
+
+.td-room-dot[data-status="not-intended"]{background:#8194a0;box-shadow:none}

@@ -1,4 +1,4 @@
-import {energyReport,energySelection,energyCounters,consumerReport,stateLabel,ansichtsdaten} from './insights.mjs?v=1.1.51';
+import {energyReport,energySelection,energyCounters,consumerReport,stateLabel,ansichtsdaten} from './insights.mjs?v=1.1.52';
 const number = (v, unit = '', digits = 1) => Number.isFinite(v) ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:digits}).format(v) + (unit ? ' '+unit : '') : '—';
 const localTime = value => {if(value==null)return '—';const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'—';};
 const cachedTemp=(c,r)=>{const a=c.lastRoomTemps?.[r.id];return c.source==='live'&&c.mode==='live'&&r.sensor&&a?.entity===r.sensor&&Number.isFinite(a.value)&&Date.now()-a.at<900000?a:null;};
@@ -139,8 +139,8 @@ function home(c){
  for(const r of (c.model?.rooms??[]).filter(r=>!r.kind||r.kind==='heated')){
   const b=el('button','td-room-tile');b.type='button';b.addEventListener('click',()=>c.onRoomSelect?.(r.id));
   const temp=l.temps?.[r.id],target=l.targets?.[r.id],state=l.status?.rooms?.[r.id]?.temps?.status;
-  const tone=Number.isFinite(temp)?'valid':state==='invalid'||(c.snapshot&&r.sensor&&state!=='unbound')?'invalid':c.snapshot?'unbound':'unknown';
-  const dot=el('i','td-room-dot');dot.dataset.status=tone;dot.title={valid:'Messwert verfügbar',invalid:'Sensor offline / ungültig',unbound:'Kein Sensor zugeordnet',unknown:'Keine Momentaufnahme'}[tone];dot.setAttribute('aria-hidden','true');
+  const optional=!r.sensor&&c.bindings?.notIntended?.includes('room|'+r.id+'|sensor');const tone=Number.isFinite(temp)?'valid':c.profileReady===false?'unknown':optional?'not-intended':state==='invalid'||(c.snapshot&&r.sensor&&state!=='unbound')?'invalid':c.snapshot?'unbound':'unknown';
+  const dot=el('i','td-room-dot');dot.dataset.status=tone;dot.title={valid:'Messwert verfügbar',invalid:'Sensor offline / ungültig',unbound:'Kein Sensor zugeordnet','not-intended':'Nicht vorgesehen',unknown:'Keine Momentaufnahme'}[tone];dot.setAttribute('aria-hidden','true');
   const stale=!Number.isFinite(temp)?cachedTemp(c,r):null;const name=add(el('span','td-room-title'),dot,el('strong','',r.name??r.id)),values=add(el('span','td-room-values'),el('strong',stale?'td-room-temperature stale-reading':'td-room-temperature',number(stale?.value??temp,'°C')));if(stale)values.append(el('small','td-caption','Zuletzt '+localTime(stale.at)+' · nicht live'));
   if(Number.isFinite(target))values.append(el('small','td-caption','Soll '+number(target,'°C')));
   b.setAttribute('aria-label',(r.name??r.id)+' · '+dot.title+' · Ist '+number(temp,'°C')+(Number.isFinite(target)?' · Soll '+number(target,'°C'):''));

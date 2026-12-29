@@ -181,3 +181,6 @@ body{display:flex;flex-direction:column;overflow:hidden}
 
 /* Contextual assignment: saved status first, controls only for the selected object. */
 .room-assignment-overview{display:grid;gap:4px;min-width:0}.room-assignment-row{display:grid;gap:3px;text-align:left;background:#132834;border:1px solid #28485a;border-radius:8px;color:var(--text);padding:8px 10px;overflow-wrap:anywhere;cursor:pointer}.room-assignment-row[aria-pressed=true]{border-color:#5ac8db;background:#173846;box-shadow:inset 3px 0 #5ac8db}.room-assignment-row small,.binding-object-list button small{display:block;font-size:11px;line-height:1.35;color:#b5cbd6;white-space:normal;overflow-wrap:anywhere}.binding-object-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}.room-assignment-confirm{border:1px solid #af8d39;border-radius:8px;padding:8px;display:grid;gap:5px}.room-assignment-confirm button{white-space:normal}
+
+#sensor-default-migration{font-size:11px;padding:3px 7px;margin:2px 0;color:#ffdc91;border-color:#967344}
+#sensor-default-migration[hidden]{display:none!important}
