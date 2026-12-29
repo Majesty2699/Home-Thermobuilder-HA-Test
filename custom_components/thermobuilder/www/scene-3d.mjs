@@ -178,7 +178,7 @@ export function createScene3D(container,{style:initialStyle='architectural',pres
   function cameraUpdate(){
     if(!dimensions())return false;
     if(!focused&&!tween&&Math.abs(zoom-1)<1e-8&&pan.every(v=>Math.abs(v)<1e-8)&&!bounds.isEmpty()){baseSpan=fitSpanForView();target.copy(baseCenter);}
-    const span=baseSpan/zoom;camera.left=-span*aspect/2;camera.right=span*aspect/2;const hudOffset=span*bottomHUD()/2;camera.top=span/2-hudOffset;camera.bottom=-span/2-hudOffset;
+    const span=baseSpan/zoom,sideOffset=span*aspect*rightHUD()/2;camera.left=-span*aspect/2+sideOffset;camera.right=span*aspect/2+sideOffset;const hudOffset=span*bottomHUD()/2;camera.top=span/2-hudOffset;camera.bottom=-span/2-hudOffset;
     const radius=Math.max(15,baseSpan*3);
     const cos=Math.cos(pitch);camera.position.copy(target).add(new THREE.Vector3(Math.sin(yaw)*cos,Math.sin(pitch),Math.cos(yaw)*cos).multiplyScalar(radius));
     camera.up.set(0,1,0);camera.lookAt(target);camera.near=.01;camera.far=radius+baseSpan*5+100;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);return true;
@@ -218,7 +218,8 @@ export function createScene3D(container,{style:initialStyle='architectural',pres
     return active;
   }
   const bottomHUD=()=>{const t=container.closest?.('.scene-wrap')?.querySelector('#timeline-card');return t&&t.offsetHeight&&height?clamp((t.offsetHeight+12)/height,0,.40):0;};
-  function fitSpanForView(box=bounds,margin=1.18){const v=box.getSize(new THREE.Vector3()),sx=Math.abs(Math.cos(yaw)),sy=Math.abs(Math.sin(yaw)),horizontal=v.x*sx+v.z*sy,vertical=(v.x*sy+v.z*sx)*Math.sin(pitch)+v.y*Math.cos(pitch);return Math.max(1.0,Math.max(vertical/(1-bottomHUD()),horizontal/Math.max(.26,aspect))*margin);}
+  const rightHUD=()=>{const panel=container.closest?.('.main-grid')?.querySelector('#dashboard-stack');if(!panel||panel.hidden||!width)return 0;const canvasRect=canvas.getBoundingClientRect(),panelRect=panel.getBoundingClientRect();const overlap=Math.max(0,Math.min(canvasRect.right,panelRect.right)-Math.max(canvasRect.left,panelRect.left)),vertical=Math.max(0,Math.min(canvasRect.bottom,panelRect.bottom)-Math.max(canvasRect.top,panelRect.top));return overlap>0&&vertical>canvasRect.height*.35?clamp((overlap+12)/width,0,.62):0;};
+  function fitSpanForView(box=bounds,margin=1.18){const v=box.getSize(new THREE.Vector3()),sx=Math.abs(Math.cos(yaw)),sy=Math.abs(Math.sin(yaw)),horizontal=v.x*sx+v.z*sy,vertical=(v.x*sy+v.z*sx)*Math.sin(pitch)+v.y*Math.cos(pitch);return Math.max(1.0,Math.max(vertical/(1-bottomHUD()),horizontal/Math.max(.15,aspect*(1-rightHUD())))*margin);}
   function fitMetrics(){
     renderer.shadowMap.needsUpdate=true;
     if(bounds.isEmpty()){baseCenter.set(0,0,0);baseSpan=10;return;}
@@ -241,11 +242,11 @@ export function createScene3D(container,{style:initialStyle='architectural',pres
   function focusRoom(id,{animate=true}={}){
     id=String(id);const box=roomBounds.get(id);if(!box)return false;
     const c=box.getCenter(new THREE.Vector3());
-    const desired=fitSpanForView(box,1.08);
-    pan=[0,0];focusState(id);transition(c,clamp(baseSpan/desired,1,8),animate);return true;
+    dimensions();const desired=fitSpanForView(box,1.18);
+    pan=[0,0];focusState(id);transition(c,clamp(baseSpan/desired,.35,8),animate);return true;
   }
   function resetView({animate=true}={}){
-    focusState(null);pan=[0,0];transition(baseCenter,1,animate);
+    dimensions();if(!bounds.isEmpty()){bounds.getCenter(baseCenter);baseSpan=fitSpanForView();}focusState(null);pan=[0,0];transition(baseCenter,1,animate);
   }
 let focusInput=null;
   function activateRoom(id){if(id&&focusRoom(id))onRoomSelect(id);else if(!id){resetView();onRoomSelect(null);}}
@@ -310,18 +311,19 @@ let focusInput=null;
     }schedule();return true;
   }
   function setRoomLabels(items){
-    const list=Array.isArray(items)?items.slice(0,280).filter(item=>item&&item.id!=null&&typeof item.name==='string').map(item=>({id:String(item.id),name:item.name.slice(0,100),subtitle:typeof item.subtitle==='string'?item.subtitle.slice(0,100):null,title:typeof item.title==='string'?item.title.slice(0,200):item.name.slice(0,100),room:item.room==null?String(item.id):String(item.room),marker:item.marker===true,importIssue:item.importIssue===true,deviceAlert:['unbound','offline'].includes(item.deviceAlert)?item.deviceAlert:null,color:colorOK(item.color)?item.color:null,position:pointOK(item.position)?item.position.slice(0,3):null})):[];
+    const list=Array.isArray(items)?items.slice(0,280).filter(item=>item&&item.id!=null&&typeof item.name==='string').map(item=>({id:String(item.id),name:item.name.slice(0,100),subtitle:typeof item.subtitle==='string'?item.subtitle.slice(0,100):null,title:typeof item.title==='string'?item.title.slice(0,200):item.name.slice(0,100),room:item.room==null?String(item.id):String(item.room),marker:item.marker===true,selected:item.selected===true,importIssue:item.importIssue===true,deviceAlert:['unbound','offline'].includes(item.deviceAlert)?item.deviceAlert:null,color:colorOK(item.color)?item.color:null,position:pointOK(item.position)?item.position.slice(0,3):null})):[];
     list.sort((a,b)=>Number(a.marker)-Number(b.marker));const key=JSON.stringify(list);if(key===labelsKey)return;labelsKey=key;labelSizes=null;labelProjectionKey='';labelsRoot.textContent='';labelNodes.length=0;roomLabels=[];
     for(const item of list){
       const id=item.room,name=item.name.slice(0,100),label=document.createElement('button');
       label.type='button';label.textContent=name;label.title=item.title;label.setAttribute('aria-label',item.importIssue?'Importhinweis öffnen: '+item.title:(item.marker?'Gerät ':'Raum ')+item.title+(roomActivation==='double'?' öffnen (Doppelklick oder Eingabetaste)':' fokussieren'));label.dataset.room=id;if(item.marker){if(item.importIssue)label.dataset.importIssue=item.id;label.dataset.studioMarker=item.id;label.dataset.markerColor=item.color??'#ffd16a';}
       css(label,{position:'absolute',transform:'translate(-50%,-50%)',border:'1px solid #ffffffcf',background:'#ffffffd9',borderRadius:'9px',padding:'4px 7px',color:'#36525f',font:'600 11px/1.1 system-ui,sans-serif',whiteSpace:'nowrap',maxWidth:item.marker?'120px':'180px',overflow:'hidden',textOverflow:item.marker?'ellipsis':'clip',...(item.marker?{}:{whiteSpace:'normal',overflowWrap:'anywhere'}),boxShadow:'0 2px 6px #29404a20',cursor:'pointer',pointerEvents:'auto',zIndex:'1'});
-      applyLabelStyle(label);if(!item.marker){label.dataset.roomLabel='true';label.style.zIndex='4';if(item.subtitle){const zeile=document.createElement('span');zeile.textContent=item.subtitle;css(zeile,{display:'block',fontSize:'10px',fontWeight:'400',opacity:'.9',pointerEvents:'none'});label.append(zeile);}}if(item.deviceAlert){label.dataset.deviceAlert=item.deviceAlert;if(item.marker){if(!reduced()&&typeof label.animate==='function')label.animate([{opacity:1},{opacity:.56}],{duration:1400,direction:'alternate',iterations:Infinity,easing:'ease-in-out'});}else{const punkt=document.createElement('span');punkt.textContent='\u25cf ';punkt.style.color='#ff5368';punkt.style.pointerEvents='none';punkt.setAttribute('aria-hidden','true');label.prepend(punkt);if(!reduced()&&typeof punkt.animate==='function')punkt.animate([{opacity:1},{opacity:.25}],{duration:1400,direction:'alternate',iterations:Infinity,easing:'ease-in-out'});}}label.addEventListener('pointerdown',e=>e.stopPropagation());
+      applyLabelStyle(label);if(!item.marker){label.dataset.roomLabel='true';label.style.zIndex='4';label.setAttribute('aria-pressed',String(item.selected));if(item.selected){label.style.borderColor='#75e6fa';label.style.boxShadow='0 0 0 2px #75e6fa90';}if(item.subtitle){const zeile=document.createElement('span');zeile.textContent=item.subtitle;css(zeile,{display:'block',fontSize:'10px',fontWeight:'400',opacity:'.9',pointerEvents:'none'});label.append(zeile);}}if(item.deviceAlert){label.dataset.deviceAlert=item.deviceAlert;if(item.marker){if(!reduced()&&typeof label.animate==='function')label.animate([{opacity:1},{opacity:.56}],{duration:1400,direction:'alternate',iterations:Infinity,easing:'ease-in-out'});}else{const punkt=document.createElement('span');punkt.textContent='\u25cf ';punkt.style.color='#ff5368';punkt.style.pointerEvents='none';punkt.setAttribute('aria-hidden','true');label.prepend(punkt);if(!reduced()&&typeof punkt.animate==='function')punkt.animate([{opacity:1},{opacity:.25}],{duration:1400,direction:'alternate',iterations:Infinity,easing:'ease-in-out'});}}label.addEventListener('pointerdown',e=>e.stopPropagation());
       label.addEventListener('click',e=>{e.stopPropagation();if(item.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(item.id);return;}if(roomActivation==='double'){if(e.detail===0||e.detail>=2){focusInput=null;activateRoom(id);}else clickRoom(id,e);}else activateRoom(id);});
       labelsRoot.appendChild(label);roomLabels.push({id,name,marker:item.marker,position:pointOK(item.position)?item.position.slice(0,3):null});labelNodes.push(label);
     }
     schedule();
   }
+  function setPreviewRoom(id){for(const node of labelNodes){if(node.dataset.roomLabel!=='true')continue;const active=node.dataset.room===id;node.setAttribute('aria-pressed',String(active));applyLabelStyle(node);if(active){node.style.borderColor='#75e6fa';node.style.boxShadow='0 0 0 2px #75e6fa90';}}}
   function renderLabels(){
     if(!labelSizes){for(const node of labelNodes)node.hidden=false;labelSizes=labelNodes.map(node=>({w:node.offsetWidth+6,h:node.offsetHeight+5}));}
     const projectionKey=[yaw,pitch,zoom,target.x,target.y,target.z,width,height,camera.top,camera.bottom,focused].join('|');if(projectionKey===labelProjectionKey)return;labelProjectionKey=projectionKey;labelLayoutPasses++;
@@ -401,5 +403,5 @@ let focusInput=null;
     clear();clearHeat();ground.geometry.dispose();ground.material.dispose();stageFloor.geometry.dispose();stageFloor.material.dispose();grid.geometry.dispose();grid.material.dispose();texture?.dispose();neonTexture?.dispose();renderer.dispose();renderer.forceContextLoss();layer.remove();pointers.clear();
   }
   dimensions();setStyle(['neon','evening','architectural'].includes(initialStyle)?initialStyle:'architectural');
-  return {canvas,layer,setStyle,setSurfaces,setRoomLabels,setHeatArrows,focusRoom,resetView,setView,getView,resize,dispose,pick,pickComponent};
+  return {canvas,layer,setStyle,setSurfaces,setRoomLabels,setPreviewRoom,setHeatArrows,focusRoom,resetView,setView,getView,resize,dispose,pick,pickComponent};
 }

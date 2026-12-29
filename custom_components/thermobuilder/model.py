@@ -481,7 +481,7 @@ def wall_contact(r,w,other,a,legacy=False):
     return legacy and own is None and remote is None and -.001<=distance<=.22 and min(a["hi"],w["hi"])-max(a["lo"],w["lo"])>=w["length"]-.02
 
 
-def wall_sections(r,w,rooms,geos):
+def wall_sections(r,w,rooms,geos,default_inside=1):
     contacts=[]
     for other in rooms.values():
         if other["id"]==r["id"]:continue
@@ -504,7 +504,7 @@ def wall_sections(r,w,rooms,geos):
         t1=r["walls"].get(w["id"],{}).get("thickness");t2=other["walls"].get(a["id"],{}).get("thickness")
         geometry_conflict=len(matching)>1 or (finite(t1,t2) and abs(t1-t2)>.0005)
         conflict=geometry_conflict or (finite(own,remote) and abs(own-remote)>.0005)
-        u=None if conflict else own if own is not None else remote if remote is not None else 1
+        u=None if conflict else own if own is not None else remote if remote is not None else default_inside
         sections.append(dict(lo=lo,hi=hi,z0=0,z1=h,contact=other,wall=a,u=u,conflict=conflict,geometry_conflict=geometry_conflict))
         if r["h"]>h+.001:sections.append(dict(lo=lo,hi=hi,z0=h,z1=r["h"]))
     return sections
@@ -788,14 +788,17 @@ def calculate(m,temps,thermostats,outside):
                 if other["id"]==rid:continue
                 if any(wall_contact(r,w,other,a,legacy=True) and min(a["hi"],w["hi"])-max(a["lo"],w["lo"])>=w["length"]-.02 for a in geos[other["id"]][1]):
                     adjacent=other["id"];break
-            props={"u":1 if adjacent else .76,"boundary":adjacent or "outside","neighborT":20}|r["walls"].get(w["id"],{})
+            defaults={g["id"]:g["u"] for g in m.get("wallGroups",[])}
+            inside=defaults.get("wg-standard-innen",1);outside=defaults.get("wg-standard-aussen",.76);neighbor=defaults.get("wg-standard-nachbar",.76)
+            wall_data=r["walls"].get(w["id"],{})
+            props={"u":inside if adjacent else neighbor if wall_data.get("boundary") not in (None,"outside") else outside,"boundary":adjacent or "outside","neighborT":20}|wall_data
             b=props["boundary"];zone=b if b in zones else None;ref=ext if b=="outside" else ts.get(b) if b in rooms else refs.get(b) if zone else T if b=="adiabatic" else props["neighborT"]
             cs=[c for c in m["components"] if c["room"]==rid and c["wall"]==w["id"] and heat_opening(c)]
             bad=any(c["offset"]<-.001 or c["offset"]+c["width"]>w["length"]+.001 or c["sill"]<0 or c["sill"]+c["height"]>r["h"]+.001 for c in cs)
             for i,a in enumerate(cs):
                 for c in cs[i+1:]:
                     if min(a["offset"]+a["width"],c["offset"]+c["width"])-max(a["offset"],c["offset"])>.001 and min(a["sill"]+a["height"],c["sill"]+c["height"])-max(a["sill"],c["sill"])>.001:bad=True
-            sections=wall_sections(r,w,rooms,geos)
+            sections=wall_sections(r,w,rooms,geos,inside)
             if not any(s.get("contact") for s in sections):
                 net=w["length"]*r["h"]-sum(c["width"]*c["height"] for c in cs)
                 bad=bad or net<0
@@ -807,7 +810,7 @@ def calculate(m,temps,thermostats,outside):
                     openings,conflict=section_openings(m,r,w,s)
                     contact=s.get("contact")
                     is_automatic=(w["id"] not in r["walls"] and any(x.get("contact",{}).get("id")==b for x in sections))
-                    u=s["u"] if contact else .76 if is_automatic else props["u"]
+                    u=s["u"] if contact else outside if is_automatic else props["u"]
                     target=ts.get(contact["id"]) if contact else ext if is_automatic else ref
                     net=(s["hi"]-s["lo"])*(s["z1"]-s["z0"])-sum(c["area"] for c in openings)
                     mixed=bool(r["walls"].get(w["id"],{}).get("patches")) or bool(contact and contact["walls"].get(s["wall"]["id"],{}).get("patches"))

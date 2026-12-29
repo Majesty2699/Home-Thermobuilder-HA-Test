@@ -1,6 +1,22 @@
 /* Studio read-only event and energy analysis. No external API or persistence. */
 const HOUR=3600000,DAY=24*HOUR,GAP=15*60000;
 const finite=Number.isFinite;
+/** Scope-specific model and measured values. No fallback from incomplete data to zero. */
+export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumId=null){
+ const raeume=(modell?.rooms??[]).filter(raum=>!raum.kind||raum.kind==='heated');
+ const raum=raeume.find(eintrag=>eintrag.id===raumId)??null,live=momentaufnahme?.live??{};
+ const messwerte=raeume.map(eintrag=>live.temps?.[eintrag.id]).filter(finite);
+ const messwert=wert=>finite(wert)?wert:null;
+ const raumwert=ergebnis=>ergebnis?.rooms?.find(zeile=>zeile.r?.id===raum?.id)?.load;
+ return {raum,raumanzahl:raeume.length,temperaturAnzahl:messwerte.length,
+  durchschnittTemperatur:messwerte.length?messwerte.reduce((summe,temperatur)=>summe+temperatur,0)/messwerte.length:null,
+  temperatur:raum?messwert(live.temps?.[raum.id]):null,soll:raum?messwert(live.targets?.[raum.id]):null,
+  feuchte:raum?messwert(live.humidity?.[raum.id]):null,co2:raum?messwert(momentaufnahme?.co2?.[raum.id]):null,
+  aussen:messwert(live.outside),hausleistung:messwert(momentaufnahme?.energy?.houseW),
+  auslegung:messwert(raum?raumwert(auslegung):auslegung?.total),
+  modellbedarf:momentaufnahme?messwert(raum?raumwert(momentbedarf):momentbedarf?.total):null};
+}
+
 export const stateLabel=(kind,value,activity)=>{
  if(value==null||['unknown','unavailable','offline'].includes(String(value)))return 'Nicht verfügbar';
  if(kind==='climate'&&activity){const x={heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',off:'Aus',drying:'Entfeuchtet',fan:'Lüftet',preheating:'Vorheizen',defrosting:'Abtauen'};return x[activity]??String(activity);}
