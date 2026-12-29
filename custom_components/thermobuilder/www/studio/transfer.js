@@ -33,9 +33,15 @@ const StudioTransfer=(()=>{
  function focusScope(scope){return scope==='ha'||validId(scope);}
  function focusFingerprint(m,id,core){const t=issueTarget(m,id,core);if(!t)return null;const r=m.rooms.find(x=>x.id===t.room),c=t.component?m.components.find(x=>x.id===t.component):null,issue=m.geometryImportIssues.find(x=>x.id===id);return {target:t,token:JSON.stringify([m.name,m.version,r.id,r.points??r.rects,r.h,c&&[c.id,c.wall,c.type,c.width,c.height,c.offset,c.sill],issue.id,issue.severity,issue.room,issue.wall??null,issue.component??null])};}
  function setIssueFocus(s,m,id,scope,core){if(!focusScope(scope))throw Error('Ungültiger Editormodus.');const f=focusFingerprint(m,id,core);if(!f)throw Error('Importbezug nicht mehr vorhanden.');const payload=JSON.stringify({id,scope,token:f.token,created:Date.now()});if(payload.length>40000)throw Error('Importbezug zu groß.');write(s,FOCUS,payload);}
+ function componentFocusFingerprint(m,id,core){
+  const c=m?.components?.find(x=>x.id===id),r=c&&m.rooms?.find(x=>x.id===c.room),w=r&&core.geometry(r).walls.find(x=>x.id===c.wall);
+  if(!c||!r||!w)return null;
+  return {target:{kind:'component',room:r.id,component:c.id,wall:w.id,source:'component'},token:JSON.stringify([m.name,m.version,r.id,r.points??r.rects,r.h,c.id,c.wall,c.type,c.width,c.height,c.offset,c.sill])};
+ }
+ function setComponentFocus(s,m,id,scope,core){if(!focusScope(scope))throw Error('Ungültiger Editormodus.');const f=componentFocusFingerprint(m,id,core);if(!f)throw Error('Bauteil im Plan nicht mehr vorhanden.');const payload=JSON.stringify({id,scope,kind:'component',token:f.token,created:Date.now()});if(payload.length>40000)throw Error('Bauteilbezug zu groß.');write(s,FOCUS,payload);}
  function takeIssueFocus(s,m,scope,core){
   const raw=s?.getItem(FOCUS);if(!raw)return null;s.removeItem(FOCUS);
-  try{if(raw.length>40000)return null;const p=JSON.parse(raw);if(!focusScope(scope)||p?.scope!==scope||typeof p.id!=='string'||typeof p.created!=='number'||Date.now()-p.created>120000||p.created>Date.now()+1000)return null;const f=focusFingerprint(m,p.id,core);return f&&f.token===p.token?f.target:null;}catch{return null;}
+  try{if(raw.length>40000)return null;const p=JSON.parse(raw);if(!focusScope(scope)||p?.scope!==scope||typeof p.id!=='string'||typeof p.created!=='number'||Date.now()-p.created>120000||p.created>Date.now()+1000)return null;const f=p.kind==='component'?componentFocusFingerprint(m,p.id,core):focusFingerprint(m,p.id,core);return f&&f.token===p.token?f.target:null;}catch{return null;}
  }
- return {key,list,make,load,preview,loadPreview,remove,validId,issueTarget,setIssueFocus,takeIssueFocus};
+ return {key,list,make,load,preview,loadPreview,remove,validId,issueTarget,setIssueFocus,setComponentFocus,takeIssueFocus};
 })();

@@ -171,7 +171,7 @@ const actions={off:'Aus',heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',drying:
 const instances=new WeakMap();
 function signature(p){
  const c=p.component,r=p.room??{},b=validateRadiatorBinding(p.bindings??{});
- return JSON.stringify([c.id,c.name,c.width,c.height,c.sill,c.visualDepth,c.qn,c.n,c.radiatorKind,c.radiatorNominalConfirmed,c.radiatorReference,r.id,r.name,!!p.geometryOnly,!!p.editable,!!p.haSave,typeof p.onSave==='function',typeof p.onBind==='function',!!p.canPersistBindings,typeof p.onOpenEditor==='function',p.manualBindings===true||!Array.isArray(p.entityCatalog),b]);
+ return JSON.stringify([c.id,c.name,c.width,c.height,c.sill,c.visualDepth,c.qn,c.n,c.radiatorKind,c.radiatorNominalConfirmed,c.radiatorReference,r.id,r.name,!!p.geometryOnly,!!p.liveOnly,!!p.editable,!!p.haSave,typeof p.onSave==='function',typeof p.onBind==='function',!!p.canPersistBindings,typeof p.onOpenEditor==='function',p.manualBindings===true||!Array.isArray(p.entityCatalog),b]);
 }
 function statusFor(field,bound,row){
  if(!bound)return 'unbound';
@@ -194,11 +194,13 @@ export function renderRadiatorInspector(host,props){
  const header=el('header','ri-header');add(header,add(el('div'),el('span','ri-eyebrow','BAUTEIL · HEIZKÖRPER'),el('h3','ri-title',c.name||'Heizkörper'),el('p','ri-muted',r.name||'Raum nicht benannt')));
  if(typeof props.onClose==='function'){const close=button('Schließen');close.onclick=()=>state.props.onClose?.();header.append(close);}
  node.append(header);
+ const labeled=(label,control)=>add(el('label','ri-field'),el('span','',label),control),mark=(status,message,bad=false)=>{status.textContent=message;status.dataset.state=bad?'invalid':'valid';};
+ if(!props.liveOnly){
  const dims=el('dl','ri-dimensions');
  const dim=(label,val)=>dims.append(add(el('div'),el('dt','',label),el('dd','',fmt(val,'m',3))));
  dim('Breite',c.width);dim('Höhe',c.height);dim('Unterkante',c.sill);if(finite(c.visualDepth))dim('Tiefe',c.visualDepth);node.append(dims);
  const nominal=el('fieldset','ri-section'),legend=el('legend','','Nenndaten (EN 442 · 75/65/20 °C, ΔT 50 K)');nominal.append(legend);
- const draft=radiatorDraft(c,{geometryOnly:props.geometryOnly}),labeled=(label,control)=>add(el('label','ri-field'),el('span','',label),control),input=(value,min,max,step)=>{const i=el('input');i.type='number';i.inputMode='decimal';i.min=String(min);i.max=String(max);i.step=String(step);i.value=String(value);i.readOnly=!editable;return i;};
+ const draft=radiatorDraft(c,{geometryOnly:props.geometryOnly}),input=(value,min,max,step)=>{const i=el('input');i.type='number';i.inputMode='decimal';i.min=String(min);i.max=String(max);i.step=String(step);i.value=String(value);i.readOnly=!editable;return i;};
  const form=el('div','ri-grid'),kind=el('select');kind.dataset.riField='kind';kind.disabled=!editable;
  for(const [k,l] of Object.entries(kinds)){const o=el('option','',l);o.value=k;kind.append(o);}
  kind.value=draft.kind;
@@ -214,7 +216,6 @@ export function renderRadiatorInspector(host,props){
  if(typeof sourceLink==='string'&&sourceLink.startsWith('https://www.purmo.com/')){const a=el('a','ri-source','Hersteller-Katalog (Purmo, 75/65/20)');a.href=sourceLink;a.target='_blank';a.rel='noopener noreferrer';nominal.append(a);}
  const note=el('p','ri-caption',props.geometryOnly?'Nur Geometrie: individuelle Nenndaten ergänzen. Die gesamte Heizlast bleibt bis zur gesonderten Freigabe der thermischen Planung unbekannt.':'QN ist die Nennleistung des Heizkörpers, nicht gemessene Leistung oder Heizlast des Raumes.');nominal.append(note);
  const nominalStatus=el('p','ri-status');nominalStatus.setAttribute('role','status');
- const mark=(status,message,bad=false)=>{status.textContent=message;status.dataset.state=bad?'invalid':'valid';};
  if(editable){
   const row=el('div','ri-actions'),reference=button('Katalogwert übernehmen'),save=button(props.haSave?'Nenndaten in HA speichern':'Nenndaten speichern','button primary');reference.dataset.riAction='reference';save.dataset.riAction='save';row.append(reference,save);nominal.append(row);
   const referenceAvailable=()=>{try{state.props.Core.radiatorReference(state.props.component,kind.value);reference.disabled=false;reference.title='Hersteller-Referenz explizit in die Eingabefelder übernehmen.';}catch{reference.disabled=true;reference.title='Für diese Bauart oder Abmessungen ist kein passender Katalogwert vorhanden.';}};
@@ -228,6 +229,9 @@ export function renderRadiatorInspector(host,props){
   if(typeof props.onOpenEditor==='function'){const b=button('Planeditor öffnen','button primary');b.onclick=()=>state.props.onOpenEditor?.();nominal.append(b);}
  }
  nominal.append(nominalStatus);node.append(nominal);
+ }else if(typeof props.onOpenEditor==='function'){
+  const edit=button('Im Layout Builder bearbeiten');edit.dataset.riAction='open-editor';edit.onclick=()=>state.props.onOpenEditor?.();node.append(edit);
+ }
  const live=el('fieldset','ri-section');live.append(el('legend','','Sensoren · Istwerte'),el('p','ri-caption','Ausschließlich ausdrücklich zugeordnete Entitäten. Zuordnungen steuern keine Geräte. Vorlauf, Rücklauf und optionaler Volumenstrom werden separat angezeigt.'));
  const readRows=el('div','ri-readings'),readNodes={};
  for(const [field,meta] of Object.entries(radiatorBindingFields)){const row=el('div','ri-reading'),value=el('strong','ri-reading-value','—'),detail=el('small','ri-muted',''),badge=el('span','ri-badge');row.dataset.riReading=field;add(row,add(el('div','ri-reading-main'),el('span','',meta.label),value,detail),badge);readNodes[field]={row,value,detail,badge};readRows.append(row);}
