@@ -1598,7 +1598,20 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
       tone=state.status==='invalid'||state.status==='unbound'?'#ff5368':'#365a73',
       description=state.status==='unbound'?'Flügelkontakt nicht zugeordnet':state.status==='invalid'?'Flügelzustand offline / ungültig':state.status==='unknown'?'Flügelzustand unbekannt':state.open?(pose.ambiguous?'Offen · Dreh-/Kippstellung unbekannt (schematisch)':'Offen · schematisch'):'Geschlossen',
       leafAttrs=attrs+' data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" data-contact-leaf="'+(pose.reference?'unknown':state.open?'open':'closed')+'"'+(state.alert?' data-component-status="'+state.status+'"':'');
-    add(pose.points,col,tone,leafAttrs+(selection.pane===undefined||selection.pane===i?pulse('glass'):''),.10,.96,{label:description,frames:!options.reducedMotion&&state.status==='valid'&&prev.status==='valid'&&state.open!==prev.open&&!pose.reference&&!old.reference?[old.points,pose.points]:null});
+    const animate=!options.reducedMotion&&state.status==='valid'&&prev.status==='valid'&&state.open!==prev.open&&!pose.reference&&!old.reference;
+    add(pose.points,col,tone,leafAttrs+(selection.pane===undefined||selection.pane===i?pulse('glass'):''),.10,.96,{label:description,frames:animate?[old.points,pose.points]:null});
+    // A schematic moving sash is a distinct visual trim INSIDE the pane outline. It is not a new
+    // thermal frame area: fixed mullions and original glass/opaque areas remain unchanged.
+    // The four bands interpolate on exactly the same transformed quadrilateral as the glass,
+    // with the same previous/current motion endpoints (also for tilt).
+    const trim=Math.min(.035,p.width*.14,p.height*.14),u=trim/p.width,v=trim/p.height;
+    const quad=(corners,l,r,b,t)=>{const at=(x,z)=>corners[0].map((n,j)=>(1-x)*(1-z)*n+x*(1-z)*corners[1][j]+x*z*corners[2][j]+(1-x)*z*corners[3][j]);return [at(l,b),at(r,b),at(r,t),at(l,t)];};
+    const frameAttrs=leafAttrs.replace('data-part="glass"','data-part="frame"');
+    for(const [side,l,r,b,t] of [['bottom',0,1,0,v],['top',0,1,1-v,1],['left',0,u,v,1-v],['right',1-u,1,v,1-v]]){
+     const surface=quad(pose.points,l,r,b,t),prior=quad(old.points,l,r,b,t);
+     add(surface,'#d9e3e7',tone,frameAttrs+' data-sash-part="'+side+'"'+(selection.pane===undefined||selection.pane===i?pulse('frame'):''),.11,1,{label:description,frames:animate?[prior,surface]:null});
+    }
+
    }else drawAdd(shape,col,"#365a73",attrs+(selection.pane===undefined||selection.pane===i?pulse("glass"):''),.10,.96);if(part==="spacer"&&(selection.pane===undefined||selection.pane===i))drawAdd(shape,"none","#ffe18e",attrC+' data-part="spacer"'+pulse("spacer"),.12,1);if(op&&op!=='unknown'&&!options.dashboard&&(!p.leaf||options.live==null)){const x=p.left,z=p.bottom,ww=p.width,hh=p.height,mark=(u,v)=>[...point(x+ww*u),z0+z+hh*v],a=mark(.12,.12),b=mark(.88,.88),d=mark(.12,.88),e=mark(.88,.12),ml=mark(.12,.5),mr=mark(.88,.5),mt=mark(.5,.88);const seg=(A,B)=>{const axis=tangent(w),dx=(B[0]-A[0])*axis[0]+(B[1]-A[1])*axis[1],dz=B[2]-A[2],len=Math.hypot(dx,dz),thick=Math.min(.012,ww*.025,hh*.025);if(len<.001)return;const ox=-dz/len*thick/2,oz=dx/len*thick/2,off=(q,s)=>[q[0]+axis[0]*ox*s,q[1]+axis[1]*ox*s,q[2]+oz*s];drawAdd([off(A,1),off(B,1),off(B,-1),off(A,-1)],'#eaf8ff','#304b60',attrs,.18,1);};if(op==='fixed'){seg(a,b);seg(d,e);}/* Opening symbol points toward the handle, opposite the real hinge. */if(op==='turnLeft'||op==='tiltTurnLeft'){seg(a,mr);seg(d,mr);}if(op==='turnRight'||op==='tiltTurnRight'){seg(e,ml);seg(b,ml);}if(op==='tilt'||op.startsWith('tiltTurn')){seg(a,mt);seg(e,mt);}}}
  }else{
  const f=windowGeometry(c),reverse=cross(tangent(w),normal(w))>0,ga=a2.map((v,i)=>v+tangent(w)[i]*(reverse?f.right:f.left)),gb=b2.map((v,i)=>v-tangent(w)[i]*(reverse?f.left:f.right)),gz0=z0+f.bottom,gz1=z1-f.top;
