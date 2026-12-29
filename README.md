@@ -1,11 +1,18 @@
 # ThermoBuilder – experimentelle Home-Assistant-Testintegration
 
-> **HA-Test 1.1.38 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
+> **HA-Test 1.1.39 · Vorabversion.** Kostenlos, keine Stable-Freigabe. Vor produktiver Nutzung praktisch prüfen. Das Entwicklungsrepository bleibt separat.
 
 ThermoBuilder verbindet einen 2D-/3D-Gebäudeplaner für lichte Raummaße und modellierte raumweise Heizlast mit einer nativen, ausschließlich lesenden Home-Assistant-Visualisierung. Keine Heizungs-, Fenster- oder Gerätesteuerbefehle. Private Projekte bleiben im eigenen Home Assistant; der Editor und das gespeicherte Modell sind auf Administratoren beschränkt. Berechnete Wärmeverluste sind keine Messdaten und ersetzen keine geprüfte Fachplanung.
 
 
-## Neu in HA-Test 1.1.38
+## Neu in HA-Test 1.1.39
+
+- **Live-Fensterkontakte:** Wenn der Einzelfluegel-Messwert in derselben Live-Aufnahme fehlt, wird ein eindeutig zugeordneter gueltiger HA-Kontakt desselben Objekts beruecksichtigt. Keine geratenen Zustaende, keine Vermischung mit dem Verlauf und keine Geraetesteuerung.
+- **Frontend-Version:** Ein Hinweis unten im HA-Panel meldet eine Abweichung zwischen geladenem Frontend und installiertem Backend. Neuladen bleibt bewusst; ein vorhandener Entwurf wird nicht automatisch gespeichert oder verworfen.
+
+Lokal: alle 89 Testgruppen erfolgreich (289,999 s). GitHub Quality Gate: erfolgreich im erneuten Lauf desselben Commits (6 min 33 s Workflow-Laufzeit, Gate 360,051 s); der erste Lauf ueberschritt das Zeitlimit eines Browser-Tests. Praktische HA-Pruefung bleibt erforderlich.
+
+## Aenderungen 1.1.38 - vorheriger experimenteller Test
 
 - **Projektformat:** Vor einer notwendigen Migration erscheint oben ein Dialog mit alter und neuer Formatnummer, Grund, Migrieren / Abbrechen und optionalem JSON-Export. Abbruch bewahrt das bisherige Modell und den HA-Entwurf. Speicherung in HA bleibt ein eigener Schritt. Kein neues Projektformat.
 - **Fensterflügel:** Vier schematische Rahmenprofile bewegen sich zusammen mit dem einzelnen dreh- oder kippbaren Glasflügel. Feststehende Profile, Flächen, U-Werte und Kontakte bleiben unverändert.
@@ -197,4 +204,4 @@ Dieses Repository enthält ausschließlich die Testintegration, die notwendigen 
 
 PDF.js 6.5.438: unveränderte Vendor-Dateien und Lizenzhinweise unter custom_components/thermobuilder/www/pdfjs/. Three.js 0.180.0 (r180), MIT: unveränderte Runtime und Lizenz unter custom_components/thermobuilder/www/three/. Individuelle Quellprüfsummen unter docs/.
 
-Version: **1.1.32** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).
+Version: **1.1.39** (isolierter HA-Teststand, keine Freigabe zur produktiven Nutzung).

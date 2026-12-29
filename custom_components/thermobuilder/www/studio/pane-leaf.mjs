@@ -29,6 +29,34 @@ export function leafReadings(c,read){
   return [id,{status:!entity?'unbound':valid?'valid':'invalid',open:valid?q.value:null}];
  }));
 }
+// Live-only compatibility: a mixed/cached bridge may deliver the explicitly
+// assigned contact in devices but omit the per-leaf reading. Reconcile only an
+// exact binary entity in the same room in this same snapshot, never a guess
+// from the aggregate, UI history, other room, or a stale previous sample.
+export function reconcileLivePaneContacts(snapshot,model){
+ if(!snapshot||typeof snapshot!=='object'||!snapshot.live||!Array.isArray(model?.components))return snapshot;
+ const devices=new Map();
+ for(const d of Array.isArray(snapshot.devices)?snapshot.devices:[]){if(!d||!entityOk(d.id)||!d.id)continue;const list=devices.get(d.id)??[];list.push(d);devices.set(d.id,list);}
+ let next=null;
+ for(const c of model.components){if(!['window','balcony'].includes(c.type)||!c.panes?.some(p=>p.leaf))continue;
+  validatePaneLeaves(c);
+  const old=own(snapshot.live.components,c.id),leaves=old?.leaves??{};let replacement=null;
+  for(const p of c.panes){const l=p.leaf;if(!l)continue;
+   const q=own(leaves,l.id),assigned=!!l.contactSensor,valid=q?.status==='valid'&&typeof q.open==='boolean';
+   const matches=assigned?(devices.get(l.contactSensor)??[]).filter(d=>d.room===c.room&&['window','door','balcony','contact','binary_sensor'].includes(d.kind)):[];
+   const d=matches.length===1?matches[0]:null,deviceOpen=d?.state==='on'||d?.state==='off'?d.state==='on':null;
+   let v;
+   if(!assigned)v={status:'unbound',open:null};
+   else if(valid){v=deviceOpen!==null&&deviceOpen!==q.open?{status:'invalid',open:null}:q;}
+   else if(q&&q.status!=='unknown'&&q.status!=='unbound')v={status:'invalid',open:null}; // do not hide an explicit failed reading
+   else if(q?.status==='unbound')v={status:'invalid',open:null}; // model/snapshot disagree: not safe to silently substitute
+   else if(!q||q.status==='unknown')v=deviceOpen!==null?{status:'valid',open:deviceOpen}:{status:'invalid',open:null};
+   if(v&&(!q||q.status!==v.status||q.open!==v.open)){replacement??={...leaves};replacement[l.id]=v;}
+  }
+  if(replacement){next??={...(snapshot.live.components??{})};next[c.id]={...(old??{status:'unbound',open:null}),leaves:replacement};}
+ }
+ return next?{...snapshot,live:{...snapshot.live,components:next}}:snapshot;
+}
 export function leafState(p,snapshot){
  if(!p?.leaf)return null;
  if(!p.leaf.contactSensor)return {status:'unbound',open:null,alert:true};

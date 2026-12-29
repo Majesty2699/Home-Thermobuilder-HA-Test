@@ -2,16 +2,47 @@
 const release=new URL(import.meta.url).searchParams.get('v');
 const asset=relative=>{const u=new URL(relative,import.meta.url);if(/^\d+\.\d+\.\d+$/.test(release??''))u.searchParams.set('v',release);return u.href;};
 const {LiveData}=await import(asset('./live-data.module.js'));
+// Do not auto-reload or restart HA: an editor tab may hold unsaved measurements.
+// Compare actual loaded backend and on-disk manifest, not HACS availability.
+const validRelease=v=>typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
+// Older cached child bundles do not include version in the ready handshake.
+// Both permitted same-origin app pages already expose the exact release label.
+function childFrontendVersion(frame,announced){
+  try{
+    const doc=frame?.contentDocument;
+    const label=doc?.querySelector('#version')?.textContent??doc?.querySelector('.brand p')?.textContent;
+    const version=label?.match(/(?:Version|Developer|Beta|Stable)\s+(\d{1,4}\.\d{1,4}\.\d{1,4})(?![.\d])/i)?.[1];
+    if(validRelease(version))return version;
+  }catch{/* cross-origin or inaccessible child: rely only on its verified handshake */}
+  return validRelease(announced)?announced:undefined;
+}
+function frontendVersionNotice(data,panel,child){
+  const valid=validRelease;
+  if(!valid(data?.loaded)||!valid(data?.installed))return '';
+  const {loaded,installed}=data;
+  if(loaded!==installed)return 'ThermoBuilder '+installed+' installiert; HA verwendet noch '+loaded+'. Änderungen zuerst speichern. Danach HA Core neu starten und das Frontend neu laden.';
+  if(valid(panel)&&panel!==loaded||valid(child)&&child!==loaded)return 'ThermoBuilder '+loaded+' aktiv. Dieses Frontend verwendet noch eine andere Version. Änderungen zuerst speichern, danach Home Assistant im Browser neu laden.';
+  return '';
+}
+
 class ThermoBuilderPanel extends HTMLElement {
   constructor(){super();this.attachShadow({mode:'open'});this._frame=null;this._hass=null;this._mapping=null;this._last='';this._entitySignature='';this._receive=this._receive.bind(this);this._fitHeight=this._fitHeight.bind(this);}
   connectedCallback(){
-    if(!this._frame){this.shadowRoot.innerHTML='<style>:host{display:block;height:100vh;height:100dvh;min-height:0;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%;min-height:0;background:var(--primary-background-color)}</style><iframe title="ThermoBuilder" sandbox="allow-scripts allow-same-origin allow-downloads" ></iframe>';this._frame=this.shadowRoot.querySelector('iframe');this._frame.src=asset(this.hasAttribute('studio-dashboard')?'./studio/index.html':'./index.html')+'#ha';}
-    window.addEventListener('message',this._receive);window.addEventListener('resize',this._fitHeight);window.visualViewport?.addEventListener('resize',this._fitHeight);window.visualViewport?.addEventListener('scroll',this._fitHeight);this._fitHeight();window.requestAnimationFrame?.(()=>{if(this.isConnected)this._fitHeight();});this._timer=setInterval(()=>this._sendValues(),10000);
+    if(!this._frame){this.shadowRoot.innerHTML='<style>:host{display:block;height:100vh;height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column}iframe{display:block;flex:1;min-height:0;border:0;width:100%;background:var(--primary-background-color)}.version-notice{flex:none;padding:8px 12px;color:var(--primary-text-color);background:var(--card-background-color);border-top:2px solid #efa928;font-size:13px}.version-notice[hidden]{display:none}</style><iframe title="ThermoBuilder" sandbox="allow-scripts allow-same-origin allow-downloads" ></iframe><div class="version-notice" role="status" hidden></div>';this._frame=this.shadowRoot.querySelector('iframe');this._frame.src=asset(this.hasAttribute('studio-dashboard')?'./studio/index.html':'./index.html')+'#ha';}
+    window.addEventListener('message',this._receive);window.addEventListener('resize',this._fitHeight);window.visualViewport?.addEventListener('resize',this._fitHeight);window.visualViewport?.addEventListener('scroll',this._fitHeight);this._fitHeight();window.requestAnimationFrame?.(()=>{if(this.isConnected)this._fitHeight();});this._timer=setInterval(()=>this._sendValues(),10000);this._versionGeneration=(this._versionGeneration||0)+1;this._versionTimer=setInterval(()=>this._checkFrontendVersion(),60000);this._checkFrontendVersion();
   }
   // HA's custom panel parent can be auto-height. Measure against the available viewport, not a percentage of an indefinite parent.
   _fitHeight(){const top=this.getBoundingClientRect?.().top??0,v=window.visualViewport,bottom=v?v.height+v.offsetTop:window.innerHeight;if(Number.isFinite(bottom)&&this.style){const h=Math.max(0,Math.floor(bottom-Math.max(0,top)));const value=h+'px';if(this.style.height!==value)this.style.height=value;}}
-  disconnectedCallback(){clearInterval(this._timer);window.removeEventListener('message',this._receive);window.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('scroll',this._fitHeight);this._mapping=null;this._last='';this._entitySignature='';}
-  set hass(value){const wasAdmin=this._hass?.user?.is_admin===true,previousUser=this._hass?.user?.id;this._hass=value;if(wasAdmin&&(value?.user?.is_admin!==true||previousUser!==value?.user?.id)){this._mapping=null;this._last='';this._studioModel=null;this._studioRevision=null;this._studioBindings={};this._studioGeneration=(this._studioGeneration||0)+1;if(this._studio)this._send('studio-revoke',{});else this._send('editor-revoke',{});this._send('live',{live:{}});this._send('error',{message:'Administrator-Anmeldung erforderlich.'});}if(this._pendingReady&&value?.user){this._pendingReady=false;if(this._studio)this._loadStudio();else this._load();}this._sendValues();}
+  disconnectedCallback(){clearInterval(this._timer);clearInterval(this._versionTimer);this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;window.removeEventListener('message',this._receive);window.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('scroll',this._fitHeight);this._mapping=null;this._last='';this._entitySignature='';}
+  set hass(value){const wasAdmin=this._hass?.user?.is_admin===true,previousUser=this._hass?.user?.id;this._hass=value;if(previousUser!==value?.user?.id||wasAdmin!== (value?.user?.is_admin===true)){this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;this._showVersionNotice('');this._checkFrontendVersion();}if(wasAdmin&&(value?.user?.is_admin!==true||previousUser!==value?.user?.id)){this._mapping=null;this._last='';this._studioModel=null;this._studioRevision=null;this._studioBindings={};this._studioGeneration=(this._studioGeneration||0)+1;if(this._studio)this._send('studio-revoke',{});else this._send('editor-revoke',{});this._send('live',{live:{}});this._send('error',{message:'Administrator-Anmeldung erforderlich.'});}if(this._pendingReady&&value?.user){this._pendingReady=false;if(this._studio)this._loadStudio();else this._load();}this._sendValues();}
+  _showVersionNotice(text){const e=this.shadowRoot?.querySelector('.version-notice');if(e){e.textContent=text;e.hidden=!text;}}
+  async _checkFrontendVersion(){
+    if(!this.isConnected||this._hass?.user?.is_admin!==true||this._versionRequest)return;
+    const generation=this._versionGeneration,user=this._hass.user.id,request={};this._versionRequest=request;
+    let timeout;try{const data=await Promise.race([this._hass.callWS({type:'thermobuilder/frontend_version'}),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('version check timeout')),8000);})]);if(!this.isConnected||generation!==this._versionGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._childVersion=childFrontendVersion(this._frame,this._childVersion);this._showVersionNotice(frontendVersionNotice(data,release,this._childVersion));}
+    catch{/* old backend or transient outage is not proof of a version mismatch */}
+    finally{clearTimeout(timeout);if(this._versionRequest===request)this._versionRequest=null;}
+  }
   _send(type,data){this._frame?.contentWindow?.postMessage({thermobuilder:true,type,...data},location.origin);}
   _sendEntities(){if(this._hass?.user?.is_admin!==true)return;const entities=LiveData.candidates(this._hass),sig=JSON.stringify(entities);if(sig===this._entitySignature)return;this._entitySignature=sig;this._send('entities',{entities});}
   _sendValues(){
@@ -67,6 +98,7 @@ class ThermoBuilderPanel extends HTMLElement {
   async _receive(e){
     if(e.origin!==location.origin||e.source!==this._frame?.contentWindow||e.data?.thermobuilder!==true)return;
     const d=e.data;
+    if(d.type==='ready'||d.type==='studio-ready'){this._childVersion=childFrontendVersion(this._frame,d.version);this._checkFrontendVersion();}
     if(d.type==='studio-ready'){
       this._studio=true;this._studioModel=null;this._studioRevision=null;this._studioNominalPending=false;this._studioNominalRequest=null;this._studioBindings={};this._studioProfile=null;this._studioLoadingProfile=true;this._studioSavePending=false;this._mapping=null;this._last='';this._studioSentAt=0;this._studioGeneration=(this._studioGeneration||0)+1;
       if(!this._hass?.user){this._pendingReady=true;return;}

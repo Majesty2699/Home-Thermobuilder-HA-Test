@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 import logging
+import json
+import re
 from pathlib import Path
 from urllib.parse import quote
 
@@ -62,6 +64,7 @@ async def async_setup(hass: HomeAssistant, config):
         StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "www"), False),
     ])
     websocket_api.async_register_command(hass, ws_get)
+    websocket_api.async_register_command(hass, ws_frontend_version)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_model_metadata)
     websocket_api.async_register_command(hass, ws_studio_get)
@@ -119,6 +122,31 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
 
 def get_runtime(hass):
     return next(iter(hass.data.get(DOMAIN, {}).values()), None)
+
+_RELEASE = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z")
+
+def _installed_version():
+    try:
+        version = json.loads((Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")).get("version")
+        return version if isinstance(version, str) and _RELEASE.fullmatch(version) else None
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/frontend_version"})
+@websocket_api.async_response
+async def ws_frontend_version(hass, connection, msg):
+    runtime = get_runtime(hass)
+    if runtime is None:
+        connection.send_error(msg["id"], "not_loaded", "Integration nicht geladen")
+        return
+    url = runtime.frontend_script_url or ""
+    loaded = url.rsplit("?v=", 1)[-1]
+    installed = await hass.async_add_executor_job(_installed_version)
+    connection.send_result(msg["id"], {
+        "loaded": loaded if _RELEASE.fullmatch(loaded) else None,
+        "installed": installed,
+    })
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/get_model"})
