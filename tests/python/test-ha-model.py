@@ -112,3 +112,15 @@ assert bilanz["warm_balance"]["net_w"]==20 and bilanz["cold_balance"]["net_w"]==
 assert bilanz["__total__"]["load"]==20 and bilanz["__total__"]["net_w"]==0 and bilanz["__total__"]["design_net_w"]==0
 assert mod.calculate(bilanzmodell,{"warm_balance":24,"cold_balance":None},{},0)["__total__"]["net_w"] is None
 print("PASS: signed building net and nonnegative room demand match JS.")
+orientation_model=copy.deepcopy(fixture["model"])
+orientation_model["northAzimuthDegrees"]=90
+assert mod.validate(orientation_model)["northAzimuthDegrees"]==90
+assert mod.calculate(orientation_model,{"demo":20},{"demo":21},5)==mod.calculate(fixture["model"],{"demo":20},{"demo":21},5)
+for invalid_orientation in (-1,360,True,"90",None):
+    try:
+        mod.validate({**orientation_model,"northAzimuthDegrees":invalid_orientation})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(invalid_orientation)
+print("PASS orientation is optional, strictly numeric and thermal calculation unchanged")

@@ -162,6 +162,8 @@ def validate_underlay(u):
 def validate(m):
     if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
+    if "northAzimuthDegrees" in m and (type(m["northAzimuthDegrees"]) not in (int,float) or not math.isfinite(m["northAzimuthDegrees"]) or not 0 <= m["northAzimuthDegrees"] < 360):
+        raise ValueError("Invalid north orientation")
     if "underlay" in m:validate_underlay(m["underlay"])
     if "geometryOnly" in m and not isinstance(m["geometryOnly"],bool):
         raise ValueError("Invalid geometry-only mode")
