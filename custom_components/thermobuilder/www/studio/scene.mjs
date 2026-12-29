@@ -1,7 +1,7 @@
-import {leafState} from './pane-leaf.mjs?v=1.1.48';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.48';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.48';
-import {activityMetric} from './insights.mjs?v=1.1.48';
+import {leafState} from './pane-leaf.mjs?v=1.1.49';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.49';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.49';
+import {activityMetric} from './insights.mjs?v=1.1.49';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -163,7 +163,7 @@ export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visible
  });
 }
 /** Create a responsive 3D viewport with a functional local SVG fallback. No HA write APIs. */
-export function createStudioScene({host,fallback,core,roomActivation='single',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onError=()=>{},rendererFactory=null}={}){
+export function createStudioScene({host,fallback,core,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onError=()=>{},rendererFactory=null}={}){
   if(!host||!fallback||!core)throw Error('Studio-Szene: Ziel, Ersatzansicht und Thermomodell erforderlich.');
   const doc=host.ownerDocument,svg=fallback.namespaceURI===NS?fallback:doc.createElementNS(NS,'svg');
   const ownsSvg=svg!==fallback;if(ownsSvg)fallback.append(svg);
@@ -205,7 +205,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
        items.push({...s,attrs,fill:issue.color,stroke:issue.color,motion:issue.selected?{...s.motion,pulse:true}:s.motion});
        return;
       }
-      if(current.selectedComponent&&s.attrs?.includes('data-comp="'+current.selectedComponent+'"')&&s.attrs?.includes('data-radiator="true"')){items.push({...s,stroke:'#6af2ff',attrs:s.attrs+' data-studio-selected="true"',motion:{...s.motion,pulse:true}});return;}
+      if(current.selectedComponent&&s.attrs?.includes('data-comp="'+current.selectedComponent+'"')){items.push({...s,stroke:'#6af2ff',attrs:s.attrs+' data-studio-selected="true"',motion:{...s.motion,pulse:true}});return;}
       if(!m?.color||!isFloor(s)){items.push(s);return;}
       items.push({...s,fill:m.color,stroke:m.color,attrs:s.attrs+' data-studio-overlay="true"'});
       // Existing renderer intentionally uses muted neon floors. Provide a real
@@ -225,7 +225,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
     svg.innerHTML=scene.body;for(const node of svg.querySelectorAll('[data-thermostat-state=unbound],[data-thermostat-state=offline]'))node.classList.add('thermostat-unbound');
     sceneViewBox=String(scene.viewBox).trim().split(/[ ,]+/).map(Number);
     if(sceneViewBox.length!==4||!sceneViewBox.every(finite))sceneViewBox=[-400,-300,800,600];
-    if(current.selectedComponent)for(const node of svg.querySelectorAll('polygon[data-radiator][data-comp]'))if(node.getAttribute('data-comp')===current.selectedComponent){node.setAttribute('stroke','#6af2ff');node.setAttribute('stroke-width','2.3');node.setAttribute('data-studio-selected','true');}
+    if(current.selectedComponent)for(const node of svg.querySelectorAll('polygon[data-comp]'))if(node.getAttribute('data-comp')===current.selectedComponent){node.setAttribute('stroke','#6af2ff');node.setAttribute('stroke-width','2.3');node.setAttribute('data-studio-selected','true');}
     const outside=outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight}),projected=[],outdoorGroup=doc.createElementNS(NS,'g');svg.insertBefore(outdoorGroup,svg.firstChild);
     for(const s of outside){
       const ps=s.points.map(p=>core.projectIso(current.model,view.yaw,view.pitch,p));projected.push(...ps);
@@ -306,7 +306,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   }
   const listen=(target,type,fn,opts)=>{target.addEventListener(type,fn,opts);listeners.push(()=>target.removeEventListener(type,fn,opts));};
   listen(svg,'contextmenu',e=>e.preventDefault());
-  listen(svg,'pointerdown',e=>{if(![0,1,2].includes(e.button))return;if(fallbackTween){cancelAnimationFrame(fallbackTween);fallbackTween=0;}drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,pan:e.button===1||e.button===2||e.shiftKey,idRoom:e.target.closest?.('[data-room]')?.getAttribute('data-room'),idComponent:e.target.closest?.('[data-radiator][data-comp]')?.getAttribute('data-comp'),componentPart:e.target.closest?.('[data-radiator][data-comp]')?.getAttribute('data-part'),idIssue:e.target.closest?.('[data-import-issue],[data-import-issue-marker]')?.getAttribute('data-import-issue')||e.target.closest?.('[data-import-issue-marker]')?.getAttribute('data-import-issue-marker')};try{svg.setPointerCapture(e.pointerId);}catch{}});
+  listen(svg,'pointerdown',e=>{if(![0,1,2].includes(e.button))return;if(fallbackTween){cancelAnimationFrame(fallbackTween);fallbackTween=0;}drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,pan:e.button===1||e.button===2||e.shiftKey,idRoom:e.target.closest?.('[data-room]')?.getAttribute('data-room'),idComponent:e.target.closest?.(componentActivation==='all'?'[data-comp]':'[data-radiator][data-comp]')?.getAttribute('data-comp'),componentPart:e.target.closest?.(componentActivation==='all'?'[data-comp]':'[data-radiator][data-comp]')?.getAttribute('data-part'),idIssue:e.target.closest?.('[data-import-issue],[data-import-issue-marker]')?.getAttribute('data-import-issue')||e.target.closest?.('[data-import-issue-marker]')?.getAttribute('data-import-issue-marker')};try{svg.setPointerCapture(e.pointerId);}catch{}});
   listen(svg,'pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;if(Math.hypot(drag.x-drag.startX,drag.y-drag.startY)<4&&!drag.moved)return;drag.moved=true;lastClick=null;
     if(drag.pan){const rect=svg.getBoundingClientRect();const units=Math.max((sceneViewBox?.[2]||800)/Math.max(1,rect.width),(sceneViewBox?.[3]||600)/Math.max(1,rect.height))/view.zoom;view.pan=[view.pan[0]-dx*units,view.pan[1]-dy*units];applyFallbackBox();}
     else{view.yaw-=dx*.009;view.pitch=clamp(view.pitch+dy*.009,.04,LIMIT);queueFallbackDraw();}
@@ -319,10 +319,10 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.48')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.49')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
-      renderer=factory(host,{presentation:'dashboard',roomActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});
+      renderer=factory(host,{presentation:'dashboard',roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});
       if(!renderer?.setSurfaces)throw Error('WebGL-Szene nicht verfügbar.');
       renderer.setView({yaw:view.yaw,pitch:view.pitch});draw(fitPending);fitPending=false;
       if(focused)focusRoom(focused);

@@ -79,7 +79,7 @@ function meta(s){
   return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,thermostatState:attr(s,'thermostat-state'),importIssue:attr(s,'import-issue'),studioOverlay:attr(s,'studio-overlay')==='true',status:attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open'};
 }
 
-export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',roomActivation='single',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onError=()=>{}}={}){
+export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onError=()=>{}}={}){
   if(!container||typeof container.appendChild!=='function')throw new Error('3D container missing');
   // Throw on unsupported WebGL: caller can retain its SVG scene.
   const dashboard=presentation==='dashboard';
@@ -344,7 +344,8 @@ let focusInput=null;
   }
   function pick(clientX,clientY){return pickHit(clientX,clientY)?.room??null;}
   const radiatorHit=hit=>hit?.kind==='radiator'&&hit.component?hit.component:null;
-  function pickComponent(clientX,clientY){return radiatorHit(pickHit(clientX,clientY));}
+  const selectableHit=hit=>componentActivation==='all'?hit?.component??null:radiatorHit(hit);
+  function pickComponent(clientX,clientY){return selectableHit(pickHit(clientX,clientY));}
   function manual({unfocus=false}={}){
     tween=null;if(unfocus)focusState(null);
   }
@@ -363,7 +364,7 @@ let focusInput=null;
     canvas.style.cursor='grabbing';schedule(true);e.preventDefault();
   }
   function pointerMove(e){
-    const p=pointers.get(e.pointerId);if(!p){if(typeof onComponentSelect==='function'&&e.pointerType==='mouse'){const h=pickHit(e.clientX,e.clientY),state=h?.thermostatState;canvas.title=state==='unbound'?'Thermostat: Sensor zuordnen':state==='offline'?'Thermostat: Gerät offline / nicht verfügbar':state==='available'?'Thermostat: verfügbar':state==='unknown'?'Thermostat: zugeordnet, keine aktuellen Daten':'';canvas.style.cursor=radiatorHit(h)?'pointer':'grab';}return;}
+    const p=pointers.get(e.pointerId);if(!p){if(typeof onComponentSelect==='function'&&e.pointerType==='mouse'){const h=pickHit(e.clientX,e.clientY),state=h?.thermostatState;canvas.title=state==='unbound'?'Thermostat: Sensor zuordnen':state==='offline'?'Thermostat: Gerät offline / nicht verfügbar':state==='available'?'Thermostat: verfügbar':state==='unknown'?'Thermostat: zugeordnet, keine aktuellen Daten':'';canvas.style.cursor=selectableHit(h)?'pointer':'grab';}return;}
     const old=[...pointers.values()].map(q=>({...q})),dx=e.clientX-p.x,dy=e.clientY-p.y;
     p.x=e.clientX;p.y=e.clientY;
     if(Math.hypot(p.x-p.sx,p.y-p.sy)>5)moved=true;if(!moved)return;focusInput=null;e.preventDefault();
@@ -374,7 +375,7 @@ let focusInput=null;
   }
   function pointerUp(e,cancel=false){
     if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
-    if(!pointers.size){canvas.style.cursor='grab';schedule(true);if(!cancel&&!moved&&!dragPan){if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=radiatorHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component,{part:downTarget?.part});}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
+    if(!pointers.size){canvas.style.cursor='grab';schedule(true);if(!cancel&&!moved&&!dragPan){if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=selectableHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component,{part:downTarget?.part});}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
   }
   function wheel(e){e.preventDefault();manual({unfocus:true});zoom=clamp(zoom*Math.exp(-e.deltaY*.0015),.35,8);schedule(true);}
   function key(e){
