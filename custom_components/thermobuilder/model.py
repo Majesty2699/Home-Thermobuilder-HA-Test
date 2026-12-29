@@ -258,6 +258,9 @@ def validate(m):
 
 
 def validate_heating(c):
+    if "thermostatMount" in c:
+        m=c["thermostatMount"]
+        if c["type"]!="radiator" or not isinstance(m,dict) or set(m)!={"side","level","axis"} or m.get("side") not in ("left","right") or m.get("level") not in ("top","bottom") or m.get("axis") not in ("room","along","vertical"):raise ValueError("Invalid thermostat mounting")
     ref=c.get("radiatorReference")
     if "radiatorReference" in c:
         if c["type"]!="radiator" or not isinstance(ref,dict) or ref.get("type") not in ("11","21S","22","33") or not finite(ref.get("height"),ref.get("length")) or not .3<=ref["height"]<=.95 or not .4<=ref["length"]<=3:raise ValueError("Invalid radiator reference")
