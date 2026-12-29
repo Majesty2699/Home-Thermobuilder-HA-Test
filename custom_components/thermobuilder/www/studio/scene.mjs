@@ -1,7 +1,7 @@
-import {leafState} from './pane-leaf.mjs?v=1.1.44';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.44';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.44';
-import {activityMetric} from './insights.mjs?v=1.1.44';
+import {leafState} from './pane-leaf.mjs?v=1.1.45';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.45';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.45';
+import {activityMetric} from './insights.mjs?v=1.1.45';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -170,7 +170,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   svg.setAttribute('role','img');svg.setAttribute('aria-label','Interaktive Ersatzansicht des Gebäudes');
   svg.setAttribute('tabindex','0');svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   Object.assign(svg.style,{width:'100%',height:'100%',display:'block',touchAction:'none',userSelect:'none',cursor:'grab'});
-  let current=null,renderer=null,disposed=false,useWebGL=false,failed=false,signature='',fitPending=true,focused=null,raf=0,sceneViewBox=null;
+  let current=null,renderer=null,disposed=false,useWebGL=false,failed=false,signature='',fitPending=true,focused=null,cutTimer=0,sceneViewBox=null;
   let view={yaw:-.65,pitch:.63,zoom:1,pan:[0,0]};
   let fallbackCenter=null,drag=null,lastClick=null,fallbackTween=0,fallbackDraw=0;
   const listeners=[];
@@ -266,8 +266,14 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
     }catch(e){err(e);}
   }
   function queueFallbackDraw(){if(fallbackDraw||disposed)return;fallbackDraw=requestAnimationFrame(()=>{fallbackDraw=0;if(!disposed&&!useWebGL)renderFallback();});}
+  // Retain the last valid cutaway while the camera is moving. Rebuilding surfaces,
+  // labels and GPU buffers on every crossed wall angle blocks the render thread.
+  // Reconcile exactly once after the final camera update; model/live edits still draw immediately.
   function queueViewDraw(){
-    if(raf||disposed)return;raf=requestAnimationFrame(()=>{raf=0;if(!useWebGL||!current)return;const next=cutSignature(core,current.model,view,current.exterior);if(next!==signature)draw(false);});
+    if(disposed||!useWebGL||!current)return;
+    if(cutTimer)clearTimeout(cutTimer);cutTimer=0;
+    if(view.interacting)return;
+    cutTimer=setTimeout(()=>{cutTimer=0;if(disposed||!useWebGL||!current)return;const next=cutSignature(core,current.model,view,current.exterior);if(next!==signature)draw(false);},100);
   }
   function tweenFallback(zoom,center){if(fallbackTween)cancelAnimationFrame(fallbackTween);const vb=sceneViewBox;if(!vb||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){view.zoom=zoom;fallbackCenter=center;view.pan=[0,0];applyFallbackBox();return;}const base=[vb[0]+vb[2]/2,vb[1]+vb[3]/2],fromCenter=[(fallbackCenter?.[0]??base[0])+view.pan[0],(fallbackCenter?.[1]??base[1])+view.pan[1]],to=center??base,fromZoom=view.zoom,start=performance.now();view.pan=[0,0];const tick=now=>{const t=clamp((now-start)/340,0,1),k=1-Math.pow(1-t,3);view.zoom=fromZoom+(zoom-fromZoom)*k;fallbackCenter=[fromCenter[0]+(to[0]-fromCenter[0])*k,fromCenter[1]+(to[1]-fromCenter[1])*k];applyFallbackBox();if(t<1)fallbackTween=requestAnimationFrame(tick);else{fallbackTween=0;fallbackCenter=center;applyFallbackBox();}};fallbackTween=requestAnimationFrame(tick);}
   function focusRoom(id){
@@ -313,7 +319,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.44')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.45')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});
@@ -327,7 +333,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',on
   }
   void init();
   function dispose(){
-    if(disposed)return;disposed=true;if(raf)cancelAnimationFrame(raf);if(fallbackTween)cancelAnimationFrame(fallbackTween);if(fallbackDraw)cancelAnimationFrame(fallbackDraw);raf=0;for(const off of listeners.splice(0))off();renderer?.dispose();renderer=null;current=null;drag=null;
+    if(disposed)return;disposed=true;if(cutTimer)clearTimeout(cutTimer);if(fallbackTween)cancelAnimationFrame(fallbackTween);if(fallbackDraw)cancelAnimationFrame(fallbackDraw);for(const off of listeners.splice(0))off();renderer?.dispose();renderer=null;current=null;drag=null;
     if(ownsSvg)svg.remove();else svg.textContent='';
   }
   return {update,focusRoom,focusIssue,reset,dispose};

@@ -250,7 +250,7 @@ export function createScene3D(container,{style:initialStyle='architectural',pres
 let focusInput=null;
   function activateRoom(id){if(id&&focusRoom(id))onRoomSelect(id);else if(!id){resetView();onRoomSelect(null);}}
   function clickRoom(id,e){if(roomActivation!=='double'){activateRoom(id);return;}const now=performance.now(),prior=focusInput;const x=e.clientX??0,y=e.clientY??0;focusInput={id,at:now,x,y};if(prior&&prior.id===id&&now-prior.at<=420&&Math.hypot(x-prior.x,y-prior.y)<=24){focusInput=null;activateRoom(id);}else onRoomPreview(id);}
-  function getView(){const panels=Array.from(materialProfiles).filter(([,p])=>p.kind==='panel');return {panelMaterialCount:panels.length,opaquePanelMaterialCount:panels.filter(([m])=>m.opacity===1&&!m.transparent&&m.depthWrite).length,yaw,pitch,zoom,transitioning:!!tween,pan:[...pan],target:[target.x,target.z,target.y],focused,width,height,style:sceneStyle,framesRendered,labelLayoutPasses,shadowPasses,contextLost,renderFailed,renderedSurfaces:surfaceCount,statusOutlineCount,floorBoundaryEdgeCount,floorSkirtCount,floorStatusEdgeCount,animatedSurfaces:animated.length,heatArrowCount,pixelRatio:renderer.getPixelRatio()};}
+  function getView(){const panels=Array.from(materialProfiles).filter(([,p])=>p.kind==='panel');return {panelMaterialCount:panels.length,opaquePanelMaterialCount:panels.filter(([m])=>m.opacity===1&&!m.transparent&&m.depthWrite).length,yaw,pitch,zoom,interacting:pointers.size>0,transitioning:!!tween,pan:[...pan],target:[target.x,target.z,target.y],focused,width,height,style:sceneStyle,framesRendered,labelLayoutPasses,shadowPasses,contextLost,renderFailed,renderedSurfaces:surfaceCount,statusOutlineCount,floorBoundaryEdgeCount,floorSkirtCount,floorStatusEdgeCount,animatedSurfaces:animated.length,heatArrowCount,pixelRatio:renderer.getPixelRatio()};}
   function setView(view={}){
     if(disposed)return;const oldYaw=yaw,oldPitch=pitch;
     tween=null;
@@ -360,7 +360,7 @@ let focusInput=null;
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});
     if(pointers.size>1)moved=true;
     try{canvas.setPointerCapture(e.pointerId);}catch(err){}
-    canvas.style.cursor='grabbing';e.preventDefault();
+    canvas.style.cursor='grabbing';schedule(true);e.preventDefault();
   }
   function pointerMove(e){
     const p=pointers.get(e.pointerId);if(!p){if(typeof onComponentSelect==='function'&&e.pointerType==='mouse'){const h=pickHit(e.clientX,e.clientY),state=h?.thermostatState;canvas.title=state==='unbound'?'Thermostat: Sensor zuordnen':state==='offline'?'Thermostat: Gerät offline / nicht verfügbar':state==='available'?'Thermostat: verfügbar':state==='unknown'?'Thermostat: zugeordnet, keine aktuellen Daten':'';canvas.style.cursor=radiatorHit(h)?'pointer':'grab';}return;}
@@ -374,7 +374,7 @@ let focusInput=null;
   }
   function pointerUp(e,cancel=false){
     if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
-    if(!pointers.size){canvas.style.cursor='grab';if(!cancel&&!moved&&!dragPan){if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=radiatorHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component,{part:downTarget?.part});}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
+    if(!pointers.size){canvas.style.cursor='grab';schedule(true);if(!cancel&&!moved&&!dragPan){if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=radiatorHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component,{part:downTarget?.part});}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
   }
   function wheel(e){e.preventDefault();manual({unfocus:true});zoom=clamp(zoom*Math.exp(-e.deltaY*.0015),.35,8);schedule(true);}
   function key(e){
