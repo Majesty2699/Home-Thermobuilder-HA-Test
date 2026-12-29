@@ -38,3 +38,20 @@ print("PASS HA model format 6 wall groups, exact same thermal calculation as mat
 x=copy.deepcopy(m);x["rooms"]=[room("a",0,4,20)];x["rooms"][0]["walls"]={};x["wallGroups"]=[dict(id="wg-standard-aussen",name="Vorgabe Aussenwand",u=2.5)];mod.validate(x);result=mod.calculate(x,{"a":20},{},0);assert abs(result["a"]["design_w"]-1750)<1e-8,result
 x["rooms"][0]["walls"]["n0"]=dict(u=1.2,boundary="outside",neighborT=20);result=mod.calculate(x,{"a":20},{},0);assert abs(result["a"]["design_w"]-1490)<1e-8,result
 print("PASS HA configured global outside U and manual exception match materialized JavaScript behavior.")
+
+from math import isclose
+material_model=copy.deepcopy(m)
+material_model["wallMaterialDefaults"]={"outside":{"name":"Test Concrete","lambda":2.3,"provenance":"derived"}}
+wall=material_model["rooms"][0]["walls"]["n0"]
+wall.pop("wallGroup",None);wall["u"]=round(1/(.17+.24/2.3),6);wall["uConstruction"]={"kind":"wall","method":"layers","layers":[{"name":"Test Concrete","cm":24,"lambda":2.3}],"ri":.13,"re":.04,"u":wall["u"]};wall["uProvenance"]="derived";wall["uThicknessLinked"]=True;wall["uMaterialGroup"]="outside"
+mod.validate_wall_material_metadata(material_model)
+for invalid in ["fabricated",True,None]:
+    wrong=copy.deepcopy(material_model);wrong["rooms"][0]["walls"]["n0"]["uProvenance"]=invalid
+    try: mod.validate_wall_material_metadata(wrong)
+    except ValueError: pass
+    else: raise AssertionError(invalid)
+wrong=copy.deepcopy(material_model);wrong["rooms"][0]["walls"]["n0"]["u"]+=1
+try:mod.validate_wall_material_metadata(wrong)
+except ValueError:pass
+else:raise AssertionError("incorrect U accepted")
+print("PASS HA material defaults, exact thickness-linked U and strict provenance")

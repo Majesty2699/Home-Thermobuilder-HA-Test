@@ -298,7 +298,23 @@ def radiator_power(c,flow,ret,temp,include_fan=True):
     return qn*d**n+(f["extraQN"]*d**f["n"] if include_fan and f.get("enabled") is True else 0)
 
 
+def validate_wall_material_metadata(m):
+    defaults=m.get("wallMaterialDefaults",{})
+    if not isinstance(defaults,dict) or set(defaults)-{"inside","outside","neighbor"}:raise ValueError("Invalid wall material defaults")
+    for value in defaults.values():
+        if not isinstance(value,dict) or set(value)!={"name","lambda","provenance"} or not isinstance(value["name"],str) or not value["name"].strip() or len(value["name"])>80 or not finite(value["lambda"]) or not .001<=value["lambda"]<=500 or value["provenance"] not in ("derived","estimated"):raise ValueError("Invalid wall material default")
+    for room in m["rooms"]:
+        for p in room["walls"].values():
+            if "uProvenance" in p and p["uProvenance"] not in ("measured","derived","estimated"):raise ValueError("Invalid U-value provenance")
+            if "uMaterialGroup" in p and (not isinstance(p["uMaterialGroup"],str) or p["uMaterialGroup"] not in defaults or p.get("uThicknessLinked") is not True):raise ValueError("Invalid wall material group")
+            if "uThicknessLinked" in p:
+                k=p.get("uConstruction");layers=k.get("layers") if isinstance(k,dict) else None
+                if p["uThicknessLinked"] is not True or p.get("uProvenance") not in ("derived","estimated") or "wallGroup" in p or not isinstance(k,dict) or k.get("method")!="layers" or not isinstance(layers,list) or len(layers)!=1 or not isinstance(layers[0],dict):raise ValueError("Invalid thickness-linked U-value")
+                layer=layers[0]
+                if not finite(layer.get("cm"),layer.get("lambda"),k.get("ri"),k.get("re"),k.get("u"),p.get("u")) or layer["cm"]<=0 or not .001<=layer["lambda"]<=500 or min(k["ri"],k["re"])<0 or max(k["ri"],k["re"])>2 or not 0<p["u"]<=20 or abs(p["u"]-k["u"])>1e-6 or abs(p["u"]-round(1/(k["ri"]+k["re"]+layer["cm"]/100/layer["lambda"]),6))>1e-6:raise ValueError("Invalid thickness-linked U calculation")
+
 def validate_wall_groups(m):
+    validate_wall_material_metadata(m)
     groups=m.get("wallGroups")
     members=any("wallGroup" in p for r in m["rooms"] for p in r["walls"].values())
     if "wallGroups" not in m and not members:
@@ -645,7 +661,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
     reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
     zones={x['id']:x for x in m.get('thermalZones',[])}
     references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
-    return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorKind radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
+    return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorKind radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
 
 
 # Explicit creation of a review lock must satisfy the same deterministic gates

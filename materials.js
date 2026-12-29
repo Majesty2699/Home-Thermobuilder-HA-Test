@@ -150,7 +150,7 @@ const MaterialTools=(()=>{
    const queue=[{r:target.r,w:target.w}],seen=new Set(),faces=[];
    while(queue.length){const a=queue.shift(),id=a.r.id+'|'+a.w.id;if(seen.has(id))continue;seen.add(id);faces.push(a);queue.push(...core.wallContacts(target.model,a.r,a.w).map(c=>({r:c.r,w:c.w})));}
    core.setWallProperty(target.model,target.r,target.w,'u',clean.u);
-   for(const a of faces)a.r.walls[a.w.id].uConstruction=clone(clean);
+   for(const a of faces){const p=a.r.walls[a.w.id];p.uConstruction=clone(clean);p.uProvenance=clean.method==='layers'?'derived':'estimated';}
   }else if(target.kind==='ceil'||target.kind==='floor'){
    target.r[target.kind+'U']=clean.u;target.r[target.kind+'Construction']=clone(clean);
   }else{
@@ -161,7 +161,7 @@ const MaterialTools=(()=>{
   // Remove recorded assumptions; numeric/manual values remain untouched.
   if(target.kind==='wall'){
    const queue=[{r:target.r,w:target.w}],seen=new Set();
-   while(queue.length){const a=queue.shift(),id=a.r.id+'|'+a.w.id;if(seen.has(id))continue;seen.add(id);if(a.r.walls[a.w.id])delete a.r.walls[a.w.id].uConstruction;queue.push(...Core.wallContacts(target.model,a.r,a.w).map(c=>({r:c.r,w:c.w})));}
+   while(queue.length){const a=queue.shift(),id=a.r.id+'|'+a.w.id;if(seen.has(id))continue;seen.add(id);if(a.r.walls[a.w.id]){delete a.r.walls[a.w.id].uConstruction;delete a.r.walls[a.w.id].uProvenance;delete a.r.walls[a.w.id].uThicknessLinked;delete a.r.walls[a.w.id].uMaterialGroup;}queue.push(...Core.wallContacts(target.model,a.r,a.w).map(c=>({r:c.r,w:c.w})));}
   }else if(target.kind==='ceil'||target.kind==='floor')delete target.r[target.kind+'Construction'];
   else delete target.c.uConstruction;
  }
