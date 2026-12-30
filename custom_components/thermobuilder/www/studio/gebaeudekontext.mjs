@@ -1,4 +1,4 @@
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.63';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.64';
 
 /** Rein visuelle, geschlossene Kopie der bekannten Fassadenform eine Etage
  * darunter. Kein Nachbargrundriss, keine thermische oder HA-Zuordnung.
@@ -67,17 +67,17 @@ export function umgebungsKontur(o){
  return [[-o.breite/2,-o.tiefe/2],[o.breite/2,-o.tiefe/2],[o.breite/2,o.tiefe/2],[-o.breite/2,o.tiefe/2]].map(([x,y])=>[o.x+c*x-s*y,o.y+s*x+c*y]);
 }
 const kontextCache=new WeakMap();
-export function gebaeudeUmgebungFlaechen(modell,kern,thema,entwurf){
+export function gebaeudeUmgebungFlaechen(modell,kern,thema,entwurf,{gelaenderHoehe=0}={}){
  if(!entwurf)return [];
- const key=thema+'|'+JSON.stringify(entwurf),cached=kontextCache.get(modell);if(cached?.key===key)return cached.flaechen;
+ const key=thema+'|'+gelaenderHoehe+'|'+JSON.stringify(entwurf),cached=kontextCache.get(modell);if(cached?.key===key)return cached.flaechen;
  const v=pruefeGebaeudeUmgebung(entwurf),bbox=kern.modelBounds(modell),neon=thema==='neon',farben=neon?{wand:'#293e52',kante:'#678da3',decke:'#193348',boden:'#1b3338',weg:'#4c6170',gruen:'#315c50',baum:'#3d7061',stamm:'#746052',nachbar:'#3b4e60'}:{wand:'#c4c6c3',kante:'#87949a',decke:'#b5b9b8',boden:'#abb6a6',weg:'#b8b2a7',gruen:'#81a278',baum:'#537950',stamm:'#8d7057',nachbar:'#aaafb4'};
  const flaechen=[],hinzu=(punkte,part,farbe,stroke=farben.kante)=>{if(punkte.length>=3&&punkte.every(p=>p.every(Number.isFinite)))flaechen.push({points:punkte,fill:farbe,stroke,opacity:1,kind:'context',attrs:'data-building-context="'+part+'"',motion:null});};
  const deckel=(kontur,z,part,farbe)=>hinzu(kontur.map(p=>[...p,z]),part,farbe,farbe);
  const block=(kontur,z0,z1,part,farbe)=>{deckel(kontur,z1,part,farbe);deckel(kontur.slice().reverse(),z0,part,farbe);for(let i=0;i<kontur.length;i++){const a=kontur[i],b=kontur[(i+1)%kontur.length];hinzu([[...a,z0],[...b,z0],[...b,z1],[...a,z1]],part,farbe);}};
  const h=Math.max(2.5,...modell.rooms.map(r=>r.h)),hoehe=Math.max(v.geschossHoehe,h+.12),boden=-v.eigenesGeschoss*hoehe-.15,oben=h+.12;
  // The actual apartment stays at its original z=0. Only unmodeled closed
- // storeys are schematic. Exterior walls are extruded once per span, not
- // copied with thousands of opening meshes; horizontal bands mark floors.
+ // storeys are schematic. The opaque envelope is extruded once per span;
+ // lower exterior details use a single cached, closed facade template.
  for(const [z0,z1,anzahl,richtung] of [[boden,-.12,v.eigenesGeschoss,'unten'],[oben,oben+(v.geschosse-v.eigenesGeschoss-1)*hoehe,v.geschosse-v.eigenesGeschoss-1,'oben']]){
   if(anzahl<=0)continue;
   for(const r of modell.rooms){const g=kern.geometry(r);for(const kontur of g.polygon?[r.points]:g.cells.map(([x,y,b,h])=>[[x,y],[x+b,y],[x+b,y+h],[x,y+h]])){deckel(kontur,z0,'geschoss-'+richtung+'-boden',farben.decke);deckel(kontur,z1,'geschoss-'+richtung+'-dach',farben.decke);}
@@ -85,6 +85,27 @@ export function gebaeudeUmgebungFlaechen(modell,kern,thema,entwurf){
     hinzu([[...pa,z0],[...pb,z0],[...pb,z1],[...pa,z1]],'geschoss-'+richtung+'-fassade',farben.wand);
     // Up to 16 bands even for a 40-storey visual model.
     const schritt=Math.max(1,Math.ceil(anzahl/16));for(let i=schritt;i<anzahl;i+=schritt){const z=z0+(z1-z0)*i/anzahl,aa=[pa[0]+n[0]*.005,pa[1]+n[1]*.005],bb=[pb[0]+n[0]*.005,pb[1]+n[1]*.005];hinzu([[...aa,z-.035],[...bb,z-.035],[...bb,z+.035],[...aa,z+.035]],'geschoss-band',farben.kante,farben.kante);}
+   }
+  }
+ }
+ // Repeat the known facade below the apartment, without duplicating rooms,
+ // sensor identities, interior walls, thermal values or live opening poses.
+ // The long solid backdrop above already seals every floor. Only the actual
+ // exterior window/door fields and balcony geometry need to be repeated.
+ if(v.eigenesGeschoss>0){
+  const basis=nachbarGeschossFlaechen(modell,kern,thema,{gelaenderHoehe}),basisUnten=-Math.max(...modell.rooms.map(r=>r.h))-.24;
+  const details=basis.map(f=>({f,part:f.attrs.match(/data-building-context="([^"]+)"/)?.[1]??''})).filter(({part})=>/^(window-(frame|glass|panel)|door|shutter|balcony-)/.test(part));
+  const naheGrenze=Math.max(2,Math.min(6,Math.floor(2400/Math.max(1,details.length))));
+  for(let etage=1;etage<=v.eigenesGeschoss;etage++){
+   const verschiebung=-etage*hoehe-basisUnten;
+   for(const {f,part} of details){
+    // Far storeys retain the same windows, panels, balcony contour and
+    // continuous rail, but omit fine individual railing posts.
+    if(etage>naheGrenze&&part==='balcony-railing-post')continue;
+    const punkte=f.points.map(([x,y,z])=>[x,y,z+verschiebung]);
+    if(punkte.some(p=>p[2]>-.001))continue; // never mask the actual apartment
+    hinzu(punkte,'geschoss-unten-'+part,f.fill,f.stroke);
+    flaechen.at(-1).attrs+=' data-context-floor="'+(-etage)+'"';
    }
   }
  }
@@ -111,8 +132,9 @@ export function erstelleUmgebungsEditor(document,kern){
  const option=(wert,text)=>{const o=document.createElement('option');o.value=wert;o.textContent=text;return o;};
  $('umgebung-art').replaceChildren(...Object.entries(umgebungsArten).map(([id,titel])=>option(id,titel)));
  function merken(){verlauf.push(kopie(entwurf));if(verlauf.length>30)verlauf.shift();$('umgebung-undo').disabled=false;}
- function gebaeudeFelder(){const p=entwurf;$('umgebung-vorlage').value=p.typ;$('umgebung-geschosse').value=p.geschosse;$('umgebung-eigenes').value=p.eigenesGeschoss;$('umgebung-eigenes').max=p.geschosse-1;$('umgebung-hoehe').value=p.geschossHoehe;}
- function gebaeudeLesen(){const kandidat={...entwurf,typ:$('umgebung-vorlage').value,geschosse:$('umgebung-geschosse').valueAsNumber,eigenesGeschoss:$('umgebung-eigenes').valueAsNumber,geschossHoehe:$('umgebung-hoehe').valueAsNumber};if(kandidat.geschossHoehe<Math.max(...modell.rooms.map(r=>r.h))+.12)throw Error('Geschosshöhe muss Raumhöhe plus 12 cm Geschossabstand umfassen.');return pruefeGebaeudeUmgebung(kandidat);}
+ function geschossAuswahl(anzahl,position){const auswahl=$('umgebung-eigenes');auswahl.replaceChildren(...Array.from({length:anzahl},(_,i)=>option(String(i),i===0?(anzahl===1?'Erdgeschoss (einziges Geschoss)':'Erdgeschoss (EG)'):i===anzahl-1?'Oberstes Geschoss ('+i+'. OG)':i+'. Obergeschoss')));auswahl.value=String(position);$('umgebung-geschoss-hinweis').textContent=position+' Geschoss'+(position===1?'':'e')+' darunter · '+(anzahl-position-1)+' darüber'+(position===anzahl-1?' · Oberstes Geschoss':'');}
+ function gebaeudeFelder(){const p=entwurf;$('umgebung-vorlage').value=p.typ;$('umgebung-geschosse').value=p.geschosse;geschossAuswahl(p.geschosse,p.eigenesGeschoss);$('umgebung-hoehe').value=p.geschossHoehe;}
+ function gebaeudeLesen(){const kandidat={...entwurf,typ:$('umgebung-vorlage').value,geschosse:$('umgebung-geschosse').valueAsNumber,eigenesGeschoss:$('umgebung-eigenes').value===''?NaN:Number($('umgebung-eigenes').value),geschossHoehe:$('umgebung-hoehe').valueAsNumber};if(kandidat.geschossHoehe<Math.max(...modell.rooms.map(r=>r.h))+.12)throw Error('Geschosshöhe muss Raumhöhe plus 12 cm Geschossabstand umfassen.');return pruefeGebaeudeUmgebung(kandidat);}
  function objFelder(o={art:'baum',x:0,y:0,breite:2,tiefe:2,hoehe:3,winkel:0}){for(const [k,id] of Object.entries(felder))$(id).value=o[k];$('umgebung-element').textContent=auswahl?'Element ändern':'Element hinzufügen';$('umgebung-loeschen').disabled=!auswahl;}
  function elementWahl(id){auswahl=entwurf.umgebung.some(o=>o.id===id)?id:null;$('umgebung-auswahl').value=auswahl??'';const o=entwurf.umgebung.find(o=>o.id===auswahl);if(o)objFelder(o);else{const b=kern.modelBounds(modell);objFelder({art:'baum',x:b[2]+2,y:b[1],breite:2,tiefe:2,hoehe:3,winkel:0});}zeichnen();}
  function listenRendern(){$('umgebung-auswahl').replaceChildren(option('','Neues Element'),...entwurf.umgebung.map((o,i)=>option(o.id,(i+1)+' · '+umgebungsArten[o.art])));if(!entwurf.umgebung.some(o=>o.id===auswahl))auswahl=null;$('umgebung-auswahl').value=auswahl??'';$('umgebung-loeschen').disabled=!auswahl;$('umgebung-element').textContent=auswahl?'Element ändern':'Element hinzufügen';$('umgebung-undo').disabled=!verlauf.length;}
@@ -124,7 +146,7 @@ export function erstelleUmgebungsEditor(document,kern){
  }
  function aktualisiere(){gebaeudeFelder();listenRendern();elementWahl(auswahl);}
  $('umgebung-vorlage').onchange=()=>{merken();const vorlage=gebaeudeVorlage($('umgebung-vorlage').value);entwurf={...vorlage,geschossHoehe:Math.max(vorlage.geschossHoehe,Math.max(...modell.rooms.map(r=>r.h))+.12),umgebung:entwurf.umgebung};aktualisiere();status('Vorlage gewählt. Geschosse und Umgebung sind frei anpassbar.');};
- for(const id of ['umgebung-geschosse','umgebung-eigenes','umgebung-hoehe'])$(id).onchange=()=>{try{const neu=gebaeudeLesen();merken();entwurf=neu;gebaeudeFelder();status('Gebäudedaten im Entwurf.');}catch(e){status(e.message);}};
+ for(const id of ['umgebung-geschosse','umgebung-eigenes','umgebung-hoehe'])$(id).onchange=()=>{try{if(id==='umgebung-geschosse'){const anzahl=$(id).valueAsNumber;if(!Number.isInteger(anzahl)||anzahl<1||anzahl>40)throw Error('Bitte 1–40 Geschosse einschließlich Erdgeschoss eintragen.');geschossAuswahl(anzahl,Math.min(entwurf.eigenesGeschoss,anzahl-1));}const neu=gebaeudeLesen();merken();entwurf=neu;gebaeudeFelder();status('Gebäudedaten im Entwurf.');}catch(e){gebaeudeFelder();status(e.message);}};
  $('umgebung-auswahl').onchange=e=>elementWahl(e.target.value);
  $('umgebung-neu').onclick=()=>elementWahl(null);
  $('umgebung-art').onchange=()=>{if(auswahl)return;const a=$('umgebung-art').value,werte=a==='nachbar'?[6,8,7]:a==='weg'?[4,1.2,.1]:a==='gruen'?[5,4,.1]:a==='strauch'?[1.5,1.5,1]:[2,2,3];$('umgebung-breite').value=werte[0];$('umgebung-tiefe').value=werte[1];$('umgebung-objekthoehe').value=werte[2];};

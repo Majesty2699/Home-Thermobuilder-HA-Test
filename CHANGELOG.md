@@ -1,5 +1,18 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.64 - Developer / Wandkontakte, kontextabhängige Eigenschaften und Gebäudefassade, 30.12.2026
+
+1. Fenster- und Balkontüranschlüsse in 3D mit einheitlicher Montageebene, stabiler Zarge und geschlossener Sturzunterseite darstellen. Unterschiedliche Wandstärken und Öffnungszustände geprüft.
+2. Beim Herauszoomen aus der Raumansicht zur Hausübersicht zurückkehren und den konfigurierten Gebäudekontext wieder anzeigen; Hereinzoomen und Kameradrehung behalten die Auswahl.
+3. Fluchtende Wandsegmente mit kompatiblen Eigenschaften gezielt verbinden. Unveränderte Nachbarwände und Bauteile behalten ihre physischen Positionen und bestätigten Daten bei neuer interner Wandnummerierung.
+4. In der Raumprüfung alle unbestätigten, kollisionsfreien Objektpositionen und Maße des ausgewählten Raums gemeinsam bestätigen; separate Sperren, Wärmedaten und Importhinweise bleiben erhalten.
+5. Freie Außenkontur zuverlässig durch markierten Startpunkt, Enter oder Schließen-Schaltfläche abschließen; Maus-/Touch-Toleranz vor Rasterung und letzten Eckpunkt rückgängig machen.
+6. Heizkörper-Eigenschaften nach Aufstellung, Thermostat, Nennwerten, optionalen Lüftern und passendem Ventiltyp gliedern. Badkatalog nur für Badheizkörper, doppelte Typauswahl entfällt, ausgeblendete Lüfterdaten bleiben erhalten.
+7. Teilkontaktwand beim Ändern der Geometrie in echte Abschnitte gliedern; vorhandene Wand mit Maß oder Kontaktvorschau teilen, T-Anschlüsse einrasten lassen und unterschiedliche Kontaktrollen nicht zusammenführen. Lichte Maße, Bauteilposition und unberührte Sperren schützen.
+8. Import-Prüf- und Speicherhinweise in einer eigenen Zeile oberhalb des 3D-Bildes anzeigen; keine Überdeckung der Einstellungen, auch in schmaler Mobilansicht.
+9. Gebäudegeschosse einschließlich Erdgeschoss eindeutig als Auswahlliste darstellen, das oberste Geschoss beschriften und eine obere Nachbaretage nur bei tatsächlich konfigurierten weiteren Geschossen zeichnen.
+10. Untere Geschosse im schematischen Gebäude mit wiederholten geschlossenen Fassadenfenstern, Türen und Balkonen des eigenen Modells gestalten. Ferne Geländer vereinfachen, vorhandene Geometrie cachen; keine Nachbar-Messwerte, Raumobjekte oder thermischen Daten erfinden.
+
 ## 1.1.63 - Developer / Einheitliche Studio-Ansicht und geräteübergreifende Startkamera, 30.12.2026
 
 1. Einheitliche Studio-Zustandssteuerung für Haus, Raum, Innen/Außen/Auto, Live und Archiv. Manuelle Auswahl gilt bis zur tatsächlichen Navigation; keine doppelte Raumfokussierung.

@@ -201,10 +201,15 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  };
  await actualReviewClick();
  await until('frameDoc().querySelector("#import-review-feedback").dataset.kind==="bad"&&!frameDoc().querySelector("#review-toggle").hidden&&fixtureModel.geometryImportIssues.some(i=>i.severity==="warning")','failed review must visibly remain open');
+ const hinweiseGetrennt=()=>run('(()=>{const d=frameDoc(),feedback=d.querySelector("#import-review-feedback"),settings=d.querySelector("#view-options summary"),scene=d.querySelector("#scene-wrap");const f=feedback.getBoundingClientRect(),s=settings.getBoundingClientRect(),v=scene.getBoundingClientRect();return !feedback.hidden&&f.height>0&&f.bottom<=s.top+1&&f.bottom<=v.top+1;})()');
+ assert.ok(await hinweiseGetrennt(),'desktop error notice must not overlap settings or scene');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:700,deviceScaleFactor:1,mobile:false});await until('frameDoc().defaultView.innerWidth<=395','mobile review viewport');
+ assert.ok(await hinweiseGetrennt(),'mobile error notice must not overlap settings or scene');
+
  await run('window.failReview=false;true');await actualReviewClick();
  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});await until('frameDoc().defaultView.innerWidth>1000','desktop viewport restored');
  await until('fixtureModel.geometryImportIssues.every(i=>i.severity==="info")&&fixtureModel.components[0].confirmed===true&&frameDoc().querySelector("#review-toggle").hidden&&frameDoc().querySelector("#import-review-feedback").dataset.kind==="good"','review not saved');
+ assert.ok(await hinweiseGetrennt(),'successful review notice must not overlap settings or scene');
  await run('window.previousFrameDoc=frameDoc();panel.shadowRoot.querySelector("iframe").contentWindow.location.reload();true');
  await until('frameDoc()!==previousFrameDoc&&frameDoc().querySelector("#project-name")?.textContent==="Neutral umbenannt"&&frameDoc().querySelector("#status")?.textContent.includes("Gespeichertes HA-Zuordnungsprofil geladen")','rename and profile not preserved');
  assert.ok(await run('frameDoc().querySelector("#review-toggle").hidden&&fixtureModel.components[0].confirmed===true'));

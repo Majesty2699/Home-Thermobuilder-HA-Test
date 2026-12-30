@@ -654,12 +654,12 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
                     return result
                 if c:
                     a=q['wall']['a'];gap=max(0,dot((a[0]-w['a'][0],a[1]-w['a'][1]),w['normal']))
-                base=[q['lo'],q['hi'],q['z0'],q['z1'],[c['id'],q['wall']['id'],gap,c['walls'].get(q['wall']['id'],{}).get('thickness')] if c else None]
+                base=[q['lo'],q['hi'],q['z0'],q['z1'],[c['id'],gap,c['walls'].get(q['wall']['id'],{}).get('thickness')] if c else None]
                 if scope=='geometryOnly':out.append(base)
                 else:
                     base.append(ordered(physical(r,w)+(physical(c,q['wall']) if c else [])))
                     if scope=='objects':
-                        other=[dict(pick(x,'id type wall offset width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'),panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in x['panes']] if 'panes' in x else None) for x in m['components'] if c and x['room']==c['id'] and x['wall']==q['wall']['id'] and heat_opening(x) and any(t[0]==x['id'] for t in physical(c,q['wall']))]
+                        other=[dict(pick(x,'id type width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'),position=[q['wall']['lo']+x['offset'],q['wall']['lo']+x['offset']+x['width']],panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in x['panes']] if 'panes' in x else None) for x in m['components'] if c and x['room']==c['id'] and x['wall']==q['wall']['id'] and heat_opening(x) and any(t[0]==x['id'] for t in physical(c,q['wall']))]
                         base.append(ordered(other))
                     out.append(base)
             else:

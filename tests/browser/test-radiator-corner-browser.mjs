@@ -2,7 +2,7 @@
 import {spawn} from 'node:child_process';
 import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';import vm from 'node:vm';
 const ctx=vm.createContext({console,Math});vm.runInContext(await fs.readFile('core.js','utf8')+';this.C=Core;',ctx);const C=ctx.C,r=C.freshRoom('Neutraler Prüfraum',0,0,4,3);r.id='neutral-room';r.points=[[0,0],[4,0],[3,3],[1,3]];delete r.rects;
-const w=C.geometry(r).walls.find(w=>w.a[1]===0&&w.b[1]===0),c={id:'neutral-radiator',room:r.id,wall:w.id,type:'radiator',offset:1.5,width:1,height:.6,sill:.15,visualDepth:.2,visualWallOffset:.30000000000000004,u:0,qn:1000,n:1.3,confirmed:false},model={...C.initial(),version:3,rooms:[r],components:[c]};
+const w=C.geometry(r).walls.find(w=>w.a[1]===0&&w.b[1]===0),c={id:'neutral-radiator',room:r.id,wall:w.id,type:'radiator',offset:1.5,width:1,height:.6,sill:.15,visualDepth:.2,visualWallOffset:.30000000000000004,u:0,qn:1000,n:1.3,confirmed:false},model={...C.initial(),version:4,rooms:[r],components:[c]};
 const profile=await fs.mkdtemp(path.join(os.tmpdir(),'thermobuilder-corner-')),chrome=process.env.CHROME_BIN||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',child=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
 let ws;
 try{
@@ -26,5 +26,19 @@ try{
  assert.equal(await run('document.querySelector("#plan [data-comp=neutral-radiator]").getAttribute("stroke-linecap")'),'butt');
  await run('(()=>{const e=document.getElementById("rad-depth");e.value="0.60";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');assert.equal((await get()).visualDepth,.2,'depth edit crossing neighbor rejected');
  await run('(()=>{const e=document.getElementById("rad-wall-distance");e.value="5 cm";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');assert.ok(Math.abs((await get()).visualWallOffset-.15)<1e-8);assert.equal(await run('document.querySelector("#rad-wall-distance").value'),"0.05");await run('(()=>{const e=document.getElementById("rad-kind");e.value="22";e.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');assert.equal((await get()).visualDepth,.102);assert.equal((await get()).radiatorKind,'22');assert.equal(await run('document.querySelector("#rad-depth").value'),'0.102');assert.equal(await run('document.querySelector("#rad-wall-distance").value'),"0.05");
+ const sicht=(id)=>run('(()=>{const e=document.getElementById('+JSON.stringify(id)+');return !!e&&e.checkVisibility({checkVisibilityCSS:true});})()');
+ const feld=(id,v)=>run('(()=>{const e=document.getElementById('+JSON.stringify(id)+');e.value='+JSON.stringify(v)+';e.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');
+ const ansicht=v=>run('document.querySelector("[data-layout-workspace='+v+']").click();true');
+ const beforeWorkspace=await get();
+ await ansicht('objekte');assert.ok(await sicht('rad-kind'));assert.ok(await sicht('rad-depth'));assert.equal(await sicht('cqn'),false);
+ await ansicht('thermo');assert.ok(await sicht('cqn'));assert.equal(await sicht('rad-depth'),false);assert.equal(await run('!!document.querySelector("#rad-bath-catalog,#rad-catalog")'),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);assert.deepEqual(await get(),beforeWorkspace);
+ await run('document.querySelector("[data-radiator-section=Heizkörperlüfter]").open=true;true');assert.equal(await run('!!document.getElementById("rad-fan-q")'),false);
+ await run('document.getElementById("rad-fan-enabled").click();true');assert.ok(await sicht('rad-fan-q'));await feld('rad-fan-q','150');await run('document.getElementById("rad-fan-enabled").click();true');assert.equal(await run('!!document.getElementById("rad-fan-q")'),false);assert.equal((await get()).fanCurve.extraQN,150);
+ await run('document.getElementById("rad-fan-enabled").click();true');assert.equal((await get()).fanCurve.extraQN,150);
+ await run('document.querySelector("[data-radiator-section=\'Hydraulischer Abgleich\']").open=true;true');assert.ok(await sicht('rad-valve-catalog'));assert.equal(await run('!!document.querySelector("#rad-eclipse,#rad-oventrop-aq")'),false);
+ await feld('rad-valve-mode','flow');assert.ok(await sicht('rad-eclipse'));assert.ok(await sicht('rad-oventrop-aq'));assert.equal(await run('!!document.getElementById("rad-valve-catalog")'),false);
+ await feld('rad-kind','bath');assert.ok(await sicht('rad-bath-catalog'));assert.equal(await run('!!document.getElementById("rad-apply-catalog")'),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);
+ await feld('rad-kind','22');assert.ok(await sicht('rad-apply-catalog'));assert.equal(await run('!!document.getElementById("rad-bath-catalog")'),false);
+ console.log('PASS conditional inspector: one kind selector, bath only for bath, disabled fan hidden without data loss, valve mode specific, objects vs thermal.');
  console.log('PASS actual Chromium layout editor: body drag clamps at 15 cm with 5 cm grid, typed offset and oversized depth rejected, accurate butt cap retained.');
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-corner-"))await fs.rm(target,{recursive:true,force:true});}catch{}}

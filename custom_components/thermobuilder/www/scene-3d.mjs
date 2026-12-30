@@ -85,7 +85,7 @@ function meta(s){
   return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,thermostatState:attr(s,'thermostat-state'),importIssue:attr(s,'import-issue'),studioOverlay:attr(s,'studio-overlay')==='true',studioWandDeckkraft:attr(s,'studio-wall-opacity')==='explicit',status:attr(s,'device-alert')==='warning'?'warning':attr(s,'device-alert')==='offline'?'invalid':attr(s,'device-alert')==='unbound'?'unbound':attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open'};
 }
 
-export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',heatArrowOverlay=false,heatArrowAnimation=false,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onProjectionChange=()=>{},onError=()=>{}}={}){
+export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',heatArrowOverlay=false,heatArrowAnimation=false,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onFocusChange=()=>{},onBenutzerZoom=()=>{},onViewChange=()=>{},onProjectionChange=()=>{},onError=()=>{}}={}){
   if(!container||typeof container.appendChild!=='function')throw new Error('3D container missing');
   // Throw on unsupported WebGL: caller can retain its SVG scene.
   const dashboard=presentation==='dashboard';
@@ -351,7 +351,7 @@ let focusInput=null;
       registriereSchnitt(s.cutaway,schnittStart);
     }
     for(const {faces,regel} of wallFaces.values()){const schnittStart=modelGroup.children.length;const segmentData=wallBoundarySegments(faces).map(e=>e.map(threePoint));if(!segmentData.length)continue;const geo=new THREE.BufferGeometry().setFromPoints(segmentData.flat()),outline=new THREE.LineSegments(geo,edgeMaterial('#4edcf0',.4,'wall',null));outline.visible=sceneStyle==='neon';modelGroup.add(outline);styleEdges.push({line:outline,neonOnly:true});if(dashboard&&segmentData.length<2000)luminousOutline([], 'wall',null,segmentData);registriereSchnitt(regel,schnittStart);}
-    schnittVorbereiten=schnittGruppen.size>0;dimensions();fitMetrics(fit);
+    layer.dataset.buildingContextCount=String(entries.filter(flaeche=>flaeche.kind==='context').length);schnittVorbereiten=schnittGruppen.size>0;dimensions();fitMetrics(fit);
     if(!hasFit||fit){hasFit=true;focusState(null);pan=[0,0];zoom=1;target.copy(baseCenter);tween=null;}
     else if(focused&&!roomBounds.has(focused)){focusState(null);target.copy(baseCenter);zoom=1;tween=null;}
     if(focused&&!tween){const b=roomBounds.get(focused);if(b)b.getCenter(target);}
@@ -441,7 +441,7 @@ let focusInput=null;
     p.x=e.clientX;p.y=e.clientY;
     if(Math.hypot(p.x-p.sx,p.y-p.sy)>5)moved=true;if(!moved)return;focusInput=null;e.preventDefault();
     const ps=[...pointers.values()];
-    if(ps.length>1){manual({unfocus:true});const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),d0=d(old[0],old[1]),d1=d(ps[0],ps[1]);if(d0>3&&d1>3)zoom=clamp(zoom*d1/d0,.8,8);movePan(((ps[0].x+ps[1].x)-(old[0].x+old[1].x))/2,((ps[0].y+ps[1].y)-(old[0].y+old[1].y))/2);schedule(true);}
+    if(ps.length>1){manual({unfocus:true});const vorher=zoom,d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),d0=d(old[0],old[1]),d1=d(ps[0],ps[1]);if(d0>3&&d1>3)zoom=clamp(zoom*d1/d0,.8,8);movePan(((ps[0].x+ps[1].x)-(old[0].x+old[1].x))/2,((ps[0].y+ps[1].y)-(old[0].y+old[1].y))/2);onBenutzerZoom(vorher,zoom);schedule(true);}
     else if(dragPan){manual({unfocus:true});movePan(dx,dy);schedule(true);}
     else{yaw=wrapAngle(yaw-dx*.008);pitch=clamp(pitch+dy*.007,.04,Math.PI/2-.006);schedule(true);}
   }
@@ -449,13 +449,13 @@ let focusInput=null;
     if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
     if(!pointers.size){canvas.style.cursor='grab';schedule(true);if(!cancel&&!moved&&!dragPan){if(downTarget?.heatDetail&&onHeatArrowSelect){focusInput=null;onHeatArrowSelect({room:downTarget.room,detail:downTarget.heatDetail});downTarget=null;return;}if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=selectableHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component,{part:downTarget?.part});}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
   }
-  function wheel(e){e.preventDefault();manual({unfocus:true});zoom=clamp(zoom*Math.exp(-e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1)*.0015),.8,8);schedule(true);}
+  function wheel(e){e.preventDefault();manual({unfocus:true});const vorher=zoom;zoom=clamp(zoom*Math.exp(-e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1)*.0015),.8,8);onBenutzerZoom(vorher,zoom);schedule(true);}
   function key(e){
     const k=e.key;if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','Home','Escape'].includes(k))return;e.preventDefault();
     if(k==='Home'||k==='Escape'){resetView();if(roomActivation==='double')onRoomSelect(null);return;}manual();
     if(k==='ArrowLeft')yaw=wrapAngle(yaw+.12);if(k==='ArrowRight')yaw=wrapAngle(yaw-.12);
     if(k==='ArrowUp')pitch=clamp(pitch+.1,.04,Math.PI/2-.006);if(k==='ArrowDown')pitch=clamp(pitch-.1,.04,Math.PI/2-.006);
-    if(['+','=','-'].includes(k)){focusState(null);zoom=clamp(zoom*(k==='-'?1/1.17:1.17),.8,8);}
+    if(['+','=','-'].includes(k)){focusState(null);const vorher=zoom;zoom=clamp(zoom*(k==='-'?1/1.17:1.17),.8,8);onBenutzerZoom(vorher,zoom);}
     schedule(true);
   }
   function resize(){if(disposed)return;const a=aspect;if(!dimensions())return;if(a!==aspect){fitMetrics(true);if(focused)focusRoom(focused,{animate:false});}schedule();}

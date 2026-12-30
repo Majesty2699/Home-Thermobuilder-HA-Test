@@ -161,3 +161,13 @@ test('custom visual building types and environment have bounded opaque geometry,
  assert(umgebungsKontur(v.umgebung[0]).every(p=>p.every(Number.isFinite)));
  assert.throws(()=>pruefeGebaeudeUmgebung({...v,eigenesGeschoss:16}));assert.throws(()=>pruefeGebaeudeUmgebung({...v,umgebung:[v.umgebung[0],v.umgebung[0]]}));assert.equal(JSON.stringify(modell),vorher);assert.equal(Core.calc(modell).total,bedarf);
 });
+
+test('all lower floors repeat closed window and balcony exterior, no upper floor at top, bounded distant detail and cache',()=>{
+ const modell=Core.initial();modell.outdoorAreas=[{id:'outdoor-neutral-balcony',name:'Neutraler Balkon',type:'balcony',points:[[1,-1.7],[3,-1.7],[3,-.25],[1,-.25]],elevation:0,thickness:.15}];modell.rooms[0].walls.n0={u:1.2,boundary:'outside',neighborT:20,thickness:.25};
+ const vorher=JSON.stringify(modell),v={...gebaeudeVorlage('hochhaus'),geschosse:5,eigenesGeschoss:4,geschossHoehe:3.3};
+ const f=gebaeudeUmgebungFlaechen(modell,Core,'neon',v,{gelaenderHoehe:1.0});assert(!f.some(x=>x.attrs.includes('geschoss-oben')));assert(f.every(x=>x.kind==='context'&&x.opacity===1&&!x.attrs.includes('data-room')&&!x.attrs.includes('data-comp')&&x.motion===null));
+ for(let i=1;i<=4;i++){const etage=f.filter(x=>x.attrs.includes('data-context-floor="'+(-i)+'"'));assert(etage.some(x=>x.attrs.includes('window-glass')));assert(etage.some(x=>x.attrs.includes('balcony-top')));assert(etage.some(x=>x.attrs.includes('balcony-railing-panel')));assert(etage.every(x=>x.points.every(p=>p[2]<0)));}
+ const e1=f.find(x=>x.attrs.includes('window-glass')&&x.attrs.includes('data-context-floor="-1"')),e4=f.find(x=>x.attrs.includes('window-glass')&&x.attrs.includes('data-context-floor="-4"'));for(let i=0;i<e1.points.length;i++){assert.deepEqual(e1.points[i].slice(0,2),e4.points[i].slice(0,2));assert.ok(Math.abs(e1.points[i][2]-e4.points[i][2]-9.9)<1e-8);}
+ assert.equal(gebaeudeUmgebungFlaechen(modell,Core,'neon',v,{gelaenderHoehe:1.0}),f);
+ const hoch=gebaeudeUmgebungFlaechen(modell,Core,'neon',{...v,geschosse:40,eigenesGeschoss:39},{gelaenderHoehe:1.0});assert(hoch.length<1500);assert(hoch.some(x=>x.attrs.includes('data-context-floor="-39"')&&x.attrs.includes('balcony-top')));assert(!hoch.some(x=>x.attrs.includes('data-context-floor="-39"')&&x.attrs.includes('balcony-railing-post')));assert.equal(JSON.stringify(modell),vorher);
+});

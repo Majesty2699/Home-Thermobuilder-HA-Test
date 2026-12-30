@@ -50,6 +50,31 @@ try{
  await click(2);await pause(550);assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'room');assert.match(await run('document.querySelector("#page-title").textContent'),/Wohnbereich/);assert.match(await run('document.querySelector("#dashboard").innerText'),/Wärmebilanz/);
  assert.equal(await run('document.querySelectorAll("#dashboard .td-device-groups [data-room]").length'),1);await run('document.querySelector("#fit").click();true');await pause(450);assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'room','fit preserves selected room');assert.match(await run('document.querySelector("#page-title").textContent'),/Wohnbereich/);
  await run('document.querySelector("#back-room").click();true');await pause(450);assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'home');
+
+ // A real user zoom-out is a navigation action, not merely a camera adjustment.
+ const warteZoom=async(bedingung)=>{for(let i=0;i<60;i++){if(await run(bedingung))return;await pause(50);}throw Error('Zoom/Ansicht timeout: '+bedingung);};
+ await run('document.querySelector("#gebaeudekontext").value="unten";document.querySelector("#gebaeudekontext").dispatchEvent(new Event("change"));true');
+ await warteZoom('Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)>0');
+ await run('document.querySelectorAll("#room-strip button")[1].click();true');
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="room"&&Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)===0');
+ await pause(450);
+ const zoomPunkt=await run('(()=>{const r=document.querySelector("#scene-host canvas").getBoundingClientRect();return {x:r.x+r.width*.5,y:r.y+r.height*.5}})()');
+ await send('Input.dispatchMouseEvent',{type:'mouseWheel',deltaX:0,deltaY:-300,...zoomPunkt});
+ assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'room','zooming in must retain focus');
+ await send('Input.dispatchMouseEvent',{type:'mouseWheel',deltaX:0,deltaY:4000,...zoomPunkt});
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)>0');
+ // Verify same transition in real SVG fallback; lower level polygons must return.
+ await run('window.zoomCanvas=document.querySelector("#scene-host canvas");zoomCanvas.dispatchEvent(new Event("webglcontextlost",{cancelable:true}));true');
+ await warteZoom('document.querySelector("#scene-host").hidden&&!!document.querySelector("#scene-fallback [data-building-context]")');
+ await run('document.querySelectorAll("#room-strip button")[1].click();true');
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="room"&&!document.querySelector("#scene-fallback [data-building-context]")');await pause(450);
+ await run('document.querySelector("#scene-fallback svg").dispatchEvent(new WheelEvent("wheel",{deltaY:4000,bubbles:true,cancelable:true}));true');
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&!!document.querySelector("#scene-fallback [data-building-context]")');
+ await run('zoomCanvas.dispatchEvent(new Event("webglcontextrestored"));true');
+ await warteZoom('!document.querySelector("#scene-host").hidden&&Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)>0');
+ await run('document.querySelector("#gebaeudekontext").value="aus";document.querySelector("#gebaeudekontext").dispatchEvent(new Event("change"));true');
+ console.log('PASS room zoom-out restores building overview and lower storey in actual WebGL and SVG; zoom-in retains room focus.');
+
  assert.ok((await infoLabels()).includes('Hausverbrauch'));assert.ok(!(await infoLabels()).includes('Raum Ist'));assert.match(await run('document.querySelector("#design-kpi-label").textContent'),/Haus/);assert.equal(await run('document.querySelector("#outside-kpi-label").textContent'),'Außen');
  await run('document.querySelector(".td-nav-tile[data-goto=energy]").click();true');assert.equal(await run('document.querySelector("#stage-card").hidden'),true);assert.match(await run('document.querySelector("#dashboard").innerText'),/Energiefluss/);assert.ok(await run('!!document.querySelector(".td-energy-chart")'));assert.match(await run('document.querySelector("#dashboard").innerText'),/kWh/);
  await run('document.querySelector("[data-view=devices]").click();true');assert.equal(await run('document.querySelector("#stage-card").hidden'),true);assert.equal(await run('document.querySelectorAll("#dashboard .td-device-groups [data-room]").length')>=2,true);

@@ -17,8 +17,8 @@ const el=id=>elements.get(id),read=()=>JSON.parse(stored['thermoplan-project-v1'
 
 const findRad=()=>el('plan').children.find(e=>e.dataset.comp==='demo-radiator');
 let target=findRad();el('plan').emit('pointerdown',{target});el('plan').emit('pointerup',{target:el('plan')});
-assert.ok(el('inspector').innerHTML.includes('Heizkörper-Referenz'));
-el('rad-catalog').value='22';el('rad-apply-catalog').click();
+assert.ok(!el('inspector').innerHTML.includes('Badheizkörper-Referenz'));
+el('rad-kind').value='22';el('rad-kind').emit('change');assert.ok(el('inspector').innerHTML.includes('Heizkörper-Referenz · Typ 22'));assert.ok(!el('inspector').innerHTML.includes('id="rad-bath-catalog"'));el('rad-apply-catalog').click();
 const readRad=()=>read().components.find(c=>c.id==='demo-radiator');
 assert.equal(readRad().qn,1709);assert.equal(readRad().n,1.336);
 el('rad-fan-enabled').checked=true;el('rad-fan-enabled').emit('change');
@@ -41,14 +41,14 @@ assert.equal(JSON.stringify(read()),old);
 el('heater-curve-toggle').click();assert.ok(!el('settings').innerHTML.includes('Maximaler Vorlauf'));
 console.log('PASS B17–B19 generated-HTML controls: reference, fan, valve, invalid rollback, curve session controls.');
 
-el('rad-eclipse').click();
+el('rad-valve-mode').value='flow';el('rad-valve-mode').emit('change');el('rad-eclipse').click();
 assert.equal(readRad().hydraulic.mode,'flow');assert.equal(readRad().hydraulic.dpKPa,null);assert.equal(readRad().hydraulic.curve.length,15);
 assert.ok(el('inspector').innerHTML.includes('Druck nicht eingetragen'));
 el('rad-dp').value='15';el('rad-dp').emit('change');assert.ok(el('inspector').innerHTML.includes('Voreinstellung 10'));
 el('rad-dp').value='70';el('rad-dp').emit('change');assert.ok(el('inspector').innerHTML.includes('bei diesem Druck zulässiger'));
 el('rad-valve-mode').value='kv';el('rad-valve-mode').emit('change');assert.equal(readRad().hydraulic.mode,'kv');assert.equal(readRad().hydraulic.curve.length,0);assert.equal(readRad().hydraulic.dpKPa,null);
 console.log('PASS Eclipse reference UI, missing and out-of-range pressure, explicit mode switch.');
-const beforeAQ=readRad();el('rad-oventrop-aq').click();assert.equal(readRad().hydraulic.mode,'flow');assert.equal(readRad().hydraulic.curve.length,17);assert.equal(readRad().hydraulic.dpKPa,null);assert.equal(readRad().qn,beforeAQ.qn);assert.equal(readRad().width,beforeAQ.width);
+const beforeAQ=readRad();el('rad-valve-mode').value='flow';el('rad-valve-mode').emit('change');el('rad-oventrop-aq').click();assert.equal(readRad().hydraulic.mode,'flow');assert.equal(readRad().hydraulic.curve.length,17);assert.equal(readRad().hydraulic.dpKPa,null);assert.equal(readRad().qn,beforeAQ.qn);assert.equal(readRad().width,beforeAQ.width);
 assert.ok(el('inspector').innerHTML.includes('Druck nicht eingetragen'));el('rad-dp').value='10';el('rad-dp').emit('change');assert.ok(el('inspector').innerHTML.includes('Voreinstellung 10'));
 el('rad-dp').value='61';el('rad-dp').emit('change');assert.ok(el('inspector').innerHTML.includes('bei diesem Druck zulässiger'));
 el('rad-valve-mode').value='kv';el('rad-valve-mode').emit('change');assert.equal(readRad().hydraulic.curve.length,0);assert.equal(readRad().hydraulic.dpKPa,null);

@@ -1,5 +1,5 @@
 /* Freie numerische Messrollen: private Zuordnungen, ohne Kontakt- oder Energiesummen. */
-import {messzahl} from './messwerte.mjs?v=1.1.63';
+import {messzahl} from './messwerte.mjs?v=1.1.64';
 const gesperrteNamen=new Set(['__proto__','constructor','prototype']);
 const gueltigerName=(wert,max=80)=>typeof wert==='string'&&wert.length<=max&&/^[A-Za-z0-9_-]+$/.test(wert)&&!gesperrteNamen.has(wert);
 const gueltigeEntitaet=wert=>typeof wert==='string'&&wert.length<=250&&/^(sensor|number|climate)\.[a-z0-9_]+$/.test(wert)&&!wert.startsWith('sensor.thermobuilder_');

@@ -55,7 +55,7 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  assert.equal(await run('frameDoc().querySelector("#cconfirmed").disabled'),true);
  await run('resolveModelSave()');await until('modelRevision===5&&!frameDoc().querySelector("#cconfirmed").disabled','format 12 migration acknowledged');
  assert.equal(await run('fixtureModel.version'),12);assert.equal(await run('fixtureModel.rooms[0].review.objects'),false);assert.equal(await run('fixtureModel.rooms[0].review.geometry'),true);
- await hit('#cconfirmed');await hit('#update');await until('modelRevision===6','object position saved');
+ await hit('[data-layout-workspace=pruefung]');assert.equal(await run('frameDoc().querySelector("#review-confirm-all-objects").disabled'),false);await hit('#review-confirm-all-objects');await hit('#update');await until('modelRevision===6','batch object position saved');assert.equal(await run('fixtureModel.components.every(c=>c.confirmed)'),true);assert.equal(await run('fixtureModel.rooms[0].review.objects'),false);assert.equal(await run('fixtureModel.rooms[0].review.thermal'),false);
  await hit('[data-layout-workspace=pruefung]');await hit('#review-objects');await hit('#update');await until('modelRevision===7','object review saved');
  await hit('#review-thermal');await hit('#update');await until('modelRevision===8','thermal review saved');
  await hit('#studio-open');await until('frameDoc()?.querySelector("#project-meta")?.textContent.includes("Projektformat 12")','Studio accepts format 12');
