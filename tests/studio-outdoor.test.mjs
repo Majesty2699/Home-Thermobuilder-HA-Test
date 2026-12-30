@@ -133,3 +133,14 @@ test('closed lower facade reflects actual recessed footprint, opaque panes and b
  const top=surfaces.filter(s=>s.attrs.includes('"top"'));assert.ok(top.length>1);assert.ok(!top.some(s=>{const xs=s.points.map(p=>p[0]),ys=s.points.map(p=>p[1]);return Math.min(...xs)<3&&Math.max(...xs)>3&&Math.min(...ys)<3&&Math.max(...ys)>3;}),'the recessed corner must not become a bounding-box slab');assert.equal(JSON.stringify(m),before);
  const two=Core.initial();two.rooms.push(Object.assign(Core.freshRoom('Neutral adjacent',4.2,0,2,3),{id:'adjacent'}));two.rooms[0].walls.e0={u:1,boundary:'outside',neighborT:20,thickness:.2};two.rooms[1].walls.w0={u:1,boundary:'outside',neighborT:20,thickness:.2};two.components=[{id:'neutral-inner',room:'demo',type:'door',wall:'e0',offset:.5,width:.8,sill:0,height:2,u:1}];assert.ok(!nachbarGeschossFlaechen(two,Core,'evening').some(s=>s.attrs.includes('"door"')),'internal door must not become facade opening');
 });
+
+test('same Core outdoor editor validates atomically, fits camera and leaves thermal model unchanged',()=>{
+ const m=Core.initial(),before=JSON.stringify(m.rooms),components=JSON.stringify(m.components),load=Core.calc(m).total;
+ const area=Core.erstelleAussenbereich(m,'terrace',[[-2,0],[0,0],[0,2],[-2,2]],'outdoor-editor');
+ m.outdoorAreas=[area];Core.upgradeProjectVersion(m);assert.equal(m.version,5);assert.equal(JSON.stringify(m.rooms),before);assert.equal(JSON.stringify(m.components),components);assert.equal(Core.calc(m).total,load);
+ assert.ok(Core.modelBounds(m)[0]<-2);assert.match(Core.planSVG(m,Core.calc(m)).body,/data-outdoor="outdoor-editor"/);assert.match(Core.isoSVG(m,Core.calc(m),{},{editorStyle:true}).body,/data-outdoor="outdoor-editor"/);
+ assert.equal(Core.roomPlacementValid(m,{...m.rooms[0],id:'other',rects:[[-1,0,1,1]]}),false);
+ const old=JSON.stringify(m);assert.throws(()=>Core.aussenbereichBearbeiten(m,area.id,{...area,points:[[0,0],[1,0],[1,1],[0,1]]}),/Innenraum/);assert.equal(JSON.stringify(m),old);
+ const locked={...m,geometryLocked:true};assert.throws(()=>Core.aussenbereichBearbeiten(locked,area.id,null),/gesperrt/);assert.throws(()=>Core.assertGeometryLock({...locked,outdoorAreas:[]},locked),/gesperrt/);
+ Core.aussenbereichBearbeiten(m,area.id,{...area,elevation:-.05,thickness:.1});assert.equal(m.outdoorAreas[0].thickness,.1);Core.aussenbereichBearbeiten(m,area.id,null);assert.equal(m.outdoorAreas.length,0);
+});

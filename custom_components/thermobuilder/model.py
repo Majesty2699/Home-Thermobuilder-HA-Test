@@ -243,7 +243,7 @@ def validate(m):
     accepted=[]
     outside_ids=seen|{z["id"] for z in m.get("thermalZones",[]) if isinstance(z,dict) and isinstance(z.get("id"),str)}
     for a in outdoor:
-        if not isinstance(a,dict) or set(a)-{"id","name","type","points","elevation","thickness"} or not isinstance(a.get("id"),str) or not re.fullmatch(r"outdoor-[a-zA-Z0-9_-]{1,80}",a["id"]) or a["id"] in outside_ids or not isinstance(a.get("name"),str) or not a["name"].strip() or len(a["name"])>120 or a.get("type") not in ("balcony","terrace","garden","outside") or not valid_polygon(a.get("points")) or abs(signed_area(a["points"]))<.01:
+        if not isinstance(a,dict) or set(a)-{"id","name","type","points","elevation","thickness"} or not isinstance(a.get("id"),str) or not re.fullmatch(r"outdoor-[a-zA-Z0-9_-]{1,80}",a["id"]) or a["id"] in outside_ids or not isinstance(a.get("name"),str) or not a["name"].strip() or len(a["name"])>120 or re.search(r"[\x00-\x1f\x7f]",a["name"]) or a.get("type") not in ("balcony","terrace","garden","outside") or not valid_polygon(a.get("points")) or abs(signed_area(a["points"]))<.01:
             raise ValueError("Invalid outdoor polygon")
         if "elevation" in a:num(a,"elevation",-100,100)
         if "thickness" in a:num(a,"thickness",.01,3)

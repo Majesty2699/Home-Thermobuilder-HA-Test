@@ -7,49 +7,17 @@ export const outdoorTypes=Object.freeze({
  outside:Object.freeze({label:'Außenbereich',fill:'#8c9395',stroke:'#4b5a5e',neon:'#587481',neonEdge:'#9dbbc6'})
 });
 const own=(o,k)=>Object.hasOwn(o,k);
-const allowed=new Set(['id','name','type','points','elevation','thickness']);
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
 const point=p=>Array.isArray(p)&&p.length===2&&p.every(v=>finite(v,-1000,1000));
-const areaId=v=>typeof v==='string'&&/^outdoor-[a-zA-Z0-9_-]{1,80}$/.test(v);
-const legalName=v=>typeof v==='string'&&v.trim()&&v.length<=120&&!/[\u0000-\u001f\u007f]/.test(v);
 const samePoint=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 const asPolygon=area=>({id:area.id,points:area.points});
 function checkCore(Core){
  if(!Core||typeof Core.validPoints!=='function'||typeof Core.geometry!=='function'||typeof Core.roomsOverlap!=='function')throw Error('Außenbereich benötigt den ThermoBuilder-Geometriekern.');
 }
-function checkArea(area,Core,n){
- const bad=reason=>{throw Error('Außenbereich '+n+': '+reason+'.');};
- if(!object(area)||Object.keys(area).some(k=>!allowed.has(k)))bad('ungültige oder nicht unterstützte Felder');
- if(!areaId(area.id)||!legalName(area.name)||typeof area.type!=='string'||!own(outdoorTypes,area.type))bad('ungültige ID, Name oder Bereichstyp');
- if(!Array.isArray(area.points)||area.points.length>60||!area.points.every(point)||!Core.validPoints(area.points))bad('Kontur muss ein einfaches, nicht selbstschneidendes Polygon sein');
- const areaGeometry=Core.geometry(asPolygon(area));
- if(!Number.isFinite(areaGeometry.area)||areaGeometry.area<.01||!areaGeometry.triangles?.length)bad('ungültige Polygonfläche');
- if(own(area,'elevation')&&!finite(area.elevation,-100,100))bad('ungültige bekannte Höhenlage');
- if(own(area,'thickness')&&!finite(area.thickness,.01,3))bad('ungültige bekannte Bauteildicke');
- return area;
-}
-/** Outdoor geometry may touch a room/area boundary but must not overlap it in this single-floor model.
- * Outdoor IDs are distinct from room/thermal/component IDs; no unrecognized fields may be persisted.
- */
-export function validateOutdoorAreas(model,Core){
- checkCore(Core);
- if(!object(model))throw Error('Ungültiges Modell für Außenbereiche.');
- if(model.outdoorAreas===undefined)return [];
- const areas=model.outdoorAreas;
- if(!Array.isArray(areas)||areas.length>OUTDOOR_LIMIT)throw Error('Außenbereichsliste ungültig (maximal '+OUTDOOR_LIMIT+').');
- const rooms=model.rooms??[],components=model.components??[],zones=model.thermalZones??[];
- const ids=new Set([...rooms,...components,...zones].map(x=>x.id)),done=[];
- for(const [i,area] of areas.entries()){
-   checkArea(area,Core,i+1);
-   if(ids.has(area.id))throw Error('Außenbereich '+(i+1)+': doppelte oder bereits verwendete ID.');
-   const p=asPolygon(area);
-   if(rooms.some(r=>Core.roomsOverlap(r,p)))throw Error('Außenbereich '+(i+1)+': Innenraum wird überlappt.');
-   if(done.some(r=>Core.roomsOverlap(r,p)))throw Error('Außenbereich '+(i+1)+': anderer Außenbereich wird überlappt.');
-   ids.add(area.id);done.push(p);
- }
- return areas;
-}
+function checkArea(area,Core,n){return Core.pruefeAussenbereich(area,n);}
+/** Shared with the actual Layout editor; no separate validation semantics. */
+export function validateOutdoorAreas(model,Core){checkCore(Core);const bereiche=Core.validiereAussenbereiche(model);return model.outdoorAreas===undefined?[]:bereiche;}
 /** Read only whitelisted meter coordinates and type. Source names/IDs/device metadata/height
  * fields are intentionally not copied. NeoPlan3D height/depth/offset semantics cannot establish
  * a verified elevation or slab thickness; these remain missing, not guessed.
