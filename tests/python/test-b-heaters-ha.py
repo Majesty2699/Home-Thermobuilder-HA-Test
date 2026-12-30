@@ -44,7 +44,11 @@ print("PASS: pressure-dependent catalog copied into existing model format.")
 bath={"type":"radiator","radiatorKind":"bath","qn":581,"n":1.3115,"badheizkoerperReferenz":{"type":"flores2025","height":1.222,"length":.5}}
 mod.validate_heating(bath)
 assert math.isclose(mod.radiator_power(bath,75,65,20),581)
-for invalid in [{**bath,"radiatorKind":"22"},{**bath,"badheizkoerperReferenz":{**bath["badheizkoerperReferenz"],"length":.51}},{**bath,"badheizkoerperReferenz":{**bath["badheizkoerperReferenz"],"type":[]}}]:
+assert mod.heizkoerper_referenz_passt({**bath,"height":1.222,"width":.5})
+abweichend={**bath,"height":1.222,"width":.5,"radiatorKind":"22"}
+mod.validate_heating(abweichend)
+assert not mod.heizkoerper_referenz_passt(abweichend)
+for invalid in [{**bath,"badheizkoerperReferenz":{**bath["badheizkoerperReferenz"],"length":.51}},{**bath,"badheizkoerperReferenz":{**bath["badheizkoerperReferenz"],"type":[]}}]:
     try:
         mod.validate_heating(invalid)
     except ValueError:

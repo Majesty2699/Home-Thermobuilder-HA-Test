@@ -31,14 +31,14 @@ try{
  const ansicht=v=>run('document.querySelector("[data-layout-workspace='+v+']").click();true');
  const beforeWorkspace=await get();
  await ansicht('objekte');assert.ok(await sicht('rad-kind'));assert.ok(await sicht('rad-depth'));assert.equal(await sicht('cqn'),false);
- await ansicht('thermo');assert.ok(await sicht('cqn'));assert.equal(await sicht('rad-depth'),false);assert.equal(await run('!!document.querySelector("#rad-bath-catalog,#rad-catalog")'),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);assert.deepEqual(await get(),beforeWorkspace);
+ await ansicht('thermo');assert.ok(await sicht('cqn'));assert.equal(await sicht('rad-depth'),false);assert.equal(await run('!!document.querySelector("#rad-bath-catalog")'),false);assert.ok(await sicht("rad-catalog"));assert.equal(await sicht("rad-kind"),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);assert.deepEqual(await get(),beforeWorkspace);
  await run('document.querySelector("[data-radiator-section=Heizkörperlüfter]").open=true;true');assert.equal(await run('!!document.getElementById("rad-fan-q")'),false);
  await run('document.getElementById("rad-fan-enabled").click();true');assert.ok(await sicht('rad-fan-q'));await feld('rad-fan-q','150');await run('document.getElementById("rad-fan-enabled").click();true');assert.equal(await run('!!document.getElementById("rad-fan-q")'),false);assert.equal((await get()).fanCurve.extraQN,150);
  await run('document.getElementById("rad-fan-enabled").click();true');assert.equal((await get()).fanCurve.extraQN,150);
  await run('document.querySelector("[data-radiator-section=\'Hydraulischer Abgleich\']").open=true;true');assert.ok(await sicht('rad-valve-catalog'));assert.equal(await run('!!document.querySelector("#rad-eclipse,#rad-oventrop-aq")'),false);
  await feld('rad-valve-mode','flow');assert.ok(await sicht('rad-eclipse'));assert.ok(await sicht('rad-oventrop-aq'));assert.equal(await run('!!document.getElementById("rad-valve-catalog")'),false);
- await feld('rad-kind','bath');assert.ok(await sicht('rad-bath-catalog'));assert.equal(await run('!!document.getElementById("rad-apply-catalog")'),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);
- await feld('rad-kind','22');assert.ok(await sicht('rad-apply-catalog'));assert.equal(await run('!!document.getElementById("rad-bath-catalog")'),false);
+ await ansicht('objekte');await feld('rad-kind','bath');await ansicht('thermo');assert.ok(await sicht('rad-bath-catalog'));assert.equal(await run('!!document.getElementById("rad-apply-catalog")'),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);
+ await ansicht('objekte');await feld('rad-kind','22');await ansicht('thermo');assert.ok(await sicht('rad-apply-catalog'));assert.equal(await run('!!document.getElementById("rad-bath-catalog")'),false);
  console.log('PASS conditional inspector: one kind selector, bath only for bath, disabled fan hidden without data loss, valve mode specific, objects vs thermal.');
  console.log('PASS actual Chromium layout editor: body drag clamps at 15 cm with 5 cm grid, typed offset and oversized depth rejected, accurate butt cap retained.');
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-corner-"))await fs.rm(target,{recursive:true,force:true});}catch{}}

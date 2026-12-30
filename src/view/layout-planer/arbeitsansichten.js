@@ -56,13 +56,13 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
   pruefung:{titel:'Prüfung & Freigabe',hinweis:'Raumweise Daten prüfen, bestätigen und sperren'}
  });
  let arbeitsansicht='grundriss';
- const layoutThermoFeld=/^(rt|ra|rn|rcu|rct|rfu|rft|ceil-ref|floor-ref|wu|wt|wbound|resetwall|cu|cug|cuf|cpsi|cqn|cn|vent-(?:mode|own-actual|d-|a-).*|shutter-(?:enable|disable|r|rsi|rse)|pane-\d+-(?:ug|psi|up|panelPsi)|pane-reset-\d+|tp-.*|wg-.*|mat-.*|wm-.*|rad-(?:catalog|bath-catalog|apply-bath-catalog|kind|apply-catalog|confirm-nominal|nominal|fan|hyd|valve|flow|pressure|dp|kv|curve).*|hyd-.*|fan-.*|handle-.*)$/;
+ const layoutThermoFeld=/^(rt|ra|rn|rcu|rct|rfu|rft|ceil-ref|floor-ref|wu|wt|wbound|resetwall|cu|cug|cuf|cpsi|cqn|cn|vent-(?:mode|own-actual|d-|a-).*|shutter-(?:enable|disable|r|rsi|rse)|pane-\d+-(?:ug|psi|up|panelPsi)|pane-reset-\d+|tp-.*|wg-.*|mat-.*|wm-.*|rad-(?:catalog|bath-catalog|apply-bath-catalog|apply-catalog|confirm-nominal|nominal|fan|hyd|valve|flow|pressure|dp|kv|curve).*|hyd-.*|fan-.*|handle-.*)$/;
  const layoutBestaetigung=/^(rconfirmed|cconfirmed|zoneTemp|confirmThickness|rad-confirm-nominal|review-.*)$/;
  const layoutObjektFeld=/^(cname|cwall|coffset|cend|cwidth|cheight|csill|centercomp|delcomp|lock-c-.*|group-.*|shutter-fit|shutter-variant|shutter-depth|rad-.*|window-.*|pane-.*|cft|cfb|cfl|cfr|cga|cgw|cgh|uniform-frame-area|edit-frame|edit-glass|select-pane|door-mount|mirror-door-.*|contact-.*|vent-status|vent-dir-sensor|vent-direction|vent-temp|rsensor|rtherm|rtarget|rhumidity|quick.*)$/;
  function layoutKategorien(element,basis){
    const feldId=element.id??'',datenattribute=element.dataset??{};
    if(layoutBestaetigung.test(feldId))return new Set(['pruefung',...(/^(rconfirmed|confirmThickness)$/.test(feldId)?['grundriss']:feldId==='cconfirmed'?['grundriss','objekte']:['rad-confirm-nominal','zoneTemp'].includes(feldId)?['thermo']:[])]);
-   if(layoutThermoFeld.test(feldId))return new Set(['thermo',...(['rad-kind','rad-catalog','rad-apply-catalog','rad-bath-catalog','rad-apply-bath-catalog'].includes(feldId)?['objekte']:[])]);
+   if(layoutThermoFeld.test(feldId))return new Set(['thermo']);
    if(layoutObjektFeld.test(feldId)||datenattribute.treeComp!==undefined||datenattribute.compid!==undefined||datenattribute.joincomp!==undefined)return new Set(['objekte',...(/^(coffset|cend|cwall|cwidth|cheight|csill|centercomp|lock-c-.*)$/.test(feldId)?['grundriss']:[]),...(/^(edit-frame|edit-glass|select-pane)$/.test(feldId)?['thermo']:[])]);
    if(feldId==='backroom'||feldId==='backwall')return new Set(Object.keys(arbeitsansichten));
    return new Set([basis]);

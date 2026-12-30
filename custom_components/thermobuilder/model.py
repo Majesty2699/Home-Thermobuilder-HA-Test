@@ -263,6 +263,13 @@ def validate(m):
     return m
 
 
+def heizkoerper_referenz_passt(heizkoerper):
+    referenz=heizkoerper.get("radiatorReference") or heizkoerper.get("badheizkoerperReferenz")
+    if not referenz:return True
+    bauart=heizkoerper.get("radiatorKind")
+    referenztyp="bath" if "badheizkoerperReferenz" in heizkoerper else referenz["type"]
+    return abs(referenz["height"]-heizkoerper["height"])<=1e-8 and abs(referenz["length"]-heizkoerper["width"])<=1e-8 and (bauart in (None,"custom",referenztyp) or bauart=="21" and referenztyp=="21S")
+
 def validate_heating(c):
     if "thermostatMount" in c:
         m=c["thermostatMount"]
@@ -272,7 +279,7 @@ def validate_heating(c):
         if c["type"]!="radiator" or not isinstance(ref,dict) or ref.get("type") not in ("11","21S","22","33") or not finite(ref.get("height"),ref.get("length")) or not .3<=ref["height"]<=.95 or not .4<=ref["length"]<=3:raise ValueError("Invalid radiator reference")
     if "badheizkoerperReferenz" in c:
         ref=c["badheizkoerperReferenz"]
-        if c["type"]!="radiator" or c.get("radiatorKind")!="bath" or "radiatorReference" in c or not isinstance(ref,dict) or not finite(ref.get("height"),ref.get("length")):raise ValueError("Invalid bath radiator reference")
+        if c["type"]!="radiator" or "radiatorReference" in c or not isinstance(ref,dict) or not finite(ref.get("height"),ref.get("length")):raise ValueError("Invalid bath radiator reference")
         kind=ref.get("type");bath_sizes={"flores2025":((862,1222,1537,1807),(450,500,600,750)),"santoriniM2025":((714,1134,1470,1764),(400,500,600,750,900))}
         if not isinstance(kind,str) or kind not in bath_sizes:raise ValueError("Invalid bath radiator reference")
         h,w=ref["height"]*1000,ref["length"]*1000
@@ -675,7 +682,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
     reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
     zones={x['id']:x for x in m.get('thermalZones',[])}
     references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
-    return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorKind radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
+    return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
 
 
 # Explicit creation of a review lock must satisfy the same deterministic gates
@@ -752,7 +759,7 @@ def room_release_issues(m,r,geos=None,rooms=None):
     if radiators and no_radiator:issues.append({'code':'radiator-plan-conflict','id':r['id']})
     for c in radiators:
         ref=c.get('radiatorReference') or c.get('badheizkoerperReferenz')
-        if c.get('radiatorNominalConfirmed') is not True or not finite(c.get('qn'),c.get('n')) or c['qn']<=0 or not .1<=c['n']<=5 or ref and (abs(ref['height']-c['height'])>1e-8 or abs(ref['length']-c['width'])>1e-8):issues.append({'code':'radiator-nominal-unconfirmed','id':c['id']})
+        if c.get('radiatorNominalConfirmed') is not True or not finite(c.get('qn'),c.get('n')) or c['qn']<=0 or not .1<=c['n']<=5 or not heizkoerper_referenz_passt(c):issues.append({'code':'radiator-nominal-unconfirmed','id':c['id']})
     return sorted(issues,key=lambda x:(x['code'],x['id']))
 
 def room_thermal_issues(m,r,geos=None,rooms=None):

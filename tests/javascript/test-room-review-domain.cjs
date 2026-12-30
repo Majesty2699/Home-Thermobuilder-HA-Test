@@ -107,3 +107,25 @@ def test(c):
 print(json.dumps([test(c) for c in data]))`],{input:JSON.stringify(cases),encoding:'utf8'});assert.equal(py.status,0,py.stderr);assert.deepEqual(JSON.parse(py.stdout),cases.map(c=>c.accepted));
  console.log('PASS format 12 geometry -> objects -> thermal, unconfirmed radiator blocked, explicit migration, sensor independence, unlock cascade and JS/Python parity.');
 }
+
+// Physical and performance reference are independent: applying a bath reference
+// must not change any field protected by an explicit objects review.
+{
+ const model=ready(),raum=model.rooms[0],heizkoerper=model.components[1];
+ model.version=12;raum.review={geometry:true,objects:true,thermal:false};
+ Object.assign(heizkoerper,{radiatorKind:'bath',height:1.222,width:.5,visualDepth:.105,visualWallOffset:.12,confirmed:true});
+ const prior=clone(model),vor=clone(heizkoerper);
+ Core.applyRadiatorReference(heizkoerper,'flores2025');
+ assert.equal(heizkoerper.qn,581);
+ for(const feld of ['radiatorKind','width','height','offset','visualDepth','visualWallOffset','confirmed'])assert.deepEqual(heizkoerper[feld],vor[feld],feld);
+ assert.deepEqual(Core.roomReviewShape(model,raum,'objects'),Core.roomReviewShape(prior,prior.rooms[0],'objects'));
+ Core.assertRoomReviewLocks(model,prior);
+ const py=spawnSync(process.env.PYTHON||'python',['-c',`import importlib.util,json,sys\nspec=importlib.util.spec_from_file_location('neutral_model','custom_components/thermobuilder/model.py');x=importlib.util.module_from_spec(spec);spec.loader.exec_module(x);vor,nach=json.load(sys.stdin);assert x.room_review_shape(vor,vor['rooms'][0],'objects')==x.room_review_shape(nach,nach['rooms'][0],'objects');assert x.heizkoerper_referenz_passt(nach['components'][1])`],{input:JSON.stringify([prior,model]),encoding:'utf8'});assert.equal(py.status,0,py.stderr);
+ const kopie=clone(heizkoerper);Core.setRadiatorKind(heizkoerper,'22');
+ assert.equal(heizkoerper.qn,kopie.qn);assert.deepEqual(heizkoerper.badheizkoerperReferenz,kopie.badheizkoerperReferenz);
+ assert.equal(heizkoerper.radiatorNominalConfirmed,kopie.radiatorNominalConfirmed);
+ assert.equal(Core.heizkoerperReferenzPasst(heizkoerper),false);
+ Core.validateHeating(heizkoerper);assert(Core.roomReleaseIssues(model,raum).some(x=>x.code==='radiator-nominal-unconfirmed'));
+ assert.throws(()=>Core.assertRoomReviewLocks(model,prior),/Gesperr/);
+ console.log('PASS isolated thermal reference under object lock; physical change preserves nominal inputs, mismatch requires review, JS/Python object signature unchanged.');
+}
