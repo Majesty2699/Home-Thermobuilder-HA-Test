@@ -8,8 +8,8 @@ Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast,
 | --- | --- |
 | Stable | 1.0.0 – stabiler Planer wie 0.3.4 plus geprüftes Kanalmenü (einmaliger Backport) |
 | Beta | 1.1.0 – eingefrorener Dev-Stand 1.0.19; Praxistest ausstehend |
-| Development | 1.1.58 – zehn einzeln geprüfte Verbesserungen, gemeinsames Freigabegate läuft |
-| HA-Test | 1.1.57 als Developer-Vorabversion veröffentlicht (104/104, 177,637 s, CI erfolgreich); tatsächlich installiert zuletzt 1.1.54. Installation und HA-Praxistest separat. |
+| Development | 1.1.58 – zehn Verbesserungen; lokales Freigabegate (104/104, 178,543 s) und GitHub-CI bestanden |
+| HA-Test | 1.1.58 als Developer-Vorabversion veröffentlicht; Installation bestätigt, HA-Praxistest weiterhin separat. |
 
 ## Veröffentlichtes Zehnerpaket Dev 1.1.55
 
@@ -71,7 +71,7 @@ Die ausdrücklich für Stable reservierten Funktionen folgen separat. Eine Beta 
 
 ### Abnahme vor der nächsten Beta (keine Stable-Erweiterungen vorziehen)
 
-- Die konkreten Punkte der Entwicklungsrunden 1.1.55–1.1.58 sind implementiert und in isolierten Fach-/Browserabläufen geprüft; das gemeinsame Gate für 1.1.58 und die reale HA-Abnahme stehen noch aus. Bestehende Fehlermeldungen am realen Grundriss erst nach gesonderter Nutzerinstallation nachstellen, nicht als behoben behaupten.
+- Die konkreten Punkte der Entwicklungsrunden 1.1.55–1.1.58 sind implementiert und in isolierten Fach-/Browserabläufen geprüft; das gemeinsame Gate für 1.1.58 ist bestanden; die reale HA-Abnahme steht noch aus. Bestehende Fehlermeldungen am realen Grundriss erst nach gesonderter Nutzerinstallation nachstellen, nicht als behoben behaupten.
 - Reale Abnahme: Aktualisierung aus dem Developer-Kanal, nötigen Frontend-Neustart und native Karte, F5-Ladereihenfolge, Sensorstandard/Zuordnungen, mobile und schnelle Kameragesten, Wetter/Sonnenentität und Nordausrichtung, Präsentation, Recorder-Ergebnisse und tatsächliche HA-VM-Schreiblast.
 - Reale Wohnungsgeometrie separat prüfen (Kontaktfläche großes Bad/großes Schlafzimmer, versetzte Wand und Schachtmaße, Fenster-/Türabstände). Keine Maße, thermischen Freigaben oder Sensorzuordnungen ohne explizite Bestätigung ändern. Vollständige Norm-/Wärmebrückenvalidierung, komplexe Referenz-/Mehrgeschossmodelle, Modbus/Steuerung, eigene Hardware, HD/Möbel/KI und Lizenz-/Vertriebsstrategie bleiben separate Stable-Arbeit.
 - Erst nach der praktischen Abnahme und ausdrücklicher Freigabe den eingefrorenen Developer-Stand als nächste Beta 1.2.0 nach main übernehmen. Developer-Tests bleiben in developer; exakter Architekturvergleich und vollständige Kandidatentests bleiben Pflicht.
@@ -372,6 +372,14 @@ Status: [x] implementiert, [~] teilweise vorhanden, [ ] offen; praktische Abnahm
 - Model/View/Shared/Services/Validierung, Import-/Aufrufabhängigkeiten, wichtige Einstiegspunkte, erzeugte Artefakte und Vendor-Grenzen sichtbar machen; dynamische oder unbekannte Abhängigkeiten ausdrücklich markieren. Graph ist keine vollständige Laufzeitaufrufanalyse.
 - Freigabe mit Versionsnummer, Commit, Vergleichscommit, Zeitpunkt, Graph-Zusammenfassung und Release Notes verknüpfen. Nur neutrales Quellcode-Metadatenmaterial veröffentlichen; keine privaten Projekte, Sensorwerte, HA-Entitäten, Zugangsdaten oder absoluten lokalen Pfade.
 - Automatisierte Freigabeprüfung: erzeugte Artefakte müssen zum exakten Commit und zum Vergleichsstand passen; Knoten-/Kantendelta vollständig, keine kaputten Links, grafische Lesbarkeit und interaktive Filter prüfen. Beta/Stable erst mit vollständigem Architekturpaket promoten; Developer kann mit kleineren Zwischenständen weiterarbeiten.
+
+## Stable: Ressourcenschonender Betrieb (Schwerpunkt Smartphone)
+
+- [ ] **Messbare Ausgangsbasis:** auf Android und iOS im HA-WebView und Browser sowie auf einem Desktop denselben neutralen Mehrraum-Grundriss und dieselben Bedienabläufe vergleichen. Ladezeit, Framezeiten (Median/95. Perzentil), CPU-/GPU-Auslastung, Speicher (inklusive WebGL), Datenverkehr, Energieverbrauch bei längerem Betrieb und HA-VM-Datenträgerzugriffe erfassen; getrennt für Ruhezustand, Interaktion, Tageslauf und Historie. Kein aus Desktop-Messungen abgeleiteter Smartphone-Nachweis.
+- [ ] **Adaptive Grafikqualität:** ressourcenschonender Mobilmodus mit begrenzter Pixeldichte, reduzierten Schatten/Animationen, vereinfachter Geometrie, bedarfsgerechtem Detailgrad, Material-/Geometrie-Wiederverwendung und optionaler 2D-/SVG-Ansicht. Qualität nach tatsächlicher Leistung anpassen; Nutzer kann bewusst eine höhere Qualität einstellen. Geometrie, Sensorstatus, Wärmebilanz und Bedienbarkeit bleiben korrekt.
+- [ ] **Nur bei Bedarf rendern:** inaktive/unsichtbare Ansichten und Hintergrund-Tabs ohne laufende 3D-Render- oder Animationsschleife; sichtbare Präsentation und Live-Status effizient und gezielt aktualisieren, Zeitgeber/Listener/WebGL-Ressourcen bei Ansichtswechsel freigeben. Kein unnötiger Szenen-Neuaufbau oder erneuter DOM-Aufbau für einzelne Messwerte.
+- [ ] **Daten und Speicher:** Recorder-Historie bedarfsgerecht und begrenzt laden, stufenweise herunterabtasten ohne Ereignisverlust, gleiche Anfragen zusammenfassen, Cache und Speichergrenzen; keine unnötigen WebSocket-, Speicher- oder Recorder-Schreibvorgänge. Reale HA-VM-Disk-I/O vor/nach Optimierung messen, keine Historie automatisch löschen.
+- [ ] **Stable-Abnahmekriterium:** nach Messung konkrete Ressourcenbudgets festlegen (Bildzeit, RAM, Ladezeit, Netzwerklast, Idle-Auslastung und Energie), Mobile-Optimierung reproduzierbar gegen 1.1.58 bzw. letzte Beta vergleichen. Keine Regression bei Geometrie, Auswahl, Live-Sensoren, Wärmebilanz oder Verlauf; kein starkes Aufheizen bei normaler Nutzung, flüssige Touch-Gesten, keine Speicherzunahme bei wiederholtem Ansichtswechsel. Mit automatisierten Tests und realem Smartphone-Praxistest freigeben, erst danach Stable.
 
 ## Stable: KI-Raumdesigner
 - [ ] Optionaler Einrichtungsassistent: aus bestätigten Raumkonturen, Wandöffnungen, Möbelfunktionen und Abmessungen mehrere maßstäbliche Varianten vorschlagen. Nutzerwünsche (Nutzung, Stil, vorhandene Möbel, Budget) explizit berücksichtigen.
