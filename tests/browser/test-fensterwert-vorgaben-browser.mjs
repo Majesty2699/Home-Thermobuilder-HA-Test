@@ -21,7 +21,7 @@ try{
  const modell=await run('(()=>{const m=Core.initial(),c=m.components.find(x=>x.type==="window");Object.assign(c,{glassW:1,glassH:1.2,uf:1.5,ug:1.1,psi:.02});return m})()');
  await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(modell))+');true');await send('Page.reload',{ignoreCache:true});
  for(let i=0;i<60;i++){if(await run('!!document.querySelector("#fenster-vorgaben")'))break;await pause(100);}
- await run('document.querySelector("[data-layout-workspace=thermo]").click();document.getElementById("fenster-vorgaben").open=true;true');
+ await run('document.querySelector("[data-layout-workspace=thermo]").click();document.getElementById("layout-thermo-global").open=true;document.getElementById("fenster-vorgaben").open=true;true');
  assert.ok(await run('document.getElementById("fenster-vorgaben").checkVisibility({checkVisibilityCSS:true})'));
  const eingabe=(id,v)=>run('(()=>{const e=document.getElementById('+JSON.stringify(id)+');e.value='+JSON.stringify(v)+';e.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
  const aktuellesFenster=async()=>(await read()).components.find(c=>c.id==='demo-window');
