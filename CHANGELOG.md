@@ -1,5 +1,20 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.59 - Developer / Tageslauf, Temperaturfarben und Layout, 30.12.2026
+
+1. Tageslauf mit räumlichem Farbverlauf, dezenter Bodenrasterung und wetter-/tageszeitabhängiger Grundfarbe ohne zusätzliche Bilddateien. Im isolierten Layout-Innenschnitt sind Balkone ausgeblendet; Grundriss und Hausansicht bleiben vollständig.
+2. Raumschilder zeigen echte Raumtemperaturen; nicht vorgesehene Sensoren erzeugen keinen Hinweis. Tatsächliche Ausfälle bleiben kenntlich, andere Datenansichten erhalten ihre Messwerte.
+3. Vier Temperaturfarbpaletten (Blau-Rot, Blau-Gelb-Rot, Blau-Mint-Koralle, Violett-Sand-Orange) als kontinuierliche Verläufe oder individuelle Temperaturbereiche, explizite Grenzen und lokale Speicherung.
+4. Individuelle Farbeingabe mit direkter Farbstreifen-Vorschau; nach 180 ms Ruhe wird die 3D-Ansicht aktualisiert. 60 schnelle Eingabeereignisse ohne synchronen Szenenneuaufbau.
+5. Kompakter 72-Pixel-Nordkompass mit kontrastreichen Winkelmarken und unbekanntem Status; Antippen als Entwurf, numerische Alternative, ausdrückliches Speichern und unveränderte Geometrie.
+6. Bessere Kontraste bei 2D-/3D-Raumschildern und Hausinfo; falsch codierte Umlaute in der Raumprüfung repariert. Build prüft UTF-8 und bekannte Fehlkodierungen, Browser testet die deutschen Schaltflächentexte.
+7. Im Wetterbereich der HA-Zuordnung Zugang zur bestehenden Außentemperaturquelle im Layout; ungespeicherte Profilentwürfe bleiben vor Navigation geschützt. Norm-, Simulations- und Live-Werte bleiben getrennt.
+8. Eine ausdrücklich gewählte HA-Wetterentität liefert ihre Außentemperatur anhand von temperature und temperature_unit; Celsius/Fahrenheit, unbekannte/offline Werte, echte Recorder-Attribute. Klassische Temperatursensoren bleiben unterstützt.
+9. Heizlast-, Wärmebilanz- und Live-Klimakennzahlen sowie Live-Temperaturdetails ausschließlich im Thermo-Arbeitsbereich; geometrische Kennzahlen bleiben sichtbar.
+10. Linke Leiste entlastet: globale Gebäude-/Thermo-Einstellungen im mittleren aufklappbaren Thermo-Bereich; Standard-Innenwandstärke unter globalen Grundriss-Vorgaben, kein horizontaler Überlauf und keine Veränderung bereits gespeicherter Wandmaße.
+
+Keine automatische HA-Installation, keine Modellformatmigration, keine Gerätesteuerung. Developer-Vorabversion; gemeinsame lokale und GitHub-Prüfung vor Veröffentlichung.
+
 ## 1.1.58 - Developer / Sichere Geometrie, Wärmeströme und universelle Anzeigen, 30.12.2026
 
 1. Oventrop AQ 10–170 l/h mit Herstellerdatenblatt, exakten Skalenmarken und Mindestdifferenzdruck; konservative Auslegung bis 60 kPa zur Geräuschbegrenzung. Lokaler tatsächlicher Druck erforderlich; keine Steuerung.

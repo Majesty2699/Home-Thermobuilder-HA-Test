@@ -1921,7 +1921,7 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
  const project=([x,y,z])=>{x-=cx;y-=cy;const xx=x*ca-y*sa,yy=x*sa+y*ca;return [xx*scale,(yy*sp-z*cp)*scale,yy*cp+z*sp];};const add=(points,fill,stroke,attr='',bias=0,opacity=1,motion=null)=>{opacity*=schnittDeckkraft;if(opacity<=.001)return;if(options.onSurface)options.onSurface({points:points.map(p=>p.slice()),fill,stroke,opacity,attrs:attr,motion});const pp=points.map(project),depth=pp.reduce((s,p)=>s+p[2],0)/pp.length+bias;let outline=options.dashboard?.72:1;if(options.editorStyle){const comp=attr.match(/data-comp="([^"]+)"/)?.[1],wall=attr.match(/data-wall="([^"]+)"/)?.[1],room=attr.match(/data-room="([^"]+)"/)?.[1],c=comp?model.components.find(x=>x.id===comp):null,state=attr.includes('data-component-status='),isSymbol=attr.includes('data-opening-symbol='),isGlass=attr.includes('data-part="glass"')&&!isSymbol,isFrame=attr.includes('data-part="frame"'),isWall=attr.includes('data-cut-wall=');let chosen=false;if(c){chosen=selection.component===comp&&(!options.highlight||attr.includes('data-highlight=')||!['window','balcony'].includes(c.type));if(!state&&fill!=='none'){if(isGlass){fill='#52a5d6';stroke='#225373';}else if(attr.includes('data-part="panel"')){fill='#b3b0a7';stroke='#4e5961';}else if(isFrame){fill='#414d58';stroke='#172e3e';}else if(c.type==='radiator'&&!attr.includes('data-part="thermostat"')){fill='#fffdfa';stroke='#555d65';}else if(c.type==='door'){fill=attr.includes('data-part="door-frame"')?'#c5b29f':'#ae845f';stroke='#634a33';}else if(c.type==='shutter'){stroke='#575164';}else if(c.type==='ventilation'){stroke='#225963';}}outline=1.2;}else if(isWall){const thicknessFace=attr.includes('data-wall-thickness="true"');if(options.heat===false&&fill!=='none'&&!isSpecial(model.rooms.find(r=>r.id===room))){fill=thicknessFace?'#b8c2ca':'#ebeef0';}stroke=thicknessFace?'#657684':'#61717d';chosen=!selection.component&&selection.room===room&&selection.wall===wall;outline=1.1;}if(chosen&&!state){stroke='#94450c';outline=2.2;attr+=' data-layout-selected="true"';}if(attr.includes('data-frame-fill="true"')){stroke='none';outline=0;attr=attr.replace(' data-layout-selected="true"','');}if(c||isWall)attr+=' vector-effect="non-scaling-stroke"';}all.push({d:depth,pp,component:attr.match(/data-comp="([^"]+)"/)?.[1],solid:fill!=='none'&&opacity>=.8,wall:attr.includes('data-cut-wall='),radiator:attr.includes('data-radiator="true"'),opening:attr.includes('data-comp=')&&!attr.includes('data-radiator="true"'),html:`<polygon points="${pts(pp.map(q=>q.slice(0,2)))}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="${outline}" ${attr}${motion?'>'+isoMotionHTML(motion,project,options)+'</polygon>':'/>'}`});};
  // Floors may be tessellated for calculations, but their visible edges are the actual room boundary only.
  const exterior=options.outside===true,labels=[],spatialLabels=[],focus=options.focus;
- if(options.editorStyle&&!focus?.wall)for(const flaeche of model.outdoorAreas??[]){
+ if(options.editorStyle&&!focus?.wall&&(!focus?.room||exterior))for(const flaeche of model.outdoorAreas??[]){
    const hoehe=flaeche.elevation??0,oben=flaeche.points.map(([x,y])=>[x,y,hoehe]),attr='data-outdoor="'+flaeche.id+'"',farbe=aussenbereichFarben[flaeche.type],rand=selection.outdoor===flaeche.id?'#13a7c7':'#4b6471';
    if(flaeche.elevation!==undefined&&flaeche.thickness!==undefined){const unten=oben.map(([x,y,z])=>[x,y,z-flaeche.thickness]);add(unten,farbe,rand,attr,-.02);for(let index=0;index<oben.length;index++){const folge=(index+1)%oben.length;add([oben[index],oben[folge],unten[folge],unten[index]],farbe,rand,attr,-.01);}}
    add(oben,farbe,rand,attr,-.005,flaeche.elevation===undefined?.74:1);
@@ -2100,7 +2100,7 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
 
 /* C20: shared read-only, whitelisted HA readings. No HA services or storage. */
 const LiveData=(()=>{
- const domains={temperature:['sensor','climate'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
+ const domains={temperature:['sensor','climate'],outsideTemperature:['sensor','climate','weather'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
  const validEntity=(id,k)=>typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
  const invalid=reason=>({status:'invalid',reason,value:null}),unbound=()=>({status:'unbound',reason:'Nicht verknüpft',value:null}),valid=(value,at)=>({status:'valid',reason:'Verfügbar',value,at});
  const numeric=x=>typeof x==='number'?x:typeof x==='string'&&x.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(x.trim())?Number(x):NaN;
@@ -2110,13 +2110,13 @@ const LiveData=(()=>{
    if(hass?.connected===false||hass?.connection?.connected===false)return invalid('HA-Verbindung unterbrochen');
    const s=hass?.states?.[id];if(!s)return invalid('Entität nicht vorhanden');
    if(['unavailable','unknown'].includes(s.state))return invalid(s.state==='unavailable'?'Offline / unavailable':'Zustand unbekannt');
-   const a=s.attributes??{},climate=id.startsWith('climate.'),raw=climate&&kind==='temperature'?a[attribute||'current_temperature']:s.state;
+   const a=s.attributes??{},climate=id.startsWith('climate.'),weather=kind==='outsideTemperature'&&id.startsWith('weather.'),temperatur=kind==='temperature'||kind==='outsideTemperature',raw=weather?a.temperature:climate&&temperatur?a[attribute||'current_temperature']:s.state;
    const stamp=Date.parse(s.last_updated||s.last_changed||'');const at=Number.isFinite(stamp)?stamp:undefined;
    if(kind==='contact'||kind==='running')return ['on','off'].includes(raw)?valid(raw==='on',at):invalid('Erwartet on/off');
    if(kind==='direction')return ['supply','exhaust'].includes(raw)?valid(raw,at):invalid('Erwartet supply/exhaust');
    let n=numeric(raw);if(!Number.isFinite(n))return invalid('Messwert fehlt oder ist keine Zahl');
-   const unit=a.unit_of_measurement||(climate?hass?.config?.unit_system?.temperature:null);
-   if(kind==='temperature'){
+   const unit=weather?a.temperature_unit:a.unit_of_measurement||(climate?hass?.config?.unit_system?.temperature:null);
+   if(temperatur){
      if(['°F','F'].includes(unit))n=(n-32)*5/9;else if(!['°C','C'].includes(unit))return invalid('Temperatureinheit fehlt oder ist unplausibel');
      if(n< -80||n>80)return invalid('Temperatur außerhalb −80…80 °C');
    }else if(unit!=='%'||n<0||n>100)return invalid('Luftfeuchte außerhalb 0…100 % oder falsche Einheit');
@@ -2131,7 +2131,7 @@ const LiveData=(()=>{
    const data={outside:null,temps:Object.create(null),thermostats:Object.create(null),targets:Object.create(null),humidity:Object.create(null),components:Object.create(null),status:{outside:null,rooms:Object.create(null)},sampleTimes:{temps:Object.create(null),thermostats:Object.create(null),targets:Object.create(null),humidity:Object.create(null)}};
    const erwartung=kontaktProfil?.expectationMode==='optional'?{expectationMode:'optional',expectedSensors:kontaktProfil.expectedSensors??[]}:{notIntended:kontaktProfil?.notIntended??[]};data.sensorErwartungen=erwartung;
    const optional=schluessel=>erwartung.expectationMode==='optional'?!erwartung.expectedSensors.includes(schluessel):erwartung.notIntended.includes(schluessel);
-   const out=read(hass,m?.outsideSensor,'temperature');data.outside=out.value;data.status.outside=out;
+   const out=read(hass,m?.outsideSensor,'outsideTemperature');data.outside=out.value;data.status.outside=out;
    for(const r of (Array.isArray(m?.rooms)?m.rooms.slice(0,200):[])){
      if(!keyOk(r?.id))continue;
      const readings={temps:read(hass,r.sensor,'temperature'),thermostats:read(hass,r.thermostat,'temperature'),targets:r.targetSensor?read(hass,r.targetSensor,'temperature','temperature'):r.thermostat?.startsWith?.('climate.')?read(hass,r.thermostat,'temperature','temperature'):unbound(),humidity:read(hass,r.humiditySensor,'humidity')};
@@ -2153,11 +2153,11 @@ const LiveData=(()=>{
  }
  function candidates(hass){
    if(hass?.user?.is_admin!==true)return [];
-   return Object.entries(hass.states||{}).filter(([id])=>Object.keys(domains).some(k=>validEntity(id,k))).slice(0,4000).map(([id,s])=>({id,name:String(s?.attributes?.friendly_name||id).slice(0,120),unit:String(s?.attributes?.unit_of_measurement||'').slice(0,10)}));
+   return Object.entries(hass.states||{}).filter(([id])=>Object.keys(domains).some(k=>validEntity(id,k))).slice(0,4000).map(([id,s])=>({id,name:String(s?.attributes?.friendly_name||id).slice(0,120),unit:String((id.startsWith('weather.')?s?.attributes?.temperature_unit:s?.attributes?.unit_of_measurement)||'').slice(0,10)}));
  }
  function assertMapping(model){
    const check=(v,k)=>{if(v!==undefined&&v!==''&&!validEntity(v,k))throw Error('Ungültige HA-Entität ('+k+').');};
-   check(model.outsideSensor,'temperature');
+   check(model.outsideSensor,'outsideTemperature');
    for(const r of model.rooms){check(r.sensor,'temperature');check(r.thermostat,'temperature');check(r.targetSensor,'temperature');check(r.humiditySensor,'humidity');}
  }
  function statusMarkup(s,label,esc){
@@ -2333,7 +2333,7 @@ class ThermoplanCard extends HTMLElement {
   this._refresh();
  }
  _clearModel(){this._dispose3D();this._resume3DView=null;this._model=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._focus=null;this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
- _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.1.58");}
+ _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.1.59");}
  async _loadModel(){
   if(!this._native||!this._connected||!this._hass?.user?.is_admin||this._loading)return;
   this._lastLoad=Date.now();this._loading=true;const generation=++this._generation,user=this._hass.user.id;
@@ -2351,7 +2351,7 @@ class ThermoplanCard extends HTMLElement {
     if(!this._profileReady||this._profileRevision!==profil.profile_revision||JSON.stringify(notIntended)!==JSON.stringify(this._notIntended)){
       const nextKontakt=profil.bindings??{};if(JSON.stringify(this._kontaktProfil?.contactPolarities??{})!==JSON.stringify(nextKontakt.contactPolarities??{}))this._events=null;this._kontaktProfil=nextKontakt;this._profileReady=true;this._profileRevision=profil.profile_revision;this._notIntended=notIntended;this._refresh(true);
     }
-    if(Date.now()-(this._warnungsRegistryAt||0)>300000){this._warnungsRegistryAt=Date.now();try{const regeln=await import('/thermobuilder-assets/studio/statusmeldungen.mjs?v=1.1.58');if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegeln=regeln;this._refresh(true);const registry=await this._hass.callWS({type:'config/entity_registry/list'});if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegistry=Array.isArray(registry)?registry:[];this._refresh(true);}catch{/* old or unavailable HA registry: no invented diagnostics */}}
+    if(Date.now()-(this._warnungsRegistryAt||0)>300000){this._warnungsRegistryAt=Date.now();try{const regeln=await import('/thermobuilder-assets/studio/statusmeldungen.mjs?v=1.1.59');if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegeln=regeln;this._refresh(true);const registry=await this._hass.callWS({type:'config/entity_registry/list'});if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegistry=Array.isArray(registry)?registry:[];this._refresh(true);}catch{/* old or unavailable HA registry: no invented diagnostics */}}
    }catch(error){if(generation===this._generation&&this._profileReady){this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._refresh(true);}}
   }catch(error){if(generation===this._generation){this._clearModel();this._error='HA-Modell nicht verfügbar. Bitte Integrationsstatus prüfen.';this._render();}}
   finally{if(generation===this._generation)this._loading=false;}
@@ -2423,7 +2423,7 @@ class ThermoplanCard extends HTMLElement {
   if(!this._connected||!this._native||this._config?.renderer==='svg'||this._thermal||this._rendererAttempted||typeof document!=='object')return;
   const host=this.shadowRoot.getElementById('webgl'),svg=this._scene;if(!host||!svg)return;
   this._rendererAttempted=true;this._rendererLoading=true;const generation=(this._rendererGeneration||0)+1;this._rendererGeneration=generation;
-  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.1.58'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.1.58').catch(()=>null)]).then(([module,outdoor])=>{
+  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.1.59'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.1.59').catch(()=>null)]).then(([module,outdoor])=>{
    if(generation!==this._rendererGeneration||!this._connected||!this._model||host!==this.shadowRoot.getElementById('webgl'))return;
    try{
     this._outdoorSurfaces=outdoor?.outdoorSurfaces;host.hidden=false;this._renderer=module.createScene3D(host,{style:this._appearance,presentation:'dashboard',onHeatArrowSelect:ziel=>this._waermestromAnzeigen(ziel),onRoomSelect:id=>{if(!this._model)return;this._focus=id||null;if(id){this._room=id;if(!this._cut){this._cut=true;this._renderScene(false);}}this._setFocusLabel();},onFocusChange:id=>{this._focus=id||null;this._setFocusLabel();},onViewChange:v=>{if(!this._renderer||!this._model)return;this._yaw=v.yaw;this._pitch=Core.roomPitch(v.pitch);const key=this._cutSignature();if(key!==this._cutKey)this._renderScene(false);},onError:()=>this._fallback3D(true)});
@@ -2512,7 +2512,7 @@ class ThermoBuilderDashboardCard extends HTMLElement {
  connectedCallback(){this._mount();}
  disconnectedCallback(){this._mounted=false;this.shadowRoot.replaceChildren();}
  set hass(value){this._hass=value;if(this._panel)this._panel.hass=value;}
- async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.1.58');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
+ async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.1.59');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
  getCardSize(){return 12;}
  static getStubConfig(){return {};}
 }

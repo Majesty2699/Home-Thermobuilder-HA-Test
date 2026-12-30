@@ -7,7 +7,12 @@ src=Path(__file__).resolve().parents[2]/"custom_components"/"thermobuilder"/"mod
 spec=importlib.util.spec_from_file_location("thermobuilder_model",src)
 mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
 fixture=json.loads(r'''{"model":{"version":1,"name":"ThermoPlan – Beispiel","outside":-10,"currentOutside":5,"flow":55,"return":45,"outsideSensor":"","rooms":[{"id":"demo","name":"Beispielraum","rects":[[0,0,4,3]],"h":2.5,"temp":20,"actual":20,"air":0.5,"ceilU":1.25,"ceilT":15,"floorU":2.5,"floorT":20,"walls":{},"confirmed":false,"sensor":"","thermostat":""}],"components":[{"id":"demo-window","room":"demo","wall":"n0","type":"window","offset":1.4,"width":1.2,"height":1.4,"sill":0.8,"u":1.3,"confirmed":false},{"id":"demo-radiator","room":"demo","wall":"n0","type":"radiator","offset":1.5,"width":1,"height":0.6,"sill":0.1,"qn":1000,"n":1.3,"u":0,"confirmed":false}],"notes":"Neutrales Beispiel. Eigene JSON-Projektdatei lokal laden."},"expected":{"load":564.108,"design":1053.216,"details":{"e0":85.5,"n0":94.848,"demo-window":32.760000000000005,"s0":114,"w0":85.5,"ceil":75,"floor":0,"air":76.5}}}''')
-m=mod.validate(fixture["model"]);r=mod.calculate(m,{"demo":20},{"demo":21},5)["demo"]
+m=mod.validate(fixture["model"]);weather_model=copy.deepcopy(m);weather_model['outsideSensor']='weather.home';assert mod.validate(weather_model)['outsideSensor']=='weather.home'
+weather_model['rooms'][0]['sensor']='weather.home'
+try:mod.validate(weather_model)
+except ValueError:pass
+else:raise AssertionError('weather assigned to room sensor')
+r=mod.calculate(m,{"demo":20},{"demo":21},5)["demo"]
 assert abs(r["load"]-fixture["expected"]["load"])<.01
 assert abs(r["design_w"]-fixture["expected"]["design"])<.01
 for key,v in fixture["expected"]["details"].items():assert abs(r["components_w"][key]-v)<.01

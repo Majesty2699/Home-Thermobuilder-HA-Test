@@ -76,17 +76,22 @@ Die ausdrücklich für Stable reservierten Funktionen folgen separat. Eine Beta 
 - Reale Wohnungsgeometrie separat prüfen (Kontaktfläche großes Bad/großes Schlafzimmer, versetzte Wand und Schachtmaße, Fenster-/Türabstände). Keine Maße, thermischen Freigaben oder Sensorzuordnungen ohne explizite Bestätigung ändern. Vollständige Norm-/Wärmebrückenvalidierung, komplexe Referenz-/Mehrgeschossmodelle, Modbus/Steuerung, eigene Hardware, HD/Möbel/KI und Lizenz-/Vertriebsstrategie bleiben separate Stable-Arbeit.
 - Erst nach der praktischen Abnahme und ausdrücklicher Freigabe den eingefrorenen Developer-Stand als nächste Beta 1.2.0 nach main übernehmen. Developer-Tests bleiben in developer; exakter Architekturvergleich und vollständige Kandidatentests bleiben Pflicht.
 
-## Nächstes Developer-Zehnerpaket nach 1.1.58 (Vorbereitung, keine Freigabe)
+## Zehnerpaket Developer 1.1.59 (Freigabeprüfung)
 
-1. [x] Tageslauf: räumlicher Farbverlauf, wetter-/tageszeitabhängige Grundfarbe, dezentes Bodenraster; WebGL/SVG-Regression.
+1. [x] Tageslauf: räumlicher Farbverlauf, wetter-/tageszeitabhängige Grundfarbe, dezentes Bodenraster; Raumauswahl im Layout blendet Außenflächen im 3D-Innenschnitt aus, Hausansicht und 2D erhalten sie; WebGL/SVG-Regression.
 2. [x] Raumschilder: echte Raumtemperatur in Zuhause/Temperatur, optionale fehlende Sensoren neutral ohne Text, echte Warnungen erhalten; WebGL/SVG-Regression.
 3. [x] Vier vorgeschlagene Farbpaletten mit Blau-Rot, fließendem Verlauf oder bisherigen drei Klassen, individuelle Grenzen und Farben, lokales Speichern; Fach- und Browserregression.
 4. [x] Farbeingabe: sofortiger leichter Farbstreifen, auf 180 ms Ruhe verzögerte 3D-Vorschau, 60 Eingabeereignisse ohne synchronen Dashboard-Neuaufbau; reale HA-Panel-Fixture.
 5. [x] Kompakter kontrastreicher Nordkompass mit Winkelmarken und unbekanntem Status, Auswahl per Klick oder Zahl als Entwurf, ausdrückliches Speichern; 72 px, F5, Sperre und unveränderte Geometrie im echten Layout-Test.
-6. [x] Kontrast: klarere Raumetiketten in 2D und hellen 3D-Stilen, dunklere semi-transparente Hausinfo ohne zusätzliche Unschärfe.
+6. [x] Kontrast und lesbare Beschriftung: klarere Raumetiketten in 2D und hellen 3D-Stilen, dunklere semi-transparente Hausinfo ohne Unschärfe; falsch codierte Raumprüfungs-Umlaute repariert, UTF-8-Buildprüfung und exakte Browser-Texte.
 7. [x] Haus-HA-Zuordnung: Wetterbereich zeigt bestehende Außentemperatur-Entität und direkten Layout-Zugang zur manuellen/Live-Eingabe, getrennt von Normwert; Schutz nicht gespeicherter Profilentwürfe, keine doppelte Datenquelle.
 
-Punktmarkierungen bedeuten Umsetzung, nicht Freigabe; Paket auf zehn Punkte ergänzen und komplett prüfen.
+8. [x] Wetterentität als explizite Außentemperaturquelle: Attribut temperature und temperature_unit, Celsius/Fahrenheit, Offline/fehlende Werte unbekannt, Layout, native Karte, Backend, Studio und Recorder; keine automatische Zuordnung oder Formatmigration.
+9. [x] Thermo-Kennzahlen und Live-Temperaturdetails ausschließlich im Thermo-Arbeitsbereich, geometrische Kennzahlen weiter sichtbar; echte Arbeitsansichten ohne Speicherung.
+
+10. [x] Linke Projektleiste entlasten: globale Gebäude-/Thermo-Einstellungen im aufklappbaren zentralen Thermo-Bereich, Temperaturmodus kompakt, Standard-Innenwandstärke nur unter globalen Grundriss-Vorgaben, responsive Eingaben ohne horizontalen Überlauf und direkter Link aus dem Wetterbereich; keine Modelländerung.
+
+Punktmarkierungen bedeuten Umsetzung, nicht Freigabe; zehn Punkte komplett prüfen.
 
 ## Ergänzungen zur nächsten Entwicklungsrunde
 

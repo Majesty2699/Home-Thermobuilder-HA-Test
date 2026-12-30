@@ -8,6 +8,7 @@ import re
 KINDS={"window","balcony","door","shutter","radiator","ventilation"}
 ID=re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 ENTITY=re.compile(r"^(sensor|climate)\.[a-z0-9_]+$")
+OUTSIDE_ENTITY=re.compile(r"^(sensor|climate|weather)\.[a-z0-9_]+$")
 
 def finite(*values):
     return all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) for v in values)
@@ -177,8 +178,8 @@ def validate(m):
         if not finite(value) or not lo<=value<=hi:raise ValueError("Invalid "+key)
     def ident(value):
         if not isinstance(value,str) or not ID.fullmatch(value):raise ValueError("Invalid identifier")
-    def entity(value):
-        if value and (not isinstance(value,str) or not ENTITY.fullmatch(value) or value.startswith("sensor.thermobuilder_")):raise ValueError("Invalid temperature entity")
+    def entity(value,outside=False):
+        if value and (not isinstance(value,str) or not (OUTSIDE_ENTITY if outside else ENTITY).fullmatch(value) or value.startswith("sensor.thermobuilder_")):raise ValueError("Invalid temperature entity")
     seen=set()
     for r in rooms:
         ident(r["id"])
@@ -236,7 +237,7 @@ def validate(m):
         if m["version"]<8 and "doorMount" in c:
             raise ValueError("Door mounting requires model format 8")
     for k,lo,hi in [("outside",-80,70),("currentOutside",-80,70),("flow",0,150),("return",0,150)]:num(m,k,lo,hi)
-    entity(m.get("outsideSensor"))
+    entity(m.get("outsideSensor"),outside=True)
     outdoor = m.get("outdoorAreas",[])
     if not isinstance(outdoor,list) or len(outdoor)>100 or (outdoor and m["version"]<5):
         raise ValueError("Invalid outdoor areas")

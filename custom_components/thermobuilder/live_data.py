@@ -3,13 +3,14 @@ import math
 import re
 
 ENTITY = re.compile(r"^(sensor|climate)\.[a-z0-9_]+$")
+OUTSIDE_ENTITY = re.compile(r"^(sensor|climate|weather)\.[a-z0-9_]+$")
 
 def measurement(hass, entity, kind="temperature", attribute="current_temperature"):
     def result(status, reason, value=None):
         return {"status": status, "reason": reason, "value": value}
     if not entity:
         return result("unbound", "Nicht verknüpft")
-    if not isinstance(entity, str) or len(entity)>255 or not ENTITY.fullmatch(entity) or entity.startswith("sensor.thermobuilder_") or (kind=="humidity" and not entity.startswith("sensor.")):
+    if not isinstance(entity, str) or len(entity)>255 or not (OUTSIDE_ENTITY if kind=="outsideTemperature" else ENTITY).fullmatch(entity) or entity.startswith("sensor.thermobuilder_") or (kind=="humidity" and not entity.startswith("sensor.")):
         return result("invalid", "Unpassender Entitätstyp")
     state = hass.states.get(entity)
     if state is None:
@@ -17,8 +18,10 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
     if state.state in ("unknown","unavailable"):
         return result("invalid", "Offline / unavailable" if state.state=="unavailable" else "Zustand unbekannt")
     climate=entity.startswith("climate.")
+    weather=kind=="outsideTemperature" and entity.startswith("weather.")
+    temperatur=kind in ("temperature","outsideTemperature")
     attrs=state.attributes
-    raw=attrs.get(attribute) if climate and kind=="temperature" else state.state
+    raw=attrs.get("temperature") if weather else attrs.get(attribute) if climate and temperatur else state.state
     if isinstance(raw,bool) or (isinstance(raw,str) and not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?",raw.strip(),re.I)):
         return result("invalid","Messwert fehlt oder ist keine Zahl")
     try:
@@ -27,8 +30,8 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
         return result("invalid","Messwert fehlt oder ist keine Zahl")
     if not math.isfinite(n):
         return result("invalid","Messwert fehlt oder ist keine Zahl")
-    unit=attrs.get("unit_of_measurement") or (hass.config.units.temperature_unit if climate else None)
-    if kind=="temperature":
+    unit=attrs.get("temperature_unit") if weather else attrs.get("unit_of_measurement") or (hass.config.units.temperature_unit if climate else None)
+    if temperatur:
         if unit in ("°F","F"):
             n=(n-32)*5/9
         elif unit not in ("°C","C"):
@@ -56,5 +59,5 @@ def gather(hass, model):
     for z in model.get("thermalZones",[]):
         if z["mode"]=="sensor":
             temps[z["id"]]=measurement(hass,z.get("sensor"))["value"]
-    outside=measurement(hass,model.get("outsideSensor"))
+    outside=measurement(hass,model.get("outsideSensor"),kind="outsideTemperature")
     return temps,thermostats,targets,humidity,statuses,outside

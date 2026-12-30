@@ -1,21 +1,21 @@
-import {tageslichtModell} from './tageslicht.mjs?v=1.1.58';
-import {standardTemperaturSkala,sichereTemperaturSkala} from './temperatur-farbskala.mjs?v=1.1.58';
-import {temperaturSkalaEditor} from './temperatur-skala-editor.mjs?v=1.1.58';
+import {tageslichtModell} from './tageslicht.mjs?v=1.1.59';
+import {standardTemperaturSkala,sichereTemperaturSkala} from './temperatur-farbskala.mjs?v=1.1.59';
+import {temperaturSkalaEditor} from './temperatur-skala-editor.mjs?v=1.1.59';
 const skalenSpeicherschluessel='thermobuilder-temperatur-skala-v1';
 let temperaturSkala={...standardTemperaturSkala},temperaturVorschau=null;try{temperaturSkala=sichereTemperaturSkala(JSON.parse(localStorage.getItem(skalenSpeicherschluessel)));}catch{}
-import {zeigeProfilTransfer} from './zuordnungsprofil-editor.mjs?v=1.1.58';
-import {validiereFreieMessrollen,freieMessrollenImRaum,freieMessrollenVorschlag,freieMessrolleAendern} from './freie-messrollen.mjs?v=1.1.58';
-import {zeigeMessrollenEditor} from './freie-messrollen-editor.mjs?v=1.1.58';
-import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyProfileRoomBinding,deviceGroups,deviceRoleCandidates,deviceDefaultAssignments,normalizeRoomSources,roomDeviceOverview,slotKey,normalizeSlotExpectation,entityAssignments,roomAssignmentStatus,normalizeRoomExpectations,contactAssignmentConflict,sensorVorgabenOptional,effektiveNichtVorgesehen,gueltigeMessquellen,messquelleSpeichern,istKontaktRolle,gueltigeKontaktPolaritaeten,kontaktPolaritaetSpeichern} from './room-bindings.mjs?v=1.1.58';
-import {messwertRolle,messwertEinheiten,normalisiereMesswert} from './messwerte.mjs?v=1.1.58';
-import {observedEvents,recentEvents,ansichtsdaten} from './insights.mjs?v=1.1.58';
-import {reconcileLivePaneContacts} from './pane-leaf.mjs?v=1.1.58';
-import {createStudioScene} from './scene.mjs?v=1.1.58';
-import {overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.58';
-import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.1.58';
-import {renderDashboard} from './dashboards.mjs?v=1.1.58';
-import {createDemo} from './demo.mjs?v=1.1.58';
-import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue} from './model.mjs?v=1.1.58';
+import {zeigeProfilTransfer} from './zuordnungsprofil-editor.mjs?v=1.1.59';
+import {validiereFreieMessrollen,freieMessrollenImRaum,freieMessrollenVorschlag,freieMessrolleAendern} from './freie-messrollen.mjs?v=1.1.59';
+import {zeigeMessrollenEditor} from './freie-messrollen-editor.mjs?v=1.1.59';
+import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyProfileRoomBinding,deviceGroups,deviceRoleCandidates,deviceDefaultAssignments,normalizeRoomSources,roomDeviceOverview,slotKey,normalizeSlotExpectation,entityAssignments,roomAssignmentStatus,normalizeRoomExpectations,contactAssignmentConflict,sensorVorgabenOptional,effektiveNichtVorgesehen,gueltigeMessquellen,messquelleSpeichern,istKontaktRolle,gueltigeKontaktPolaritaeten,kontaktPolaritaetSpeichern} from './room-bindings.mjs?v=1.1.59';
+import {messwertRolle,messwertEinheiten,normalisiereMesswert} from './messwerte.mjs?v=1.1.59';
+import {observedEvents,recentEvents,ansichtsdaten} from './insights.mjs?v=1.1.59';
+import {reconcileLivePaneContacts} from './pane-leaf.mjs?v=1.1.59';
+import {createStudioScene} from './scene.mjs?v=1.1.59';
+import {overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.59';
+import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.1.59';
+import {renderDashboard} from './dashboards.mjs?v=1.1.59';
+import {createDemo} from './demo.mjs?v=1.1.59';
+import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue} from './model.mjs?v=1.1.59';
 const $=id=>document.getElementById(id),ha=window.parent!==window&&location.hash==='#ha';
 let radiatorModule=null,selectedRadiator=null;
 let historischesEreignis=null;
@@ -110,7 +110,7 @@ function demo(){clearPreviewHash();
 }
 async function selectRadiator(id,part){
  const originModel=model,c=model?.components.find(c=>c.id===id&&c.type==='radiator');if(!c)return;
- try{radiatorModule??=await import('./radiator-inspector.mjs?v=1.1.58');}catch{throw Error('Heizkörper-Inspektor nicht verfügbar. Studio-Server neu starten.');}
+ try{radiatorModule??=await import('./radiator-inspector.mjs?v=1.1.59');}catch{throw Error('Heizkörper-Inspektor nicht verfügbar. Studio-Server neu starten.');}
  if(model!==originModel||!model.components.some(x=>x.id===id))return;
  if(selectedRoom!==c.room)selectRoom(c.room);selectedRadiator=id;detailsOpen=true;render();if(part==='thermostat')$('radiator-inspector').querySelector('[data-ri-binding="climate"]')?.focus();
 }
@@ -325,12 +325,12 @@ function showImportTarget(id){
 }
 function editImportTarget(id){
  const target=StudioTransfer.issueTarget(model,id,Core);if(!target)throw Error('Importbezug nicht mehr vorhanden.');
- if(ha){StudioTransfer.setIssueFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.58#ha';return;}
+ if(ha){StudioTransfer.setIssueFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.59#ha';return;}
  const draft=StudioTransfer.make(sessionStorage,model,validateTransfer);StudioTransfer.setIssueFocus(sessionStorage,model,id,draft,Core);goDraft(draft);
 }
 function editComponentTarget(id){
  if(!model)throw Error('Zuerst einen Plan laden.');
- if(ha){StudioTransfer.setComponentFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.58#ha';return;}
+ if(ha){StudioTransfer.setComponentFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.59#ha';return;}
  const draft=StudioTransfer.make(sessionStorage,model,validateTransfer);StudioTransfer.setComponentFocus(sessionStorage,model,id,draft,Core);goDraft(draft);
 }
 function reportNotes(notes,issues=[],interactive=false){
@@ -362,7 +362,7 @@ function previewNeon(){
  }catch(error){$('import-summary').textContent='Import für diese Etage nicht möglich.';reportNotes([error.message]);}
 }
 async function openNeon(raw){
- try{neonModule??=await import('./neon-import.mjs?v=1.1.58');}catch(error){throw Error('NeoPlan3D-Importmodul nicht verfügbar. Studio-Server neu starten und das Projekt erneut laden. Der aktuelle Grundriss bleibt unverändert.');}
+ try{neonModule??=await import('./neon-import.mjs?v=1.1.59');}catch(error){throw Error('NeoPlan3D-Importmodul nicht verfügbar. Studio-Server neu starten und das Projekt erneut laden. Der aktuelle Grundriss bleibt unverändert.');}
  const floors=neonModule.listNeonFloors(raw);
  pendingImport=raw;previewImport=null;
  $('import-title').textContent='NeoPlan3D-Grundriss importieren';$('import-floor-label').hidden=false;$('confirm-import').hidden=false;$('close-import').textContent='Abbrechen';
@@ -398,7 +398,7 @@ const validateTransfer=m=>validateModel(m,Core,LiveData);
 function downloadPlan(m,name='ThermoBuilder_Entwurf.json'){const u=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);}
 function goDraft(id){if(!StudioTransfer.validId(id))throw Error('Ungültiger Entwurf.');location.href='../index.html#studio-draft/'+id;}
 $('editor-nav').onclick=()=>$('editor').click();
-$('editor').onclick=guard(()=>{if(ha){location.href='../index.html?v=1.1.58#ha';return;}if(!model)throw Error('Zuerst einen Plan laden.');const id=StudioTransfer.make(sessionStorage,model,validateTransfer);goDraft(id);});
+$('editor').onclick=guard(()=>{if(ha){location.href='../index.html?v=1.1.59#ha';return;}if(!model)throw Error('Zuerst einen Plan laden.');const id=StudioTransfer.make(sessionStorage,model,validateTransfer);goDraft(id);});
 $('export-model').onclick=guard(()=>{if(!model)throw Error('Kein Plan geladen.');downloadPlan(model);status('Aktueller Plan als JSON exportiert.');});
 function showDrafts(){const box=$('drafts-list');box.replaceChildren();const rows=StudioTransfer.list(sessionStorage);if(!rows.length){box.textContent='Noch keine Entwürfe. Öffne einen Plan und wähle Plan bearbeiten.';return;}for(const row of rows){const line=document.createElement('div');line.className='draft-line';const name=document.createElement('strong');name.textContent=row.name;line.append(name);const open=document.createElement('button');open.type='button';open.className='button primary';open.textContent='Fortsetzen';open.onclick=guard(()=>{StudioTransfer.load(sessionStorage,row.id,validateTransfer);goDraft(row.id);});const save=document.createElement('button');save.type='button';save.className='button';save.textContent='JSON';save.onclick=guard(()=>downloadPlan(StudioTransfer.load(sessionStorage,row.id,validateTransfer)));const remove=document.createElement('button');remove.type='button';remove.className='button';remove.textContent='Entfernen';remove.onclick=guard(()=>{if(confirm('Diesen Sitzungsentwurf entfernen? Gespeicherte Originalpläne bleiben unverändert. Bitte zuerst als JSON sichern.')){StudioTransfer.remove(sessionStorage,row.id);showDrafts();}});line.append(open,save,remove);box.append(line);}}
 $('drafts-open').onclick=guard(()=>{showDrafts();$('drafts-dialog').showModal();});
@@ -454,7 +454,7 @@ function showBindings(vorbelegterEntwurf=null){const bindingModel=model,bindingP
  const heading=document.createElement('p');heading.className='td-caption';heading.textContent='Energiezähler (kWh) – optional. Kumulative, richtungsgetrennte Zähler haben Vorrang. Ohne Zähler wird der Verbrauch aus Watt berechnet.';energyBox.append(heading);
  const counterGrid=document.createElement('div');counterGrid.className='binding-grid';energyBox.append(counterGrid);
  for(const [k,l] of Object.entries({solarKWh:'PV-Ertrag',houseKWh:'Hausverbrauch',gridImportKWh:'Netzbezug',gridExportKWh:'Einspeisung',batteryDischargeKWh:'Akku-Entladung',batteryChargeKWh:'Akku-Ladung'}))add(counterGrid,l+' – Energiezähler',catalog.filter(q=>compatible({kind:'energy'},q)),draft.energyCounters[k],v=>draft.energyCounters[k]=v);
- const wetterElement=(typ,inhalt,klasse)=>{const element=document.createElement(typ);element.textContent=inhalt;element.className=klasse;return element;};const aussenHinweis=wetterElement('p',model.outsideSensor?'Außentemperatur (HA): '+model.outsideSensor:'Außentemperatur (HA): keine Entität zugeordnet','td-caption');const aussenEditor=wetterElement('button','Außentemperatur im Layout einstellen','button');aussenEditor.id='aussen-layout-oeffnen';aussenEditor.type='button';aussenEditor.onclick=()=>{if(JSON.stringify(draft)!==initialDraft){bindingProfileInfo('Bitte Änderungen zuerst speichern oder verwerfen.');return;}$('bindings-dialog').close();$('editor').click();};const aussenErklaerung=wetterElement('p','Im Layout unter den globalen Einstellungen: Außen Ist (manuell), HA Außentemperatur (Live-Entität) und Außen Norm (Auslegung) bleiben getrennt.','td-caption');weatherBox.append(aussenHinweis,aussenEditor,aussenErklaerung);const wetterHinweis=document.createElement('p');wetterHinweis.textContent='Für Tageslauf: HA-Wetterentität und Sonnenstand ausdrücklich auswählen. Geografisch Nord im Layout festlegen; ohne vollständige Sonnenrichtung bleibt das Licht diffus.';weatherBox.append(wetterHinweis);add(weatherBox,'Wetterentität (HA)',catalog.filter(q=>q.domain==='weather'),draft.weather,v=>draft.weather=v);add(weatherBox,'Sonnenstand (HA)',catalog.filter(q=>q.domain==='sun'),draft.sun,v=>draft.sun=v);
+ const wetterElement=(typ,inhalt,klasse)=>{const element=document.createElement(typ);element.textContent=inhalt;element.className=klasse;return element;};const aussenHinweis=wetterElement('p',model.outsideSensor?'Außentemperatur (HA): '+model.outsideSensor:'Außentemperatur (HA): keine Entität zugeordnet','td-caption');const aussenEditor=wetterElement('button','Außentemperatur im Layout einstellen','button');aussenEditor.id='aussen-layout-oeffnen';aussenEditor.type='button';aussenEditor.onclick=()=>{if(JSON.stringify(draft)!==initialDraft){bindingProfileInfo('Bitte Änderungen zuerst speichern oder verwerfen.');return;}try{sessionStorage.setItem('thermobuilder-layout-ziel','thermo-global');}catch{}$('bindings-dialog').close();$('editor').click();};const aussenErklaerung=wetterElement('p','Im Layout unter Thermo · Globale Thermo-Einstellungen: Außen Ist (manuell), HA Außentemperatur (Live-Sensor oder Wetterentität) und Außen Norm (Auslegung) bleiben getrennt.','td-caption');weatherBox.append(aussenHinweis,aussenEditor,aussenErklaerung);const wetterHinweis=document.createElement('p');wetterHinweis.textContent='Für Tageslauf: HA-Wetterentität und Sonnenstand ausdrücklich auswählen. Geografisch Nord im Layout festlegen; ohne vollständige Sonnenrichtung bleibt das Licht diffus.';weatherBox.append(wetterHinweis);add(weatherBox,'Wetterentität (HA)',catalog.filter(q=>q.domain==='weather'),draft.weather,v=>draft.weather=v);add(weatherBox,'Sonnenstand (HA)',catalog.filter(q=>q.domain==='sun'),draft.sun,v=>draft.sun=v);
  const devices=document.createElement('div');devicesBox.append(devices);function rows(){devices.replaceChildren();for(const [i,d] of draft.devices.entries()){const row=document.createElement('div');row.className='binding-device-row';add(row,'Raum',model.rooms.map(r=>({id:r.id,name:r.name})),d.room,v=>d.room=v);add(row,'Gerät',catalog.filter(q=>['light','cover','climate','fan','switch','binary_sensor','sensor','schedule','automation'].includes(q.domain)),d.entity,v=>{const q=catalog.find(e=>e.id===v);d.entity=v;d.kind=q?.domain==='binary_sensor'?(q.deviceClass==='window'?'window':q.deviceClass==='door'?'door':q.deviceClass==='opening'?'contact':'binary_sensor'):q?.domain;d.label=q?.name;});const b=document.createElement('button');b.type='button';b.textContent='Entfernen';b.onclick=()=>{draft.devices.splice(i,1);rows();};row.append(b);devices.append(row);}const b=document.createElement('button');b.type='button';b.className='button';b.textContent='Gerät hinzufügen';b.disabled=draft.devices.length>=100;b.onclick=()=>{draft.devices.push({room:model.rooms[0]?.id});rows();};devices.append(b);}rows();
  const consumerBox=document.createElement('div');consumerBox.className='binding-consumers';consumptionBox.append(consumerBox);
  const powerOptions=catalog.filter(q=>compatible({kind:'power'},q)),counterOptions=catalog.filter(q=>compatible({kind:'energy'},q));

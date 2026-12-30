@@ -84,8 +84,9 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
    const tabs=$('layout-workspaces');if(!tabs||typeof document.createElement!=='function')return;
    for(const b of tabs.querySelectorAll('[data-layout-workspace]')){const active=b.dataset.layoutWorkspace===arbeitsansicht;b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
    if($('layout-workspace-hint'))$('layout-workspace-hint').textContent=arbeitsansichten[arbeitsansicht].hinweis;
+   if($('kpis'))$('kpis').dataset.workspace=arbeitsansicht;
    if($('layout-inspector-heading'))$('layout-inspector-heading').textContent=arbeitsansichten[arbeitsansicht].titel+' · Eigenschaften';
-   for(const [id,allowed] of [['layout-palette-area',['grundriss','objekte']],['layout-templates-area',['grundriss']],['layout-thermal-settings',['thermo']],['layout-heat-results',['thermo']]])$(id)?.classList.toggle('layout-ausgeblendet',!allowed.includes(arbeitsansicht));
+   for(const [id,allowed] of [['layout-palette-area',['grundriss','objekte']],['layout-templates-area',['grundriss']],['layout-geometry-settings',['grundriss']],['layout-thermal-settings',['thermo']],['layout-heat-results',['thermo']],['live-details',['thermo']]])$(id)?.classList.toggle('layout-ausgeblendet',!allowed.includes(arbeitsansicht));
    eigenschaftenFiltern();
  }
  function arbeitsansichtSetzen(mode){

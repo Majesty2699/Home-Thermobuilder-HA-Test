@@ -1,6 +1,6 @@
 /* C20: shared read-only, whitelisted HA readings. No HA services or storage. */
 const LiveData=(()=>{
- const domains={temperature:['sensor','climate'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
+ const domains={temperature:['sensor','climate'],outsideTemperature:['sensor','climate','weather'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
  const validEntity=(id,k)=>typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
  const invalid=reason=>({status:'invalid',reason,value:null}),unbound=()=>({status:'unbound',reason:'Nicht verknüpft',value:null}),valid=(value,at)=>({status:'valid',reason:'Verfügbar',value,at});
  const numeric=x=>typeof x==='number'?x:typeof x==='string'&&x.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(x.trim())?Number(x):NaN;
@@ -10,13 +10,13 @@ const LiveData=(()=>{
    if(hass?.connected===false||hass?.connection?.connected===false)return invalid('HA-Verbindung unterbrochen');
    const s=hass?.states?.[id];if(!s)return invalid('Entität nicht vorhanden');
    if(['unavailable','unknown'].includes(s.state))return invalid(s.state==='unavailable'?'Offline / unavailable':'Zustand unbekannt');
-   const a=s.attributes??{},climate=id.startsWith('climate.'),raw=climate&&kind==='temperature'?a[attribute||'current_temperature']:s.state;
+   const a=s.attributes??{},climate=id.startsWith('climate.'),weather=kind==='outsideTemperature'&&id.startsWith('weather.'),temperatur=kind==='temperature'||kind==='outsideTemperature',raw=weather?a.temperature:climate&&temperatur?a[attribute||'current_temperature']:s.state;
    const stamp=Date.parse(s.last_updated||s.last_changed||'');const at=Number.isFinite(stamp)?stamp:undefined;
    if(kind==='contact'||kind==='running')return ['on','off'].includes(raw)?valid(raw==='on',at):invalid('Erwartet on/off');
    if(kind==='direction')return ['supply','exhaust'].includes(raw)?valid(raw,at):invalid('Erwartet supply/exhaust');
    let n=numeric(raw);if(!Number.isFinite(n))return invalid('Messwert fehlt oder ist keine Zahl');
-   const unit=a.unit_of_measurement||(climate?hass?.config?.unit_system?.temperature:null);
-   if(kind==='temperature'){
+   const unit=weather?a.temperature_unit:a.unit_of_measurement||(climate?hass?.config?.unit_system?.temperature:null);
+   if(temperatur){
      if(['°F','F'].includes(unit))n=(n-32)*5/9;else if(!['°C','C'].includes(unit))return invalid('Temperatureinheit fehlt oder ist unplausibel');
      if(n< -80||n>80)return invalid('Temperatur außerhalb −80…80 °C');
    }else if(unit!=='%'||n<0||n>100)return invalid('Luftfeuchte außerhalb 0…100 % oder falsche Einheit');
@@ -31,7 +31,7 @@ const LiveData=(()=>{
    const data={outside:null,temps:Object.create(null),thermostats:Object.create(null),targets:Object.create(null),humidity:Object.create(null),components:Object.create(null),status:{outside:null,rooms:Object.create(null)},sampleTimes:{temps:Object.create(null),thermostats:Object.create(null),targets:Object.create(null),humidity:Object.create(null)}};
    const erwartung=kontaktProfil?.expectationMode==='optional'?{expectationMode:'optional',expectedSensors:kontaktProfil.expectedSensors??[]}:{notIntended:kontaktProfil?.notIntended??[]};data.sensorErwartungen=erwartung;
    const optional=schluessel=>erwartung.expectationMode==='optional'?!erwartung.expectedSensors.includes(schluessel):erwartung.notIntended.includes(schluessel);
-   const out=read(hass,m?.outsideSensor,'temperature');data.outside=out.value;data.status.outside=out;
+   const out=read(hass,m?.outsideSensor,'outsideTemperature');data.outside=out.value;data.status.outside=out;
    for(const r of (Array.isArray(m?.rooms)?m.rooms.slice(0,200):[])){
      if(!keyOk(r?.id))continue;
      const readings={temps:read(hass,r.sensor,'temperature'),thermostats:read(hass,r.thermostat,'temperature'),targets:r.targetSensor?read(hass,r.targetSensor,'temperature','temperature'):r.thermostat?.startsWith?.('climate.')?read(hass,r.thermostat,'temperature','temperature'):unbound(),humidity:read(hass,r.humiditySensor,'humidity')};
@@ -53,11 +53,11 @@ const LiveData=(()=>{
  }
  function candidates(hass){
    if(hass?.user?.is_admin!==true)return [];
-   return Object.entries(hass.states||{}).filter(([id])=>Object.keys(domains).some(k=>validEntity(id,k))).slice(0,4000).map(([id,s])=>({id,name:String(s?.attributes?.friendly_name||id).slice(0,120),unit:String(s?.attributes?.unit_of_measurement||'').slice(0,10)}));
+   return Object.entries(hass.states||{}).filter(([id])=>Object.keys(domains).some(k=>validEntity(id,k))).slice(0,4000).map(([id,s])=>({id,name:String(s?.attributes?.friendly_name||id).slice(0,120),unit:String((id.startsWith('weather.')?s?.attributes?.temperature_unit:s?.attributes?.unit_of_measurement)||'').slice(0,10)}));
  }
  function assertMapping(model){
    const check=(v,k)=>{if(v!==undefined&&v!==''&&!validEntity(v,k))throw Error('Ungültige HA-Entität ('+k+').');};
-   check(model.outsideSensor,'temperature');
+   check(model.outsideSensor,'outsideTemperature');
    for(const r of model.rooms){check(r.sensor,'temperature');check(r.thermostat,'temperature');check(r.targetSensor,'temperature');check(r.humiditySensor,'humidity');}
  }
  function statusMarkup(s,label,esc){

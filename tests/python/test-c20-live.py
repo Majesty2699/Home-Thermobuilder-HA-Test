@@ -14,4 +14,11 @@ for key in ["sensor.bad","sensor.no","sensor.w","sensor.empty","sensor.missing",
 assert mod.measurement(h,"")["status"]=="unbound"
 assert mod.measurement(h,"sensor.room","humidity")["status"]=="invalid"
 assert set(status["room"])=={"temps","thermostats","targets","humidity"}
-print("PASS C20 Python measurement parity, missing/invalid units and values.")
+h.states['weather.home']=st('cloudy',temperature=46.4,temperature_unit='\u00b0F')
+assert mod.measurement(h,'weather.home')['status']=='invalid'
+assert abs(mod.gather(h,{**m,'outsideSensor':'weather.home'})[-1]['value']-8)<1e-8
+h.states['weather.home'].attributes.pop('temperature_unit')
+assert mod.gather(h,{**m,'outsideSensor':'weather.home'})[-1]['value'] is None
+h.states['weather.home'].attributes['temperature_unit']='\u00b0F';h.states['weather.home'].state='unknown'
+assert mod.gather(h,{**m,'outsideSensor':'weather.home'})[-1]['value'] is None
+print("PASS C20 Python measurement parity, missing/invalid units and values, explicit weather attributes.")

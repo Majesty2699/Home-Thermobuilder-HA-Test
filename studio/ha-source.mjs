@@ -24,7 +24,7 @@ function mapping(m,x) {
  const ids=new Set();
  const pick=(v,d)=>{if(!entity(v,d))return null;if(!ids.has(v)&&ids.size>=MAX_ENTITIES)throw new RangeError('Too many HA entities');ids.add(v);return v;};
  const roomList=[...arr(m?.rooms,200),...arr(m?.thermalZones,200).filter(r=>r?.mode==='sensor')].filter(r=>roomKey(r?.id));
- const outside=pick(m?.outsideSensor,temperatureDomains);
+ const outside=pick(m?.outsideSensor,[...temperatureDomains,'weather']);
  const rooms=roomList.map(r=>({id:r.id,name:safeText(r.name,r.id),sensor:pick(r.sensor,temperatureDomains),thermostat:pick(r.thermostat,temperatureDomains),target:pick(r.targetSensor||((r.thermostat||'').startsWith?.('climate.')?r.thermostat:null),temperatureDomains),humidity:pick(r.humiditySensor,['sensor']),co2:pick(own(x?.co2,r.id),['sensor'])}));
  const polaritaeten=gueltigeKontaktPolaritaeten(m,x),invertiert=(key,entitaet)=>polaritaeten[key]?.entitaet===entitaet&&polaritaeten[key]?.invertiert===true;
  const components=arr(m?.components,800).filter(c=>roomKey(c?.id)&&['window','balcony','door','ventilation'].includes(c.type)).map(c=>c.type==='ventilation'?{id:c.id,type:c.type,room:roomKey(c.room)?c.room:null,label:safeText(c.name,null),run:pick(c.ventStatus,['fan','switch','binary_sensor']),dir:pick(c.ventDirectionSensor,['sensor']),dirMapped:!!c.ventDirectionSensor,defaultDir:['supply','exhaust'].includes(c.ventDirection)?c.ventDirection:null,temp:pick(c.ventTempSensor,temperatureDomains)}:{id:c.id,type:c.type,room:roomKey(c.room)?c.room:null,label:safeText(c.name,null),contact:pick(c.contactSensor,['binary_sensor']),invertiert:invertiert('component|'+c.id+'|contactSensor',c.contactSensor),leaves:configuredLeafContacts(c).map(l=>({id:l.id,entity:pick(l.entity,['binary_sensor']),invertiert:invertiert('component|'+c.id+'|leaf:'+l.id,l.entity)}))});
@@ -86,7 +86,7 @@ function recordedEvents(lists,map,start,end){
  for(const marker of map.markers)if(marker.device)add(marker.device,marker.kind,marker.label,marker.room,null,marker.invertiert,{kind:'marker',id:marker.id});
  for(const d of map.devices)add(d.id,d.kind,d.label,d.room,null,d.invertiert);
  for(const r of map.rooms){add(r.thermostat,r.thermostat?.startsWith('climate.')?'climate':'sensor','Thermostat',r.id);add(r.sensor,'sensor','Raumtemperatursensor',r.id);add(r.target,'sensor','Sollwertsensor',r.id);add(r.humidity,'sensor','Feuchtesensor',r.id);add(r.co2,'sensor','CO₂-Sensor',r.id);}
- add(map.outside,'sensor','Außentemperatursensor');add(map.weather,'weather','Wetter');add(map.sun,'sun','Sonne');
+ add(map.outside,map.outside?.startsWith('weather.')?'weather':'sensor','Außentemperaturquelle');add(map.weather,'weather','Wetter');add(map.sun,'sun','Sonne');
  const out=[];let serial=0,omittedThrough=null;
  const cap=()=>{out.sort((a,b)=>a.at-b.at);const discarded=out.splice(0,Math.max(0,out.length-3000));if(discarded.length)omittedThrough=Math.max(omittedThrough??0,discarded.at(-1).at);};
  for(const [entity,descriptors] of watch)for(const d of descriptors){
@@ -132,7 +132,8 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  const temperature=(id,attr='current_temperature',slot)=>{const s=r(id);const quelle=slot&&own(map.quellen,slot);if(quelle)return messquellenwert(s,quelle,id,'temperatur');if(!available(s))return null;const a=s.attributes,isClimate=id.startsWith('climate.');return tempC(isClimate?own(a,attr):s.state,isClimate?(own(a,'temperature_unit')??own(a,'unit_of_measurement')??defaultTemperatureUnit):own(a,'unit_of_measurement'));};
  const tempC=(raw,unit)=>normalisiereMesswert('temperatur',raw,unit);
  const measure=(id,rolle,slot)=>{const quelle=slot&&own(map.quellen,slot);return quelle?messquellenwert(r(id),quelle,id,rolle):numerischerEntitaetswert(r(id),rolle);};
- const live={outside:temperature(map.outside),temps:{},thermostats:{},targets:{},humidity:{},components:{},status:{rooms:{}}}, co2={};
+ const aussenWetter=map.outside?.startsWith('weather.')?r(map.outside):null;const aussenTemperatur=map.outside?.startsWith('weather.')?(available(aussenWetter)?tempC(own(aussenWetter.attributes,'temperature'),own(aussenWetter.attributes,'temperature_unit')):null):temperature(map.outside);
+ const live={outside:aussenTemperatur,temps:{},thermostats:{},targets:{},humidity:{},components:{},status:{rooms:{}}}, co2={};
  for(const room of map.rooms){live.temps[room.id]=temperature(room.sensor,'current_temperature','room|'+room.id+'|sensor');live.thermostats[room.id]=temperature(room.thermostat,'current_temperature','room|'+room.id+'|thermostat');live.targets[room.id]=temperature(room.target,'temperature','room|'+room.id+'|targetSensor');live.humidity[room.id]=measure(room.humidity,'feuchte','room|'+room.id+'|humiditySensor');co2[room.id]=measure(room.co2,'co2','profile|'+room.id+'|co2');if(!room.co2)delete co2[room.id];live.status.rooms[room.id]=Object.fromEntries([['temps',room.sensor],['thermostats',room.thermostat],['targets',room.target],['humidity',room.humidity]].map(([k,id])=>[k,{status:!id?'unbound':live[k][room.id]===null?'invalid':'valid'}]));}
  const binary=(id,invertiert=false)=>kontaktOffen(r(id),invertiert);
  const status=(id,v)=>!id?'unbound':v===null?'invalid':'valid';
