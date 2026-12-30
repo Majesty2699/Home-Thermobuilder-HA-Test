@@ -97,3 +97,12 @@ test('free room/object roles are visible in device inventory, metadata labels an
 });
 
 test('invalid units are not an offline device indication',()=>{const lesen={gebunden:true,live:true,lesung:{status:'invalid',pruefgrund:'daten',reason:'Einheit prüfen'}};const meldung=klassifiziereMeldung(lesen);assert.equal(meldung.art,'warning');assert.equal(meldung.farbe,'#ffd16a');assert.match(meldung.titel,/Einheit prüfen/);assert.equal(klassifiziereMeldung({...lesen,lesung:{status:'invalid',pruefgrund:'verbindung'}}).art,'offline');assert.equal(klassifiziereMeldung({...lesen,diagnosen:[{art:'offline',text:'Verbindung unterbrochen'}]}).art,'offline');});
+
+import {verfuegbareMessansichten} from '../studio/room-bindings.mjs';
+test('available live views depend on configured roles, scopes and not on offline values or stale history',()=>{
+ const modell={rooms:[{id:'a',sensor:'sensor.a'},{id:'b'}],components:[{id:'win',room:'b',type:'window'},{id:'rad',room:'a',type:'radiator',qn:1000,n:1.3}]};
+ const leer=verfuegbareMessansichten(modell,{});assert(leer.has('temperature'));assert(leer.has('heat'));assert(!leer.has('co2'));assert(!leer.has('openings'));assert(!leer.has('heatingEnergy'));
+ const profil={co2:{b:'sensor.co2'},radiators:{rad:{supply:'sensor.supply'}},expectedSensors:['component|win|contactSensor'],expectationMode:'optional'};
+ assert(verfuegbareMessansichten(modell,profil,'b').has('co2'));assert(!verfuegbareMessansichten(modell,profil,'a').has('co2'));assert(verfuegbareMessansichten(modell,profil,'b').has('sensors'));assert(!verfuegbareMessansichten(modell,profil,'b').has('openings'));assert(!verfuegbareMessansichten(modell,profil).has('heatingEnergy'));
+ profil.radiators.rad.return='sensor.return';assert(verfuegbareMessansichten(modell,profil,'a').has('heatingEnergy'));modell.components[0].contactSensor='binary_sensor.contact';assert(verfuegbareMessansichten(modell,profil,'b').has('openings'));delete profil.co2.b;assert(!verfuegbareMessansichten(modell,profil).has('co2'));
+});

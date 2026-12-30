@@ -198,3 +198,34 @@ export function applyProfileRoomBinding(model,bindings,patch){
  else {if(!model.components.some(c=>c.id===patch.object&&c.type==='radiator')||!Object.hasOwn(radiatorBindingFields,patch.field))throw Error('Ungültige Heizkörperzuordnung.');next.radiators??={};const row=validateRadiatorBinding({...own(next.radiators,patch.object),[patch.field]:patch.entity});if(Object.keys(row).length)next.radiators[patch.object]=row;else delete next.radiators[patch.object];}
  return next;
 }
+
+
+// Configuration capability, never inferred from successful/failed live readings.
+// The synthetic demonstration has its own declared simulated roles.
+export function verfuegbareMessansichten(model,bindings={},roomId=null,{demo=false}={}){
+ const ansichten=new Set(['none','heat']),rooms=(model?.rooms??[]).filter(r=>!roomId||r.id===roomId),ids=new Set(rooms.map(r=>r.id));
+ const comps=(model?.components??[]).filter(c=>ids.has(c.room)),mapped=k=>validId(k);
+ if(demo)return new Set(['none','heat','temperature','target','thermostat','humidity','co2','activity','energy','lighting','openings','ventilation','sensors','objects','outside','weather','sun','housePower','solarPower','gridPower']);
+ for(const r of rooms){
+  if(mapped(r.sensor))ansichten.add('temperature');
+  if(mapped(r.thermostat))ansichten.add('thermostat');
+  if(mapped(r.targetSensor)||String(r.thermostat??'').startsWith('climate.'))ansichten.add('target');
+  if(mapped(r.humiditySensor))ansichten.add('humidity');
+  if(mapped(bindings.co2?.[r.id]))ansichten.add('co2');
+  if(String(r.thermostat??'').startsWith('climate.'))ansichten.add('activity');
+  if(roomSlots(model,bindings,r.id).some(slot=>mapped(slot.current)||(!slot.notIntended&&(bindings.expectedSensors??[]).includes(slotKey(slot)))))ansichten.add('sensors');
+ }
+ for(const c of comps){
+  if(['window','balcony','door'].includes(c.type)&&(mapped(c.contactSensor)||(c.panes??[]).some(p=>mapped(p.leaf?.contactSensor))))ansichten.add('openings');
+  if(c.type==='ventilation'&&mapped(c.ventStatus))ansichten.add('ventilation');
+  if(c.type==='radiator'){const b=bindings.radiators?.[c.id]??{},r=rooms.find(r=>r.id===c.room);if(mapped(b.climate))ansichten.add('activity');if(mapped(b.supply)&&mapped(b.return)&&(mapped(b.flowRate)||mapped(r?.sensor)&&c.radiatorNominalConfirmed!==false&&c.qn>0&&c.n>=.1&&c.n<=5))ansichten.add('heatingEnergy');}
+ }
+ for(const d of [...(bindings.devices??[]),...(bindings.markers??[])].filter(d=>ids.has(d.room)&&mapped(d.entity))){
+  if(d.kind==='light')ansichten.add('lighting');if(['window','door','contact','cover'].includes(d.kind))ansichten.add('openings');if(d.kind==='fan')ansichten.add('ventilation');if(['light','cover','fan','switch','climate','window','door','contact'].includes(d.kind))ansichten.add('activity');ansichten.add('sensors');
+ }
+ if((bindings.markers??[]).some(m=>ids.has(m.room)))ansichten.add('objects');
+ if((bindings.consumers??[]).some(d=>ids.has(d.room)&&(mapped(d.power)||mapped(d.counter))))ansichten.add('energy');
+ if(!roomId){if(mapped(model?.outsideSensor))ansichten.add('outside');if(mapped(bindings.weather))ansichten.add('weather');if(mapped(bindings.sun))ansichten.add('sun');for(const [field,key] of [['house','housePower'],['solar','solarPower'],['grid','gridPower']])if(mapped(bindings.energy?.[field+'Power'])||mapped(bindings.energy?.[field+'W'])||mapped(bindings.energy?.[field]))ansichten.add(key);if(Object.values(bindings.energy??{}).some(mapped)||Object.values(bindings.energyCounters??{}).some(mapped))ansichten.add('energy');}
+ if(['lighting','openings','ventilation'].some(k=>ansichten.has(k)))ansichten.add('activity');
+ return ansichten;
+}

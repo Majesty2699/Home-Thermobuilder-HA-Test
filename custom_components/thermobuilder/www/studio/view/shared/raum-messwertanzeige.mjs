@@ -23,7 +23,7 @@ const componentState=(c,snapshot,key)=>{
 const openingStates=(c,snapshot)=>{
  const leaves=(c.panes??[]).filter(p=>p.leaf);
  if(!leaves.length)return [componentState(c,snapshot,'contactSensor')];
- return leaves.map(p=>{const state=leafState(p,snapshot.live?.components?.[c.id]?.leaves);return {status:state.status==='unknown'?'invalid':state.status,value:state.open};});
+ return leaves.filter(p=>p.leaf.contactSensor).map(p=>{const state=leafState(p,snapshot.live?.components?.[c.id]?.leaves);return {status:state.status==='unknown'?'invalid':state.status,value:state.open};});
 };
 const additional=(snapshot,id,kinds,exclude=new Set())=>(snapshot.devices??[]).filter(d=>d.room===id&&kinds.includes(d.kind)&&!exclude.has(d.id));
 function lightMetric(snapshot,id){
@@ -33,7 +33,7 @@ function lightMetric(snapshot,id){
 }
 function openingMetric(snapshot,id,model){
  const comps=(model.components??[]).filter(c=>c.room===id&&['window','door','balcony'].includes(c.type)),exclude=new Set(comps.flatMap(c=>[c.id,c.contactSensor,...(c.panes??[]).map(p=>p.leaf?.contactSensor)]).filter(Boolean));
- const contacts=[...comps.flatMap(c=>openingStates(c,snapshot)),...additional(snapshot,id,['window','door','contact'],exclude).map(d=>validState(d.state,['on','off'])?{status:'valid',value:d.state==='on'}:{status:'invalid'})];
+ const contacts=[...comps.filter(c=>c.contactSensor||(c.panes??[]).some(p=>p.leaf?.contactSensor)).flatMap(c=>openingStates(c,snapshot)),...additional(snapshot,id,['window','door','contact'],exclude).map(d=>validState(d.state,['on','off'])?{status:'valid',value:d.state==='on'}:{status:'invalid'})];
  const covers=additional(snapshot,id,['cover']).map(d=>validState(d.state,['open','closed','opening','closing','stopped'])?{status:'valid',value:d.state,position:finite(d.position)&&d.position>=0&&d.position<=100?d.position:null}:{status:'invalid'});
  const all=[...contacts,...covers],counts=countStatus(all.map(d=>d.status));if(!all.length)return fallbackMetric(false,false,'Nicht verknüpft');if(!counts.valid)return fallbackMetric(counts.invalid,counts.invalid,counts.invalid?'Öffnungszustand unbekannt':'Nicht verknüpft');
  const open=contacts.filter(d=>d.status==='valid'&&d.value).length,coverOpen=covers.filter(d=>d.status==='valid'&&(finite(d.position)?d.position>0:d.value==='open')).length,moving=covers.filter(d=>['opening','closing'].includes(d.value)).length,unknownPosition=covers.filter(d=>d.status==='valid'&&!finite(d.position)&&d.value==='stopped').length,positions=covers.map(d=>d.position).filter(finite);
@@ -42,7 +42,7 @@ function openingMetric(snapshot,id,model){
 }
 function ventilationMetric(snapshot,id,model){
  const comps=(model.components??[]).filter(c=>c.room===id&&c.type==='ventilation'),exclude=new Set(comps.flatMap(c=>[c.id,c.ventStatus]).filter(Boolean));
- const rows=[...comps.map(c=>componentState(c,snapshot,'ventStatus')),...additional(snapshot,id,['fan'],exclude).map(d=>validState(d.state,['on','off'])?{status:'valid',value:d.state==='on'}:{status:'invalid'})],counts=countStatus(rows.map(d=>d.status)),run=rows.filter(d=>d.status==='valid'&&d.value),supply=run.filter(d=>d.direction==='supply').length,exhaust=run.filter(d=>d.direction==='exhaust').length;
+ const rows=[...comps.filter(c=>c.ventStatus).map(c=>componentState(c,snapshot,'ventStatus')),...additional(snapshot,id,['fan'],exclude).map(d=>validState(d.state,['on','off'])?{status:'valid',value:d.state==='on'}:{status:'invalid'})],counts=countStatus(rows.map(d=>d.status)),run=rows.filter(d=>d.status==='valid'&&d.value),supply=run.filter(d=>d.direction==='supply').length,exhaust=run.filter(d=>d.direction==='exhaust').length;
  if(!counts.valid)return fallbackMetric(counts.invalid,counts.invalid,counts.invalid?'Lüftungszustand unbekannt':'Nicht verknüpft');
  return {status:counts.invalid?'invalid':counts.unbound?'unbound':'valid',value:run.length,text:run.length+'/'+counts.valid+' Lüfter aktiv'+(supply||exhaust?' · '+supply+' Zuluft / '+exhaust+' Abluft':'')+(run.length>supply+exhaust?' · '+(run.length-supply-exhaust)+' Richtung unbekannt':'')+(counts.invalid?' · '+counts.invalid+' unbekannt':'')+(counts.unbound?' · '+counts.unbound+' ohne Sensor':''),color:counts.invalid?colors.invalid:counts.unbound?colors.unbound:run.length?tones.active:tones.idle};
 }

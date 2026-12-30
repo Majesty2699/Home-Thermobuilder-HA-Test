@@ -107,3 +107,13 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<.00001,a+' != '+b);const room=(id,x,y
  const opening=model([polygon()]);opening.components=[{id:'fixture-window',room:'fixture-poly',wall:'p1',type:'window',offset:1,width:1,height:1,sill:1,u:1.2}];const beforeOpening=JSON.stringify(opening);assert.throws(()=>C.carveZone(opening,z),/Bauteil/);assert.equal(JSON.stringify(opening),beforeOpening);
  console.log('PASS orthogonal polygon shaft boundary notch, preserving existing window and material, rejection of hole, disjoint, sliver, locked, diagonal, shared wall and opening.');
 }
+
+{
+ const a=room('delete',0,0,4,3);delete a.rects;a.points=[[0,0],[4,0],[4,2],[3.8,2.1],[4,3],[0,3]];const m=model([a]);m.version=3;const w=C.geometry(a).walls.find(w=>w.vertex===2),adj=C.geometry(a).walls.find(w=>w.vertex===3);a.walls[w.id]={u:1.9,boundary:'outside',neighborT:20,thickness:.15};a.walls[adj.id]={u:1.2,boundary:'outside',neighborT:20,thickness:.2};
+ const before=JSON.stringify(m),target=w.a[0]<w.b[0]?'start':'end',p=C.wandsegmentEntfernenVorschau(m,a.id,w.id,target);
+ assert(p.ok,p.reason);assert.equal(p.candidate.rooms[0].points.length,5);assert(C.validPoints(p.candidate.rooms[0].points));assert.equal(JSON.stringify(m),before);assert.equal(p.candidate.rooms[0].walls[p.wallId].u,1.2);assert.equal(p.candidate.rooms[0].walls[p.wallId].thickness,.2);assert.equal(p.candidate.rooms[0].confirmed,false);
+ const blocked=JSON.parse(before);blocked.rooms[0].review={geometry:true,thermal:false};blocked.version=10;assert(!C.wandsegmentEntfernenVorschau(blocked,a.id,w.id,target).ok);
+ const component={id:'blocked-window',room:a.id,wall:w.id,type:'window',width:.1,height:.5,sill:1,offset:0,u:1.2,confirmed:true};m.components.push(component);assert.match(C.wandsegmentEntfernenVorschau(m,a.id,w.id,target).reason,/Bauteile/);
+ const plain=room('rectangle',0,0,4,3),rect=model([plain]),r=C.wandsegmentEntfernenVorschau(rect,plain.id,'n0','start');assert(r.ok,r.reason);assert.equal(r.candidate.rooms[0].points.length,3);assert.equal(r.candidate.version,3);
+ console.log('PASS direct segment removal: explicit endpoint, valid closed room, surviving material, blocked attached object and lock, rectangle migration, preview non-mutating.');
+}
