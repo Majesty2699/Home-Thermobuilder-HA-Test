@@ -305,10 +305,10 @@ function removeWallGroup(model,id){
   const diagnosen=options.live.geraeteDiagnosen?.[bound]??[],offline=diagnosen.find(meldung=>meldung.art==='offline'),warnung=diagnosen.find(meldung=>meldung.art==='warning');if(offline)return {status:'invalid',reason:offline.text,label:'Gerät offline',color:'#c84141',deviceAlert:'offline'};const valid=v?.status==='valid'&&(visualVent(c)?typeof v.running==='boolean':typeof v.open==='boolean');
   if(!valid)return {status:'invalid',reason:v?.reason||'Zustand nicht verfügbar oder ungültig',label:'Unbekannt / offline',color:'#c84141',deviceAlert:'offline'};
   if(!visualVent(c))return {status:'valid',open:v.open,label:v.open?(indivisibleContact(c)?'Offen (Flügel/Öffnungsart unbekannt)':'Offen (schematisch)'):'Geschlossen',reason:warnung?.text||v.reason||'Gültiger Kontaktsensor',color:warnung?'#ffd16a':'#307b62',...(warnung?{deviceAlert:'warning'}:{})};
-  const direction=['supply','exhaust'].includes(v.direction)?v.direction:null,temperature=Number.isFinite(v.temperature)&&v.temperature>=-50&&v.temperature<=80?v.temperature:null;
-  return {status:'valid',running:v.running,direction,temperature,label:v.running?'Läuft · '+(direction==='supply'?'Zuluft':direction==='exhaust'?'Abluft':'Richtung unbekannt')+(temperature!==null&&direction?' · '+fmt(temperature,1)+' °C':''):'Aus',reason:v.reason||'Gültiger Betriebszustand',color:'#307b62'};
+  const direction=v.directionStatus!=='invalid'&&['supply','exhaust'].includes(v.direction)?v.direction:null,temperature=v.tempStatus!=='invalid'&&Number.isFinite(v.temperature)&&v.temperature>=-50&&v.temperature<=80?v.temperature:null;
+  return {status:'valid',running:v.running,direction,temperature,label:v.running?'Läuft · '+(direction==='supply'?'Zuluft':direction==='exhaust'?'Abluft':'Richtung unbekannt')+(temperature!==null?' · '+fmt(temperature,1)+' °C':v.tempStatus==='invalid'?' · Temperatur unbekannt':''):'Aus',reason:warnung?.text||v.reason||'Gültiger Betriebszustand',color:warnung?'#ffd16a':'#307b62',...(warnung?{deviceAlert:'warning'}:{})};
  }
- function airColor(t){if(!Number.isFinite(t))return '#578caa';const n=clamp((t+10)/50,0,1);return 'rgb('+Math.round(45+200*n)+','+Math.round(140-65*n)+','+Math.round(220-170*n)+')';}
+ function airColor(temperatur){if(!Number.isFinite(temperatur))return '#8496a3';const anteil=clamp((temperatur+10)/50,0,1);return '#'+[45+200*anteil,140-65*anteil,220-170*anteil].map(kanal=>Math.round(kanal).toString(16).padStart(2,'0')).join('');}
  function leafPose(c,w,a,b,open){
   if(!open)return [a,b];
   const reverse=cross(tangent(w),normal(w))>0,hingeAtA=((c.hinge??'left')==='left')!==reverse,p=hingeAtA?a:b,q=hingeAtA?b:a,n=normal(w),angle=Math.PI*.3,sign=c.openDirection==='outward'?1:-1;
@@ -1826,10 +1826,10 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
   const disk=(rad,angle=0)=>Array.from({length:24},(_,i)=>point(Math.cos(i*Math.PI/12+angle)*rad,Math.sin(i*Math.PI/12+angle)*rad));add(disk(radius),'#e1edf0',st?.color??'#326777',attr,.2,1,{label:desc});
   for(let k=0;k<3;k++){
    const blade=a=>{const ang=a+k*2*Math.PI/3,rot=(x,y)=>point(x*Math.cos(ang)-y*Math.sin(ang),x*Math.sin(ang)+y*Math.cos(ang),.015);return [rot(0,0),rot(radius*.74,-radius*.12),rot(radius*.8,radius*.25),rot(radius*.35,radius*.30)];};
-   const frames=run?Array.from({length:13},(_,i)=>blade(i*Math.PI/6)):null;add(blade(0),'#326777','#326777',attr+' data-vent-running="'+!!run+'"',.23,1,{label:desc,frames,loop:true});
+   const frames=run&&!options.reducedMotion?Array.from({length:13},(_,i)=>blade(i*Math.PI/6)):null;add(blade(0),'#326777','#326777',attr+' data-vent-running="'+!!run+'"',.23,1,{label:desc,frames,loop:true});
   }
   add(disk(radius*.14),'#174552','#174552',attr,.24,1,{label:desc});
-  if(run&&st.direction){const out=st.direction==='exhaust',near=.025,far=Math.max(radius*2,.4),to=exterior?(out?far:near):(out?near:far),from=to===far?near:far,back=to+(from-to)*.25,color=airColor(st.temperature),arrow=[point(0,0,to),point(radius*.60,0,back),point(radius*.18,0,back),point(radius*.18,0,from),point(-radius*.18,0,from),point(-radius*.18,0,back),point(-radius*.60,0,back)];add(arrow,color,color,attr+' data-airflow="'+st.direction+'" pointer-events="none"',.25,.84,{label:desc,pulse:true});}
+  if(run&&st.direction){const out=st.direction==='exhaust',near=.025,far=Math.max(radius*2,.4),to=exterior?(out?far:near):(out?near:far),from=to===far?near:far,back=to+(from-to)*.25,color=airColor(st.temperature),arrow=[point(0,0,to),point(radius*.60,0,back),point(radius*.18,0,back),point(radius*.18,0,from),point(-radius*.18,0,from),point(-radius*.18,0,back),point(-radius*.60,0,back)];add(arrow,color,color,attr+' data-airflow="'+st.direction+'" pointer-events="none"',.25,.84,{label:desc,pulse:!options.reducedMotion});}
   if(st&&!options.compactLabels&&(!exterior||focus?.wall)){const p=project(point(0,radius+.12));spatialLabels.push({p,html:'<text x="'+p[0]+'" y="'+p[1]+'" text-anchor="middle" font-size="9" font-weight="bold" fill="'+st.color+'" paint-order="stroke" stroke="white" stroke-width="2" pointer-events="none" '+stateAttrs(st)+'><title>'+esc(desc)+'</title>'+esc(st.label)+'</text>'});}
   continue;
  }

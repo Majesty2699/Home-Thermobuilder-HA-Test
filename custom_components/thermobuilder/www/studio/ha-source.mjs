@@ -118,9 +118,9 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  for(const c of map.components){
    if(c.type!=='ventilation'){const v=binary(c.contact,c.invertiert);const leaves=Object.fromEntries((c.leaves??[]).map(l=>{const open=binary(l.entity,l.invertiert);return [l.id,{status:status(l.entity,open),open}];}));live.components[c.id]={status:status(c.contact,v),open:v,...(Object.keys(leaves).length?{leaves}:{})};continue;}
    const running=binary(c.run),ds=r(c.dir),direction=c.dirMapped?(available(ds)&&['supply','exhaust'].includes(ds.state)?ds.state:null):c.defaultDir;
-   const temperatureValue=temperature(c.temp,'current_temperature','component|'+c.id+'|ventTempSensor'),tempStatus=status(c.temp,temperatureValue);
-   const st=status(c.run,running)!=='valid'?status(c.run,running):(c.dirMapped&&!direction)||tempStatus==='invalid'?'invalid':'valid';
-   live.components[c.id]={status:st,running:st==='valid'?running:null,direction,temperature:temperatureValue,tempStatus};
+   const temperatureValue=valid(temperature(c.temp,'current_temperature','component|'+c.id+'|ventTempSensor'),-50,80),tempStatus=status(c.temp,temperatureValue),directionStatus=c.dirMapped?status(c.dir,direction):direction?'valid':'unbound';
+   const st=status(c.run,running);
+   live.components[c.id]={status:st,running:st==='valid'?running:null,direction,directionStatus,temperature:temperatureValue,tempStatus};
  }
  const energy={};
  for(const k of energyKeys){energy[k]=numerischerEntitaetswert(r(map.energy[k]),k==='priceEurKWh'?'strompreis':'leistung',['solarW','houseW'].includes(k)?{min:0}:{});}

@@ -16,7 +16,7 @@ const countStatus=a=>({valid:a.filter(x=>x==='valid').length,invalid:a.filter(x=
 const validState=(v,states)=>states.includes(v);
 const componentState=(c,snapshot,key)=>{
  const v=snapshot.live?.components?.[c.id],bound=Boolean(c[key]);
- if(v?.status==='valid'&&typeof (c.type==='ventilation'?v.running:v.open)==='boolean')return {status:'valid',value:c.type==='ventilation'?v.running:v.open,direction:v.direction};
+ if(v?.status==='valid'&&typeof (c.type==='ventilation'?v.running:v.open)==='boolean')return {status:'valid',value:c.type==='ventilation'?v.running:v.open,direction:v.directionStatus==='invalid'?null:v.direction};
  if(v?.status==='unbound'||(!bound&&!v))return {status:'unbound'};
  return {status:'invalid'};
 };
@@ -44,7 +44,7 @@ function ventilationMetric(snapshot,id,model){
  const comps=(model.components??[]).filter(c=>c.room===id&&c.type==='ventilation'),exclude=new Set(comps.flatMap(c=>[c.id,c.ventStatus]).filter(Boolean));
  const rows=[...comps.map(c=>componentState(c,snapshot,'ventStatus')),...additional(snapshot,id,['fan'],exclude).map(d=>validState(d.state,['on','off'])?{status:'valid',value:d.state==='on'}:{status:'invalid'})],counts=countStatus(rows.map(d=>d.status)),run=rows.filter(d=>d.status==='valid'&&d.value),supply=run.filter(d=>d.direction==='supply').length,exhaust=run.filter(d=>d.direction==='exhaust').length;
  if(!counts.valid)return fallbackMetric(counts.invalid,counts.invalid,counts.invalid?'Lüftungszustand unbekannt':'Nicht verknüpft');
- return {status:counts.invalid?'invalid':counts.unbound?'unbound':'valid',value:run.length,text:run.length+'/'+counts.valid+' Lüfter aktiv'+(supply||exhaust?' · '+supply+' Zuluft / '+exhaust+' Abluft':'')+(counts.invalid?' · '+counts.invalid+' unbekannt':'')+(counts.unbound?' · '+counts.unbound+' ohne Sensor':''),color:counts.invalid?colors.invalid:counts.unbound?colors.unbound:run.length?tones.active:tones.idle};
+ return {status:counts.invalid?'invalid':counts.unbound?'unbound':'valid',value:run.length,text:run.length+'/'+counts.valid+' Lüfter aktiv'+(supply||exhaust?' · '+supply+' Zuluft / '+exhaust+' Abluft':'')+(run.length>supply+exhaust?' · '+(run.length-supply-exhaust)+' Richtung unbekannt':'')+(counts.invalid?' · '+counts.invalid+' unbekannt':'')+(counts.unbound?' · '+counts.unbound+' ohne Sensor':''),color:counts.invalid?colors.invalid:counts.unbound?colors.unbound:run.length?tones.active:tones.idle};
 }
 function energyMetric(snapshot,id){
  const rows=(snapshot.energyConsumers??[]).filter(d=>d.room===id),mapped=rows.filter(d=>d.powerEntity),known=mapped.filter(d=>finite(d.powerW)&&d.powerW>=0),invalid=mapped.length-known.length,counters=rows.filter(d=>d.counter&&finite(d.counter.value)).length,counterOnly=rows.filter(d=>!d.powerEntity&&d.counter).length,invalidCounters=rows.filter(d=>d.counter&&!finite(d.counter.value)).length;
