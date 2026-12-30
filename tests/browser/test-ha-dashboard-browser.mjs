@@ -58,9 +58,16 @@ try{
  let reconnected=false;for(let i=0;i<60;i++){if(await run('!!card._renderer&&card.shadowRoot.querySelector("#webgl").dataset.renderer==="webgl"')){reconnected=true;break;}await pause(75);}assert.ok(reconnected,'same card instance recovers automatically after HA detaches/re-attaches unchanged model');
  assert.ok((await webView()).renderedSurfaces>20);assert.equal(await run('typeof card._outdoorSurfaces'), 'function');assert.equal((await webView()).style,'neon');
  if(process.env.THERMO_CARD_PREVIEW==='1'){await run('card.shadowRoot.querySelector("#fit").click();true');await pause(400);const screenshot=await send('Page.captureScreenshot',{format:'png'});const preview=path.join(os.tmpdir(),'thermobuilder-native-dashboard-'+process.pid+'.png');await fs.writeFile(preview,Buffer.from(screenshot.data,'base64'));console.log('Neutral preview: '+preview);}
+ // Real native WebGL geometry: a legacy window keeps all four stationary jamb bands on its facade.
+ await run(`(()=>{const original=card._renderer.setSurfaces;card._renderer.setSurfaces=(surfaces,...args)=>{window.nativeSurfaces=surfaces;return original(surfaces,...args);};if(card._cut)card.shadowRoot.querySelector('#side').click();hass.states['binary_sensor.demo_window']={state:'off',attributes:{}};card.hass={...hass};card._renderScene(false);return true;})()`);
+ const nativeJambs=()=>run(`(window.nativeSurfaces??[]).filter(s=>s.attrs.includes('data-comp="demo-window"')&&s.attrs.includes('data-stationary-jamb')).map(s=>s.points)`);
+ const nativeJambsClosed=await nativeJambs();assert.equal(nativeJambsClosed.length,4);
+ await run(`hass.states['binary_sensor.demo_window']={state:'on',attributes:{}};card.hass={...hass};card._renderScene(false);true`);assert.deepEqual(await nativeJambs(),nativeJambsClosed);assert.ok(await run(`nativeSurfaces.some(s=>s.attrs.includes('data-comp="demo-window"')&&s.attrs.includes('data-part="glass"')&&s.attrs.includes('data-contact-leaf="open"'))`));
+ console.log('PASS native WebGL contact opens glass only with fixed jamb unchanged.');
  // Explicit fallback after a renderer context failure; same model and event state remain usable.
  const losing=await run('(()=>{const gl=card._renderer.canvas.getContext("webgl2"),ext=gl?.getExtension("WEBGL_lose_context");if(!ext)return false;ext.loseContext();return true})()');assert.ok(losing,'real WebGL context loss supported');
  let fallback=false;for(let i=0;i<30;i++){if(await run('!card._renderer&&!card.shadowRoot.querySelector("#draw").hasAttribute("hidden")&&!!card.shadowRoot.querySelector("#draw polygon")')){fallback=true;break;}await pause(30);}assert.ok(fallback,'fallback visible after real WebGL context loss without F5');
+ assert.equal(await run(`card.shadowRoot.querySelectorAll('#draw polygon[data-comp="demo-window"][data-stationary-jamb]').length`),4);assert.ok(await run(`!!card.shadowRoot.querySelector('#draw polygon[data-comp="demo-window"][data-part="glass"][data-contact-leaf="open"]')`));
  await pause(1800);assert.ok(await run('!!card._renderer||(!card.shadowRoot.querySelector("#draw").hasAttribute("hidden")&&!!card.shadowRoot.querySelector("#draw polygon"))'),'recovery leaves model visible');
 
 

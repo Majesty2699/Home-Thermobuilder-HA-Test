@@ -39,6 +39,21 @@ Priorisierung: zuerst reproduzierbare Bedienungs- und Live-Datenfehler, dann uni
 9. [x] Maßketten und angrenzende Wandkonturen: sichere Vorschau betroffener Wände, Kontaktflächen und Bauteile bei Maßkorrektur, zuerst Konflikte und bestätigte Räume anzeigen; keine stillen Änderungen fremder Raummaße.
 10. [x] Architektur: einen konkreten bestehenden Geometrie- und Anzeige-/Statuspfad in verständliche deutsche Fach-/Model/Service/View-Module zerlegen, bestehende Modulabhängigkeiten/Tests und Entwicklerleitfaden aktualisieren, öffentliche Adapter und Projektformate unverändert lassen.
 
+## Nächstes Entwicklerpaket 1.1.57 – vor der Beta
+
+1. [x] Fester Blendrahmen/Fassadenprofile bleiben stehen, unabhängig beweglicher Gläser und Flügelrahmen. Sammelkontakt mit nur schematischer Flügelaufteilung kennzeichnet die Flügelposition als unbekannt, statt Öffnung zu behaupten. Feste Rahmenmarken auch im Live-Grundriss und sichtseitiger Rahmenversatz außen. Tatsächlicher Studio-WebGL-/SVG- und nativer HA-Karten-Browsertest einschließlich Kontextverlust bestanden; thermische Maße unverändert.
+2. [ ] Beleuchtung: echte gemeldete Helligkeit und Lichtfarbe auch im Recorder-Verlauf, sichtbar am platzierten Leuchtenobjekt; unbekannt bleibt unbekannt.
+3. [ ] Lüftung: vorhandene physische Animation und Temperatur/Richtung in Live-/Archivansicht und reduzierter Bewegung überprüfen; fehlende Richtung nicht erfinden.
+4. [ ] Ereignisnavigation: tatsächlicher Zeitpunkt und Sprung zum betroffenen Raum/Bauteil; Kontaktmarkierungen und Zustandsanzeige bleiben synchron.
+5. [ ] Private Zuordnungsprofile explizit in abweichende Raumstruktur übernehmen, mit sicherer Zielauswahl und Konfliktprüfung.
+6. [ ] Tages-, Wochen- und Monatsenergie mit Quellen, Abdeckung und Datenlücken; keine erfundene Verbrauchssumme.
+7. [ ] Testlaufzeit optimieren ohne geringere Abdeckung; tatsächliche Laufzeit vor und nach gegenüberstellen.
+8. [ ] Raumfreigabe nach vorhandenem Stand erneut fachlich prüfen und Roadmap mit getesteten Funktionen abgleichen; fehlende Fachvalidierungen getrennt benennen.
+9. [ ] Native/Studio mobile Bedienung, Scroll-/Zoom-/Detailüberschneidungen und Ladefolge real prüfen.
+10. [ ] Bestehenden weiteren Codepfad in verständliche deutsche Model/View/Service-Module zerlegen und visuelle Abhängigkeiten aktualisieren.
+
+Die ausdrücklich für Stable reservierten Funktionen folgen separat. Eine Beta wird erst nach Bearbeitung der gesamten Entwicklerliste sowie überprüfbarer Qualität und HA-Praxistest freigegeben.
+
 ## Ergänzungen zur nächsten Entwicklungsrunde
 
 - Geometrie: durchgehende logisch zusammengehörige Wandfluchten mit vollständiger lichter Gesamtlänge, gemeinsame Verschiebung, tatsächliche Gegenwandzuordnung und sichere automatische Vereinigung nach einer echten Geometrieänderung. Unterschiedliche thermische Teilabschnitte, Bauteile, Maßsperren sowie bestätigte Nachbarräume schützen. Exakte Ausrichtung einer Polygonstufe darf eine Nullkante entfernen, ohne Öffnungen zu verlieren. Keine automatische Änderung beim Laden; echte Browser- und Fachtests.
