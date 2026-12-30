@@ -1439,7 +1439,74 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  candidates.sort((a,b)=>b.count-a.count||a.dist-b.dist);
  for(const {x,y} of candidates){const room=translateRoom(zone,x?.delta??0,y?.delta??0);if(model.rooms.some(r=>isSpecial(r)&&r.id!==zone.id&&roomsOverlap(r,room)))continue;if(!model.rooms.some(r=>!isSpecial(r)&&roomsOverlap(r,room)))continue;return {room,guide:'Sonderzone an Wandflucht ausgerichtet: '+[...new Set([x?.name,y?.name].filter(Boolean))].join(', ')};}
  return {room:zone,guide:''};}
- function carveZone(model,zone){if(!isSpecial(zone)||zone.points||zone.rects.length!==1)throw Error('Sonderzone als einfaches Rechteck platzieren.');const changes=[];for(const r of model.rooms){if(r.id===zone.id||!roomsOverlap(r,zone))continue;if(isSpecial(r))throw Error('Sonderzonen dürfen sich nicht überlappen.');if(r.points)throw Error('Automatische Aussparung nur für Räume aus Rechtecken; Polygon-Eckpunkte manuell anpassen.');let rects=geometry(r).cells.flatMap(a=>cutRectangle(a,zone.rects[0]));const next={...r,rects};if(rects.length>30||!connectedRects(next))throw Error('Aussparung würde den Raum trennen oder auflösen.');const removed=geometry(r).area-geometry(next).area;if(removed<=.0001||geometry(next).area<.01)throw Error('Ungültige Aussparung.');const change=remapGeometry(model,r,next);if(!change.ok)throw Error(change.reason);changes.push(change);}for(const a of changes)applyGeometry(model,a);return changes;}
+ /** Orthogonal polygon minus a rectangular shaft, retaining a single exact
+  * boundary and original wall breakpoints. Internal holes, disconnections and
+  * diagonal geometry are explicitly rejected rather than approximated. */
+ function polygonSchachtAussparung(raum,schacht){
+   const kontur=raum.points,alt=geometry(raum),[sx,sy,sw,sh]=schacht;
+   if(alt.walls.some(wand=>wand.diagonal))throw Error('Diagonale Polygonwand: Schachtaussparung bitte manuell zeichnen.');
+   const koordinaten=(achse,zusatz)=>{
+     const werte=[...new Set(kontur.map(punkt=>punkt[achse]))];
+     for(const wert of zusatz)if(!werte.some(altwert=>Math.abs(altwert-wert)<1e-8))werte.push(wert);
+     return werte.sort((a,b)=>a-b);
+   };
+   const [xmin,ymin,xmax,ymax]=alt.bbox,xwerte=koordinaten(0,[sx,sx+sw].filter(x=>x>xmin&&x<xmax)),ywerte=koordinaten(1,[sy,sy+sh].filter(y=>y>ymin&&y<ymax));
+   const innen=(x,y)=>{let treffend=false;for(const [index,a] of kontur.entries()){const b=kontur[(index+1)%kontur.length];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])treffend=!treffend;}return treffend;};
+   const zellen=new Set(),key=(x,y)=>x+','+y;let verbleibend=0,entfernt=0;
+   for(let x=0;x<xwerte.length-1;x++)for(let y=0;y<ywerte.length-1;y++){
+     const breite=xwerte[x+1]-xwerte[x],tiefe=ywerte[y+1]-ywerte[y],mitteX=xwerte[x]+breite/2,mitteY=ywerte[y]+tiefe/2;
+     if(!innen(mitteX,mitteY))continue;
+     if(mitteX>sx&&mitteX<sx+sw&&mitteY>sy&&mitteY<sy+sh){entfernt+=breite*tiefe;continue;}
+     if(breite<=.01+1e-9||tiefe<=.01+1e-9)throw Error('Aussparung hinterlässt weniger als 1 cm Raumteil.');
+     zellen.add(key(x,y));verbleibend+=breite*tiefe;
+   }
+   if(entfernt<=.0001||verbleibend<.01||Math.abs(verbleibend+entfernt-alt.area)>1e-5)throw Error('Ungültige Polygon-Aussparung.');
+   const kanten=new Map(),kante=(x1,y1,x2,y2)=>{const a=key(x1,y1);if(kanten.has(a))throw Error('Aussparung würde den Raum trennen oder eine mehrdeutige Kontur erzeugen.');kanten.set(a,{a:[x1,y1],b:[x2,y2]});};
+   for(const zelle of zellen){const [x,y]=zelle.split(',').map(Number);
+     if(!zellen.has(key(x,y-1)))kante(x,y,x+1,y);
+     if(!zellen.has(key(x+1,y)))kante(x+1,y,x+1,y+1);
+     if(!zellen.has(key(x,y+1)))kante(x+1,y+1,x,y+1);
+     if(!zellen.has(key(x-1,y)))kante(x,y+1,x,y);
+   }
+   const start=kanten.keys().next().value,folge=[],gesehen=new Set();let aktuell=start;
+   while(kanten.has(aktuell)&&!gesehen.has(aktuell)){gesehen.add(aktuell);const {a,b}=kanten.get(aktuell);folge.push([xwerte[a[0]],ywerte[a[1]]]);aktuell=key(...b);}
+   if(aktuell!==start||gesehen.size!==kanten.size)throw Error('Aussparung würde den Raum trennen oder ein Innenloch im Polygon erzeugen; bitte Freiform manuell anpassen.');
+   // Keep exact former wall divisions when still lying on the boundary.
+   const punkte=folge.filter((punkt,index)=>kontur.some(altpunkt=>mag(sub(altpunkt,punkt))<1e-8)||Math.abs(cross(sub(punkt,folge[(index+folge.length-1)%folge.length]),sub(folge[(index+1)%folge.length],punkt)))>1e-9);
+   if(!validPoints(punkte)||Math.abs(Math.abs(signedArea(punkte))-verbleibend)>1e-5)throw Error('Polygon-Aussparung erzeugt keine gültige geschlossene Kontur.');
+   return {...raum,points:punkte};
+ }
+ function carveZone(model,zone){
+   if(model.geometryLocked===true)throw Error('Grundriss gesperrt.');
+   if(!isSpecial(zone)||zone.points||zone.rects.length!==1)throw Error('Sonderzone als einfaches Rechteck platzieren.');
+   if((model.outdoorAreas??[]).some(flaeche=>roomsOverlap(zone,{points:flaeche.points})))throw Error('Sonderzone überlappt einen Außenbereich.');
+   const changes=[];
+   for(const r of model.rooms){
+     if(r.id===zone.id||!roomsOverlap(r,zone))continue;
+     if(isSpecial(r))throw Error('Sonderzonen dürfen sich nicht überlappen.');
+     if(r.review?.geometry===true)throw Error('Raumgeometrie ist bestätigt und gesperrt.');
+     let next;
+     if(r.points){
+       if((model.geometryImportIssues??[]).some(issue=>issue.room===r.id&&issue.wall&&issue.severity!=='info'))throw Error('Wandbezogene Importprüfung vor der Polygon-Aussparung abschließen.');
+       next=polygonSchachtAussparung(r,zone.rects[0]);
+       const alt=geometry(r),neu=geometry(next);
+       for(const wand of alt.walls){
+         const unveraendert=neu.walls.some(eintrag=>mag(sub(eintrag.a,wand.a))<1e-8&&mag(sub(eintrag.b,wand.b))<1e-8);
+         if(!unveraendert&&(wallContacts(model,r,wand).length||r.walls[wand.id]?.patches?.length))throw Error('Gemeinsame Wand oder thermische Teilfläche würde verändert. Bitte vorher prüfen.');
+       }
+     }else{
+       const rects=geometry(r).cells.flatMap(a=>cutRectangle(a,zone.rects[0]));next={...r,rects};
+       if(rects.length>30||!connectedRects(next))throw Error('Aussparung würde den Raum trennen oder auflösen.');
+     }
+     const removed=geometry(r).area-geometry(next).area;if(removed<=.0001||geometry(next).area<.01)throw Error('Ungültige Aussparung.');
+     const change=remapGeometry(model,r,next);if(!change.ok)throw Error(change.reason);changes.push(change);
+   }
+   // Check all affected rooms together before mutating the actual model.
+   const candidate=JSON.parse(JSON.stringify(model));for(const a of changes)applyGeometry(candidate,a);
+   if(!candidate.rooms.some(raum=>raum.id===zone.id))candidate.rooms.push(zone);
+   assertGeometryLock(candidate,model);assertRoomReviewLocks(candidate,model);assertThermalAreaEdits(candidate,model);assertWallGroups(candidate);assertJunctionEdits(candidate,model);assertRadiatorEdits(candidate,model);assertConstraints(candidate);validiereAussenbereiche(candidate);
+   for(const a of changes)applyGeometry(model,a);return changes;
+ }
  // Deleting an explicit reference zone preserves the surrounding clear geometry by default.
  // Restoration is a separate, deliberate assignment of its footprint to one touching heated room.
  function zoneFillTargets(model,zone){

@@ -67,6 +67,15 @@ try:mod.validate(dict(poly,rooms=[dict(a,points=[[0,0],[4,3],[0,3],[4,0]])]))
 except ValueError:pass
 else:raise AssertionError("self-intersection accepted")
 print("PASS: format 3 polygon, diagonal length and reciprocal thermal contact, legacy format protection.")
+# Exact orthogonal cutout produced by the editor; shaft remains a reference zone.
+notched=copy.deepcopy(a);notched.update(id="notched",name="Neutral",points=[[0,0],[4,0],[4,1],[3.5,1],[3.5,2],[4,2],[4,3],[0,3]],walls={})
+shaft=copy.deepcopy(z);shaft.update(rects=[[3.5,1,1,1]],sensor="",walls={})
+cutout=dict(poly,rooms=[notched,shaft],components=[]);mod.validate(cutout)
+result=mod.calculate(cutout,{"notched":20},{},5)
+assert result["notched"]["area_m2"]==11.5 and result["shaft"]["load"] is None
+assert result["__total__"]["load"]==result["notched"]["load"]
+print("PASS: editor orthogonal polygon shaft notch, exact area and reference-only thermal load.")
+
 
 # Explicit 20 cm wall between clear inside dimensions. Contact is partial and counted thermally on both sides.
 a=copy.deepcopy(fixture["model"]["rooms"][0]);a.update(id="a",name="A",rects=[[0,0,4,4]],temp=20,actual=20,air=0,ceilU=0,floorU=0,confirmed=True)

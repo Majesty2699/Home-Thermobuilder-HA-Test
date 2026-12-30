@@ -93,3 +93,17 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<.00001,a+' != '+b);const room=(id,x,y
  const block=JSON.parse(JSON.stringify(prior));block.rooms[0].walls.p1={constraints:{length:.2}};assert.equal(C.moveWall(block,r.id,'p2',-.2,true).ok,false);
  console.log('PASS Polygonstufe ausrichten, Nullkante sicher entfernen, Fenster erhalten, gesamte Flucht verschieben und Masssperre beachten.');
 }
+
+{
+ const polygon=()=>{const r=room('fixture-poly',0,0,4,3);delete r.rects;r.points=[[0,0],[4,0],[4,3],[0,3]];return r;},zone=(rects)=>Object.assign(C.freshZone('shaft','Neutraler Schacht',0,0),{id:'fixture-shaft',rects:[rects]});
+ const a=polygon(),m=model([a]);m.version=3;a.walls.p0={u:1.2,boundary:'outside',neighborT:5,thickness:.2};m.components=[{id:'fixture-opening',room:a.id,wall:'p0',type:'window',offset:.5,width:1,height:1,sill:1,u:1.2}];const z=zone([3.5,1,1,1]);
+ C.carveZone(m,z);m.rooms.push(z);close(C.geometry(a).area,11.5);assert.equal(a.points.length,8);assert.ok(C.validPoints(a.points));assert.equal(C.specialOverlap(m,z),false);const c=m.components[0],openingWall=wall(a,c.wall);close(c.offset,.5);assert.equal(a.walls[c.wall].u,1.2);assert.equal(openingWall.f,0);assert.equal(C.calc(m).rooms.filter(row=>!C.isSpecial(row.r)).length,1);
+ for(const [fixture,shaft,pattern] of [[model([polygon()]),zone([1,1,1,1]),/Innenloch/],[model([polygon()]),zone([1,-1,1,5]),/trennen/],[model([polygon()]),zone([3.99,1,1,1]),/1 cm/]]){
+   const before=JSON.stringify(fixture);assert.throws(()=>C.carveZone(fixture,shaft),pattern);assert.equal(JSON.stringify(fixture),before);
+ }
+ const locked=model([polygon()]);locked.version=10;locked.rooms[0].review={geometry:true,thermal:false};const before=JSON.stringify(locked);assert.throws(()=>C.carveZone(locked,z),/gesperrt/);assert.equal(JSON.stringify(locked),before);
+ const diagonal=model([polygon()]);diagonal.rooms[0].points[1]=[4,.3];assert.throws(()=>C.carveZone(diagonal,z),/Diagonale/);
+ const shared=model([polygon(),room('fixture-other',4,0,2,3)]);assert.throws(()=>C.carveZone(shared,zone([3.5,1,.5,1])),/Gemeinsame Wand/);
+ const opening=model([polygon()]);opening.components=[{id:'fixture-window',room:'fixture-poly',wall:'p1',type:'window',offset:1,width:1,height:1,sill:1,u:1.2}];const beforeOpening=JSON.stringify(opening);assert.throws(()=>C.carveZone(opening,z),/Bauteil/);assert.equal(JSON.stringify(opening),beforeOpening);
+ console.log('PASS orthogonal polygon shaft boundary notch, preserving existing window and material, rejection of hole, disjoint, sliver, locked, diagonal, shared wall and opening.');
+}
