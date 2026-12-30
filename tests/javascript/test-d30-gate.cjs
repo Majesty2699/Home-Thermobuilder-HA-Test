@@ -6,6 +6,12 @@ const commit=msg=>{git('add','.');git('commit','-m',msg);};
 const gate=(ok,fragment)=>{const r=spawnSync(process.execPath,[path.join(tmp,'tools/verify-release.mjs'),'--js-only'],{cwd:tmp,encoding:'utf8',windowsHide:true,timeout:60000});assert.equal(r.status,ok?0:1,r.stdout+r.stderr);assert.ok((r.stdout+r.stderr).includes(fragment),r.stdout+r.stderr);};
 try{
  git('init','--initial-branch=main');git('config','user.name','Test');git('config','user.email','neutral@example.invalid');put('tools/verify-release.mjs',fs.readFileSync(path.join(root,'tools/verify-release.mjs'),'utf8'));put('tools/release-profile.mjs',fs.readFileSync(path.join(root,'tools/release-profile.mjs'),'utf8'));
+ // The production gate requires the exact pinned astronomy vendor, even in this
+ // otherwise synthetic fixture. Copy only its four known public source/license files.
+ git('config','core.autocrlf','false');
+ const suncalcFiles=['studio/vendor/suncalc-2.1.4/index.mjs','studio/vendor/suncalc-2.1.4/LICENSE','custom_components/thermobuilder/www/studio/vendor/suncalc-2.1.4/index.mjs','custom_components/thermobuilder/www/studio/vendor/suncalc-2.1.4/LICENSE'];
+ for(const f of suncalcFiles){const dest=path.join(tmp,f);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(root,f),dest);}
+ const demoScreenshot='docs/beispielhaus/studio-tageslauf-himmel.png';fs.mkdirSync(path.dirname(path.join(tmp,demoScreenshot)),{recursive:true});fs.copyFileSync(path.join(root,demoScreenshot),path.join(tmp,demoScreenshot));
  put('core.js','// neutral');const html='Version 1.0.0';const assets=['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js'];
  for(const f of assets)put(f,html);put('custom_components/thermobuilder/manifest.json','{"version":"1.0.0"}');
  put('build.mjs','import fs from "node:fs"; for(const f of '+JSON.stringify(assets)+')fs.writeFileSync(f,"Version 1.0.0");');
@@ -13,6 +19,9 @@ try{
  put('tools/test-repo-analytics.mjs','// stub');
  for(const f of ['test-startup-update.mjs','test-server-update.mjs','test-server-restart.mjs','test-server-channels.mjs'])put(f,'// stub');
  put('.gitignore','data/\n');commit('neutral fixture');gate(true,'TEILPRÜFUNG');
+ // Pin enforcement must reject tamper in both vendor and public image before tests.
+ fs.appendFileSync(path.join(tmp,suncalcFiles[0]),'\n// tamper');commit('modified astronomy vendor');gate(false,'SunCalc vendor SHA-256 mismatch');fs.copyFileSync(path.join(root,suncalcFiles[0]),path.join(tmp,suncalcFiles[0]));commit('restore exact astronomy vendor');
+ fs.appendFileSync(path.join(tmp,demoScreenshot),'neutral');commit('modified demo image');gate(false,'Synthetic public demo asset SHA-256 mismatch');fs.copyFileSync(path.join(root,demoScreenshot),path.join(tmp,demoScreenshot));commit('restore exact demo image');
  const source=git('rev-parse','HEAD');git('update-ref','refs/remotes/origin/developer',source);
  git('switch','-c','candidate');for(const f of git('ls-files').split(/\r?\n/).filter(f=>/^(tools\/)?test-/.test(f)||f==='tools/verify-release.mjs'||f==='tools/release-profile.mjs'))git('rm',f);
  commit('clean candidate');const candidate=git('rev-parse','HEAD');
