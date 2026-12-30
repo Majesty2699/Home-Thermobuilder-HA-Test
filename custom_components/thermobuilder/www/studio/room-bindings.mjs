@@ -1,7 +1,7 @@
-import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs?v=1.1.57';
-import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.1.57';
+import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs?v=1.1.58';
+import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.1.58';
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
-import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs?v=1.1.57';
+import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs?v=1.1.58';
 const clean=x=>String(x??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 const validId=id=>typeof id==='string'&&id.length<=250&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&!id.startsWith('sensor.thermobuilder_');
@@ -121,6 +121,7 @@ export const sensorRollen=Object.freeze({
  run:{name:'Betriebszustand',domains:['fan','switch','binary_sensor']},
  valve:{name:'Ventilstellung',einheit:'%',domains:['sensor','number'],einheiten:['%']},
  flow:{name:'Volumenstrom',einheit:'l/h',domains:['sensor'],einheiten:messwertEinheiten.volumenstrom},
+ pressure:{name:'Druck',einheit:'kPa',domains:['sensor','number'],klassen:['pressure','atmospheric_pressure'],einheiten:messwertEinheiten.druck},
  power:{name:'Leistung',einheit:'W',domains:['sensor'],einheiten:messwertEinheiten.leistung},
  energy:{name:'Energiezähler',einheit:'kWh',domains:['sensor'],einheiten:messwertEinheiten.energie},
 });
@@ -143,6 +144,7 @@ export function compatible(slot,entity,{recommend=false}={}){
  case 'run':return domain!=='binary_sensor'||!kontaktDiagnose(entity)&&(!recommend||!klasse||klasse==='running');
  case 'valve':return einheit==='%'&&(!recommend||!klasse&&/ventil|valve/i.test(entity.name+' '+entity.id)||['position','opening'].includes(klasse));
  case 'flow':case 'power':return rolle.einheiten.includes(einheit);
+ case 'pressure':return rolle.einheiten.includes(einheit)&&(!klasse||rolle.klassen.includes(klasse));
  case 'energy':return rolle.einheiten.includes(einheit)&&(!entity.stateClass||['total','total_increasing'].includes(entity.stateClass));
  default:return false;
  }

@@ -10,6 +10,7 @@ const rollen=Object.freeze({
  co2:Object.freeze({einheit:'ppm',faktoren:Object.freeze({ppm:1}),min:0,max:100000}),
  ventil:Object.freeze({einheit:'%',faktoren:Object.freeze({'%':1}),min:0,max:100}),
  volumenstrom:Object.freeze({einheit:'l/h',faktoren:Object.freeze({'l/h':1,'L/h':1,'l/min':60,'L/min':60,'m³/h':1000,'m3/h':1000}),min:0,max:10000}),
+ druck:Object.freeze({einheit:'kPa',faktoren:Object.freeze({mPa:.000001,Pa:.001,hPa:.1,kPa:1,MPa:1000,bar:100,cbar:1,mbar:.1,psi:6.894757293,mmHg:.133322387,inHg:3.386389,atm:101.325}),min:-1e6,max:1e6}),
  leistung:Object.freeze({einheit:'W',faktoren:Object.freeze({W:1,kW:1000}),min:-1e9,max:1e9}),
  energie:Object.freeze({einheit:'kWh',faktoren:Object.freeze({Wh:.001,kWh:1,MWh:1000}),min:0,max:1e12}),
  strompreis:Object.freeze({einheit:'EUR/kWh',faktoren:Object.freeze({'EUR/kWh':1,'€/kWh':1,'ct/kWh':.01,'c€/kWh':.01,'EUR cent/kWh':.01}),min:-Infinity,max:Infinity}),

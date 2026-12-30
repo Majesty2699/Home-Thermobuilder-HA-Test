@@ -1,5 +1,20 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.58 - Developer / Sichere Geometrie, Wärmeströme und universelle Anzeigen, 30.12.2026
+
+1. Oventrop AQ 10–170 l/h mit Herstellerdatenblatt, exakten Skalenmarken und Mindestdifferenzdruck; konservative Auslegung bis 60 kPa zur Geräuschbegrenzung. Lokaler tatsächlicher Druck erforderlich; keine Steuerung.
+2. HA-Zeitpläne und Automationen ausdrücklich einem Raum zuordnen und lesend anzeigen: gemeldeter nächster Wechsel, letzter Auslöser, aktivierter Zustand und laufende/wartende Durchläufe. Keine aus heutigen Einstellungen erfundene Wochenhistorie und keine Ausführung.
+3. Kurze aufgezeichnete Licht-, Rollladen-, Lüftungs- und Klimagerätezustandswechsel zwischen Abtastungen exakt wiedergeben. Farb-/Positionswechsel, Ausfall und Recovery; Temperatur-, Energie- und sonstige numerische Messpunkte behalten ihren tatsächlichen Aufnahmezeitpunkt.
+4. Balkon, Terrasse und weitere Außenfläche als freie Kontur zeichnen und exakt bearbeiten, Höhenlage und Plattendicke optional; gemeinsame Layout-/Studio-Validierung, 2D/3D, Undo und Geometrieschutz. Keine Änderung der Heizfläche oder Modelllast; Format 5 nur mit ausdrücklicher Migration.
+5. Rechtwinklige Polygonräume mit rechteckiger Schachtaussparung am Rand: exakte Restkontur, erhaltene Wandabschnitte und Öffnungen. Innenloch, Trennung, Diagonalen, bereits gesperrte/verbundene Wände und thermische Teilflächen bei Konflikt atomar ablehnen.
+6. Wärmestrompfeile im Layout, Studio und kompakter HA-Karte anklickbar: exakter Raum und Teilfläche, signed Verlust/Zufluss, Fläche, U-Wert, Raum-/Gegentemperatur und Modellquelle. Keine falsche gemessene Leistung; WebGL-Picking nur bei ausdrücklicher Auswahl.
+7. Wasserseitige Heizenergie aus gemessener Spreizung und Durchfluss getrennt von passiver Modellschätzung, je Heizkörper und Raum mit belegter Abdeckung. Keine Mischung der Quellen, doppelte Durchflussquelle, Extrapolation oder Erfindung historischer Modellrevisionen; Raumsumme nur bei vollständig gemeinsam belegtem Zeitraum.
+8. Freie numerische Messrollen unmittelbar im HA-Raum-/Objekt-Inspector und in der Geräteübersicht zuordnen, bearbeiten, entfernen. Vorschläge aus tatsächlicher Geräteklasse, Einheit und numerischem Zustand; Druck-Einheitenfamilie kanonisch in kPa verfügbar, freie Anzeige in belegter Originaleinheit. Explizites privates Speichern, keine zusätzliche Wärme-/Energiebilanz oder Kontaktzählung.
+9. Tatsächlich gerichtete PV-, Netz- und Speicherflussanimation mit statischem Richtungshinweis bei reduzierter Bewegung; ungültig, unbekannt und null erzeugen keine Bewegung oder falsche Erzeugung.
+10. Bestehende Geräte-/Marker-Messprojektion und Heizkörper-Fachlogik in eigenständige deutsch benannte gemeinsame Model-Module ausgelagert. HA-Adapter, Archiv und View getrennt; kompatible Imports, Auslieferungslisten, Tests und exakter Architekturvergleich.
+
+Alle zehn Punkte einzeln geprüft; Veröffentlichung erst nach gemeinsamer vollständiger lokaler Prüfung und GitHub-CI. Keine automatische HA-Installation, keine Beta- oder Stable-Freigabe.
+
 ## 1.1.57 - Developer / Sichere Ansichten, Profilübernahme und Langzeitstatistik, 30.12.2026
 
 1. Fester Blendrahmen bleibt bei geöffneten Fenstern und Balkontüren in 2D/3D sichtbar und unbewegt. Beweglicher Flügelrahmen und Glas getrennt; Sammelkontakt mit nicht eindeutiger Flügelzuordnung kennzeichnet den Flügel als unbekannt. Geometrie und Wärmebilanz unverändert.

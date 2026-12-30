@@ -1,4 +1,4 @@
-import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.57';
+import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.58';
 /* Studio read-only event and energy analysis. No external API or persistence. */
 const HOUR=3600000,DAY=24*HOUR,GAP=15*60000;
 const finite=Number.isFinite;
@@ -19,15 +19,8 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
   modellbedarf:momentaufnahme?messwert(raum?raumwert(momentbedarf):momentbedarf?.total):null};
 }
 
-export const stateLabel=(kind,value,activity)=>{
- if(value==null||['unknown','unavailable','offline'].includes(String(value)))return 'Nicht verfügbar';
- if(kind==='climate'&&activity){const x={heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',off:'Aus',drying:'Entfeuchtet',fan:'Lüftet',preheating:'Vorheizen',defrosting:'Abtauen'};return x[activity]??String(activity);}
- if(kind==='schedule'&&['on','off'].includes(value))return value==='on'?'Aktiv':'Inaktiv';
- if(kind==='automation'&&['on','off'].includes(value))return value==='on'?'Aktiviert':'Deaktiviert';
- if(['window','door','balcony','contact'].includes(kind)&&['on','off'].includes(value))return value==='on'?'Offen':'Geschlossen';
- const names={on:'Ein',off:'Aus',open:'Offen',closed:'Geschlossen',opening:'Öffnet',closing:'Schließt',stopped:'Angehalten',heat:'Heizmodus',cool:'Kühlmodus',auto:'Automatik',heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',dry:'Entfeuchtungsmodus',fan_only:'Lüftermodus',heat_cool:'Heizen/Kühlen'};
- return Object.hasOwn(names,value)?names[value]:String(value);
-};
+export {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.1.58';
+import {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.1.58';
 function showLabel(obj){return String(obj?.label??obj?.name??obj?.id??'Gerät').slice(0,115);}
 function event(id,room,label,severity,at){return {id,room:room??null,label:label.slice(0,240),severity,at};}
 /** Compare snapshots actually observed, not command intent. First observation wins no event. */
@@ -56,7 +49,7 @@ export function recentEvents(history,at,liveEvents=[],limit=150){
  for(const e of liveEvents)if(e.at<=at&&e.at>=at-DAY)all.set(e.id+'@'+e.at,e);return [...all.values()].sort((a,b)=>b.at-a.at).slice(0,limit);
 }
 const keys=['solarW','houseW','gridW','batteryW'];
-export {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.57';
+export {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.58';
 /** A configured counter is authoritative, even if temporarily unavailable. Never add W estimates to its delta. */
 export function energySelection(report,key){
  const [power,sign]=energyCounters[key],c=report.counters[key],s=report.stats[power];
@@ -106,4 +99,4 @@ export function activityMetric(snapshot,room,model){
  return {known:values.filter(v=>v!==null).length,active:values.filter(v=>v===true).length,unknown:values.filter(v=>v===null).length};
 }
 
-export {energieStatistikZeitraeume,energieStatistikAuswerten} from './model/shared/energie-statistik.mjs?v=1.1.57';
+export {energieStatistikZeitraeume,energieStatistikAuswerten} from './model/shared/energie-statistik.mjs?v=1.1.58';

@@ -1,4 +1,4 @@
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.57';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.58';
 
 /** Rein visuelle, geschlossene Kopie der bekannten Fassadenform eine Etage
  * darunter. Kein Nachbargrundriss, keine thermische oder HA-Zuordnung.

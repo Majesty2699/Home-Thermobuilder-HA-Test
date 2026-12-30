@@ -121,6 +121,7 @@ export const sensorRollen=Object.freeze({
  run:{name:'Betriebszustand',domains:['fan','switch','binary_sensor']},
  valve:{name:'Ventilstellung',einheit:'%',domains:['sensor','number'],einheiten:['%']},
  flow:{name:'Volumenstrom',einheit:'l/h',domains:['sensor'],einheiten:messwertEinheiten.volumenstrom},
+ pressure:{name:'Druck',einheit:'kPa',domains:['sensor','number'],klassen:['pressure','atmospheric_pressure'],einheiten:messwertEinheiten.druck},
  power:{name:'Leistung',einheit:'W',domains:['sensor'],einheiten:messwertEinheiten.leistung},
  energy:{name:'Energiezähler',einheit:'kWh',domains:['sensor'],einheiten:messwertEinheiten.energie},
 });
@@ -143,6 +144,7 @@ export function compatible(slot,entity,{recommend=false}={}){
  case 'run':return domain!=='binary_sensor'||!kontaktDiagnose(entity)&&(!recommend||!klasse||klasse==='running');
  case 'valve':return einheit==='%'&&(!recommend||!klasse&&/ventil|valve/i.test(entity.name+' '+entity.id)||['position','opening'].includes(klasse));
  case 'flow':case 'power':return rolle.einheiten.includes(einheit);
+ case 'pressure':return rolle.einheiten.includes(einheit)&&(!klasse||rolle.klassen.includes(klasse));
  case 'energy':return rolle.einheiten.includes(einheit)&&(!entity.stateClass||['total','total_increasing'].includes(entity.stateClass));
  default:return false;
  }

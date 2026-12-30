@@ -19,15 +19,8 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
   modellbedarf:momentaufnahme?messwert(raum?raumwert(momentbedarf):momentbedarf?.total):null};
 }
 
-export const stateLabel=(kind,value,activity)=>{
- if(value==null||['unknown','unavailable','offline'].includes(String(value)))return 'Nicht verfügbar';
- if(kind==='climate'&&activity){const x={heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',off:'Aus',drying:'Entfeuchtet',fan:'Lüftet',preheating:'Vorheizen',defrosting:'Abtauen'};return x[activity]??String(activity);}
- if(kind==='schedule'&&['on','off'].includes(value))return value==='on'?'Aktiv':'Inaktiv';
- if(kind==='automation'&&['on','off'].includes(value))return value==='on'?'Aktiviert':'Deaktiviert';
- if(['window','door','balcony','contact'].includes(kind)&&['on','off'].includes(value))return value==='on'?'Offen':'Geschlossen';
- const names={on:'Ein',off:'Aus',open:'Offen',closed:'Geschlossen',opening:'Öffnet',closing:'Schließt',stopped:'Angehalten',heat:'Heizmodus',cool:'Kühlmodus',auto:'Automatik',heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',dry:'Entfeuchtungsmodus',fan_only:'Lüftermodus',heat_cool:'Heizen/Kühlen'};
- return Object.hasOwn(names,value)?names[value]:String(value);
-};
+export {stateLabel} from './model/shared/geraete-messwerte.mjs';
+import {stateLabel} from './model/shared/geraete-messwerte.mjs';
 function showLabel(obj){return String(obj?.label??obj?.name??obj?.id??'Gerät').slice(0,115);}
 function event(id,room,label,severity,at){return {id,room:room??null,label:label.slice(0,240),severity,at};}
 /** Compare snapshots actually observed, not command intent. First observation wins no event. */

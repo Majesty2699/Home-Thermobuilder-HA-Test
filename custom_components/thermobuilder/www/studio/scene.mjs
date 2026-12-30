@@ -1,9 +1,9 @@
-import {gueltigeLichtfarbe} from './messwerte.mjs?v=1.1.57';
-import {tageslichtModell} from './tageslicht.mjs?v=1.1.57';
-import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs?v=1.1.57';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.57';
-import {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.1.57';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.57';
+import {gueltigeLichtfarbe} from './messwerte.mjs?v=1.1.58';
+import {tageslichtModell} from './tageslicht.mjs?v=1.1.58';
+import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs?v=1.1.58';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.1.58';
+import {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.1.58';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.58';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -12,9 +12,9 @@ const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const fmt=(n,d=0)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
 const roomId=s=>s.room??String(s.attrs??'').match(/(?:^|\s)data-room="([^"]+)"/)?.[1];
 const isFloor=s=>s.kind==='floor'||(/data-zone-type=/.test(s.attrs??'')&&!/data-zone-top=/.test(s.attrs??''));
-import {messwertFarben as colors,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.57';
-export {overlayLegends,overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.57';
-export {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.1.57';
+import {messwertFarben as colors,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.58';
+export {overlayLegends,overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.58';
+export {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.1.58';
 
 /** Resolve each explicitly bound blind to its physical opening, independently of heat calculation. */
 export function coverOverlay(model,snapshot={},previous={}){
@@ -270,7 +270,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.57')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.58')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,onHeatArrowSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});

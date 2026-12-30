@@ -9,7 +9,7 @@ Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast,
 | Stable | 1.0.0 – stabiler Planer wie 0.3.4 plus geprüftes Kanalmenü (einmaliger Backport) |
 | Beta | 1.1.0 – eingefrorener Dev-Stand 1.0.19; Praxistest ausstehend |
 | Development | 1.1.57 – zehn einzeln geprüfte Verbesserungen, gemeinsames Freigabegate läuft |
-| HA-Test | 1.1.56 als Developer-Vorabversion veröffentlicht; tatsächlich installiert zuletzt 1.1.54. Installation und HA-Praxistest separat. |
+| HA-Test | 1.1.57 als Developer-Vorabversion veröffentlicht (104/104, 177,637 s, CI erfolgreich); tatsächlich installiert zuletzt 1.1.54. Installation und HA-Praxistest separat. |
 
 ## Veröffentlichtes Zehnerpaket Dev 1.1.55
 
@@ -54,6 +54,26 @@ Priorisierung: zuerst reproduzierbare Bedienungs- und Live-Datenfehler, dann uni
 
 Die ausdrücklich für Stable reservierten Funktionen folgen separat. Eine Beta wird erst nach Bearbeitung der gesamten Entwicklerliste sowie überprüfbarer Qualität und HA-Praxistest freigegeben.
 
+## Zehnerpaket Dev 1.1.58 – vor der Beta
+
+1. [x] Oventrop AQ Herstellerkennlinie 10–170 l/h, Druckgrenzen und sichere Auslegung; exakt belegte Tabelle, JS/Python-, vorhandene Inspector-/Berichtsregression bestanden.
+2. [x] Explizite lesende HA-Zeitplan-/Automationsanzeige und historische gemeldete Attribute, klare Unterscheidung aktiv/laufend; JS/Python, Dashboard und echtes isoliertes HA-Panel mit expliziter Profiländerung bestanden.
+3. [x] Exakte Licht-/Rollladen-/Lüftungs-/Klima-Geräteereignisse zwischen Abtastungen, strikte Archivvalidierung, keine nachträgliche Temperaturinterpolation; Fachtests und echter Ereignisklick bestanden.
+4. [x] Manuelle sichere Außenkontur inklusive L-Form, exakte Bearbeitung, optionale Vertikalmaße, Formatmigration, Überschneidungs-/Sperrprüfung, Undo und thermische Neutralität; Fachtests JS/Python und tatsächlicher Layout-Browser bestanden.
+5. [x] Orthogonale Polygon-Randaussparung für rechteckige Schächte, Öffnungs-/Wand-/Sperrprüfung und klare Grenzen für Innenlöcher, Diagonalen und Konflikte; JS/Python und echter Platzierungs-/Undo-Test bestanden.
+6. [x] Klickbare Wärmefluss-Details für Layout, Studio und kompakte HA-Karte mit tatsächlicher Modellzeile und Vorzeichen; Tastatur, WebGL-Klick, SVG-Ersatz und native Browserregression bestanden.
+7. [x] Heizenergie je Heizkörper und Raum: gemessene Wasserleistung integriert oder passive Modellschätzung getrennt, Datenquellenidentität, Coverage und doppelte Quellen abgesichert; Fach-, Archiv- und Dashboard-Browser-Prüfung bestanden.
+8. [x] Universelle freie Messrollen direkt aus der Geräteübersicht und am Objekt, präzise Änderung/Entfernung, Druck-Einheitenfamilie, keine stillen Zuordnungen oder Wärme-/Energiesummen; Fachtests und realer isolierter HA-Panel-Nutzerablauf bestanden.
+9. [x] Energieflussrichtung und Bewegungspräferenz sichtbar, null/unbekannt/unplausibel nicht animiert; tatsächlicher Browser und reduzierte Bewegung bestanden.
+10. [x] Tatsächliche Geräte-/Marker- und Heizkörperlogik als reine Model/Shared-Module herausgelöst, HA-Recorder-Adapter und Views getrennt; gezielte Fach- und Browserregression bestanden, Architekturvergleich und vollständiger Paketgate vor Veröffentlichung.
+
+### Abnahme vor der nächsten Beta (keine Stable-Erweiterungen vorziehen)
+
+- Die konkreten Punkte der Entwicklungsrunden 1.1.55–1.1.58 sind implementiert und in isolierten Fach-/Browserabläufen geprüft; das gemeinsame Gate für 1.1.58 und die reale HA-Abnahme stehen noch aus. Bestehende Fehlermeldungen am realen Grundriss erst nach gesonderter Nutzerinstallation nachstellen, nicht als behoben behaupten.
+- Reale Abnahme: Aktualisierung aus dem Developer-Kanal, nötigen Frontend-Neustart und native Karte, F5-Ladereihenfolge, Sensorstandard/Zuordnungen, mobile und schnelle Kameragesten, Wetter/Sonnenentität und Nordausrichtung, Präsentation, Recorder-Ergebnisse und tatsächliche HA-VM-Schreiblast.
+- Reale Wohnungsgeometrie separat prüfen (Kontaktfläche großes Bad/großes Schlafzimmer, versetzte Wand und Schachtmaße, Fenster-/Türabstände). Keine Maße, thermischen Freigaben oder Sensorzuordnungen ohne explizite Bestätigung ändern. Vollständige Norm-/Wärmebrückenvalidierung, komplexe Referenz-/Mehrgeschossmodelle, Modbus/Steuerung, eigene Hardware, HD/Möbel/KI und Lizenz-/Vertriebsstrategie bleiben separate Stable-Arbeit.
+- Erst nach der praktischen Abnahme und ausdrücklicher Freigabe den eingefrorenen Developer-Stand als nächste Beta 1.2.0 nach main übernehmen. Developer-Tests bleiben in developer; exakter Architekturvergleich und vollständige Kandidatentests bleiben Pflicht.
+
 ## Ergänzungen zur nächsten Entwicklungsrunde
 
 - Geometrie: durchgehende logisch zusammengehörige Wandfluchten mit vollständiger lichter Gesamtlänge, gemeinsame Verschiebung, tatsächliche Gegenwandzuordnung und sichere automatische Vereinigung nach einer echten Geometrieänderung. Unterschiedliche thermische Teilabschnitte, Bauteile, Maßsperren sowie bestätigte Nachbarräume schützen. Exakte Ausrichtung einer Polygonstufe darf eine Nullkante entfernen, ohne Öffnungen zu verlieren. Keine automatische Änderung beim Laden; echte Browser- und Fachtests.
@@ -87,7 +107,7 @@ Diese Liste ist die zusammengeführte Übersicht aus den bisherigen Absprachen. 
 | 3. Fenster / Türen | Glas-/Platten-/Rahmenflächen, automatische Pfosten-/Sprossenbreiten, freie Feldwahl mit Nummer/Hervorhebung und passendem Inspector, Dreh-/Kipp-/Festglas und Türen mit korrekt normierter Griff-/Anschlag-/Öffnungsrichtung in 2D/3D, Rahmen sichtbar bei Öffnung, unabhängige Kontakte und korrekte Zuordnung zu Wand/Raum; einzelne Flügel bewegen, nicht ganze Front. Varianten für Rollladenkasten, dreifache Verglasung und physische Rollläden praktisch prüfen | Dev-Regression / Stable |
 | 4. Heizung | Heizkörper- und Badheizkörperkatalog vervollständigen, korrekte Länge/Höhe/Tiefe/Nennleistung und Exponent; Zentrierung zur Platte, Wand-/Eckkollision, Thermostatposition/-ausrichtung, getrennte Plan- und Live-Daten. Heizkörperauslegung mit Raumlast, Vor-/Rücklauf, Volumenstrom und hydraulischem Abgleich; Hersteller-Ventile einschließlich druckunabhängiger Varianten, Lüfterkennlinien; keine erfundenen Katalogdaten | Dev-Wärme / Stable |
 | 5. Raumweise Wärmefreigabe | Norm-/Ist-Rechenmodell, Eingabeprüfung nach Fachstandard, teilfertige Wohnung bereits raumweise auswertbar, fehlende Einzelwerte als Prüfaufgaben, Wärmepfeile nur für belastbare freigegebene Grenzflächen; Auslegung und Heizkörperdeckung getrennt, Gesamtsumme nur vollständig bzw. klar als Teilsumme | nächster Dev-Schwerpunkt |
-| 6. Raumweise Objekt- und HA-Zuordnung | Grundfunktion implementiert und in echten Browser-Nutzerabläufen geprüft (Bereiche/Labels, Gerät/Entität/Objekt, genaue Rolle, direktes Bearbeiten, Speichern/Entfernen und Wiederherstellen, optionale Sensoren, keine ungefragte Zuordnung). Weiterentwicklung separat: universelle frei benennbare Messrollen, Kontaktpolarität, Profilimport/-export und vollständige Stable-Praxisabnahme. | Grundfunktion fertig; Erweiterungen offen |
+| 6. Raumweise Objekt- und HA-Zuordnung | Grundfunktion implementiert und in echten Browser-Nutzerabläufen geprüft (Bereiche/Labels, Gerät/Entität/Objekt, genaue Rolle, direktes Bearbeiten, Speichern/Entfernen und Wiederherstellen, optionale Sensoren, keine ungefragte Zuordnung). Universelle frei benennbare Messrollen auch direkt am Objekt, Kontaktpolarität und Profilimport/-export umgesetzt; vollständige reale HA-/Stable-Praxisabnahme offen. | Grundfunktion und Erweiterungen implementiert; reale HA-Abnahme offen |
 | 7. Studio und Bedienung | Kompaktes responsives Dashboard ohne Seiten-Scrollen, lokale Details ohne Überdeckung, Planer nur für Maße/Nenndaten, Studio für Nutzung; vollständige Raumnamen, korrekte Rotation und schnelle echte Browserbewegungen (1.1.45), Zeitleiste standardmäßig verborgen; verbleibende Fenster-/Türdarstellung und mobile Bedienung testen. Klare Fehleranzeige, F5/Frontend-Hinweis und zuverlässiges Speichern bei Ansichtwechsel | Dev-Praxisabnahme |
 | 8. Live, Energie und Historie | Begrenzter Recorder-Verlauf, 24h-Playback synchron für Sensoren/Fenster/Heizung/Lüftung/Rollläden/Licht/Wetter/Sonne, reale vs. hypothetische Werte unterscheiden, Temperatur-/Feuchte-/CO2-/Energie-/Tarif-/Verbrauchsübersichten, Wärmeströme historisch nur bei belastbaren Daten. HA-VM-Schreiblast messen und unnötige unveränderte Writes reduzieren | Dev-Optimierung / Stable |
 | 9. Heizungssteuerung und eigene Sensoren | Modbus TCP/RTU und dokumentierte Herstellerbusse (eBUS/EMS/KNX über geeignete Bridge); gerätebezogene Registerprofile, Istwerte, freigegebene Vorlauf-/Heizkurven-Sollwerte mit Grenzwerten, Rücklesen und Fehlerverhalten; keine konkurrierende Regelung. ESPHome-/Matter-over-Thread-Sensormodul für abgeglichene Vor-/Rücklauftemperatur, optional Volumenstrom. Erst Simulation und ausdrückliche reale Freigabe | Stable |
@@ -96,7 +116,7 @@ Diese Liste ist die zusammengeführte Übersicht aus den bisherigen Absprachen. 
 
 ### Raumweise Freigabe: Heizlast und Wärmepfeile (verbindlich)
 
-**Stand Developer 1.1.57:** Zwei Sperren, explizite Formatmigration, vorläufige Modelllast, Heizkörper-Nennwertprüfung, raumweise Wärmefreigabe und gerichtete Pfeile in neutralen JS/Python-, Chromium- sowie HA-Panel-Tests umgesetzt. 1.1.56 veröffentlicht nach 104/104 Tests und GitHub-CI; praktische HA-Abnahme am eigenen Grundriss separat. Vollständig verglaste Wand und vollständig belegte Materialflächen ohne künstlichen Grund-U-Wert freigeben, solange keine reale Restfläche besteht. Separate Gebäude-Wärmebrückenzuschläge, vollständige Normdaten und bilanzierte/komplexe Referenzzonen bleiben Fachvalidierungspunkte; kein Normnachweis.
+**Stand Developer 1.1.57:** Zwei Sperren, explizite Formatmigration, vorläufige Modelllast, Heizkörper-Nennwertprüfung, raumweise Wärmefreigabe und gerichtete Pfeile in neutralen JS/Python-, Chromium- sowie HA-Panel-Tests umgesetzt. 1.1.57 veröffentlicht nach 104/104 Tests und GitHub-CI; praktische HA-Abnahme am eigenen Grundriss separat. Vollständig verglaste Wand und vollständig belegte Materialflächen ohne künstlichen Grund-U-Wert freigeben, solange keine reale Restfläche besteht. Separate Gebäude-Wärmebrückenzuschläge, vollständige Normdaten und bilanzierte/komplexe Referenzzonen bleiben Fachvalidierungspunkte; kein Normnachweis.
 
 - [x] Für jeden Raum zwei separat bestätigbare Stufen: **Geometrie geprüft** und **Wärmedaten geprüft**. Raumbezogene Prüfliste mit fehlenden, widersprüchlichen oder unplausiblen Einzelwerten und Sprung zum betroffenen Bauteil. Freigabe ist ausdrücklich, nicht still beim ersten Eingeben.
 - [~] Vollständige lichte Geometrie, Raum-Auslegungstemperatur und relevante Randtemperaturen, alle angesetzten Wand-/Boden-/Decken-/Fenster-/Tür-/Platten-/Rahmen-U-Werte und Randverbünde, Wärmebrücken- und Lüftungsdaten; freigegebener Heizkörper-Nennwert (Nennleistung, Referenztemperaturen, Exponent) für jeden vorgesehenen Heizkörper bzw. ausdrücklich kein Heizkörper vorgesehen. Fehlende Werte nicht mit 0 oder Messwerten erfinden.
@@ -144,7 +164,7 @@ Architekturziel: [Architekturstandard](docs/architekturstandard.md). Dieser Meil
 - [x] A1: Getrennte Kamerastellungen und Direktansicht (automatisierte und Browser-Tests; Anwenderabnahme offen).
 - [x] A2/A3: Absolute Wandmaße, Maßketten und Konflikt-geprüfte Sperren.
 - [x] A4/A5: Undo/Redo und explizite Bauteilgruppen.
-- [x] A6–A8: Wandstärke/gemeinsame Wand, automatische Schachtaussparung in rechteckbasierten Räumen und freie Polygone. Polygon-Aussparungen und komplexe Teilverbindungen als sicher abgelehnte Sonderfälle dokumentiert.
+- [x] A6–A8: Wandstärke/gemeinsame Wand, automatische Schachtaussparung in rechteckbasierten Räumen und freie Polygone. Rand-Aussparung in orthogonalen Polygonen seit 1.1.58 umgesetzt; Innenlöcher, diagonale oder komplexe Teilverbindungen als sichere Sonderfälle weiterhin explizit abgelehnt.
 - [x] A9/A10: Kopien/Vorlagen/Spiegelung und flexible Maßeingabe.
 
 ### Mehrgeschossiges Gebäude und fremde Wohnbereiche (Ziel: nächste Stable-Freigabe)
@@ -278,7 +298,7 @@ Status: [x] implementiert, [~] teilweise vorhanden, [ ] offen; praktische Abnahm
 ### A – Geometrie und Import
 1. [x] NeoPlan3D-Import: Raumkonturen, Wandstärken, unterstützte Öffnungen und Heizkörper; lokale Etagenwahl, Vorschau, Geometrie-only. Weitere Außen-/Objektarten separat.
 2. [x] Import-Validierungsbericht mit Konflikten, fehlenden Daten, nicht übernommenen Objekten, farbigen Markierungen und direktem Raum-/Bauteilfokus.
-3. [~] Balkone, Terrassen und Außenbereiche: importierte Polygonkontur in Studio inklusive L-Form; manuelles CAD-Zeichnen/vertikale Geometrie folgen.
+3. [~] Balkone, Terrassen und Außenbereiche: importierte und manuell gezeichnete Polygonkontur inklusive L-Form, optionale Höhenlage und Dicke; reale Praxisabnahme offen.
 4. [~] Etagen, Spiegelung und Duplikate: Einzelraumfunktionen vorhanden.
 5. [ ] Fremde Wohneinheiten als thermische Referenz, nicht als eigene Heizlast.
 
@@ -287,21 +307,21 @@ Status: [x] implementiert, [~] teilweise vorhanden, [ ] offen; praktische Abnahm
 7. [x] Physische Rollläden und Fenstergruppen über explizite Sensorposition, ohne thermische Änderung.
 8. [~] Heizkörpermodelle Typ 11/21/22/33 und Bad; Katalog und anklickbarer Nennwert-/Sensor-Inspektor vorhanden, detaillierte Modelle offen.
 9. [~] Fehlende U-Werte und Heizkörperdaten kennzeichnen, amtliche Referenzwerte verfügbar; einzelne bestätigte Nenndaten speicherbar, thermische Gesamtfreigabe folgt.
-10. [~] Anklickbare Wärmeflüsse und Bauteildetails.
+10. [~] Anklickbare Wärmeflüsse und Bauteildetails in Layout, Studio und HA-Karte (1.1.58).
 
 ### C – Home Assistant
 11. [~] Intuitiver Entitätsassistent.
 12. [x] Temperatur- und Feuchtesensoren als platzierte Geräte.
 13. [~] Lüftung: Richtung und temperaturabhängige Animation.
 14. [~] Lampen: tatsächliche Helligkeit und Farbe.
-15. [~] Zentraler Gerätestatus: gelb ungebunden, rot ungültig.
+15. [~] Zentraler Gerätestatus: gelb Importprüfung, gelb blinkend Gerätewarnung, rot fehlender erwarteter Sensor, rot blinkend offline.
 
 ### D – Energie
-16. [~] Animierte PV-, Batterie-, Netz- und Verbrauchsflüsse.
+16. [~] Richtungsanimierte PV-, Batterie- und Netzflüsse mit statischem Hinweis bei reduzierter Bewegung (1.1.58).
 17. [~] Tages-, Wochen- und Monatsenergie; Quellen/Abdeckung sichtbar.
 18. [x] Strompreisgrafik für ausdrücklich zugeordneten Preis (z. B. Tibber) mit Historie, Min/Max, negativen Preisen und Lücken.
 19. [~] Verbraucher je Raum nach W und kWh.
-20. [~] Energie-/Wärmebilanz mit Datenquelle.
+20. [~] Energie-/Wärmebilanz mit Datenquelle, wasserseitige und passive Heizenergie pro Raum/Heizkörper (1.1.58).
 
 ### E – Zeitachse
 21. [~] Ereignismarker und Sprung zum Raum.

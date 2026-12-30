@@ -1,11 +1,12 @@
-import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.1.57';
-import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.1.57';
-import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.57';
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.57';
-import {stateLabel,energyCounters} from './insights.mjs?v=1.1.57';
-import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.57';
-import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert,lichtfarbeAusRgb} from './messwerte.mjs?v=1.1.57';
-import {gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.1.57';
+import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.1.58';
+import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.1.58';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.58';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.58';
+import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.58';
+import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs?v=1.1.58';
+import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.58';
+import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.1.58';
+import {gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.1.58';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
@@ -18,7 +19,6 @@ const timestamp=v=>typeof v==='number'&&Number.isFinite(v)?(Math.abs(v)<1e12?v*1
 const energyKeys=['solarW','gridW','batteryW','houseW','priceEurKWh'];
 const temperatureDomains=['sensor','climate'];
 const deviceKinds={light:['light'],cover:['cover'],climate:['climate'],fan:['fan'],switch:['switch'],window:['binary_sensor'],door:['binary_sensor'],contact:['binary_sensor'],sensor:['sensor'],binary_sensor:['binary_sensor'],schedule:['schedule'],automation:['automation']};
-const fmtMarker=(n,d=0)=>n.toLocaleString('de-DE',{maximumFractionDigits:d});
 const safeText=(x,fallback)=>typeof x==='string'&&x.trim()?x.trim().slice(0,120):fallback;
 function mapping(m,x) {
  const ids=new Set();
@@ -57,8 +57,6 @@ function mapping(m,x) {
  const freieMessrollen=validiereFreieMessrollen(x?.customMeasurements,m,{veralteteEntfernen:true});for(const rolle of freieMessrollen)if(rolle.entity)pick(rolle.entity,['sensor','number','climate']);
  return {ids:[...ids],rooms,outside,components,energy,counters,consumers,weather,sun,devices,markers,radiators,quellen:gueltigeMessquellen(m,x),freieMessrollen,modell:m};
 }
-const climateActivity=new Set(['off','heating','cooling','idle','drying','fan','preheating','defrosting']);
-function kontaktOffen(record,invertiert=false){return available(record)&&['on','off'].includes(record.state)?(record.state==='on')!==invertiert:null;}
 function described(record,kind,invertiert=false){
  if(!available(record))return 'Nicht verfügbar';
  if(kind==='sensor')return 'Verfügbar';
@@ -108,36 +106,9 @@ function recordedEvents(lists,map,start,end){
  cap();return {events:out,omittedThrough};
 }
 function admin(hass){return hass?.user?.is_admin===true;}
-function available(record){return record&&typeof record.state==='string'&&!['unknown','unavailable','offline',''].includes(record.state);}
 function normalize(raw,fallbackTime){if(!raw||typeof raw!=='object')return null;const state=raw.s??raw.state,attributes=raw.a??raw.attributes;const at=timestamp(raw.lu??raw.last_updated??raw.lc??raw.last_changed);
  if(typeof state!=='string')return null;return {state,attributes:attributes&&typeof attributes==='object'&&!Array.isArray(attributes)?attributes:{},at:Number.isFinite(at)?at:fallbackTime};
 }
-// HA schedule and automation state attributes are read-only and time-scoped.
-function zeitplanInfo(kind,record,state,at){
- if(!['schedule','automation'].includes(kind))return {};
- const zeitpunkt=wert=>typeof wert==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(wert)?Date.parse(wert):NaN;
- const attribute=record?.attributes??{};
- if(kind==='schedule'){
-   const naechsterWechsel=state===null?NaN:zeitpunkt(own(attribute,'next_event'));
-   return {nextChangeAt:Number.isSafeInteger(naechsterWechsel)&&naechsterWechsel>=at&&naechsterWechsel<=at+8*DAY?naechsterWechsel:null};
- }
- const ausloesung=state===null?NaN:zeitpunkt(own(attribute,'last_triggered')),laeufe=state===null?null:own(attribute,'current');
- return {lastTriggeredAt:Number.isSafeInteger(ausloesung)&&ausloesung>=0&&ausloesung<=at?ausloesung:null,runningCount:Number.isSafeInteger(laeufe)&&laeufe>=0&&laeufe<=10000?laeufe:null};
-}
- const stateAllowed={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],schedule:['on','off'],automation:['on','off'],window:['on','off'],door:['on','off'],contact:['on','off'],binary_sensor:['on','off']};
-function geraeteMessung(d,s,at){let state=null;if(available(s)){if(d.kind==='sensor'){state=Number.isFinite(num(s.state))?s.state:null;}else if(stateAllowed[d.kind]?.includes(s.state))state=d.invertiert&&['window','door','contact'].includes(d.kind)?(s.state==='on'?'off':'on'):s.state;}const activity=d.kind==='climate'&&state!==null&&climateActivity.has(s.attributes.hvac_action)?s.attributes.hvac_action:null,position=d.kind==='cover'&&state!==null?valid(num(s.attributes.current_position),0,100):null,brightness=d.kind==='light'&&available(s)&&s.state==='on'?valid(num(s.attributes.brightness)*100/255,0,100):null;const lightColor=d.kind==='light'&&state==='on'?lichtfarbeAusRgb(own(s.attributes,'rgb_color')):null,lightKelvin=d.kind==='light'&&state==='on'?valid(num(own(s.attributes,'color_temp_kelvin')),1000,40000):null;const unit=d.kind==='sensor'&&typeof s?.attributes?.unit_of_measurement==='string'?s.attributes.unit_of_measurement.slice(0,24):null;const {invertiert:_,...sichtbar}=d;return {...sichtbar,state,...zeitplanInfo(d.kind,s,state,at),...(unit?{unit}:{}),...(activity!==null?{activity}:{}),...(position!==null?{position}:{}),...(brightness!==null?{brightness}: {}),...(lightColor?{lightColor}:{}),...(lightKelvin!==null?{lightKelvin}:{})};}
-function markerMessung(m,raw,d,verbraucher){
-   let status='unbound',reading=null,coverPosition=null,lichtdetails={};
-   if(m.device){status='invalid';
-     if(available(raw)&&d&&d.state!==null){status='valid';if(m.kind==='sensor'){const unit=raw.attributes?.unit_of_measurement;reading=String(d.state)+(typeof unit==='string'&&unit.length<=24?' '+unit:'');}
-       else if(m.kind==='cover'&&Number.isFinite(d.position))reading=fmtMarker(d.position)+' % offen';
-       else if(m.kind==='light'){lichtdetails={lightOn:d.state==='on',...(d.lightColor?{lightColor:d.lightColor}:{}),...(d.lightKelvin!==undefined?{lightKelvin:d.lightKelvin}:{})};reading=d.state==='off'?'Aus':['An',Number.isFinite(d.brightness)?fmtMarker(d.brightness)+' %':null,d.lightKelvin!==undefined?fmtMarker(d.lightKelvin)+' K':null].filter(Boolean).join(' · ');}
-       else if(['window','door'].includes(m.kind)){const offen=kontaktOffen(raw,m.invertiert);if(offen===null)status='invalid';else reading=stateLabel(m.kind,offen?'on':'off');}else reading=stateLabel(m.kind,d.state,d.activity);}
-   }else if(m.consumer){status='invalid';const d=verbraucher;if(Number.isFinite(d?.powerW)){status='valid';reading=fmtMarker(d.powerW)+' W';}else if(Number.isFinite(d?.counter?.value)){status='valid';reading=fmtMarker(d.counter.value,2)+' kWh Zähler';}}
-   if(m.coverRequested){if(!m.coverOpenings){status='invalid';reading='Öffnungszuordnung ungültig';}else if(status==='valid'){const p=d?.position;if(Number.isFinite(p)&&!(d.state==='closed'&&p!==0)&&!(d.state==='open'&&p===0)){coverPosition=p;reading=fmtMarker(p)+' % offen';}else{status='invalid';reading='Position fehlt / widersprüchlich';}}}
-   return {id:m.id,room:m.room,kind:m.kind,label:m.label,positionCm:m.positionCm,status,reading:reading==null?null:String(reading).slice(0,120),placementValid:m.placementValid,...lichtdetails,...(m.coverOpenings?{coverOpenings:m.coverOpenings,coverPosition}:{})};
- }
-const diskreteGeraete=new Set(['light','cover','fan','switch','climate']);
 function diskreterWechselLeser(map,descriptor,entitaet){
  if(!diskreteGeraete.has(descriptor.kind)&&descriptor.kind!=='ventDirection')return null;
  const ziel=descriptor.ziel,geraet=map.devices.find(eintrag=>eintrag.id===entitaet&&eintrag.room===descriptor.room&&diskreteGeraete.has(eintrag.kind));
