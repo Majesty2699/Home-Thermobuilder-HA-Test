@@ -71,3 +71,11 @@ test('radiator replay validates measured values and strips unrecognized source m
 
 
 test('optional generic sensor unit preserved without fabricated measurement',()=>{const v=normalizeHistory(history([frame(now,{devices:[{id:'sensor.temp',room:'r1',kind:'sensor',label:'Neutral',state:'0',unit:'W'}]})]),{now});assert.equal(v.frames[0].devices[0].unit,'W');assert.equal(v.frames[0].devices[0].state,'0');});
+
+test('recorded light colours reject invalid CSS, wrong kind, offline or off claims',()=>{
+ const light={id:'lamp',room:'r1',kind:'light',label:'Lamp',state:'on',lightColor:'#16Aaff',lightKelvin:3100};
+ const marker={id:'lamp',room:'r1',kind:'light',label:'Lamp',positionCm:[100,100,200],status:'valid',lightOn:true,lightColor:'#16Aaff',lightKelvin:3100};
+ const f=normalizeHistory(history([frame(now,{devices:[light],markers:[marker]})]),{now}).frames[0];assert.equal(f.devices[0].lightColor,'#16aaff');assert.equal(f.markers[0].lightColor,'#16aaff');
+ for(const row of [{...light,lightColor:'url(https://invalid.invalid)'},{...light,state:'off'},{...light,kind:'sensor'},{...light,lightKelvin:0}])assert.throws(()=>normalizeHistory(history([frame(now,{devices:[row]})]),{now}));
+ for(const row of [{...marker,lightOn:false},{...marker,status:'invalid'},{...marker,lightColor:'#bad'}])assert.throws(()=>normalizeHistory(history([frame(now,{markers:[row]})]),{now}));
+});

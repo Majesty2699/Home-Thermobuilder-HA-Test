@@ -43,6 +43,7 @@ const keys={
  '/core.js':'core.js',
  '/materials.js':'materials.js',
  '/studio/scene.mjs':'studio/scene.mjs',
+ '/studio/messwerte.mjs':'studio/messwerte.mjs',
  '/studio/model.mjs':'studio/model.mjs',
  '/studio/pane-leaf.mjs':'studio/pane-leaf.mjs',
  '/studio/outdoor.mjs':'studio/outdoor.mjs',
@@ -147,8 +148,13 @@ try{
  await run('window.fixture.api.update({...window.fixture.data,snapshot:{},overlay:"temperature",fit:false});true');
  assert.match(await run('document.querySelector("#host button").textContent'),/ungültig|offline/i);
  await run('window.fixture.api.update({...window.fixture.data,overlay:"lighting",snapshot:{devices:[{room:"demo",kind:"light",state:"on",brightness:75}]}});window.fixture.fallback.update({...window.fixture.data,overlay:"lighting",snapshot:{devices:[{room:"demo",kind:"light",state:"on",brightness:75}]}});true');
+
  assert.match(await run('document.querySelector("#host button").textContent'),/1\/1 Licht an/);assert.match(await run('document.querySelector("#fallback2 text[data-room]").textContent'),/75 %/);
  assert.equal(await run('document.querySelector("#fallback2 [data-zone-type]:not([data-zone-top])").getAttribute("fill")'),'#ffdb75');
+ await run(`(()=>{const data={...fixture.data,overlay:'lighting',snapshot:{devices:[{room:'demo',kind:'light',state:'on',brightness:75,lightColor:'#4090e0'}],markers:[{id:'neutral-light',room:'demo',kind:'light',label:'Leuchte',positionCm:[100,100,180],status:'valid',reading:'An · 75 %',lightOn:true,lightColor:'#4090e0'}]}};fixture.api.update(data);fixture.fallback.update(data);return true;})()`);
+ assert.equal(await run(`document.querySelector('#host [data-studio-marker="neutral-light"] span[data-light-color]').dataset.lightColor`),'#4090e0');assert.equal(await run(`document.querySelector('#fallback2 circle[data-studio-marker="neutral-light"]').getAttribute('fill')`),'#4090e0');
+ await run(`(()=>{const data={...fixture.data,overlay:'lighting',snapshot:{markers:[{id:'neutral-light',room:'demo',kind:'light',label:'Leuchte',positionCm:[100,100,180],status:'valid',reading:'Aus',lightOn:false}]}};fixture.api.update(data);fixture.fallback.update(data);return true;})()`);assert.equal(await run(`document.querySelector('#host [data-studio-marker="neutral-light"] span[data-light-color]')`),null);assert.equal(await run(`document.querySelector('#fallback2 circle[data-studio-marker="neutral-light"]').getAttribute('data-light-color')`),null);console.log('PASS actual WebGL and fallback lamp colour only when the live/archive observation actually reports a colour.');
+
  await run('const markers=[{id:"marker",room:"demo",kind:"sensor",label:"Neutral",positionCm:[100,100,120],status:"valid",reading:"21 °C"},{id:"outside",room:"demo",kind:"sensor",label:"Outside",positionCm:[9999,100,120],status:"valid",reading:"20 °C"}];fixture.api.update({...fixture.data,overlay:"objects",snapshot:{markers}});fixture.fallback.update({...fixture.data,overlay:"objects",snapshot:{markers}});true');
  assert.equal(await run('document.querySelector("#host [data-studio-marker=marker]").textContent'),'21 °C');assert.ok(await run('!!document.querySelector("#fallback2 [data-studio-marker=marker]")'));assert.equal(await run('!!document.querySelector("[data-studio-marker=outside]")'),false);
  await run('(()=>{const model={...fixture.data.model,geometryImportIssues:[{id:"import-issue-1",severity:"warning",message:"Glasbreite prüfen",room:"demo",component:"demo-window"},{id:"import-issue-2",severity:"error",message:"Nicht übernommene Tür",room:"demo"}]};const data={...fixture.data,model,overlay:"none",selectedImportIssue:"import-issue-1",showImportIssues:true};fixture.api.update(data);fixture.fallback.update(data);fixture.issueData=data;return true;})()');

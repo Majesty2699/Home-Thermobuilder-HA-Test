@@ -36,3 +36,10 @@ export function messquelleValidieren(quelle,entitaet,rolle){
  return {entitaet,attribut:quelle.attribut,einheit:quelle.einheit};
 }
 export function messquellenwert(record,quelle,entitaet,rolle,grenzen={}){const geprueft=messquelleValidieren(quelle,entitaet,rolle);return geprueft?numerischerEntitaetswert(record,rolle,{...grenzen,attribut:geprueft.attribut,einheit:geprueft.einheit}):null;}
+
+// Tatsaechlich gemeldete RGB-Farbe, keine Abschaetzung aus Helligkeit oder Farbtemperatur.
+export function lichtfarbeAusRgb(rgb){
+ if(!Array.isArray(rgb)||rgb.length!==3||!rgb.every(kanal=>Number.isInteger(kanal)&&kanal>=0&&kanal<=255))return null;
+ return '#'+rgb.map(kanal=>kanal.toString(16).padStart(2,'0')).join('');
+}
+export function gueltigeLichtfarbe(farbe){return typeof farbe==='string'&&/^#[a-fA-F0-9]{6}$/.test(farbe)?farbe.toLowerCase():null;}

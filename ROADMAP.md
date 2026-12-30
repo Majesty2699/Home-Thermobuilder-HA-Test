@@ -42,7 +42,7 @@ Priorisierung: zuerst reproduzierbare Bedienungs- und Live-Datenfehler, dann uni
 ## Nächstes Entwicklerpaket 1.1.57 – vor der Beta
 
 1. [x] Fester Blendrahmen/Fassadenprofile bleiben stehen, unabhängig beweglicher Gläser und Flügelrahmen. Sammelkontakt mit nur schematischer Flügelaufteilung kennzeichnet die Flügelposition als unbekannt, statt Öffnung zu behaupten. Feste Rahmenmarken auch im Live-Grundriss und sichtseitiger Rahmenversatz außen. Tatsächlicher Studio-WebGL-/SVG- und nativer HA-Karten-Browsertest einschließlich Kontextverlust bestanden; thermische Maße unverändert.
-2. [ ] Beleuchtung: echte gemeldete Helligkeit und Lichtfarbe auch im Recorder-Verlauf, sichtbar am platzierten Leuchtenobjekt; unbekannt bleibt unbekannt.
+2. [x] Beleuchtung: tatsächlich von der zugeordneten HA-Entität gemeldete Helligkeit, RGB-Farbe und Kelvin-Wert im aktuellen und Recorder-Zustand, sichtbarer RGB-Farbpunkt am platzierten Leuchtenobjekt (WebGL und SVG), kontrastreiche Textlabels; Aus/fehlende Werte ohne erfundene Farbe oder Helligkeit. Alte Archive kompatibel, ungültige Attribute abgelehnt. Live-/Recorder-Fachtests sowie echte Studio- und Timeline-Browsertests bestanden.
 3. [ ] Lüftung: vorhandene physische Animation und Temperatur/Richtung in Live-/Archivansicht und reduzierter Bewegung überprüfen; fehlende Richtung nicht erfinden.
 4. [ ] Ereignisnavigation: tatsächlicher Zeitpunkt und Sprung zum betroffenen Raum/Bauteil; Kontaktmarkierungen und Zustandsanzeige bleiben synchron.
 5. [ ] Private Zuordnungsprofile explizit in abweichende Raumstruktur übernehmen, mit sicherer Zielauswahl und Konfliktprüfung.
