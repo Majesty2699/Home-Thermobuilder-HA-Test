@@ -8,6 +8,8 @@
  /* FENSTERWERT_VORGABEN */
  /* FENSTERWERT_EDITOR */
  /* LAYOUT_RENDER_ABLAUF */
+ /* EINRICHTUNGSSTAND */
+ /* EINRICHTUNGSASSISTENT */
  /* LIVE_DATA */
  /* LIVE_TRENDS */
  /* REPORT_TOOLS */
@@ -659,8 +661,9 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
  const nordausrichtungAnsicht=erstelleNordausrichtung({document,fachmodell:Core,modellLesen:()=>model,aendern:change});
  function renderVollstaendig(animate=false){nordausrichtungAnsicht.render();updateStorageWarning();const geometryOnly=model.geometryOnly===true||model.version>=10;if($('geometry-only-warning'))$('geometry-only-warning').hidden=!geometryOnly;for(const id of ['heat','arrows','csv','xlsx','pdf','hajs'])if($(id))$(id).disabled=geometryOnly;if($('migration-backup'))$('migration-backup').hidden=!migrationBackup;if($('migration-backup5'))$('migration-backup5').hidden=!migrationBackup5;if($('migration-backup6'))$('migration-backup6').hidden=!migrationBackup6;if($('migration-backup7'))$('migration-backup7').hidden=!migrationBackup7;if($('migration-backup8'))$('migration-backup8').hidden=!migrationBackup8;if($('migration-backup9'))$('migration-backup9').hidden=!migrationBackup9;$('geometry-lock').checked=model.geometryLocked===true;if(!(model.outdoorAreas??[]).some(flaeche=>flaeche.id===sel.outdoor)&&!model.rooms.some(r=>r.id===sel.room))sel={room:model.rooms[0]?.id};result=calc(model,mode,haLive);const released=result.rooms.filter(row=>row.thermalReview?.released).length,heated=result.rooms.filter(row=>!Core.isSpecial(row.r)).length;if(model.version>=10){const note=$('geometry-only-warning');if(note)note.textContent='Wärmeplanung: '+released+'/'+heated+' Räume freigegeben. '+(released===heated&&heated?'Alle Räume freigegeben; Berichte verfügbar.':'Unvollständige Räume und die nicht vollständig belegte Summe bleiben unbekannt. Berichte gesperrt.');for(const id of ['heat','arrows'])if($(id))$(id).disabled=!released;const canExport=thermalExportReady();for(const id of ['csv','xlsx','pdf','hajs'])if($(id))$(id).disabled=!canExport;}renderPalette();renderRoomList();renderSettings();renderThermalSettings();renderInspector();renderTemplates();renderUnderlay();renderViews(animate);renderResults();$('undo').disabled=!history.length;$('redo').disabled=!redoHistory.length;$('undo').title=history.length?'Strg+Z: '+history.at(-1).label:'Keine Änderung zum Rückgängigmachen';$('redo').title=redoHistory.length?'Strg+Y: '+redoHistory.at(-1).label:'Keine Änderung zum Wiederholen';}
  // Partial view updates are guarded by exact model/mode/live state, including in-place model edits.
+ const einrichtungsAssistent=erstelleEinrichtungsassistent({document,core:Core,modellLesen:()=>model,ansichtSetzen:setLayoutArbeitsansicht,raumWaehlen:selectRoom});
  const layoutRenderAblauf=erstelleLayoutRenderAblauf({modellstand:()=>JSON.stringify([model,mode,haLive]),allesDarstellen:renderVollstaendig,auswahlDarstellen:animate=>{renderPalette();renderRoomList();renderInspector();renderTemplates();renderViews(animate);renderResults();}});
- function render(animate=false){layoutRenderAblauf.vollstaendig(animate);}
+ function render(animate=false){layoutRenderAblauf.vollstaendig(animate);einrichtungsAssistent.aktualisieren();}
  function renderAuswahl(animate=false){layoutRenderAblauf.auswahl(animate);}
  const plan=$('plan'),iso=$('iso');
  // Ephemeral drawing: a valid closed room enters change()/history exactly once.
