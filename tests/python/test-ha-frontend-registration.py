@@ -163,6 +163,28 @@ async def main():
     rt.model["rooms"][0]["h"] = 2.9
     await mod.ws_studio_get(hass, conn, {"id":3})
     assert conn.result["bindings"]["consumers"][0]["power"] == "sensor.w"
+    # Camera configuration is a separate private, project-scoped store.
+    kamera = {"modus": "kompass", "winkel": 90, "neigung": 42}
+    camera_payload = {"id": 6, "model_revision": 7, "profile_revision": 0, "camera": kamera}
+    await mod.ws_get(hass, conn, {"id": 5})
+    assert conn.result["view_profile"] == {"revision": 0, "camera": None}
+    await mod.ws_ansicht_save(hass, conn, camera_payload)
+    assert conn.result == {"model_revision": 7, "revision": 1, "camera": kamera}
+    assert rt.revision == 7 and "thermobuilder.fixture" not in Store.data
+    assert set(Store.data) == {"thermobuilder.fixture.studio", "thermobuilder.fixture.ansicht"}
+    writes_before = Store.writes
+    await mod.ws_ansicht_save(hass, conn, {**camera_payload, "profile_revision": 1})
+    assert conn.result["unchanged"] is True and Store.writes == writes_before
+    for fehler in ({**camera_payload, "model_revision": 6}, camera_payload):
+        await mod.ws_ansicht_save(hass, conn, fehler)
+        assert conn.error == "conflict" and Store.writes == writes_before
+    for falsch in ({"modus":"kompass", "winkel":360, "neigung":42}, {"modus":"plan", "winkel":True, "neigung":42}, {**kamera, "extra":True}):
+        await mod.ws_ansicht_save(hass, conn, {**camera_payload, "profile_revision":1, "camera":falsch})
+        assert conn.error == "invalid_camera" and Store.writes == writes_before
+    await mod.ws_get(hass, conn, {"id": 7})
+    assert conn.result["view_profile"] == {"revision": 1, "camera": kamera}
+    assert mod.ansichtsprofil(rt.ansichtsprofile, {"name":"Fixture", "rooms":[{"id":"other"}]})["camera"] is None
+    print("PASS private project camera, explicit write, conflicts, validation and unchanged model")
     # Use a valid thermal model for actual revision-safe metadata editing and profile migration.
     async def executor(fn, *args):
         return fn(*args)
@@ -174,6 +196,7 @@ async def main():
     await mod.ws_model_metadata(hass,conn,{'id':9,'revision':7,'patch':{'op':'rename','value':'Neuer Name'}})
     assert conn.error is None, conn.error
     assert rt.revision==8 and rt.model['name']=='Neuer Name' and old_scope not in rt.studio_profiles
+    assert mod.ansichtsprofil(rt.ansichtsprofile, rt.model)['camera'] == kamera
     assert rt.studio_profiles[mod.project_scope(rt.model)]['bindings']['consumers'][0]['power']=='sensor.w'
     await mod.ws_studio_get(hass,conn,{'id':10})
     assert conn.result['model_revision']==8 and conn.result['profile_revision']==1
@@ -204,6 +227,7 @@ async def main():
     new_url = "/thermobuilder-assets/native-card.js?v=9.8.7"
     assert registered == {new_url}
     assert entry.runtime_data.model['name'] == 'Neuer Name'
+    assert mod.ansichtsprofil(entry.runtime_data.ansichtsprofile, entry.runtime_data.model)['camera'] == kamera
     assert entry.runtime_data.model['geometryImportIssues'][0]['severity'] == 'info'
     await mod.ws_studio_get(hass, conn, {"id":5})
     assert conn.result["profile_revision"] == 1
@@ -225,7 +249,7 @@ async def main():
     assert registered == {new_url}
     assert await mod.async_unload_entry(hass, entry)
     assert not registered and not panels
-    assert {call[1] for call in calls if call[0] == "ws"} == {"ws_get", "ws_save", "ws_studio_get", "ws_studio_save", "ws_model_metadata", "ws_frontend_version"}
+    assert {call[1] for call in calls if call[0] == "ws"} == {"ws_get", "ws_save", "ws_studio_get", "ws_studio_save", "ws_model_metadata", "ws_frontend_version", "ws_ansicht_save"}
     print("PASS HA frontend: automatic native card registration from manifest; idempotent entry setup/unload, failed unload, exact URL cleanup, upgraded version, retry after failed setup, once-per-HA-run static assets; admin panel preserved.")
 
 asyncio.run(main())

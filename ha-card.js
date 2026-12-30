@@ -16,7 +16,7 @@ class ThermoplanCard extends HTMLElement {
   this._refresh();
  }
  _clearModel(){this._startPerspektiveAngewendet=false;this._dispose3D();this._resume3DView=null;this._model=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._focus=null;this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
- _startPerspektiveAnwenden(){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;try{const p=Core.validiereStartPerspektive(JSON.parse(localStorage.getItem(Core.startPerspektiveSpeicher)));if(p){const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}}catch{}}
+ _startPerspektiveAnwenden(profil){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;try{const p=profil&&Number.isSafeInteger(profil.revision)?Core.validiereStartPerspektive(profil.camera)??Core.startPerspektiveStandard:Core.validiereStartPerspektive(JSON.parse(localStorage.getItem(Core.startPerspektiveSpeicher)));if(p){const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}}catch{}}
  _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs");}
  async _loadModel(){
   if(!this._native||!this._connected||!this._hass?.user?.is_admin||this._loading)return;
@@ -25,7 +25,7 @@ class ThermoplanCard extends HTMLElement {
    const response=await this._hass.callWS({type:'thermobuilder/get_model'});
    if(generation!==this._generation||!this._connected||!this._hass?.user?.is_admin||user!==this._hass.user.id)return;
    if(!response?.model){this._clearModel();this._error='Noch kein Projekt gespeichert. Öffne ThermoBuilder und speichere dein Modell in HA.';this._render();return;}
-   if(this._revision!==response.revision||!this._model){this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._model=response.model;this._startPerspektiveAnwenden();this._revision=response.revision;this._room=this._model.rooms.some(r=>r.id===this._room)?this._room:this._model.rooms[0]?.id;this._focus=null;this._zoom=1;this._pan=[0,0];this._needs3DFit=true;this._signature='';this._events=null;this._feed=[];this._previousLive=null;this._liveData={};this._error=null;this._refresh(true);}
+   if(this._revision!==response.revision||!this._model){this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._model=response.model;this._startPerspektiveAnwenden(response.view_profile);this._revision=response.revision;this._room=this._model.rooms.some(r=>r.id===this._room)?this._room:this._model.rooms[0]?.id;this._focus=null;this._zoom=1;this._pan=[0,0];this._needs3DFit=true;this._signature='';this._events=null;this._feed=[];this._previousLive=null;this._liveData={};this._error=null;this._refresh(true);}
    // Identical optional/required sensor semantics to the full Studio. Do not flag unbound objects while the profile is unknown.
    try{
     const [profil,regeln]=await Promise.all([this._hass.callWS({type:'thermobuilder/get_studio_bindings'}),this._loadSensorExpectations()]);

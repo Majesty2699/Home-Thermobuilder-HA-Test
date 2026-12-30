@@ -24,6 +24,8 @@ from .live_data import gather
 from .resource_maintenance import ResourceMaintenance
 from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata
 
+from .studio_ansichtsprofil import ansicht_scope, ansichtsprofil, lade_ansichtsprofile, validiere_startperspektive
+
 DOMAIN = "thermobuilder"
 STATIC_URL = "/thermobuilder-assets"
 PLATFORMS = [Platform.SENSOR]
@@ -36,6 +38,8 @@ class Runtime:
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}", private=True)
         self.studio_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.studio", private=True)
         self.studio_profiles = {}
+        self.ansicht_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.ansicht", private=True)
+        self.ansichtsprofile = {}
         self.model = None
         self.revision = 0
         self.frontend_script_url: str | None = None
@@ -70,6 +74,7 @@ async def async_setup(hass: HomeAssistant, config):
     websocket_api.async_register_command(hass, ws_model_metadata)
     websocket_api.async_register_command(hass, ws_studio_get)
     websocket_api.async_register_command(hass, ws_studio_save)
+    websocket_api.async_register_command(hass, ws_ansicht_save)
     return True
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
@@ -87,6 +92,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         runtime.model = validate(stored["model"])
         runtime.revision = int(stored["revision"])
     runtime.studio_profiles = load_profiles(await runtime.studio_store.async_load())
+    runtime.ansichtsprofile = lade_ansichtsprofile(await runtime.ansicht_store.async_load())
     entry.runtime_data = runtime
     entries[entry.entry_id] = runtime
     await runtime.coordinator.async_config_entry_first_refresh()
@@ -157,7 +163,49 @@ async def ws_get(hass, connection, msg):
     if runtime is None:
         connection.send_error(msg["id"], "not_loaded", "Integration nicht geladen")
         return
-    connection.send_result(msg["id"], {"model": runtime.model, "revision": runtime.revision})
+    connection.send_result(msg["id"], {"model": runtime.model, "revision": runtime.revision,
+                                       "view_profile": ansichtsprofil(getattr(runtime, "ansichtsprofile", {}), runtime.model)})
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/save_view_profile",
+                                  probatio.Required("model_revision"): int,
+                                  probatio.Required("profile_revision"): int,
+                                  probatio.Required("camera"): dict})
+@websocket_api.async_response
+async def ws_ansicht_save(hass, connection, msg):
+    runtime = get_runtime(hass)
+    if runtime is None or runtime.model is None:
+        connection.send_error(msg["id"], "not_loaded", "Kein gespeicherter Grundriss")
+        return
+    async with runtime.lock:
+        if type(msg["model_revision"]) is not int or msg["model_revision"] != runtime.revision:
+            connection.send_error(msg["id"], "conflict", "Grundriss geändert. Studio neu laden.")
+            return
+        scope = ansicht_scope(runtime.model)
+        vorher = ansichtsprofil(runtime.ansichtsprofile, runtime.model)
+        if type(msg["profile_revision"]) is not int or msg["profile_revision"] != vorher["revision"]:
+            connection.send_error(msg["id"], "conflict", "Ansicht wurde in einem anderen Fenster gespeichert. Studio neu laden.")
+            return
+        if scope not in runtime.ansichtsprofile and len(runtime.ansichtsprofile) >= MAX_PROFILES:
+            connection.send_error(msg["id"], "profile_limit", "Ansichtsprofilgrenze erreicht.")
+            return
+        try:
+            kamera = validiere_startperspektive(msg["camera"])
+        except (ValueError, TypeError, OverflowError) as error:
+            connection.send_error(msg["id"], "invalid_camera", str(error))
+            return
+        if vorher["camera"] == kamera:
+            connection.send_result(msg["id"], {"model_revision": runtime.revision, **vorher, "unchanged": True})
+            return
+        profil = {"revision": vorher["revision"] + 1, "camera": kamera}
+        aktualisiert = {**runtime.ansichtsprofile, scope: profil}
+        try:
+            await runtime.ansicht_store.async_save({"profiles": aktualisiert})
+        except Exception:
+            connection.send_error(msg["id"], "save_failed", "Ansicht nicht gespeichert. Studio neu laden.")
+            return
+        runtime.ansichtsprofile = aktualisiert
+        connection.send_result(msg["id"], {"model_revision": runtime.revision, **profil})
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/save_model",
