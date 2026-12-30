@@ -316,6 +316,9 @@ def validate_wall_material_metadata(m):
 
 def validate_wall_groups(m):
     validate_wall_material_metadata(m)
+    if "windowThermalDefaults" in m:
+        values=m["windowThermalDefaults"]
+        if not isinstance(values,dict) or set(values)!={"uf","ug"} or not all(finite(values[key]) and 0<values[key]<=20 for key in ("uf","ug")):raise ValueError("Invalid global window U-values")
     groups=m.get("wallGroups")
     members=any("wallGroup" in p for r in m["rooms"] for p in r["walls"].values())
     if "wallGroups" not in m and not members:
