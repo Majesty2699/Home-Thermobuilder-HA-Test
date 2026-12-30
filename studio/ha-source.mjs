@@ -186,7 +186,12 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  const devices=map.devices.map(geraet=>geraeteMessung(geraet,r(geraet.id),at));
  const markers=map.markers.map(marker=>markerMessung(marker,r(marker.device),devices.find(geraet=>geraet.id===marker.device),energyConsumers.find(verbraucher=>verbraucher.id===marker.consumer)));
  const radiators=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>[id,normaliseRadiatorReadings(b,Object.fromEntries(Object.values(b).map(eid=>[eid,r(eid)])),{temperatureUnit:defaultTemperatureUnit,messquellen:Object.fromEntries(Object.keys(b).map(f=>[f,own(map.quellen,`radiator|${id}|${f}`)]))})]));
- return {at,live,co2,energy,energyCounters,energyConsumers,weather,devices,markers,...(map.freieMessrollen.length?{customMeasurements:freieMessrollenLesen(map.freieMessrollen,map.modell,r)}:{}),...(Object.keys(radiators).length?{radiators}:{}),schedules:[],events:[]};
+ const quelle=(entitaet,slot,standardAttribut='')=>{if(!entitaet)return null;const explizit=own(map.quellen,slot);return {entity:entitaet,attribute:explizit?.entitaet===entitaet?explizit.attribut:standardAttribut,unit:explizit?.entitaet===entitaet?explizit.einheit:null};};
+ const radiatorSources=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>{
+   const bauteil=map.modell.components?.find(eintrag=>eintrag.id===id),raum=map.rooms.find(eintrag=>eintrag.id===bauteil?.room);
+   return [id,{supply:quelle(b.supply,'radiator|'+id+'|supply'),return:quelle(b.return,'radiator|'+id+'|return'),flowRate:quelle(b.flowRate,'radiator|'+id+'|flowRate'),roomTemp:quelle(raum?.sensor,'room|'+raum?.id+'|sensor',raum?.sensor?.startsWith('climate.')?'current_temperature':'')}];
+ }));
+ return {at,live,co2,energy,energyCounters,energyConsumers,weather,devices,markers,...(Object.keys(radiatorSources).length?{radiatorSources}:{}),...(map.freieMessrollen.length?{customMeasurements:freieMessrollenLesen(map.freieMessrollen,map.modell,r)}:{}),...(Object.keys(radiators).length?{radiators}:{}),schedules:[],events:[]};
 }
 // No HA connection or credentials are passed to the returned plain object.
 export function collectHASnapshot(hass,thermalModel,extraBindings={},diagnosen={}) {

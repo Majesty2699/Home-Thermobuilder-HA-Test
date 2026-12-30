@@ -79,7 +79,10 @@ test('per-radiator measured temperatures, valve and flow are explicitly mapped a
  const model={...m,components:[...m.components,{id:'rad',room:'one',type:'radiator'}]};
  const bindings={radiators:{rad:{climate:'climate.test',temperature:'sensor.temp',supply:'sensor.vent',return:'sensor.outside',valvePosition:'sensor.grid',flowRate:'sensor.solar'}}};
  const st={...states,'sensor.vent':mk('55',{unit_of_measurement:'°C'}),'sensor.outside':mk('45',{unit_of_measurement:'°C'}),'sensor.grid':mk('50',{unit_of_measurement:'%'}),'sensor.solar':mk('1.2',{unit_of_measurement:'l/min'})};
- const q=collectHASnapshot({...hass,states:st},model,bindings).radiators.rad;
+ const snapshot=collectHASnapshot({...hass,states:st},model,bindings),q=snapshot.radiators.rad;
+ assert.deepEqual(snapshot.radiatorSources.rad.flowRate,{entity:'sensor.solar',attribute:'',unit:null});assert.equal(snapshot.radiatorSources.rad.roomTemp.entity,'sensor.temp');
+ const archiv=normalizeHistory({version:1,source:'history',frames:[snapshot]},{now:snapshot.at});assert.deepEqual(archiv.frames[0].radiatorSources.rad,snapshot.radiatorSources.rad);
+ const bad=structuredClone(snapshot);bad.radiatorSources.rad.flowRate.entity='switch.fixture';assert.throws(()=>normalizeHistory({version:1,source:'history',frames:[bad]},{now:snapshot.at}),/Invalid radiator source/);
  assert.equal(q.supply.value,55);assert.equal(q.return.value,45);assert.equal(q.flowRate.value,72);assert.equal(q.valvePosition.value,50);assert.equal(q.temperature.value,20);assert.equal(q.climate.currentTempC,21);
  const offline=collectHASnapshot({...hass,states:st,connected:false},model,bindings).radiators.rad;assert.equal(offline.flowRate.value,null);assert.equal(offline.supply.status,'invalid');
  assert.throws(()=>collectHASnapshot(hass,model,{radiators:{window:{supply:'sensor.vent'}}}),/Heizkörper/);

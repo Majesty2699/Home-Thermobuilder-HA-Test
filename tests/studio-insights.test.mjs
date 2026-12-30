@@ -1,3 +1,4 @@
+import {heizenergieVerlauf} from '../studio/model/shared/heizenergie-verlauf.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {energyReport,energySelection,consumerReport,observedEvents,recentEvents,activityMetric,stateLabel,energieStatistikAuswerten} from '../studio/insights.mjs';
@@ -49,4 +50,21 @@ test('hourly Recorder sum covers only adjacent completed hours and never extrapo
  const H=3600000,end=Date.UTC(2026,1,1,12),row=(h,sum)=>({start:end+h*H,end:end+(h+1)*H,sum});
  const q=energieStatistikAuswerten([row(-25,10),row(-24,10.5),row(-23,11),row(-22,11),row(-21,null),row(-20,13),row(-19,12),row(-18,14),row(-18,14),row(-17,15),row(-2,20),row(-1,21),row(0,200)],end);
  assert.equal(q[24].value,2);assert.equal(q[24].coveredHours,4);assert.equal(q[24].invalidHours,1);assert.equal(q[168].totalHours,168);assert.equal(q[720].totalHours,720);assert.equal(q[720].value,2);assert.equal(q[24].start,end-24*H);assert.equal(energieStatistikAuswerten([],end)[24].value,null);assert.throws(()=>energieStatistikAuswerten([],end+1));
+});
+
+test('thermal energy separates flow-derived and model estimates with common room coverage and no source stitching',()=>{
+ const at=Date.UTC(2026,1,1,12),modell={rooms:[{id:'one',name:'Neutral'}],components:[{id:'a',room:'one',type:'radiator',qn:1000,n:1.3,radiatorNominalConfirmed:true},{id:'b',room:'one',type:'radiator',qn:800,n:1.3,radiatorNominalConfirmed:true}]};
+ const quelle=id=>({entity:'sensor.'+id,attribute:'',unit:null}),quellen=id=>({supply:quelle(id+'_supply'),return:quelle(id+'_return'),flowRate:quelle(id+'_flow'),roomTemp:quelle('room')});
+ const lesung=flow=>({supply:{status:'valid',value:55},return:{status:'valid',value:45},flowRate:{status:'valid',value:flow}});
+ const frame=(zeit,flowA=50,flowB=100)=>({at:zeit,live:{temps:{one:20}},radiators:{a:lesung(flowA),b:lesung(flowB)},radiatorSources:{a:quellen('a'),b:quellen('b')}});
+ const f0=frame(at-600000),f1=frame(at),bericht=heizenergieVerlauf(modell,[f0,f1],at);
+ assert.ok(Math.abs(bericht.geraete[0].wasserKWh-.0969166667)<1e-8);assert.ok(Math.abs(bericht.raeume[0].wasserKWh-.29075)<1e-8);assert.equal(bericht.raeume[0].wasserMs,600000);assert.ok(bericht.raeume[0].modellKWh>0);assert.notEqual(bericht.raeume[0].modellKWh,bericht.raeume[0].wasserKWh);
+ const missing=structuredClone(f1);missing.radiators.b.flowRate={status:'invalid',value:null};const luecke=heizenergieVerlauf(modell,[f0,missing],at);assert.equal(luecke.raeume[0].wasserKWh,null);assert.ok(luecke.geraete[0].wasserKWh>0);assert.equal(luecke.geraete[1].wasserKWh,null);
+ const doppelt=structuredClone(f1);doppelt.radiatorSources.b.flowRate=doppelt.radiatorSources.a.flowRate;const dupe=heizenergieVerlauf(modell,[f0,doppelt],at);assert.ok(dupe.geraete.every(g=>g.doppelteQuelle&&g.wasserKWh===null));assert.equal(dupe.raeume[0].wasserKWh,null);
+ const gewechselt=structuredClone(f1);gewechselt.radiatorSources.a.supply=quelle('new_supply');assert.equal(heizenergieVerlauf(modell,[f0,gewechselt],at).geraete[0].wasserKWh,null);
+ assert.equal(heizenergieVerlauf(modell,[frame(at-960000),f1],at).raeume[0].wasserKWh,null);
+ assert.equal(heizenergieVerlauf(modell,[f0,f1],at-1).raeume[0].wasserKWh,null);
+ const ungeprueft=structuredClone(modell);ungeprueft.components[0].radiatorNominalConfirmed=false;assert.equal(heizenergieVerlauf(ungeprueft,[f0,f1],at).raeume[0].modellKWh,null);assert.ok(heizenergieVerlauf(ungeprueft,[f0,f1],at).raeume[0].wasserKWh>0);
+ const alt=structuredClone(f1);delete alt.radiatorSources;assert.equal(heizenergieVerlauf(modell,[f0,alt],at).raeume[0].wasserKWh,null);
+ assert.equal(heizenergieVerlauf(modell,[],undefined).raeume[0].wasserW,null);
 });
