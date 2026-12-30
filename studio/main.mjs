@@ -10,7 +10,8 @@ import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyPro
 import {messwertRolle,messwertEinheiten,normalisiereMesswert} from './messwerte.mjs';
 import {observedEvents,recentEvents,ansichtsdaten} from './insights.mjs';
 import {reconcileLivePaneContacts} from './pane-leaf.mjs';
-import {createStudioScene,overlayLegend,studioRoomMetric} from './scene.mjs';
+import {createStudioScene} from './scene.mjs';
+import {overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs';
 import {createTimeline,normalizeHistory} from './timeline.mjs';
 import {renderDashboard} from './dashboards.mjs';
 import {createDemo} from './demo.mjs';

@@ -1,4 +1,4 @@
-import {energyCounters as counterTypes} from './insights.mjs?v=1.1.55';
+import {energyCounters as counterTypes} from './insights.mjs?v=1.1.56';
 // Independent, read-only timeline. No network, HA calls, or storage.
 export const DAY_MS=86_400_000, MAX_GAP_MS=15*60_000;
 const maxFrames=2880, maxBytes=8*1024*1024;

@@ -149,3 +149,13 @@ Ab jetzt: neue Funktionen zuerst in passendem Fachmodul, nicht durch Konzentrier
 ## Reproduzierbarer Architekturstand je Release
 
 `tools/architektur-graph.mjs` erstellt aus zwei unveränderlichen Git-Commits eine interaktive HTML-Übersicht, SVG, maschinenlesbares JSON und SHA-256-Prüfsummen. Der Vergleich unterscheidet neue, entfernte, geänderte und unveränderte Dateien, hinzugekommene und entfernte Abhängigkeiten sowie von Git belegte Umbenennungen. Dynamische, statisch nicht auflösbare Verweise werden nur gezählt, nicht geraten. Vendor-Dateien werden zusammengefasst, Build-Produkte gegenüber Quellcode ausdrücklich markiert. Jeder Beta-/Stable-Kandidat muss den exakten Architekturvergleich gegen den vorigen Stand desselben Kanals erfolgreich durchlaufen; der Promotion-Prüfer reproduziert und verifiziert alle Bytes und prüft neue src-Schichten auf verbotene Schichtbeziehungen und Zyklen. Die Legacy-Struktur ist sichtbar, nicht als vollständig normkonform eingestuft. Der Bericht enthält keine Projektmodelle, Messwerte, Zugangsdaten oder HA-Entitäten. Die erzeugten Dateien werden privat als Release-Nachweis bereitgestellt.
+
+## Konkret getrennte Verantwortlichkeiten (Developer 1.1.56)
+
+- `src/fachlogik/grundriss/wandbewegung-anwenden.js`: der bisher in `ui.js` eingebettete Anwendungspfad übernimmt einen geprüften Bewegungskandidaten auf ein explizit übergebenes Modell; prüft Raum-/Bauteilzugehörigkeit vor dem ersten Schreiben. Kein DOM oder Speicher.
+- `src/fachlogik/massketten-vorschau.js` und `wandmaterial-vorgaben.js`: reine Auswirkungs- bzw. Materialberechnung; UI/HA-Speicherung ist außerhalb.
+- `src/view/layout-planer/nordausrichtung.js`, `wandmaterial-vorgaben-editor.js`: getrennte Formulare und Vorschau; Modelländerung über Callback der bestehenden Kompositionswurzel.
+- `studio/view/shared/raum-messwertanzeige.mjs`: der aus `scene.mjs` extrahierte gemeinsame Messwert-/Status-/Legendenpfad. Studio-Hauptansicht und 3D-Renderer importieren denselben View-Model-Code. `scene.mjs` exportiert die bisherigen Adapter-Namen weiterhin für kompatible Aufrufer.
+- `studio/statusmeldungen.mjs`, `freie-messrollen.mjs` und `zuordnungsprofil-transfer.mjs`: gemeinsame fachliche Zustands- bzw. Datenvertragsregeln; getrennte Dialogansichten.
+
+Die Build-Werkzeuge erfassen die ausdrücklich geladenen `src/`-Module als echte Build-Abhängigkeiten; generierte Studio-Unterordner werden reproduzierbar gebaut. Die interaktive Architekturübersicht lässt sich auch für Developer erzeugen, ohne Beta oder Stable freizugeben.

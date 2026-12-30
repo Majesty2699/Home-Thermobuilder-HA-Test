@@ -1,5 +1,20 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.56 - Developer / Universelle Messrollen, Tageslicht und präzise Planung, 30.12.2026
+
+1. Einheitliche Statusanzeigen: gelb dauerhaft Importprüfung, gelb blinkend tatsächliche Gerätewarnung, rot dauerhaft erwarteter fehlender Sensor, rot blinkend zugeordnetes Offline-Gerät. Optionale Rollen neutral, tatsächliche HA-Registry-Zuordnung statt Namensheuristik, identische Studio-/native Logik.
+2. Frei benennbare zusätzliche numerische Messrollen für Gebäude, Raum oder Bauteil. Private Zuordnung von Zuständen oder ausdrücklichen Attributen, Einheitenprüfung, Recorder-Verlauf und Raum-/Hausübersicht; keine doppelte Kontakt- oder Energiesumme.
+3. Separater privater Profilimport und -export mit Projektbindung, Konfliktvorschau und standardmäßig ungewählten Gruppen. Kein Grundriss oder Messverlauf im Export; Basis-Sensoren im Planmodell bleiben separat. Keine Änderung ohne ausdrückliche Auswahl und Speicherung.
+4. Anpassbare Temperaturfarbskala mit zwei Temperaturgrenzen und drei Farben für WebGL und SVG, synchroner Legende, Vorschau, Abbrechen, Standardwiederherstellung und gespeicherter Browserpräferenz. Fehlende Messwerte bleiben unbekannt.
+5. Expliziter Nordpfeil im Layout: Winkel im Uhrzeigersinn ab Plan-oben, persistiert, fehlende Ausrichtung bleibt unbekannt. Keine Drehung der lichten Raummaße oder Änderung der Wärmeberechnung.
+6. Tageslauf-Ansicht: explizite HA-Wetter- und Sonnenentitäten, tatsächliche Höhe/Azimut und Bewölkung, dynamische Sonnenrichtung, Nacht ohne direkten Sonnenschatten, 500-ms-Lichtübergänge und historischer Recorder-Zeitpunkt. Kein erfundener Standort oder Wetterwert; fehlende Orientierung führt zu diffusem Licht.
+7. 36 exakt dokumentierte Badheizkörper-Größen aus Purmo Flores/Flores M und Santorini M (Herstellerkatalog 2025). Gesamtnennleistung, Exponent und Bautiefe nur für exakte Maße, Millimetereingabe im Layout, manuelle Alternative und rückwärtskompatible Zusatzherkunft.
+8. Globale Wandmaterialvorgaben pro Wandart, individuell berechneter U-Wert aus vorhandener Dicke, explizite Herkunft gemessen/abgeleitet/geschätzt. Vorschau, Schutz individueller Werte, Teilflächen und Wärmedatensperren,Synchronisierung der Gegenwand; reine Materialänderung ändert keine Maße.
+9. Maßkettenvorschau vor numerischer Wandkorrektur sowie Ziehen mit Folgen für andere Räume: betroffene Räume, Wände, Kontaktflächen und Bauteile, bestätigte Bereiche und Konflikte zuerst. Verwerfen erhält das Projekt, veraltete Revisionen werden nicht übernommen.
+10. Tatsächlicher Architekturumbau: vorhandenen Wandbewegungs-Anwendungspfad aus UI und gemeinsame Messwert-/Status-/Legendenlogik aus Studio-Renderer extrahiert, deutsch benannte Fach-/View-Module, explizite Verträge und gezielte Tests; reproduzierbare Architektur-Build-Abhängigkeiten, Entwicklerleitfaden und öffentliche HA-Repo-Adresse aktualisiert.
+
+Alle zehn Punkte einzeln geprüft; Veröffentlichung erst nach vollständiger gemeinsamer lokaler Prüfung und GitHub-CI. Keine automatische HA-Installation, keine Beta- oder Stable-Freigabe.
+
 ## 1.1.55 - Developer / Sichere Geometrie, Messquellen und Präsentation, 30.12.2026
 
 1. Sensorstatus: Studio und kompakte HA-Karte verwenden dieselbe Erwartungslogik, warten auf das passende gespeicherte Profil und vermeiden kurzzeitige falsche Meldungen beim Laden. Zugeordnete echte Offline-Geräte bleiben erkennbar.

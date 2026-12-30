@@ -35,3 +35,9 @@ Verbindlich: [Architekturstandard](docs/architekturstandard.md), [Entwicklung](d
 Die endgültigen Lizenz- und Beitragsbedingungen sind noch nicht freigegeben. Dieser Entwicklungsstandard ist keine Lizenz und erteilt keine zusätzlichen Nutzungs- oder Vertriebsrechte. Vor Annahme externer Codebeiträge klärt die Projektleitung Herkunft, erforderliche Rechte, Drittanbieter-Lizenzen und die spätere kommerzielle Nutzung separat. Bis dahin keine ungeklärten fremden Codebeiträge mergen. Fehlerberichte und Vorschläge können ohne privaten Inhalt eingereicht werden.
 
 Repository-Schutz, Issue-Vorlagen und Rollen werden vor Öffnung für aktive externe Codebeiträge abgestimmt; keine Änderung an öffentlichen Repository-Einstellungen allein durch dieses Dokument.
+
+### Öffentlicher Entwicklungspfad
+
+Das HA-Repository ist das alleinige Hauptrepo. Developer-Quellen und neutrale Tests liegen auf `developer`; `main` bleibt dem geprüften Beta-/Stable-Auslieferungsstand vorbehalten. Versionsschema X.Y.Z: Stable-Generation, Beta-Zyklus, Developer-Ausgabe. Vor einem Beitrag zuerst bestehende Issues und Modulzuständigkeiten prüfen. Perspektivisch Rechtekette und Lizenz separat klären; die öffentliche Sichtbarkeit ist keine pauschale Lizenzfreigabe.
+
+Neue Beiträge sollen die in [Architekturstandard](docs/architekturstandard.md) beschriebenen benannten Model-/Fachlogik-/View-Verträge nutzen. Private Pläne, Entitäten, Messwerte, Zugangsdaten und private Git-Historie sind verboten.

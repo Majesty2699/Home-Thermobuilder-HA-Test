@@ -36,7 +36,7 @@ Die Startdateien und der lokale Updater prüfen ausschließlich ihren zugehörig
 
 ## Home Assistant
 
-Die native Integration befindet sich in `custom_components/thermobuilder/`. Sie wird experimentell als HA-Teststand veröffentlicht; noch keine allgemeine Stable-Freigabe. Bis zur Zusammenführung bleibt die Installation aus dem bestehenden [HA-Test-Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) möglich.
+Die native Integration befindet sich in `custom_components/thermobuilder/`. Sie wird experimentell als HA-Teststand veröffentlicht; noch keine allgemeine Stable-Freigabe. Die Installation erfolgt aus dem bestehenden [HA-Test-Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) möglich.
 
 - Installation, Dashboardkarte und Einrichtung: [HA-Installationsanleitung](docs/ha-installation.md).
 - Marketplace-Updates und Frontend-Neuladen: [HA-Marketplace](docs/ha-marketplace.md).

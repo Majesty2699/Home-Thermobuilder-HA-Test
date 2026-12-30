@@ -55,6 +55,7 @@ const keys={
  '/studio/temperatur-farbskala.mjs':'studio/temperatur-farbskala.mjs',
  '/studio/temperatur-skala-editor.mjs':'studio/temperatur-skala-editor.mjs',
  '/studio/tageslicht.mjs':'studio/tageslicht.mjs',
+ '/studio/view/shared/raum-messwertanzeige.mjs':'studio/view/shared/raum-messwertanzeige.mjs',
  '/studio/insights.mjs':'studio/insights.mjs',
  '/scene-3d.mjs':'custom_components/thermobuilder/www/scene-3d.mjs',
  '/three/three.module.min.js':'custom_components/thermobuilder/www/three/three.module.min.js',
