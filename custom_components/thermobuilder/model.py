@@ -161,7 +161,7 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10,11) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
     if "northAzimuthDegrees" in m and (type(m["northAzimuthDegrees"]) not in (int,float) or not math.isfinite(m["northAzimuthDegrees"]) or not 0 <= m["northAzimuthDegrees"] < 360):
         raise ValueError("Invalid north orientation")
@@ -621,7 +621,7 @@ def validate_thermal_areas(m):
         walls=geos[rid][1]
         for key in ("ceil","floor"):
             ref=r.get(key+"Ref","")
-            if ref!="" and ref not in zoneids:raise ValueError("Missing thermal reference zone")
+            if ref!="" and not (ref=="outside" and m["version"]>=11) and (not isinstance(ref,str) or ref not in zoneids):raise ValueError("Missing thermal reference zone or dynamic outside requires model format 11")
             if r.get("kind","heated")!="heated" and (ref or r.get(key+"Patches")):raise ValueError("Horizontal thermal patches require heated room")
             if key+"Patches" in r:check_patches(r,r[key+"Patches"])
         for wid,p in r["walls"].items():
@@ -788,7 +788,9 @@ def room_thermal_issues(m,r,geos=None,rooms=None):
                 elif p['boundary'] not in ('outside','adiabatic'):reference(p['boundary'],wid)
     for k in ('ceil','floor'):
         if not positive(r.get(k+'U')) or any(not positive(x.get('u')) for x in r.get(k+'Patches',[])):add('surface-u-missing',k)
-        if r.get(k+'Ref'):reference(r[k+'Ref'],k)
+        if r.get(k+'Ref')=='outside':
+            if m['version']<11:add('boundary-invalid',k)
+        elif r.get(k+'Ref'):reference(r[k+'Ref'],k)
         elif not finite(r.get(k+'T')):add('reference-temperature-missing',k)
     try:
         validate_ventilation(r);p=r.get('ventilation',{}).get('design')
@@ -858,8 +860,10 @@ def calculate(m,temps,thermostats,outside):
                     for c in openings:details[c["id"]+suffix+"@"+w["id"]]=heat(c["area"],uw(c),target,target_zone,invalid)
         if not special(r):
             for key in ("ceil","floor"):
-                zone=r.get(key+"Ref") or None
-                ref=refs.get(zone) if zone else r[key+"T"]
+                zuordnung=r.get(key+"Ref") or None
+                aussenluft=zuordnung=="outside" and m["version"]>=11
+                zone=None if aussenluft else zuordnung
+                ref=ext if aussenluft else refs.get(zone) if zone else r[key+"T"]
                 heat_parts(key,area,r[key+"U"],ref,zone,r.get(key+"Patches",[]),[])
             details.update(ventilation_details(r,area*r["h"],T,ext,design))
         total=sum(details.values()) if finite(*details.values()) else None

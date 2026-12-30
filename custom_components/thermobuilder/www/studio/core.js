@@ -20,6 +20,8 @@ const Core=(()=>{
  function requiredProjectVersion(m){
   const has=(o,keys)=>o&&keys.some(k=>Object.hasOwn(o,k));
   const rooms=m.rooms??[],components=m.components??[];
+  // Format 11 adds an explicit dynamic outside boundary for horizontal surfaces.
+  if(rooms.some(r=>r.ceilRef==='outside'||r.floorRef==='outside'))return 11;
   if(rooms.some(r=>Object.hasOwn(r,'review')))return 10;
   if(usesIndependentLeaves(m))return 9;
   if(components.some(c=>Object.hasOwn(c,'doorMount')))return 8;
@@ -727,7 +729,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const ids=new Set(model.rooms.map(r=>r.id).concat(model.components.map(c=>c.id)));
   for(const z of zones){if(!z||typeof z.id!=='string'||!/^ref-[a-zA-Z0-9_-]{1,76}$/.test(z.id)||ids.has(z.id)||typeof z.name!=='string'||!z.name.trim()||z.name.length>100||!Object.hasOwn(thermalZoneTypes,z.kind)||!['fixed','sensor','balance'].includes(z.mode)||!(z.temp===null||thermalRange(z.temp,-60,70))||!(z.actual===null||thermalRange(z.actual,-60,70))||!(z.outdoorH===null||thermalRange(z.outdoorH,0,100000))||typeof z.sensor!=='string'||(z.sensor&&(!/^sensor\.[a-z0-9_]+$/.test(z.sensor)||z.sensor.startsWith('sensor.thermobuilder_'))))throw Error('Ungültiger thermischer Referenzbereich.');ids.add(z.id);}
   for(const r of model.rooms){const g=geometry(r);
-   for(const [key,list] of [['ceilRef',r.ceilPatches],['floorRef',r.floorPatches]]){if(r[key]!==undefined&&r[key]!==''&&!thermalZone(model,r[key]))throw Error('Thermischer Referenzbereich fehlt.');if(isSpecial(r)&&(r[key]||list?.length))throw Error('Decken-/Boden-Teilflächen nur in beheizten Räumen.');checkPatchList(list,g,r);}
+   for(const [key,list] of [['ceilRef',r.ceilPatches],['floorRef',r.floorPatches]]){if(r[key]!==undefined&&r[key]!==''&&!(r[key]==='outside'&&model.version>=11)&&!thermalZone(model,r[key]))throw Error('Thermischer Referenzbereich fehlt.');if(isSpecial(r)&&(r[key]||list?.length))throw Error('Decken-/Boden-Teilflächen nur in beheizten Räumen.');checkPatchList(list,g,r);}
    for(const [id,p] of Object.entries(r.walls)){if(String(p.boundary).startsWith('ref-')&&!thermalZone(model,p.boundary))throw Error('Thermischer Referenzbereich fehlt.');if(p.patches===undefined)continue;const w=g.walls.find(a=>a.id===id);if(!w)throw Error('Dämm-Teilfläche hat keine gültige Wand.');checkPatchList(p.patches,g,r,w);if(p.patches.length&&wallSections(model,r,w).some(s=>s.contact))throw Error('Dämm-Teilflächen an gemeinsamen Wänden zuerst entfernen. Gegenseitige Dämmzuordnung ist noch nicht möglich.');}
   }
  }
@@ -840,7 +842,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
     else if(p){if(ss.some(s=>s.contact)&&net>1e-8&&p.boundary!=='adiabatic'&&!positive(p.u))add('wall-u-missing',w.id);if(p.boundary==='neighbor'){if(!Number.isFinite(p.neighborT))add('reference-temperature-missing',w.id);}else if(!['outside','adiabatic'].includes(p.boundary))reference(p.boundary,w.id);}
    }
   }
-  for(const k of ['ceil','floor']){if(!positive(r[k+'U'])||r[k+'Patches']?.some(x=>!positive(x.u)))add('surface-u-missing',k);if(r[k+'Ref'])reference(r[k+'Ref'],k);else if(!Number.isFinite(r[k+'T']))add('reference-temperature-missing',k);}
+  for(const k of ['ceil','floor']){if(!positive(r[k+'U'])||r[k+'Patches']?.some(x=>!positive(x.u)))add('surface-u-missing',k);if(r[k+'Ref']==='outside'){if(model.version<11)add('boundary-invalid',k);}else if(r[k+'Ref'])reference(r[k+'Ref'],k);else if(!Number.isFinite(r[k+'T']))add('reference-temperature-missing',k);}
   try{validateVentilation(r);const p=r.ventilation?.design;if(p?!positive(p.infiltration+p.window+p.mechanicalFlow):!positive(r.air))add('ventilation-missing',r.id);}catch{add('ventilation-invalid',r.id);}
   return [...issues.values()].sort((a,b)=>(a.code+'|'+a.id).localeCompare(b.code+'|'+b.id));
  }
@@ -878,7 +880,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    }
   }
   for(const c of model.components.filter(c=>c.room===r.id&&!g.walls.some(w=>w.id===c.wall)))warnings.push(types[c.type]?.label+': Wandzuordnung prüfen');
-  if(!isSpecial(r))for(const [id,name,u,legacy] of [['ceil','Decke',r.ceilU,r.ceilT],['floor','Boden',r.floorU,r.floorT]]){const zone=r[id+'Ref'],ref=zone?refTemps[zone]:legacy,p=r[id+'Patches'];let invalid=false;try{checkPatchList(p,g,r);}catch(e){invalid=true;warnings.push(e.message);}if(zone&&!finite(ref))warnings.push('Referenzbereich '+(thermalZone(model,zone)?.name??zone)+': Temperatur fehlt');details.push(...thermalDetails({id,name,area:g.area,u,ref,refZone:zone||undefined},p,[],T,invalid));}
+  if(!isSpecial(r))for(const [id,name,u,legacy] of [['ceil','Decke',r.ceilU,r.ceilT],['floor','Boden',r.floorU,r.floorT]]){const zuordnung=r[id+'Ref'],aussenluft=zuordnung==='outside'&&model.version>=11,zone=aussenluft?undefined:zuordnung,ref=aussenluft?outside:zone?refTemps[zone]:legacy,p=r[id+'Patches'];let invalid=false;try{checkPatchList(p,g,r);}catch(e){invalid=true;warnings.push(e.message);}if(aussenluft&&!finite(ref))warnings.push(name+' · Außenluft: Temperatur fehlt');if(zone&&!finite(ref))warnings.push('Referenzbereich '+(thermalZone(model,zone)?.name??zone)+': Temperatur fehlt');details.push(...thermalDetails({id,name:aussenluft?name+' · Außenluft':name,area:g.area,u,ref,refZone:zone||undefined},p,[],T,invalid));}
   if(!isSpecial(r)){details.push(...ventilationDetails(r,g.area*r.h,T,outside,design));if(!design&&actual&&r.ventilation)warnings.push('Lüftung: angenommene Betriebswerte, kein gemessener Luftstrom');}
   let total=details.every(a=>Number.isFinite(a.q))?details.reduce((s,a)=>s+a.q,0):null;let radiators=model.components.filter(c=>c.room===r.id&&c.type==='radiator'),power=finite(T)?radiators.reduce((s,c)=>s+radiatorPower(c,model.flow,model.return,T),0):null;for(const c of radiators){if((c.radiatorReference??c.badheizkoerperReferenz)&&(Math.abs((c.radiatorReference??c.badheizkoerperReferenz).height-c.height)>1e-8||Math.abs((c.radiatorReference??c.badheizkoerperReferenz).length-c.width)>1e-8))warnings.push('Heizkörperreferenz weicht von Geometrie ab: QN neu übernehmen oder korrigieren.');if(c.fanCurve?.enabled&&!c.fanCurve.source.trim())warnings.push('Zusätzliche Lüfterleistung unbestätigt: Quelle fehlt.');}
   out.push({r,g,T,details,total,load:isSpecial(r)||total===null?null:Math.max(0,total),power:isSpecial(r)?null:power,thermostat:actual&&!isSpecial(r)?live.thermostats?.[r.id]:null,warnings:[...new Set(warnings)]});

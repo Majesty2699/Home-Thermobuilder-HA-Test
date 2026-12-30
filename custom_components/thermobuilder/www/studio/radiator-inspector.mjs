@@ -1,6 +1,6 @@
-import {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.1.60';
-export {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.1.60';
-import {normalisiereMesswert,messwertEinheiten,messquelleValidieren,messquellenwert} from './messwerte.mjs?v=1.1.60';
+import {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.1.61';
+export {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.1.61';
+import {normalisiereMesswert,messwertEinheiten,messquelleValidieren,messquellenwert} from './messwerte.mjs?v=1.1.61';
 /* Radiator detail inspector. No network, HA command or persistence side effects. */
 const kinds=Object.freeze({'11':'Typ 11','21':'Typ 21 (manuell)','21S':'Typ 21 (Purmo 21S)','22':'Typ 22','33':'Typ 33',bath:'Badheizkörper (Katalog / manuell)',custom:'Individuell / unbekannt'});
 export const radiatorKinds=kinds;

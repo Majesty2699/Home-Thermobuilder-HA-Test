@@ -1,5 +1,20 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.61 - Developer / Dynamische Ansichten und Außenreferenzen, 30.12.2026
+
+1. Dauerhaften Hinweis zur Wohnung darunter aus der Szene entfernt; erklärender Hinweis bleibt an der Ansichtsoption erhalten.
+2. Zeitachse lädt beim ersten Öffnen die letzten 24 Stunden aus dem HA-Recorder und teilt den vorhandenen Grafikcache; Live-Ansicht und manuelles Aktualisieren bleiben erhalten.
+3. Schnelle Änderungen an Fenster- und Türkontakten werden selbst innerhalb des begrenzten Analogwert-Aktualisierungsintervalls sofort verarbeitet. Alte Modell- und Profilgenerationen können keine neuen Zustände überschreiben.
+4. Fensterflügel und Glas erhalten räumliche Tiefe in der Öffnungsanimation, bei unverändertem feststehendem Rahmen. Binärkontakt liefert weiterhin keine tatsächliche Öffnungsweite.
+5. Individuell gespeicherte Startperspektive mit Himmelsrichtung, Plan- oder Kompasswinkel und Kameraneigung; bei erneutem Öffnen, nicht bei Live-Aktualisierung, anwenden.
+6. Kompakte Szeneneinstellungen links oben gruppieren die bestehenden Optionen und geben der 3D-Ansicht mehr Platz auf Desktop und Smartphone.
+7. Kontinuierliche Farbskalen für Temperatur, Luftfeuchtigkeit und CO₂ sowie passende Legenden für Gerätezustände; weicher Wechsel in der dynamischen Ansicht.
+8. Produktorientierte README mit fiktivem Beispielhaus Sonnenblick, neutralem Beispielprojekt und Originalbildern. Keine realen Wohnungs- oder HA-Daten im Beispiel.
+9. Astronomische Sonnen- und Mondpositionen, Tagesbahnen und Mondphase im Tageslauf-Modus; lokale Berechnung, Zeitzone, Nordausrichtung und Archivzeit. Unbekannte Eingaben werden nicht erfunden.
+10. Decke und Boden können direkt der dynamischen Außenlufttemperatur zugeordnet werden. Normwert, Simulation und HA-Livequelle werden je Modus verwendet; fehlende Live-Werte bleiben unbekannt. Projektformat 11 nur bei ausdrücklicher Bestätigung, vorhandene feste Gegenwerte, U-Werte und Sperren bleiben geschützt.
+
+Alle zehn Punkte einzeln geprüft; Developer-Vorabversion nur nach vollständigem lokalem Gate und GitHub-CI. Keine automatische HA-Installation, keine automatische Migration, keine Beta- oder Stable-Freigabe.
+
 ## 1.1.60 - Developer / Präzise Auswahl, Live-Werte und Wandkontakte, 30.12.2026
 
 1. Fenster-Teilfelder: eindeutige Feldnummer und Material-/Flügelart, im Thermo-Reiter nur die zum jeweiligen Glas bzw. Plattenfeld gehörigen Koeffizienten; Materialumwandlung im Objekt-Reiter.

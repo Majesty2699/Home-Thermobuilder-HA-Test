@@ -177,7 +177,7 @@ const MaterialTools=(()=>{
   const modes=[...(supportsAge?[['age','Baualtersklasse (IWU)']]:[]),...(supportsOfficial?[['official','Amtlicher Bestand (2020)'],['official2027','Amtlicher Bestand (ab 2027)']]:[]),...(kind==='window'?[['glazing','Glas/Rahmen/Randverbund (Beispiel)']]:[['layers','Eigener Schichtaufbau']])];
   let method=stored?.id?.startsWith('banz2027-')?'official2027':stored?.id?.startsWith('banz2020-')?'official':stored?.method??(detail?'glazing':modes[0][0]);
   if(!modes.some(m=>m[0]===method))method=modes[0][0];
-  const outside=kind==='wall'?core.wallProps(target.model,target.r,target.w).boundary==='outside':kind==='ceil'||kind==='floor'?false:true;
+  const outside=kind==='wall'?core.wallProps(target.model,target.r,target.w).boundary==='outside':kind==='ceil'||kind==='floor'?target.r[kind+'Ref']==='outside':true;
   const surface=surfaces[(kind==='wall'||kind==='ceil'||kind==='floor')?(kind+(outside?'':'Inside')):'wall'];
   let ri=stored?.method==='layers'?stored.ri:surface[0],re=stored?.method==='layers'?stored.re:surface[1],layers=stored?.method==='layers'?clone(stored.layers):clone(examples[kind]??[]);
   let selected=stored?.id??'',glazing=stored?.method==='glazing'?stored.id:'';
