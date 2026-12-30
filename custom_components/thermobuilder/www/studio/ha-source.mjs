@@ -17,7 +17,7 @@ const valid=(v,min=-Infinity,max=Infinity)=>Number.isFinite(v)&&v>=min&&v<=max?v
 const timestamp=v=>typeof v==='number'&&Number.isFinite(v)?(Math.abs(v)<1e12?v*1000:v):typeof v==='string'?Date.parse(v):NaN;
 const energyKeys=['solarW','gridW','batteryW','houseW','priceEurKWh'];
 const temperatureDomains=['sensor','climate'];
-const deviceKinds={light:['light'],cover:['cover'],climate:['climate'],fan:['fan'],switch:['switch'],window:['binary_sensor'],door:['binary_sensor'],contact:['binary_sensor'],sensor:['sensor'],binary_sensor:['binary_sensor']};
+const deviceKinds={light:['light'],cover:['cover'],climate:['climate'],fan:['fan'],switch:['switch'],window:['binary_sensor'],door:['binary_sensor'],contact:['binary_sensor'],sensor:['sensor'],binary_sensor:['binary_sensor'],schedule:['schedule'],automation:['automation']};
 const fmtMarker=(n,d=0)=>n.toLocaleString('de-DE',{maximumFractionDigits:d});
 const safeText=(x,fallback)=>typeof x==='string'&&x.trim()?x.trim().slice(0,120):fallback;
 function mapping(m,x) {
@@ -65,7 +65,7 @@ function described(record,kind,invertiert=false){
  if(kind==='weather')return /^[a-z_ -]{1,40}$/.test(record.state)?record.state:'Nicht verfügbar';
  if(kind==='sun')return record.state==='above_horizon'?'Über dem Horizont':record.state==='below_horizon'?'Unter dem Horizont':'Nicht verfügbar';
  const a=record.attributes,act=kind==='climate'&&climateActivity.has(a.hvac_action)?a.hvac_action:null;
- const permitted={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],window:['on','off'],door:['on','off'],balcony:['on','off'],binary_sensor:['on','off'],contact:['on','off']};
+ const permitted={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],schedule:['on','off'],automation:['on','off'],window:['on','off'],door:['on','off'],balcony:['on','off'],binary_sensor:['on','off'],contact:['on','off']};
  if(!permitted[kind]?.includes(record.state))return 'Nicht verfügbar';
  return stateLabel(kind,invertiert&&['door','window','balcony','contact'].includes(kind)?(record.state==='on'?'off':'on'):record.state,act);
 }
@@ -108,6 +108,18 @@ function available(record){return record&&typeof record.state==='string'&&!['unk
 function normalize(raw,fallbackTime){if(!raw||typeof raw!=='object')return null;const state=raw.s??raw.state,attributes=raw.a??raw.attributes;const at=timestamp(raw.lu??raw.last_updated??raw.lc??raw.last_changed);
  if(typeof state!=='string')return null;return {state,attributes:attributes&&typeof attributes==='object'&&!Array.isArray(attributes)?attributes:{},at:Number.isFinite(at)?at:fallbackTime};
 }
+// HA schedule and automation state attributes are read-only and time-scoped.
+function zeitplanInfo(kind,record,state,at){
+ if(!['schedule','automation'].includes(kind))return {};
+ const zeitpunkt=wert=>typeof wert==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(wert)?Date.parse(wert):NaN;
+ const attribute=record?.attributes??{};
+ if(kind==='schedule'){
+   const naechsterWechsel=state===null?NaN:zeitpunkt(own(attribute,'next_event'));
+   return {nextChangeAt:Number.isSafeInteger(naechsterWechsel)&&naechsterWechsel>=at&&naechsterWechsel<=at+8*DAY?naechsterWechsel:null};
+ }
+ const ausloesung=state===null?NaN:zeitpunkt(own(attribute,'last_triggered')),laeufe=state===null?null:own(attribute,'current');
+ return {lastTriggeredAt:Number.isSafeInteger(ausloesung)&&ausloesung>=0&&ausloesung<=at?ausloesung:null,runningCount:Number.isSafeInteger(laeufe)&&laeufe>=0&&laeufe<=10000?laeufe:null};
+}
 function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  const r=(id)=>id?get(id):null;
  const temperature=(id,attr='current_temperature',slot)=>{const s=r(id);const quelle=slot&&own(map.quellen,slot);if(quelle)return messquellenwert(s,quelle,id,'temperatur');if(!available(s))return null;const a=s.attributes,isClimate=id.startsWith('climate.');return tempC(isClimate?own(a,attr):s.state,isClimate?(own(a,'temperature_unit')??own(a,'unit_of_measurement')??defaultTemperatureUnit):own(a,'unit_of_measurement'));};
@@ -135,8 +147,8 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  const condition=available(w)&&/^[a-z_ -]{1,40}$/.test(w.state)?w.state:null;
  const weather={condition,temperature:available(w)?tempC(own(w.attributes,'temperature'),own(w.attributes,'temperature_unit')||(allowWeatherConfig?defaultTemperatureUnit:undefined)):null,sunElevation:available(sun)?valid(num(own(sun.attributes,'elevation')),-90,90):null};
  const sonnenAzimut=available(sun)?valid(num(own(sun.attributes,'azimuth')),0,360):null,cloudCoverage=available(w)?valid(num(own(w.attributes,'cloud_coverage')),0,100):null;if(sonnenAzimut!==null)weather.sunAzimuth=sonnenAzimut;if(cloudCoverage!==null)weather.cloudCoverage=cloudCoverage;
- const stateAllowed={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],window:['on','off'],door:['on','off'],contact:['on','off'],binary_sensor:['on','off']};
- const devices=map.devices.map(d=>{const s=r(d.id);let state=null;if(available(s)){if(d.kind==='sensor'){state=Number.isFinite(num(s.state))?s.state:null;}else if(stateAllowed[d.kind]?.includes(s.state))state=d.invertiert&&['window','door','contact'].includes(d.kind)?(s.state==='on'?'off':'on'):s.state;}const activity=d.kind==='climate'&&available(s)&&climateActivity.has(s.attributes.hvac_action)?s.attributes.hvac_action:null,position=d.kind==='cover'&&available(s)?valid(num(s.attributes.current_position),0,100):null,brightness=d.kind==='light'&&available(s)&&s.state==='on'?valid(num(s.attributes.brightness)*100/255,0,100):null;const lightColor=d.kind==='light'&&state==='on'?lichtfarbeAusRgb(own(s.attributes,'rgb_color')):null,lightKelvin=d.kind==='light'&&state==='on'?valid(num(own(s.attributes,'color_temp_kelvin')),1000,40000):null;const unit=d.kind==='sensor'&&typeof s?.attributes?.unit_of_measurement==='string'?s.attributes.unit_of_measurement.slice(0,24):null;const {invertiert:_,...sichtbar}=d;return {...sichtbar,state,...(unit?{unit}:{}),...(activity!==null?{activity}:{}),...(position!==null?{position}:{}),...(brightness!==null?{brightness}: {}),...(lightColor?{lightColor}:{}),...(lightKelvin!==null?{lightKelvin}:{})};});
+ const stateAllowed={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],schedule:['on','off'],automation:['on','off'],window:['on','off'],door:['on','off'],contact:['on','off'],binary_sensor:['on','off']};
+ const devices=map.devices.map(d=>{const s=r(d.id);let state=null;if(available(s)){if(d.kind==='sensor'){state=Number.isFinite(num(s.state))?s.state:null;}else if(stateAllowed[d.kind]?.includes(s.state))state=d.invertiert&&['window','door','contact'].includes(d.kind)?(s.state==='on'?'off':'on'):s.state;}const activity=d.kind==='climate'&&available(s)&&climateActivity.has(s.attributes.hvac_action)?s.attributes.hvac_action:null,position=d.kind==='cover'&&available(s)?valid(num(s.attributes.current_position),0,100):null,brightness=d.kind==='light'&&available(s)&&s.state==='on'?valid(num(s.attributes.brightness)*100/255,0,100):null;const lightColor=d.kind==='light'&&state==='on'?lichtfarbeAusRgb(own(s.attributes,'rgb_color')):null,lightKelvin=d.kind==='light'&&state==='on'?valid(num(own(s.attributes,'color_temp_kelvin')),1000,40000):null;const unit=d.kind==='sensor'&&typeof s?.attributes?.unit_of_measurement==='string'?s.attributes.unit_of_measurement.slice(0,24):null;const {invertiert:_,...sichtbar}=d;return {...sichtbar,state,...zeitplanInfo(d.kind,s,state,at),...(unit?{unit}:{}),...(activity!==null?{activity}:{}),...(position!==null?{position}:{}),...(brightness!==null?{brightness}: {}),...(lightColor?{lightColor}:{}),...(lightKelvin!==null?{lightKelvin}:{})};});
  const markers=map.markers.map(m=>{
    let status='unbound',reading=null,coverPosition=null,lichtdetails={};
    if(m.device){const raw=r(m.device),d=devices.find(d=>d.id===m.device);status='invalid';

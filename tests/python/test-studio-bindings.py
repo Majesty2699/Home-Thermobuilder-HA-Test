@@ -29,6 +29,13 @@ for field, value in [
         pass
     else:
         raise AssertionError(field)
+monitoring = [{"entity":"schedule.fixture","kind":"schedule","room":"a","label":"Neutraler Plan"},{"entity":"automation.fixture","kind":"automation","room":"b","label":"Neutrale Automation"}]
+assert mod.validate_bindings({"devices":monitoring},model)["devices"] == monitoring
+for invalid in [{**monitoring[0],"kind":"automation"},{**monitoring[1],"entity":"switch.fixture"},{**monitoring[0],"room":"foreign"}]:
+    try: mod.validate_bindings({"devices":[invalid]},model)
+    except ValueError: pass
+    else: raise AssertionError("Invalid read-only monitoring binding accepted")
+print("PASS explicit HA schedule and automation private profile domain and room validation.")
 scope = mod.project_scope(model)
 assert mod.load_profiles({"profiles": {scope: {"revision":1,"bindings":clean}, "invalid": {"revision":3,"bindings":{}}}}) == {scope: {"revision":1,"bindings":clean}}
 assert mod.load_profiles(None) == {}

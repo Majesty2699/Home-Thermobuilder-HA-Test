@@ -13,7 +13,7 @@ POWER = {"solarW", "gridW", "batteryW", "houseW", "priceEurKWh"}
 ENERGY = {"solarKWh", "houseKWh", "gridImportKWh", "gridExportKWh", "batteryChargeKWh", "batteryDischargeKWh"}
 DEVICE_DOMAINS = {"light": "light", "cover": "cover", "climate": "climate", "fan": "fan", "switch": "switch",
                   "window": "binary_sensor", "door": "binary_sensor", "contact": "binary_sensor",
-                  "sensor": "sensor", "binary_sensor": "binary_sensor"}
+                  "sensor": "sensor", "binary_sensor": "binary_sensor", "schedule": "schedule", "automation": "automation"}
 MAX_PROFILES = 8
 
 def project_scope(model):

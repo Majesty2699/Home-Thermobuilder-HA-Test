@@ -22,6 +22,8 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
 export const stateLabel=(kind,value,activity)=>{
  if(value==null||['unknown','unavailable','offline'].includes(String(value)))return 'Nicht verfügbar';
  if(kind==='climate'&&activity){const x={heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',off:'Aus',drying:'Entfeuchtet',fan:'Lüftet',preheating:'Vorheizen',defrosting:'Abtauen'};return x[activity]??String(activity);}
+ if(kind==='schedule'&&['on','off'].includes(value))return value==='on'?'Aktiv':'Inaktiv';
+ if(kind==='automation'&&['on','off'].includes(value))return value==='on'?'Aktiviert':'Deaktiviert';
  if(['window','door','balcony','contact'].includes(kind)&&['on','off'].includes(value))return value==='on'?'Offen':'Geschlossen';
  const names={on:'Ein',off:'Aus',open:'Offen',closed:'Geschlossen',opening:'Öffnet',closing:'Schließt',stopped:'Angehalten',heat:'Heizmodus',cool:'Kühlmodus',auto:'Automatik',heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',dry:'Entfeuchtungsmodus',fan_only:'Lüftermodus',heat_cool:'Heizen/Kühlen'};
  return Object.hasOwn(names,value)?names[value]:String(value);
