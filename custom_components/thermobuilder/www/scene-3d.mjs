@@ -85,7 +85,7 @@ function meta(s){
   return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,thermostatState:attr(s,'thermostat-state'),importIssue:attr(s,'import-issue'),studioOverlay:attr(s,'studio-overlay')==='true',status:attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open'};
 }
 
-export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onError=()=>{}}={}){
+export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onError=()=>{}}={}){
   if(!container||typeof container.appendChild!=='function')throw new Error('3D container missing');
   // Throw on unsupported WebGL: caller can retain its SVG scene.
   const dashboard=presentation==='dashboard';
@@ -351,10 +351,10 @@ let focusInput=null;
   function clearHeat(){const oldMaterials=new Set();heatGroup.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)oldMaterials.add(o.material);});heatGroup.clear();for(const m of oldMaterials)m.dispose();heatArrowCount=0;}
   function setHeatArrows(items){
     if(disposed)return false;const list=Array.isArray(items)?items.slice(0,2200).filter(a=>a&&finite(a.q)&&a.q!==0&&pointOK(a.from)&&pointOK(a.to)):[];
-    const key=JSON.stringify(list.map(a=>[a.from,a.to,a.q,a.width,a.room]));if(key===heatKey)return true;heatKey=key;clearHeat();const colors=new Map(),up=new THREE.Vector3(0,1,0);
+    const key=JSON.stringify(list.map(a=>[a.from,a.to,a.q,a.width,a.room,a.detail]));if(key===heatKey)return true;heatKey=key;clearHeat();const colors=new Map(),up=new THREE.Vector3(0,1,0);
     for(const a of list){const start=threePoint(a.from),end=threePoint(a.to),direction=end.clone().sub(start),length=direction.length();if(length<.0001)continue;direction.normalize();const color=a.q>0?0xd87529:0x2583c4;let material=colors.get(color);if(!material){material=new THREE.MeshBasicMaterial({color,opacity:.94,transparent:true,depthWrite:false,toneMapped:sceneStyle!=='neon'});colors.set(color,material);}
       const width=clamp(finite(a.width)?a.width:.045,.018,.13),headLength=Math.min(length*.43,Math.max(.09,width*3.25)),shaftLength=length-headLength,headRadius=Math.min(length*.25,width*1.35);
-      const shaft=new THREE.Mesh(new THREE.CylinderGeometry(width*.37,width*.37,shaftLength,12),material),head=new THREE.Mesh(new THREE.ConeGeometry(headRadius,headLength,16),material);for(const [mesh,dist] of [[shaft,shaftLength/2],[head,shaftLength+headLength/2]]){mesh.position.copy(start).addScaledVector(direction,dist);mesh.quaternion.setFromUnitVectors(up,direction);mesh.renderOrder=10;mesh.userData={room:a.room??null,q:a.q};heatGroup.add(mesh);}heatArrowCount++;
+      const shaft=new THREE.Mesh(new THREE.CylinderGeometry(width*.37,width*.37,shaftLength,12),material),head=new THREE.Mesh(new THREE.ConeGeometry(headRadius,headLength,16),material);for(const [mesh,dist] of [[shaft,shaftLength/2],[head,shaftLength+headLength/2]]){mesh.position.copy(start).addScaledVector(direction,dist);mesh.quaternion.setFromUnitVectors(up,direction);mesh.renderOrder=10;mesh.userData={room:a.room??null,q:a.q,heatDetail:typeof a.detail==='string'?a.detail:null};heatGroup.add(mesh);}heatArrowCount++;
     }schedule();return true;
   }
   function setRoomLabels(items){
@@ -386,15 +386,18 @@ let focusInput=null;
     }
   }
   const raycaster=new THREE.Raycaster();
-  function pickHit(clientX,clientY){
+  function pickHit(clientX,clientY,waerme=false){
     if(!cameraUpdate())return null;const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return null;
     raycaster.setFromCamera(new THREE.Vector2((clientX-r.left)/r.width*2-1,-((clientY-r.top)/r.height)*2+1),camera);
-    const hit=raycaster.intersectObjects(pickables,false).find(a=>a.object.userData.room&&cutawayOpacity(a.object.userData.schnittRegel)>.5);return hit?.object.userData??null;
+    const hit=raycaster.intersectObjects(pickables,false).find(a=>a.object.userData.room&&cutawayOpacity(a.object.userData.schnittRegel)>.5);
+    if(waerme&&typeof onHeatArrowSelect==='function'&&heatGroup.children.length){const pfeil=raycaster.intersectObjects(heatGroup.children,false).find(treffer=>treffer.object.userData.heatDetail&&treffer.object.userData.room);if(pfeil&&(!hit||pfeil.distance<=hit.distance+.025))return pfeil.object.userData;}
+    return hit?.object.userData??null;
   }
   function pick(clientX,clientY){return pickHit(clientX,clientY)?.room??null;}
   const radiatorHit=hit=>hit?.kind==='radiator'&&hit.component?hit.component:null;
   const selectableHit=hit=>componentActivation==='all'?hit?.component??null:radiatorHit(hit);
   function pickComponent(clientX,clientY){return selectableHit(pickHit(clientX,clientY));}
+  function pickHeatArrow(clientX,clientY){const treffer=pickHit(clientX,clientY,true);return treffer?.heatDetail?{room:treffer.room,detail:treffer.heatDetail}:null;}
   function manual({unfocus=false}={}){
     tween=null;if(unfocus)focusState(null);
   }
@@ -406,7 +409,7 @@ let focusInput=null;
   }
   function pointerDown(e){
     if(e.pointerType==='mouse'&&![0,1,2].includes(e.button))return;
-    if(!pointers.size){moved=false;downTarget=pickHit(e.clientX,e.clientY);dragPan=e.button===1||e.button===2||e.shiftKey;manual();}
+    if(!pointers.size){moved=false;downTarget=pickHit(e.clientX,e.clientY,true);dragPan=e.button===1||e.button===2||e.shiftKey;manual();}
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});
     if(pointers.size>1)moved=true;
     try{canvas.setPointerCapture(e.pointerId);}catch(err){}
@@ -424,7 +427,7 @@ let focusInput=null;
   }
   function pointerUp(e,cancel=false){
     if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
-    if(!pointers.size){canvas.style.cursor='grab';schedule(true);if(!cancel&&!moved&&!dragPan){if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=selectableHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component,{part:downTarget?.part});}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
+    if(!pointers.size){canvas.style.cursor='grab';schedule(true);if(!cancel&&!moved&&!dragPan){if(downTarget?.heatDetail&&onHeatArrowSelect){focusInput=null;onHeatArrowSelect({room:downTarget.room,detail:downTarget.heatDetail});downTarget=null;return;}if(downTarget?.importIssue&&onImportIssueSelect){focusInput=null;onImportIssueSelect(downTarget.importIssue);downTarget=null;return;}const component=selectableHit(downTarget);if(component&&typeof onComponentSelect==='function'){focusInput=null;onComponentSelect(component,{part:downTarget?.part});}else clickRoom(downTarget?.room??null,e);}downTarget=null;}
   }
   function wheel(e){e.preventDefault();manual({unfocus:true});zoom=clamp(zoom*Math.exp(-e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1)*.0015),.8,8);schedule(true);}
   function key(e){
@@ -451,5 +454,5 @@ let focusInput=null;
     clear();clearHeat();ground.geometry.dispose();ground.material.dispose();stageFloor.geometry.dispose();stageFloor.material.dispose();grid.geometry.dispose();grid.material.dispose();texture?.dispose();neonTexture?.dispose();tageslichtTextur?.dispose();raumPulsMaterial.dispose();renderer.dispose();renderer.forceContextLoss();layer.remove();pointers.clear();
   }
   dimensions();setStyle(['neon','evening','architectural','daylight'].includes(initialStyle)?initialStyle:'architectural');
-  return {canvas,layer,cutawayOpacity,setStyle,setSolarLighting,setSurfaces,setPresentationColors,setRoomLabels,setPreviewRoom,setHeatArrows,focusRoom,resetView,setView,getView,resize,dispose,pick,pickComponent};
+  return {canvas,layer,cutawayOpacity,setStyle,setSolarLighting,setSurfaces,setPresentationColors,setRoomLabels,setPreviewRoom,setHeatArrows,focusRoom,resetView,setView,getView,resize,dispose,pick,pickComponent,pickHeatArrow};
 }

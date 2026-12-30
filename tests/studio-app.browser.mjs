@@ -66,6 +66,12 @@ try{
  assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'room');assert.match(await run('document.querySelector("#status").textContent'),/Archivereignis.*Nur Ansicht/);
  await run('const range=document.querySelector(".tb-timeline input");range.value=3600000;range.dispatchEvent(new Event("input"));true');assert.match(await run('document.querySelector("#time-mode").textContent'),/Wiedergabe/);
  await run('document.querySelector(".tb-timeline-live").click();true');assert.match(await run('document.querySelector("#time-mode").textContent'),/Aktuell/);
+ // Real fallback arrow selects the exact read-only heat-flow model row.
+ await run('document.querySelector("#overlay").value="heat";document.querySelector("#overlay").dispatchEvent(new Event("change"));window.heatCanvas=document.querySelector("#scene-host canvas");heatCanvas.dispatchEvent(new Event("webglcontextlost",{cancelable:true}));true');
+ for(let i=0;i<60&&!await run('!!document.querySelector("#scene-fallback [data-heat-arrow]")');i++)await pause(50);
+ await run(`(()=>{const pfeil=document.querySelector('#scene-fallback [data-heat-arrow]'),target=pfeil.querySelector('line,circle,polygon'),box=target.getBoundingClientRect(),coords={clientX:box.left+box.width/2,clientY:box.top+box.height/2,pointerId:1,button:0,bubbles:true};target.dispatchEvent(new PointerEvent('pointerdown',coords));target.dispatchEvent(new PointerEvent('pointerup',coords));return true;})()`);
+ assert.equal(await run('document.querySelector("#heat-detail-dialog").open'),true);assert.match(await run('document.querySelector("#heat-detail-text").textContent'),/Wärmestrom:.*W/);assert.match(await run('document.querySelector("#heat-detail-text").textContent'),/keine gemessene Wärmeleistung/);
+ await run('document.querySelector("#heat-detail-close").click();heatCanvas.dispatchEvent(new Event("webglcontextrestored"));true');console.log('PASS Studio heat-arrow SVG fallback opens exact read-only thermal detail.');
  // A short HA light event between two actual five-minute samples must show the exact marker, not the preceding off state.
  await run(`(async()=>{const {createDemo}=await import('/studio/demo.mjs'),{projectKey}=await import('/studio/model.mjs'),{requestHAHistory}=await import('/studio/ha-source.mjs');const model=createDemo(Core).model,end=Date.now()-10000,start=end-300000;
  const marker={id:'timeline-light',room:'demo-living',kind:'light',label:'Neutraler Lichtwechsel',positionCm:[260,210,245],entity:'light.fixture'},record=(offset,s,a={})=>({s,a,lu:(start+offset)/1000});
