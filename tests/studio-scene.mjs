@@ -104,7 +104,7 @@ try{
  await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true});});
  let num=0;const waiting=new Map();ws.addEventListener('message',e=>{const a=JSON.parse(e.data),p=waiting.get(a.id);if(p){waiting.delete(a.id);a.error?p[1](Error(a.error.message)):p[0](a.result);}});
  const send=(method,params={})=>new Promise((ok,no)=>{const id=++num;waiting.set(id,[ok,no]);ws.send(JSON.stringify({id,method,params}));});
- const run=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
+ const run=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
  for(let i=0;i<70&&!await run('!!window.fixture||!!window.failure');i++)await pause(100);
  assert.equal(await run('window.failure||null'),null);
@@ -230,6 +230,17 @@ try{
  for(const yaw of [0,Math.PI]){await run('fixture.actualRenderer.setView({yaw:'+yaw+',pitch:.6});true');await pause(150);assert.deepEqual(await currentDoorLeaves(),['door-a','door-b']);assert.equal(await run('document.querySelectorAll("#fallback2 polygon[data-part=door-leaf]").length'),2);}
  await run('fixture.api.update({...fixture.doorData,theme:"evening"});fixture.fallback.update({...fixture.doorData,theme:"evening"});true');assert.deepEqual(await currentDoorLeaves(),['door-a','door-b']);assert.equal(await run('document.querySelectorAll("#fallback2 polygon[data-part=door-frame]").length'),6);
  console.log('PASS real WebGL and SVG cutaway: both room-owned internal doors, stationary jambs, both camera directions and two themes.');
+ for(const thema of ['neon','daylight']){
+  await run('window.transparenzFixture={...fixture.doorData,theme:'+JSON.stringify(thema)+',autoExterior:true,interiorMode:"innen",overlay:"humidity"};fixture.api.update(transparenzFixture);fixture.fallback.update(transparenzFixture);true');
+  const deckkraft=await run('fixture.actualRenderer.getView().studioWallOpacities');
+  assert.ok(deckkraft.includes(.42)&&deckkraft.includes(1),'both translucent inner wall and opaque exterior materials');
+  assert.ok(await run('Array.from(document.querySelectorAll("#fallback2 [data-auto-inside] [data-studio-innenwand]")).length>0'));
+  assert.ok(await run('Array.from(document.querySelectorAll("#fallback2 [data-auto-inside] [data-studio-innenwand]")).every(p=>Number(p.getAttribute("fill-opacity"))<=.42)'));
+  assert.equal(await run('document.querySelectorAll("#fallback2 [data-auto-outside] [data-studio-innenwand]").length'),0);
+  assert.ok(await run('Array.from(document.querySelectorAll("#fallback2 [data-auto-outside] [data-studio-wall-opacity]")).every(p=>p.getAttribute("fill-opacity")==="1")'));
+ }
+ console.log('PASS genuine WebGL/SVG inner wall material translucency in neon/daylight and opaque facade in exterior.');
+
  // Both real Studio WebGL and fallback preserve the fixed facade while the single assigned balcony leaf swings.
  await run(`(()=>{const model=Core.initial(),c=model.components[0];Object.assign(c,{type:'balcony',width:2.4,height:1.6,offset:.3,sill:.5});Core.setWindowPanes(c,[{left:.05,bottom:.05,width:.65,height:1.5},{left:.75,bottom:.05,width:.65,height:1.5},{left:1.45,bottom:.05,width:.45,height:1.5},{left:1.95,bottom:.05,width:.4,height:1.5,kind:'panel',up:1,panelPsi:.04}]);Core.setPaneLeaf(c,0,{id:'neutral-leaf',role:'door',operation:'turnLeft',direction:'inward',contactSensor:'binary_sensor.demo_window'});Core.upgradeProjectVersion(model);const snapshot=open=>({live:{components:{[c.id]:{status:'unbound',leaves:{'neutral-leaf':{status:'valid',open}}}}}});fixture.windowData={...fixture.data,model,result:Core.calc(model,'design'),exterior:true,fit:false,overlay:'none',snapshot:snapshot(false)};fixture.openWindowData={...fixture.windowData,snapshot:snapshot(true),coverPrior:snapshot(false)};fixture.api.update(fixture.windowData);fixture.fallback.update(fixture.windowData);return true;})()`);
  const fensterFlaechen=()=>run(`fixture.actualSurfaces.filter(s=>s.attrs.includes('data-comp="demo-window"')).map(s=>({attrs:s.attrs,points:s.points}))`);

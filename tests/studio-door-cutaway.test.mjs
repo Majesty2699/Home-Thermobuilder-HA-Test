@@ -14,3 +14,17 @@ const focused=[];C.isoSVG(m,C.calc(m),{room:'a',wall:wa.id,component:da.id},{yaw
 
 // Unbound contact and thermostat warnings must not flash until private profile is available.
 const pending=[],loaded=[];const rad={...C.initial().components.find(c=>c.type==='radiator'),id:'rad',room:'a',wall:outer.id};m.components.push(rad);C.isoSVG(m,C.calc(m),{}, {yaw:0,cut:false,heat:false,live:{},studioProfileReady:false,studioThermostats:{rad:{}},onSurface:x=>pending.push(x)});C.isoSVG(m,C.calc(m),{}, {yaw:0,cut:false,heat:false,live:{},studioProfileReady:true,studioThermostats:{rad:{notIntended:true}},studioNotIntended:['component|door-b|contactSensor'],onSurface:x=>loaded.push(x)});assert.ok(!pending.some(s=>s.attrs.includes('data-thermostat-state=\"unbound\"')));assert.ok(!pending.some(s=>s.attrs.includes('data-comp=\"door-b\"')&&s.attrs.includes('data-component-status=\"unbound\"')));assert.ok(loaded.some(s=>s.attrs.includes('data-thermostat-state=\"not-intended\"')));assert.ok(!loaded.some(s=>s.attrs.includes('data-comp=\"door-b\"')&&s.attrs.includes('data-component-status=\"unbound\"')));console.log('PASS profile pending and intentional missing sensors never render a false warning.');
+
+// Render-only visibility: physical contact faces and thickness become translucent,
+// external walls, doors and all non-Studio render paths stay unchanged.
+const studioInnen=[],studioAussen=[],normalInnen=[];
+for(const [ziel,options] of [[studioInnen,{studioTransparenteInnenwaende:true,cut:true}],[studioAussen,{studioTransparenteInnenwaende:true,outside:true,cut:false}],[normalInnen,{cut:true}]]){
+ C.isoSVG(m,C.calc(m),{}, {yaw:0,heat:false,...options,onSurface:x=>ziel.push(x)});
+}
+const nurWand=s=>s.attrs.includes('data-wall=')&&!s.attrs.includes('data-comp=');
+assert.ok(studioInnen.some(s=>s.attrs.includes('data-studio-innenwand="true"')&&s.attrs.includes('data-wall-thickness="true"')));
+assert.ok(studioInnen.filter(s=>s.attrs.includes('data-studio-innenwand="true"')).every(s=>s.opacity===.42));
+assert.ok(studioInnen.filter(s=>nurWand(s)&&!s.attrs.includes('data-studio-innenwand="true"')).every(s=>s.opacity===1));
+assert.ok(studioAussen.filter(nurWand).every(s=>s.opacity===1&&!s.attrs.includes('data-studio-innenwand="true"')));
+assert.ok(normalInnen.filter(nurWand).every(s=>s.opacity===1));
+console.log('PASS Studio-only physical interior contact opacity; exterior faces, thickness, non-Studio rendering intact');
