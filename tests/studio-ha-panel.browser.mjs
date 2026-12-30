@@ -85,7 +85,9 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await until('frameDoc().querySelector("#dashboard").innerText.includes("350,5 kWh")','live counter value missing');
  await until('frameDoc().querySelector("#dashboard").innerText.includes("Testverbraucher")&&frameDoc().querySelector("#dashboard").innerText.includes("120 W")','consumer live binding missing');
  assert.equal(await run('wsCalls.some(x=>x.type==="history/history_during_period")'),false);
- // Opening the house graph reads the Recorder once without changing the live time mode.
+ // First timeline open itself reads the Recorder once, preserves LIVE mode, and caches the archive for the house chart.
+ await run('frameDoc().querySelector("#timeline-toggle").click();true');await until('!frameDoc().querySelector("#export-history").disabled','automatic timeline history did not arrive');assert.equal(await run('frameDoc().querySelector("#time-mode").textContent'),'Aktuell');assert.equal(await run('wsCalls.filter(x=>x.type==="history/history_during_period").length'),1);await run('frameDoc().querySelector("#timeline-toggle").click();frameDoc().querySelector("#timeline-toggle").click();true');assert.equal(await run('wsCalls.filter(x=>x.type==="history/history_during_period").length'),1,'timeline reopened without duplicate read');await run('frameDoc().querySelector("#timeline-toggle").click();true');
+ // The house graph reuses the already loaded Recorder archive without changing the live time mode.
  await run('frameDoc().querySelector("[data-view=overview]").click();frameDoc().querySelector("#details-toggle").click();frameDoc().querySelector("[data-home-mode=chart]").click();true');
  await until('!!frameDoc().querySelector(".td-home-chart path[data-series]")','automatic house chart history did not arrive');
  assert.equal(await run('wsCalls.filter(x=>x.type==="history/history_during_period").length'),1);
@@ -259,6 +261,13 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await run('panel._send("studio-live",{snapshot:testLeafSnapshot(false)});true');
  await until('frameDoc().querySelector("#dashboard").innerText.includes("0 / 1 Fl\u00fcgel offen")','exact live leaf close missing');
  assert.equal(await run('modelRevision'),leafRevision);console.log('PASS real Studio iframe: missing leaf snapshot reconciles exact contact open/closed, no save.');
+ // The actual parent bridge must send a discrete leaf change even INSIDE the 1s analog throttle.
+ await run(`(async()=>{panel._studioModel=testLeafModel;panel._studioBindings={};panel._studioLoadingProfile=false;panel._studioSentAt=0;panel._last='';window.setFixtureContact=open=>{panel.hass={...hass,states:{...hass.states,'binary_sensor.window':{...hass.states['binary_sensor.window'],state:open?'on':'off'}}};};setFixtureContact(false);await panel._studioValues();return true;})()`);
+ await until('frameDoc().querySelector("#dashboard").innerText.includes("0 / 1 Fl\u00fcgel offen")','closed leaf via real bridge');
+ await run('panel._studioSentAt=Date.now();setFixtureContact(true);true');
+ await until('frameDoc().querySelector("#dashboard").innerText.includes("1 / 1 Fl\u00fcgel offen")','edge inside 1s throttle dropped');
+ await run('panel._studioSentAt=Date.now();setFixtureContact(false);true');
+ await until('frameDoc().querySelector("#dashboard").innerText.includes("0 / 1 Fl\u00fcgel offen")','close inside 1s throttle dropped');assert.equal(await run('modelRevision'),leafRevision);console.log('PASS actual HA parent bridge immediate open and close inside analogue throttle.');
  await run('dashboard.remove();panel.hass={...hass,user:{is_admin:false}};true');
  await until('frameDoc()?.querySelector("#status")?.textContent.includes("Administrator")','revocation not shown');assert.equal(await run('frameDoc().querySelector("#project-name").textContent.includes("Neutrales HA-Testmodell")'),false);
  assert.deepEqual(errors,[]);console.log('Studio native HA bridge fixture: saved project, live model, real extra binding, recorded history and events, live return and administrator revoke; explicit private profile, room sensor and radiator model saves, full dashboard, import focus; no device writes PASS.');

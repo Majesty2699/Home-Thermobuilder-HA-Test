@@ -102,8 +102,8 @@ export function createTimeline({host,onChange,onEvent=()=>{}}){
    if(mode!=='replay'||requestedAt===null||requestedAt>=last)requestedAt=visible.first;mode='replay';ensureVisible(requestedAt);lastTick=performance.now();timer=setInterval(tick,200);publish();
  });
  liveBtn.addEventListener('click',goLive);
- function setHistory(raw){
-   const next=normalisiereArchiv(raw??{version:1,source:'history',frames:[]});stop();history=next;ereignisIndex=new Map(history.frames.flatMap(frame=>frame.events??[]).map(event=>[event.id+'@'+event.at,event]));aktivesEreignis=null;live=null;liveSource='live';mode=history.frames.length?'replay':'live';requestedAt=history.frames.at(-1)?.at??null;
+ function setHistory(raw,{liveBleibt=false}={}){
+   const next=normalisiereArchiv(raw??{version:1,source:'history',frames:[]});stop();history=next;ereignisIndex=new Map(history.frames.flatMap(frame=>frame.events??[]).map(event=>[event.id+'@'+event.at,event]));aktivesEreignis=null;if(!liveBleibt){live=null;liveSource='live';}mode=liveBleibt?'live':history.frames.length?'replay':'live';requestedAt=liveBleibt?null:history.frames.at(-1)?.at??null;
    zoomMs=DAY_MS;spanEl.value=String(zoomMs);setWindow({},true);publish();
  }
  function setLive(frame,{source=frame?.source??'history'}={}){

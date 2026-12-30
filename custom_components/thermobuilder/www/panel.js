@@ -104,12 +104,24 @@ class ThermoBuilderPanel extends HTMLElement {
     }catch(error){this._send('studio-error',{message:String(error.message||error)});}finally{this._historyInFlight=false;}
   }
   async _studioValues(){
-    if(!this._studioModel||this._studioLoadingProfile)return;
-    try{const [{collectHASnapshot},{geraeteDiagnosen},{usedEntityIds}]=await Promise.all([import(asset('./studio/ha-source.mjs')),import(asset('./studio/statusmeldungen.mjs')),import(asset('./studio/room-bindings.mjs'))]);if(!this._studio||!this._studioModel||this._hass?.user?.is_admin!==true)return;const snapshot=collectHASnapshot(this._hass,this._studioModel,this._studioBindings,geraeteDiagnosen(this._studioRegistry,this._hass.states,usedEntityIds(this._studioModel,this._studioBindings))),{at,...readings}=snapshot;
+    if(!this._studioModel||this._studioLoadingProfile||this._hass?.user?.is_admin!==true)return;
+    const hass=this._hass,model=this._studioModel,bindings=this._studioBindings,generation=this._studioGeneration,user=hass.user.id;
+    const folge=this._studioWerteFolge=(this._studioWerteFolge||0)+1;
+    try{const [{collectHASnapshot},{geraeteDiagnosen},{usedEntityIds}]=await Promise.all([import(asset('./studio/ha-source.mjs')),import(asset('./studio/statusmeldungen.mjs')),import(asset('./studio/room-bindings.mjs'))]);
+      if(!this.isConnected||!this._studio||this._studioLoadingProfile||model!==this._studioModel||bindings!==this._studioBindings||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user||folge<=(this._studioWerteGeliefert||0))return;
+      this._studioWerteGeliefert=folge;
+      const snapshot=collectHASnapshot(hass,model,bindings,geraeteDiagnosen(this._studioRegistry,hass.states,usedEntityIds(model,bindings))),{at,...readings}=snapshot;
       if(Date.now()-(this._catalogStatusAt||0)>=10000){this._catalogStatusAt=Date.now();const updates=(this._studioCatalogIds??[]).map(id=>{const state=this._hass.states?.[id]?.state;return [id,state==null||state==='unavailable'?'offline':state==='unknown'?'unknown':'available'];});const key=JSON.stringify(updates);if(key!==this._catalogStatusSignature){this._catalogStatusSignature=key;this._send('studio-catalog-status',{updates});}}
+      // Discrete opening changes must never be swallowed by the analogue-value throttle.
+      // Sending an identical contact state remains suppressed; no HA writes or polling added.
+      const kontakte=JSON.stringify(Object.entries(snapshot.live?.components??{}).flatMap(([id,wert])=>{
+        const eintraege=[];if(Object.hasOwn(wert,'open'))eintraege.push([id,null,wert.status,wert.open]);
+        for(const [fluegel,lesung] of Object.entries(wert.leaves??{}))eintraege.push([id,fluegel,lesung.status,lesung.open]);return eintraege;
+      }));
+      const kontaktGeaendert=kontakte!==this._studioKontaktSignatur;
       const signature=JSON.stringify(readings);if(signature===this._last&&Date.now()-(this._studioSentAt||0)<60000)return;
-      if(Date.now()-(this._studioSentAt||0)<1000)return;
-      this._last=signature;this._studioSentAt=Date.now();this._send('studio-live',{snapshot});
+      if(!kontaktGeaendert&&Date.now()-(this._studioSentAt||0)<1000)return;
+      this._studioKontaktSignatur=kontakte;this._last=signature;this._studioSentAt=Date.now();this._send('studio-live',{snapshot});
     }catch(error){this._send('studio-error',{message:String(error.message||error)});}
   }
   async _receive(e){

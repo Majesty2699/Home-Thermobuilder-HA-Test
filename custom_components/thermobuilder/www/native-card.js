@@ -353,9 +353,9 @@ function removeWallGroup(model,id){
   return {status:'valid',running:v.running,direction,temperature,label:v.running?'Läuft · '+(direction==='supply'?'Zuluft':direction==='exhaust'?'Abluft':'Richtung unbekannt')+(temperature!==null?' · '+fmt(temperature,1)+' °C':v.tempStatus==='invalid'?' · Temperatur unbekannt':''):'Aus',reason:warnung?.text||v.reason||'Gültiger Betriebszustand',color:warnung?'#ffd16a':'#307b62',...(warnung?{deviceAlert:'warning'}:{})};
  }
  function airColor(temperatur){if(!Number.isFinite(temperatur))return '#8496a3';const anteil=clamp((temperatur+10)/50,0,1);return '#'+[45+200*anteil,140-65*anteil,220-170*anteil].map(kanal=>Math.round(kanal).toString(16).padStart(2,'0')).join('');}
- function leafPose(c,w,a,b,open){
+ function leafPose(c,w,a,b,open,fortschritt=1){
   if(!open)return [a,b];
-  const reverse=cross(tangent(w),normal(w))>0,hingeAtA=((c.hinge??'left')==='left')!==reverse,p=hingeAtA?a:b,q=hingeAtA?b:a,n=normal(w),angle=Math.PI*.3,sign=c.openDirection==='outward'?1:-1;
+  const reverse=cross(tangent(w),normal(w))>0,hingeAtA=((c.hinge??'left')==='left')!==reverse,p=hingeAtA?a:b,q=hingeAtA?b:a,n=normal(w),angle=Math.PI*.3*clamp(fortschritt,0,1),sign=c.openDirection==='outward'?1:-1;
   const tip=p.map((v,i)=>v+(q[i]-v)*Math.cos(angle)+n[i]*c.width*Math.sin(angle)*sign);
   return hingeAtA?[p,tip]:[tip,p];
  }
@@ -516,13 +516,13 @@ const fluegelMeldungsart=zustand=>zustand.alert?(zustand.deviceAlert??(zustand.s
 // point(x) maps facade x to its real wall-plane world XY; z0 is opening sill.
 // Normal points outward. No dimensions/U-values/shapes are mutated.
 // A binary contact cannot distinguish turn and tilt; illustrate an open swing with an ambiguous pose.
-function paneLeafPose(p,{point,normal,z0},state){
+function paneLeafPose(p,{point,normal,z0},state,fortschritt=1){
  const op=p?.leaf?.operation,dir=p?.leaf?.direction;
  const source=[[p.left,p.bottom],[p.left+p.width,p.bottom],[p.left+p.width,p.bottom+p.height],[p.left,p.bottom+p.height]];
  const flat=source.map(([x,z])=>[...point(x),z0+z]);
  if(!p.leaf||state?.status!=='valid'||state.open!==true)return {points:flat,moving:false,reference:!!p.leaf&&state?.status!=='valid'};
  if(!leafFinite(p.width)||!leafFinite(p.height)||p.width<=0||p.height<=0)throw Error('Ungültige Feldabmessungen.');
- const sign=dir==='outward'?1:-1,angle=op==='tilt'?Math.PI/12:Math.PI*.3;
+ const sign=dir==='outward'?1:-1,angle=(op==='tilt'?Math.PI/12:Math.PI*.3)*clamp(fortschritt,0,1);
  if(op==='tilt'){
   const points=source.map(([x,z])=>{const h=z-p.bottom,xy=point(x);return [xy[0]+normal[0]*h*Math.sin(angle)*sign,xy[1]+normal[1]*h*Math.sin(angle)*sign,z0+p.bottom+h*Math.cos(angle)];});
   return {points,moving:true,reference:false};
@@ -530,6 +530,31 @@ function paneLeafPose(p,{point,normal,z0},state){
  const hinge=op==='turnLeft'||op==='tiltTurnLeft'?p.left:p.left+p.width,origin=point(hinge);
  const points=source.map(([x,z])=>{const xy=point(x),d=Math.abs(x-hinge);return [origin[0]+(xy[0]-origin[0])*Math.cos(angle)+normal[0]*d*Math.sin(angle)*sign,origin[1]+(xy[1]-origin[1])*Math.cos(angle)+normal[1]*d*Math.sin(angle)*sign,z0+z];});
  return {points,moving:true,reference:false,ambiguous:op.startsWith('tiltTurn')};
+}
+// Rein schematische 3D-Profiltiefe; keine Material- oder U-Wert-Eingabe und kein geometrischer Messwert.
+// Die beiden Rahmenringseiten und die Innen-/Außenkanten bilden ein tatsächliches Volumen.
+function fluegelVolumen(p,ecken){
+ const kanten=ecken[1].map((x,i)=>x-ecken[0][i]),hoehen=ecken[3].map((x,i)=>x-ecken[0][i]);
+ const normal=[kanten[1]*hoehen[2]-kanten[2]*hoehen[1],kanten[2]*hoehen[0]-kanten[0]*hoehen[2],kanten[0]*hoehen[1]-kanten[1]*hoehen[0]],laenge=Math.hypot(...normal);if(laenge<1e-10)return [];
+ const rand=Math.min(.035,p.width*.14,p.height*.14),u=rand/p.width,v=rand/p.height,profiltiefe=Math.min(.06,p.width*.2,p.height*.2),glastiefe=Math.min(.018,profiltiefe*.5);
+ const punkt=(x,z,t)=>ecken[0].map((wert,i)=>wert+x*kanten[i]+z*hoehen[i]+normal[i]/laenge*t);
+ const flaeche=(l,r,b,t,d)=>[punkt(l,b,d),punkt(r,b,d),punkt(r,t,d),punkt(l,t,d)];
+ const kante=(a,b,tiefe)=>[punkt(...a,-tiefe/2),punkt(...b,-tiefe/2),punkt(...b,tiefe/2),punkt(...a,tiefe/2)];
+ const teile=[],seiten=[['bottom',0,1,0,v,[0,0],[1,0],[u,v],[1-u,v]],['top',0,1,1-v,1,[1,1],[0,1],[1-u,1-v],[u,1-v]],['left',0,u,v,1-v,[0,1],[0,0],[u,1-v],[u,v]],['right',1-u,1,v,1-v,[1,0],[1,1],[1-u,v],[1-u,1-v]]];
+ for(const [seite,l,r,b,t,aus1,aus2,in1,in2] of seiten){
+  for(const [art,d] of [['front',profiltiefe/2],['back',-profiltiefe/2]])teile.push({teil:'frame',seite,art,points:flaeche(l,r,b,t,d)});
+  teile.push({teil:'frame',seite,art:'outer',points:kante(aus1,aus2,profiltiefe)},{teil:'frame',seite,art:'inner',points:kante(in1,in2,profiltiefe)});
+ }
+ for(const [art,d] of [['front',glastiefe/2],['back',-glastiefe/2]])teile.push({teil:'glass',art,points:flaeche(u,1-u,v,1-v,d)});
+ const glasrand=[[u,v],[1-u,v],[1-u,1-v],[u,1-v]];
+ for(let i=0;i<4;i++)teile.push({teil:'glass',art:'edge-'+i,points:kante(glasrand[i],glasrand[(i+1)%4],glastiefe)});
+ return teile;
+}
+// Schematisches Profilvolumen für Legacy-Einzelflügel; bestehende Rechteckmaße bleiben erhalten.
+function rechteckVolumen(punkte,tiefe){
+ const a=punkte[1].map((x,i)=>x-punkte[0][i]),b=punkte[3].map((x,i)=>x-punkte[0][i]),n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],l=Math.hypot(...n);if(l<1e-10)return [punkte];
+ const links=punkte.map(p=>p.map((x,i)=>x+n[i]/l*tiefe/2)),rechts=punkte.map(p=>p.map((x,i)=>x-n[i]/l*tiefe/2));
+ return [links,rechts,...punkte.map((_,i)=>[links[i],links[(i+1)%punkte.length],rechts[(i+1)%punkte.length],rechts[i]])];
 }
 function assertLeafCanSplit(p){
  if(p?.leaf)throw Error('Beweglichen Flügel zuerst ausdrücklich aufheben; Kontakt darf beim Teilen nicht verdoppelt werden.');
@@ -2023,7 +2048,13 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
   else{
   add(outer,'none','#668e99',attrC,.015,1,{label:desc});
   const pose=leafPose(c,w,baseA,baseB,st.open&&!indivisibleContact(c)),prev=indivisibleContact(c)?null:liveMotion(options,c,st),old=prev?leafPose(c,w,baseA,baseB,prev.open):null,t=tangent(w),transform=(points,ends)=>points.map(p=>{const q=(p[0]-baseA[0])*t[0]+(p[1]-baseA[1])*t[1],x=q/c.width;return [ends[0][0]+(ends[1][0]-ends[0][0])*x,ends[0][1]+(ends[1][1]-ends[0][1])*x,p[2]];});
-  drawAdd=(points,fill,stroke,attr,bias,opacity)=>add(transform(points,pose),fill,stroke,attr+' data-contact-leaf="'+kontaktFluegelAnzeige(c,st.open)+'"',bias,opacity,{label:desc,frames:old?[transform(points,old),transform(points,pose)]:null});
+  drawAdd=(points,fill,stroke,attr,bias,opacity)=>{
+   const attrs=attr+' data-contact-leaf="'+kontaktFluegelAnzeige(c,st.open)+'"',window=['window','balcony'].includes(c.type)&&!indivisibleContact(c),glas=attr.includes('data-part="glass"'),rahmen=attr.includes('data-part="frame"');
+   if(!window||!glas&&!rahmen||fill==='none'||attr.includes('data-opening-symbol'))return add(transform(points,pose),fill,stroke,attrs,bias,opacity,{label:desc,frames:old?[transform(points,old),transform(points,pose)]:null});
+   const tiefe=Math.min(glas?.018:.06,c.width*.2,c.height*.2),teile=rechteckVolumen(transform(points,pose),tiefe);
+   const bilder=old?Array.from({length:9},(_,i)=>rechteckVolumen(transform(points,leafPose(c,w,baseA,baseB,true,st.open?i/8:1-i/8)),tiefe)):null;
+   teile.forEach((f,i)=>add(f,fill,stroke,attrs+' data-legacy-sash-face="'+i+'"',bias,glas?i<2?.26:.48:opacity,{label:desc,frames:bilder?bilder.map(bild=>bild[i]):null}));
+  };
   }
  }
  if(['window','balcony'].includes(c.type)){
@@ -2047,17 +2078,10 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
       description=notIntended?'Flügelkontakt nicht vorgesehen – keine Live-Daten':state.status==='unbound'?'Flügelkontakt nicht zugeordnet':state.status==='invalid'?(meldung==='warning'?state.reason??'Flügelmessdaten prüfen':'Flügelzustand offline / ungültig'):state.status==='unknown'?'Flügelzustand unbekannt':state.open?(pose.ambiguous?'Offen · Dreh-/Kippstellung unbekannt (schematisch)':'Offen · schematisch'):'Geschlossen',
       leafAttrs=attrs+' data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" data-contact-leaf="'+(pose.reference?'unknown':state.open?'open':'closed')+'"'+(meldung?' data-component-status="'+state.status+'" data-device-alert="'+meldung+'"':'');
     const animate=!options.reducedMotion&&state.status==='valid'&&prev.status==='valid'&&state.open!==prev.open&&!pose.reference&&!old.reference;
-    add(pose.points,col,tone,leafAttrs+(selection.pane===undefined||selection.pane===i?pulse('glass'):''),.10,.96,{label:description,frames:animate?[old.points,pose.points]:null});
-    // A schematic moving sash is a distinct visual trim INSIDE the pane outline. It is not a new
-    // thermal frame area: fixed mullions and original glass/opaque areas remain unchanged.
-    // The four bands interpolate on exactly the same transformed quadrilateral as the glass,
-    // with the same previous/current motion endpoints (also for tilt).
-    const trim=Math.min(.035,p.width*.14,p.height*.14),u=trim/p.width,v=trim/p.height;
-    const quad=(corners,l,r,b,t)=>{const at=(x,z)=>corners[0].map((n,j)=>(1-x)*(1-z)*n+x*(1-z)*corners[1][j]+x*z*corners[2][j]+(1-x)*z*corners[3][j]);return [at(l,b),at(r,b),at(r,t),at(l,t)];};
-    const frameAttrs=leafAttrs.replace('data-part="glass"','data-part="frame"');
-    for(const [side,l,r,b,t] of [['bottom',0,1,0,v],['top',0,1,1-v,1],['left',0,u,v,1-v],['right',1-u,1,v,1-v]]){
-     const surface=quad(pose.points,l,r,b,t),prior=quad(old.points,l,r,b,t);
-     add(surface,'#d9e3e7',tone,frameAttrs+' data-sash-part="'+side+'"'+(selection.pane===undefined||selection.pane===i?pulse('frame'):''),.11,1,{label:description,frames:animate?[prior,surface]:null});
+    const teile=fluegelVolumen(p,pose.points),bilder=animate?Array.from({length:9},(_,bild)=>fluegelVolumen(p,paneLeafPose(p,ctx,{status:'valid',open:true},state.open?bild/8:1-bild/8).points)):null;
+    for(const [index,teil] of teile.entries()){
+     const rahmen=teil.teil==='frame',partAttrs=rahmen?leafAttrs.replace('data-part="glass"','data-part="frame"')+' data-sash-part="'+teil.seite+'" data-sash-face="'+teil.art+'"':leafAttrs+' data-glass-face="'+teil.art+'"';
+     add(teil.points,rahmen?'#d9e3e7':col,tone,partAttrs+(selection.pane===undefined||selection.pane===i?pulse(teil.teil):''),rahmen?.11:.10,rahmen?1:teil.art.startsWith('edge')?.48:.26,{label:description,frames:bilder?bilder.map(bild=>bild[index].points):null});
     }
 
    }else drawAdd(shape,col,"#365a73",attrs+(selection.pane===undefined||selection.pane===i?pulse("glass"):''),.10,.96);if(part==="spacer"&&(selection.pane===undefined||selection.pane===i))drawAdd(shape,"none","#ffe18e",attrC+' data-part="spacer"'+pulse("spacer"),.12,1);if(op&&op!=='unknown'&&!options.dashboard&&(!p.leaf||options.live==null)){const x=p.left,z=p.bottom,ww=p.width,hh=p.height,mark=(u,v)=>[...point(x+ww*u),z0+z+hh*v],a=mark(.12,.12),b=mark(.88,.88),d=mark(.12,.88),e=mark(.88,.12),ml=mark(.12,.5),mr=mark(.88,.5),mt=mark(.5,.88);const seg=(A,B)=>{const axis=tangent(w),dx=(B[0]-A[0])*axis[0]+(B[1]-A[1])*axis[1],dz=B[2]-A[2],len=Math.hypot(dx,dz),thick=Math.min(.012,ww*.025,hh*.025);if(len<.001)return;const ox=-dz/len*thick/2,oz=dx/len*thick/2,off=(q,s)=>[q[0]+axis[0]*ox*s,q[1]+axis[1]*ox*s,q[2]+oz*s];drawAdd([off(A,1),off(B,1),off(B,-1),off(A,-1)],'#eaf8ff','#304b60',attrs+' data-opening-symbol="true" pointer-events="none"'+(selection.pane===undefined||selection.pane===i?pulse('glass'):''),.18,1);};if(op==='fixed'){seg(a,b);seg(d,e);}/* Opening symbol points toward the handle, opposite the real hinge. */if(op==='turnLeft'||op==='tiltTurnLeft'){seg(a,mr);seg(d,mr);}if(op==='turnRight'||op==='tiltTurnRight'){seg(e,ml);seg(b,ml);}if(op==='tilt'||op.startsWith('tiltTurn')){seg(a,mt);seg(e,mt);}}}

@@ -187,7 +187,6 @@ body{display:flex;flex-direction:column;overflow:hidden}
 
 .scene-wrap[data-theme="daylight"]{background:radial-gradient(ellipse at 38% 30%,#fbfaf6,#e2e8e5 65%,#c6d1d1)}
 
-.gebaeudekontext-hinweis{position:absolute;bottom:40px;left:12px;max-width:calc(100% - 24px);z-index:2;pointer-events:none;color:#edf6f6;background:#17323ce8;padding:5px 9px;border-radius:6px;font-size:12px}
 
 @keyframes raum-boden-puls{0%,100%{filter:brightness(1.05) saturate(1.1)}50%{filter:brightness(1.35) saturate(1.6)}}.raum-boden-puls{animation:raum-boden-puls 3.6s ease-in-out infinite;stroke:#65d8e8;stroke-width:2px}@media(prefers-reduced-motion:reduce){.raum-boden-puls{animation:none;filter:brightness(1.2)}}
 
