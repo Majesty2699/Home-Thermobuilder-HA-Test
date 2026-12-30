@@ -21,6 +21,7 @@ let radiatorModule=null,selectedRadiator=null;
 let historischesEreignis=null;
 let roomAreas=[],roomLabels=[],registryDevices=[],labelRegistryAvailable=false,registryAvailable=false,studioModelRevision=null,roomBindingPending=null;const roomBindingUI=new Map();
 let grafikVerlauf=null,grafikAnfrage=null,grafikStatus="idle",grafikFolge=0;
+let energieStatistik=null,energieAnfrage=null,energieStatus="idle",energieFolge=0;
 let draftId=null,model=null,snapshot=null,history=null,live=null,meta={mode:'live',source:'none'},view='overview',selectedRoom=null,exterior=false,bindings={},catalog=[],real=false,sceneError=false;
 const status=(msg,kind='')=>{$('status').textContent=msg;$('status').className='status '+kind;};
 const post=(type,data={})=>{if(ha){if((type==='studio-save-profile'||type==='studio-bindings')&&data.bindings){const bereinigt={...data.bindings};if(bereinigt.measurementSources)bereinigt.measurementSources=gueltigeMessquellen(model,bereinigt);if(bereinigt.contactPolarities)bereinigt.contactPolarities=gueltigeKontaktPolaritaeten(model,bereinigt);if(bereinigt.customMeasurements)bereinigt.customMeasurements=validiereFreieMessrollen(bereinigt.customMeasurements,model,{veralteteEntfernen:true});data={...data,bindings:bereinigt};}parent.postMessage({thermobuilder:true,type,...data},location.origin);}};
@@ -88,7 +89,8 @@ async function restoreLocalLayout(m,generation){
  }catch(error){if(model===m&&generation===localGeneration)status('Lokaler Geräteplan nicht geladen: '+error.message,'bad');}
  finally{if(model===m&&generation===localGeneration){localLayoutReady=true;$('ha-config').disabled=false;}}
 }
-function grafikVerlaufZuruecksetzen(){grafikVerlauf=null;grafikAnfrage=null;grafikStatus="idle";}
+function grafikVerlaufZuruecksetzen(){grafikVerlauf=null;grafikAnfrage=null;grafikStatus="idle";energieStatistik=null;energieAnfrage=null;energieStatus="idle";}
+function energieStatistikLaden(){if(!ha||!real||!model||profileState!=="ready"||meta.mode!=="live"||energieAnfrage)return;energieAnfrage="energie-"+(++energieFolge);energieStatus="loading";post("studio-energy-statistics",{requestId:energieAnfrage});queueMicrotask(render);}
 function grafikVerlaufLaden(wiederholen=false){if(!ha||!real||!model||profileState!=="ready"||meta.mode!=="live"||grafikAnfrage||(!wiederholen&&grafikStatus!=="idle")||history?.frames?.length)return;grafikStatus="loading";grafikAnfrage="grafik-"+(++grafikFolge);post("studio-chart-history",{requestId:grafikAnfrage});queueMicrotask(render);}
 function setHistory(h){history=historyForModel(normalizeHistory(h),model);timeline.setHistory(history);if(live)timeline.setLive(live,{source:real?'live':'demo'});$('export-history').disabled=!history.frames.length;}
 function clearPreviewHash(){if(!ha&&location.hash==='#editor-preview')try{window.history.replaceState(null,'',location.pathname+location.search);}catch{}}
@@ -259,7 +261,7 @@ function render(fit=false){
  $('scene-label').textContent=selectedRoom?(model.rooms.find(r=>r.id===selectedRoom)?.name||'Raum'):previewRoom?(model.rooms.find(r=>r.id===previewRoom)?.name+' · Doppelklick öffnen'):'Ganzes Haus';
  const strip=$('room-strip');strip.replaceChildren();for(const r of [{id:null,name:'Alle Räume'},...model.rooms.filter(r=>!Core.isSpecial(r))]){
  const b=document.createElement('button');b.textContent=r.name;b.classList.toggle('active',r.id===selectedRoom);b.classList.toggle('preview',!!previewRoom&&r.id===previewRoom);b.dataset.room=r.id||'';b.onclick=()=>selectRoom(r.id);strip.append(b);}
- renderDashboard($('dashboard'),{view:view==='overview'?'home':view,model,result:measured?result:design,design,snapshot,source,selectedRoom,onRoomSelect:id=>selectRoom(id),onObjectSelect:ha&&real?selectRoomObject:null,onEventSelect:ereignis=>timeline.selectEvent(ereignis),hasRecordedEvent:ereignis=>timeline.hasEvent(ereignis),bindings:{...bindings,notIntended:effektiveNichtVorgesehen(model,bindings)},onNavigate:navigate,mode:meta.mode,historyFrames:frames,feed,at,lastRoomTemps:real&&meta.mode==='live'?lastRoomTemps:{},profileReady:sensorStatusBereit,chartStatus:ha&&real&&meta.mode==="live"&&!history?.frames?.length?grafikStatus:"ready",onChartOpen:()=>grafikVerlaufLaden(),onChartRetry:()=>grafikVerlaufLaden(true)});
+ renderDashboard($('dashboard'),{view:view==='overview'?'home':view,model,result:measured?result:design,design,snapshot,source,selectedRoom,onRoomSelect:id=>selectRoom(id),onObjectSelect:ha&&real?selectRoomObject:null,onEventSelect:ereignis=>timeline.selectEvent(ereignis),hasRecordedEvent:ereignis=>timeline.hasEvent(ereignis),bindings:{...bindings,notIntended:effektiveNichtVorgesehen(model,bindings)},onNavigate:navigate,mode:meta.mode,historyFrames:frames,feed,at,lastRoomTemps:real&&meta.mode==='live'?lastRoomTemps:{},profileReady:sensorStatusBereit,energieStatistik:meta.mode==="live"?energieStatistik:null,energieStatistikStatus:ha&&real&&meta.mode==="live"?energieStatus:"unavailable",onEnergyStatistics:energieStatistikLaden,chartStatus:ha&&real&&meta.mode==="live"&&!history?.frames?.length?grafikStatus:"ready",onChartOpen:()=>grafikVerlaufLaden(),onChartRetry:()=>grafikVerlaufLaden(true)});
  if(view==="overview"&&detailsOpen&&$("dashboard").dataset.homeMode==="chart")grafikVerlaufLaden();
  renderRadiator();$('dashboard').hidden=!!selectedRadiator;renderRoomBindings();
 }
@@ -473,6 +475,8 @@ if(ha){
  if(d.type==='studio-live'&&model){$('ha-config').disabled=false;const raw=d.snapshot;if(!raw||!Number.isFinite(raw.at))return;const next=reconcileLivePaneContacts(raw,model);for(const r of model.rooms){const t=next.live?.temps?.[r.id],old=lastRoomTemps[r.id];if(!r.sensor||old&&old.entity!==r.sensor)delete lastRoomTemps[r.id];if(r.sensor&&Number.isFinite(t))lastRoomTemps[r.id]={value:t,at:next.at,entity:r.sensor};}const events=observedEvents(live,next,model);liveEvents=[...liveEvents,...events].filter(e=>e.at>=next.at-86400000).slice(-2000);if(!liveSamples.length||next.at-liveSamples.at(-1).at>=60000)liveSamples.push(next);liveSamples=liveSamples.filter(s=>s.at>=next.at-86400000).slice(-1441);live=next;timeline.setLive(live,{source:'live'});}
  if(d.type==='studio-chart-history'&&model&&grafikAnfrage&&d.requestId===grafikAnfrage){grafikAnfrage=null;grafikStatus='ready';grafikVerlauf=historyForModel(normalizeHistory(d.history),model);render();}
  if(d.type==='studio-chart-history-error'&&grafikAnfrage&&d.requestId===grafikAnfrage){grafikAnfrage=null;grafikStatus='error';render();}
+ if(d.type==='studio-energy-statistics'&&model&&energieAnfrage&&d.requestId===energieAnfrage){energieAnfrage=null;energieStatistik=d.result;energieStatus='ready';render();}
+ if(d.type==='studio-energy-statistics-error'&&energieAnfrage&&d.requestId===energieAnfrage){energieAnfrage=null;energieStatistik=null;energieStatus='error';render();}
  if(d.type==='studio-history'&&model){setHistory(d.history);status(history.frames.length+' aufgezeichnete Momentaufnahmen geladen. Keine Steueraktionen.','good');}
  if(d.type==='studio-error')status(d.message,'bad');
  if(d.type==='studio-revoke'){location.reload();}

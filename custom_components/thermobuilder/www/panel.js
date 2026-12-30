@@ -87,6 +87,15 @@ class ThermoBuilderPanel extends HTMLElement {
     try{const {requestHAHistory}=await import(asset('./studio/ha-source.mjs'));const history=await requestHAHistory(this._hass,model,bindings,{stepMs:300000});if(aktuell())this._send('studio-chart-history',{requestId,history});else if(this._studio&&generation===this._studioGeneration)this._send('studio-chart-history-error',{requestId});}
     catch(error){if(aktuell())this._send('studio-chart-history-error',{requestId,message:String(error.message||error)});}
   }
+  async _loadEnergyStatistics(requestId){
+    if(typeof requestId!=='string'||!/^energie-\d{1,12}$/.test(requestId)||!this._studioModel||this._hass?.user?.is_admin!==true)return;
+    const generation=this._studioGeneration,model=this._studioModel,bindings=this._studioBindings,user=this._hass.user.id;
+    const aktuell=()=>this._studio&&generation===this._studioGeneration&&model===this._studioModel&&bindings===this._studioBindings&&this._hass?.user?.is_admin===true&&this._hass.user.id===user;
+    // Requests are explicit and a matching request is never repeated while running.
+    if(this._energyStatisticsInFlight){this._send('studio-energy-statistics-error',{requestId});return;}this._energyStatisticsInFlight=requestId;
+    try{const {requestHAEnergyStatistics}=await import(asset('./studio/ha-source.mjs'));const result=await requestHAEnergyStatistics(this._hass,model,bindings);if(aktuell())this._send('studio-energy-statistics',{requestId,result});else if(this._studio&&generation===this._studioGeneration)this._send('studio-energy-statistics-error',{requestId});}
+    catch(error){if(aktuell())this._send('studio-energy-statistics-error',{requestId,message:String(error.message||error)});}finally{if(this._energyStatisticsInFlight===requestId)this._energyStatisticsInFlight=null;}
+  }
   async _loadStudioHistory(){
     if(!this._studioModel||this._historyInFlight)return;
     this._historyInFlight=true;const generation=this._studioGeneration;
@@ -168,6 +177,7 @@ class ThermoBuilderPanel extends HTMLElement {
       }
       if(d.type==='studio-history')await this._loadStudioHistory();
       if(d.type==='studio-chart-history')await this._loadChartHistory(d.requestId);
+      if(d.type==='studio-energy-statistics')await this._loadEnergyStatistics(d.requestId);
       return;
     }
 

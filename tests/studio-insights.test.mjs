@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {energyReport,energySelection,consumerReport,observedEvents,recentEvents,activityMetric,stateLabel} from '../studio/insights.mjs';
+import {energyReport,energySelection,consumerReport,observedEvents,recentEvents,activityMetric,stateLabel,energieStatistikAuswerten} from '../studio/insights.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-10,String(a)+' != '+b);const m=60000,base=Date.UTC(2026,1,1,12),f=(i,energy)=>({at:base+i*m,energy});
 test('signed sample integration, gap exclusion, no future samples, approximate price',()=>{
  const frames=[f(0,{houseW:1200,solarW:600,gridW:1200,batteryW:-600,priceEurKWh:.25}),f(10,{houseW:1200,solarW:600,gridW:-1200,batteryW:600,priceEurKWh:.25}),f(30,{houseW:1000,gridW:100}),f(40,{houseW:null,gridW:100,priceEurKWh:.3}),f(50,{houseW:1000,gridW:100,priceEurKWh:.3})];
@@ -44,3 +44,9 @@ test('individual consumption follows the timeline, counter preference, per-senso
  const raum=ansichtsdaten(modell,auslegung,snapshot,moment,'a');assert.equal(raum.auslegung,500);assert.equal(raum.modellbedarf,120);assert.equal(raum.temperatur,20);assert.equal(raum.soll,21);assert.equal(raum.feuchte,0);assert.equal(raum.co2,800);assert.equal(ansichtsdaten(modell,auslegung,null,moment,'a').modellbedarf,null);assert.equal(ansichtsdaten(modell,auslegung,snapshot,moment,'b').temperatur,null);assert.equal(ansichtsdaten(modell,auslegung,snapshot,moment,'c').raum,null);
  console.log('PASS contextual house and room summary, measured coverage, missing heat and zero readings.');
 }
+
+test('hourly Recorder sum covers only adjacent completed hours and never extrapolates gaps, duplicates or negative deltas',()=>{
+ const H=3600000,end=Date.UTC(2026,1,1,12),row=(h,sum)=>({start:end+h*H,end:end+(h+1)*H,sum});
+ const q=energieStatistikAuswerten([row(-25,10),row(-24,10.5),row(-23,11),row(-22,11),row(-21,null),row(-20,13),row(-19,12),row(-18,14),row(-18,14),row(-17,15),row(-2,20),row(-1,21),row(0,200)],end);
+ assert.equal(q[24].value,2);assert.equal(q[24].coveredHours,4);assert.equal(q[24].invalidHours,1);assert.equal(q[168].totalHours,168);assert.equal(q[720].totalHours,720);assert.equal(q[720].value,2);assert.equal(q[24].start,end-24*H);assert.equal(energieStatistikAuswerten([],end)[24].value,null);assert.throws(()=>energieStatistikAuswerten([],end+1));
+});
