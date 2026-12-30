@@ -68,7 +68,7 @@ class ThermoBuilderPanel extends HTMLElement {
     const generation=this._studioGeneration;
     try{const data=await this._hass.callWS({type:'thermobuilder/get_model'});
       if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
-      this._studioModel=data.model;this._studioRevision=data.revision;this._send('studio-model',{model:data.model,revision:data.revision});this._studioCatalog();
+      this._studioModel=data.model;this._studioRevision=data.revision;this._send('studio-model',{model:data.model,revision:data.revision});this._sendStudioHimmelsort();this._studioCatalog();
       this._studioProfile=null;
       if(data.model){
         try{const profile=await this._hass.callWS({type:'thermobuilder/get_studio_bindings'});
@@ -103,15 +103,19 @@ class ThermoBuilderPanel extends HTMLElement {
       if(this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true)this._send('studio-history',{history});
     }catch(error){this._send('studio-error',{message:String(error.message||error)});}finally{this._historyInFlight=false;}
   }
+  // The local sky does not depend on HA sensor bindings or a delayed catalog.
+  _sendStudioHimmelsort(){
+    if(!this.isConnected||!this._studio||!this._studioModel||this._hass?.user?.is_admin!==true)return;
+    const config=this._hass.config??{},ort={latitude:config.latitude,longitude:config.longitude,timeZone:config.time_zone},signatur=JSON.stringify(ort);if(signatur!==this._studioHimmelsort){this._studioHimmelsort=signatur;this._send('studio-himmelsort',{ort});}
+  }
   async _studioValues(){
+    this._sendStudioHimmelsort();
     if(!this._studioModel||this._studioLoadingProfile||this._hass?.user?.is_admin!==true)return;
     const hass=this._hass,model=this._studioModel,bindings=this._studioBindings,generation=this._studioGeneration,user=hass.user.id;
     const folge=this._studioWerteFolge=(this._studioWerteFolge||0)+1;
     try{const [{collectHASnapshot},{geraeteDiagnosen},{usedEntityIds}]=await Promise.all([import(asset('./studio/ha-source.mjs')),import(asset('./studio/statusmeldungen.mjs')),import(asset('./studio/room-bindings.mjs'))]);
       if(!this.isConnected||!this._studio||this._studioLoadingProfile||model!==this._studioModel||bindings!==this._studioBindings||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user||folge<=(this._studioWerteGeliefert||0))return;
       this._studioWerteGeliefert=folge;
-      // Geolocation is sent only to the same-origin admin Studio iframe, never persisted/exported.
-      const config=hass.config??{},ort={latitude:config.latitude,longitude:config.longitude,timeZone:config.time_zone},ortSignatur=JSON.stringify(ort);if(ortSignatur!==this._studioHimmelsort){this._studioHimmelsort=ortSignatur;this._send('studio-himmelsort',{ort});}
       const snapshot=collectHASnapshot(hass,model,bindings,geraeteDiagnosen(this._studioRegistry,hass.states,usedEntityIds(model,bindings))),{at,...readings}=snapshot;
       if(Date.now()-(this._catalogStatusAt||0)>=10000){this._catalogStatusAt=Date.now();const updates=(this._studioCatalogIds??[]).map(id=>{const state=this._hass.states?.[id]?.state;return [id,state==null||state==='unavailable'?'offline':state==='unknown'?'unknown':'available'];});const key=JSON.stringify(updates);if(key!==this._catalogStatusSignature){this._catalogStatusSignature=key;this._send('studio-catalog-status',{updates});}}
       // Discrete opening changes must never be swallowed by the analogue-value throttle.
