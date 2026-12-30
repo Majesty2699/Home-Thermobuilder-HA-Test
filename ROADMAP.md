@@ -8,8 +8,28 @@ Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast,
 | --- | --- |
 | Stable | 1.0.0 – stabiler Planer wie 0.3.4 plus geprüftes Kanalmenü (einmaliger Backport) |
 | Beta | 1.1.0 – eingefrorener Dev-Stand 1.0.19; Praxistest ausstehend |
-| Development | 1.1.62 – zehn lokal umgesetzte Verbesserungen; Veröffentlichung ausschließlich nach vollständiger Prüfung und GitHub-CI |
-| HA-Test | 1.1.61 als Developer-Vorabversion veröffentlicht; praktische HA-Abnahme separat, installierte Version nicht automatisch voraussetzen. |
+| Development | 1.1.63 – Studio-Steuerung und konsistente Ansicht in Entwicklung |
+| HA-Test | 1.1.62 als Developer-Vorabversion veröffentlicht (lokales Gate und GitHub-CI bestanden); praktische HA-Abnahme separat, installierte Version nicht automatisch voraussetzen. |
+
+## Developer-Schwerpunkt 1.1.63 – Studio (30.12., 16:55–17:01)
+
+- [ ] Einheitliche Ansichtssteuerung: zentrale, nachvollziehbare Zustände für Haus/Raum, Innen/Außen/Auto, Live/Archiv, aktive Messansicht sowie manuelle und automatisch gesteuerte Präsentation. Keine konkurrierenden Resets beim Laden, bei Live-Werten oder bei der Kamerabewegung.
+- [x] Präsentation als Standard einschalten (10 s echte Inaktivität; bewusstes Aus und manuelle Eingaben respektieren), nur verfügbare Ansichten und gültige Daten, Pausieren bei Raumfokus/Details/Archiv und verborgenem Tab. Lokal umgesetzt; echter SVG-Browser mit F5, 10-s-Timer, Eingabepause und ausdrücklichem Aus bestanden; Vollabnahme ausstehend.
+- [ ] Projektweit geräteübergreifend synchronisierte Startperspektive: ausdrückliches Speichern in privater HA-Ansichtskonfiguration (keine Änderung des Grundrisses oder der thermischen Freigaben), Winkel/Neigung/Koordinatenkonvention; Studio und native Karte lesen denselben Startzustand. Zwei getrennte Browserprofile und Konflikt/ACK testen.
+- [ ] Gebäudeumgebung und geschlossene Wohnung darunter konsistent zur gewählten Hausvorlage und Geschosslage. Keine spontane Anzeigeänderung durch Live- oder Farbwechsel; eindeutiger Innen-/Außenübergang, manuelles Ausblenden bleibt möglich.
+- [ ] Sichtbarkeit von Sonne/Mond-Orbits in dynamischer Ansicht unabhängig vom Lade- und Aktualisierungstiming, korrekte Zeitzone, Live- und Archivzeit; Einstellung respektieren und fehlende Eingaben ehrlich anzeigen.
+- [ ] Mondbahn fachlich und visuell überprüfen: unabhängige NASA/JPL-Ephemeriden für einen neutralen Beispielstandort am 30.12.2026, Azimut und Höhe, Mondphase, Orientierung und Projektion; tatsächliche Tagesbahn (nicht fälschlich geschlossener 24-h-Orbit), Horizontschnitt und Mitternacht. Kein Export realer Standortdaten.
+- [ ] Fließender Übergang zwischen Temperatur-, Feuchte-, Wärme- und weiteren verfügbaren Messansichten einschließlich manueller Wechsel sowie synchroner Legende; keine unnötigen geometrischen Neuerzeugungen.
+- [ ] Animierte Wärmepfeile entsprechend gültigem, vorzeichenrichtigem Wärmestrom, keine Animation bei 0 oder fehlenden Daten; zugängliche statische Darstellung bei reduzierter Bewegung, WebGL/SVG.
+- [ ] Leicht transparente Innenwände in der Innenansicht mit weiterhin erkennbaren Konturen und sichtbarer Bodenfarbe in engen Bädern/Fluren. Deckkraft passend zum Schnitt, Außenfassade und Nachbarwohnungen geschlossen; keine Geometrie-/Thermoänderung.
+- [ ] Studio-Renderlast begrenzen: keine unnötige Neuberechnung unveränderter Geometrie oder Daueranimation im Hintergrund; tatsächliches Desktop-/Mobilviewport- und Software-Rendering mit Wiederholungen, Messzeit und reduzierter Bewegung. Umfassende Stable-Ressourcenoptimierung und reale Handy-Abnahme getrennt.
+## Nächster Dev-Geometriepunkt
+
+- [ ] Wandversatz mit Tür: gesamter Wandabschnitt mit Tür parallel zur Flurwand um einen einstellbaren Abstand (Beispiel 0,80 m) verschieben, seitliche Anschlüsse als tatsächliche Wandstücke erzeugen bzw. anpassen. Tür bleibt zugeordnet; lichte Raumkontur, Kontakte und thermische Flächen, gesperrte Nachbarn, 2D/3D sowie Undo schützen. Keine automatische Änderung eines bestehenden Grundrisses.
+
+## Nächster Dev-Updatepunkt
+
+- [ ] Eigene kanalabhängige, ressourcenschonende Release-Erkennung in ThermoBuilder. HACS fragt manuell hinzugefügte Repositories laut offiziellem Quellcode alle 48 Stunden ab; Release-Hinweis anhand offizieller GitHub-Metadaten gecacht, keine HACS-Interna/Entitäten manipulieren, keine Installation, kein versteckter Netzwerk- oder Datenzugriff. Developer, Beta und Stable unterscheiden; keine Downgrade-Empfehlungen und ungültige/ausgefallene Abfrage ehrlich kennzeichnen. 
 
 ## Neue Developer-Aufträge vom 30.12.2026
 
