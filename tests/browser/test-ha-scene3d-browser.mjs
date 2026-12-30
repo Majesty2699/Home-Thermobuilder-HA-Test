@@ -26,6 +26,14 @@ try{
  assert.equal(await run('window.labelFixture.root.querySelectorAll("[data-room-label=true]:not([hidden])").length'),2);
  assert.ok(await run('[...window.labelFixture.root.querySelectorAll("[data-room-label=true]")].every(e=>e.scrollWidth<=e.clientWidth+1&&e.textContent.includes("Schlafzimmer"))'));
  assert.equal(await run('window.labelFixture.root.querySelector("[data-room-label=true][data-device-alert=unbound]").textContent.includes("Grosses Schlafzimmer")'),true);
+ // Real WebGL labels must not discard the warning classification during sanitization.
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+ const meldungsLabels=()=>run(`(()=>{window.labelFixture.api.setRoomLabels([{id:'warn-device',room:'west',name:'Batterie schwach',marker:true,deviceAlert:'warning',color:'#ffd16a',position:[2,2,.8]},{id:'missing-device',room:'west',name:'Sensor zuordnen',marker:true,deviceAlert:'unbound',color:'#ff5368',position:[1,1,.8]},{id:'offline-device',room:'east',name:'Offline',marker:true,deviceAlert:'offline',color:'#ff5368',position:[6,2,.8]},{id:'west',name:'Test West',deviceAlert:'warning',color:'#ffd16a',position:[2,2,.12]}]);return true;})()`);
+ await meldungsLabels();
+ const markerDetails=()=>run(`Array.from(window.labelFixture.root.querySelectorAll('[data-studio-marker]')).map(e=>({id:e.dataset.studioMarker,status:e.dataset.deviceAlert,farbe:e.dataset.markerColor,animiert:e.getAnimations().length>0}))`);
+ const meldungen=await markerDetails();assert.deepEqual(meldungen.find(q=>q.id==='warn-device'),{id:'warn-device',status:'warning',farbe:'#ffd16a',animiert:true});assert.equal(meldungen.find(q=>q.id==='offline-device').animiert,true);assert.equal(meldungen.find(q=>q.id==='missing-device').animiert,false);assert.equal(await run(`window.labelFixture.root.querySelector('[data-room-label=true][data-device-alert=warning] span').getAnimations().length`),1);
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await run('window.labelFixture.api.setRoomLabels([]);true');await meldungsLabels();assert.ok((await markerDetails()).every(q=>!q.animiert));
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});console.log('PASS actual WebGL warning yellow-blinking, offline red-blinking, missing steady; prefers-reduced-motion respected.');
  await run('window.labelFixture.api.dispose();window.labelFixture.root.remove();true');console.log("PASS room names remain visible before crowded warning markers.");
  const orig=await view();assert.equal(orig.renderedSurfaces,7);assert.equal(orig.style,"architectural");assert.equal(orig.width,900);assert.equal(orig.height,560);assert.equal(orig.pixelRatio,1.5);
  assert.equal(await run('window.fixture.api.canvas.width'),1350);
