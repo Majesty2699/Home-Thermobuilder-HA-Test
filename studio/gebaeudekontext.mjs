@@ -39,3 +39,100 @@ export function nachbarGeschossFlaechen(modell,kern,thema,{gelaenderHoehe=0}={})
  }
  return flaechen;
 }
+
+
+// This is a separate, deliberately visual environment. No project-format or thermal changes.
+export const gebaeudeVorlagen=Object.freeze({
+ einfamilienhaus:{titel:'Einfamilienhaus',geschosse:1},
+ mehrfamilienhaus:{titel:'Mehrfamilienhaus',geschosse:3},
+ hochhaus:{titel:'Hochhaus',geschosse:12}
+});
+export const umgebungsArten=Object.freeze({weg:'Weg / Platz',gruen:'Grünfläche',baum:'Baum',strauch:'Strauch',nachbar:'Nachbargebäude'});
+const begrenzt=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b;
+export function gebaeudeVorlage(typ){
+ if(!Object.hasOwn(gebaeudeVorlagen,typ))throw Error('Unbekannte Gebäudevorlage.');
+ const geschosse=gebaeudeVorlagen[typ].geschosse;
+ return {version:1,typ,geschosse,eigenesGeschoss:0,geschossHoehe:3,umgebung:[]};
+}
+export function pruefeGebaeudeUmgebung(v){
+ if(!v||v.version!==1||!Object.hasOwn(gebaeudeVorlagen,v.typ)||!Number.isInteger(v.geschosse)||!begrenzt(v.geschosse,1,40)||!Number.isInteger(v.eigenesGeschoss)||!begrenzt(v.eigenesGeschoss,0,v.geschosse-1)||!begrenzt(v.geschossHoehe,2,6)||!Array.isArray(v.umgebung)||v.umgebung.length>80)throw Error('Gebäude: 1–40 Geschosse, eigenes Geschoss innerhalb des Gebäudes, Geschosshöhe 2–6 m.');
+ const ids=new Set(),umgebung=v.umgebung.map(o=>{
+  if(!o||typeof o.id!=='string'||!/^[a-zA-Z0-9_-]{1,60}$/.test(o.id)||ids.has(o.id)||!Object.hasOwn(umgebungsArten,o.art)||!begrenzt(o.x,-500,500)||!begrenzt(o.y,-500,500)||!begrenzt(o.breite,.1,80)||!begrenzt(o.tiefe,.1,80)||!begrenzt(o.hoehe,.1,100)||!begrenzt(o.winkel,0,359.9))throw Error('Umgebung: gültige Position, Größe, Höhe und Winkel erforderlich (max. 80 Elemente).');
+  ids.add(o.id);return {id:o.id,art:o.art,x:o.x,y:o.y,breite:o.breite,tiefe:o.tiefe,hoehe:o.hoehe,winkel:o.winkel};
+ });
+ return {version:1,typ:v.typ,geschosse:v.geschosse,eigenesGeschoss:v.eigenesGeschoss,geschossHoehe:v.geschossHoehe,umgebung};
+}
+export function umgebungsKontur(o){
+ const a=o.winkel*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+ return [[-o.breite/2,-o.tiefe/2],[o.breite/2,-o.tiefe/2],[o.breite/2,o.tiefe/2],[-o.breite/2,o.tiefe/2]].map(([x,y])=>[o.x+c*x-s*y,o.y+s*x+c*y]);
+}
+const kontextCache=new WeakMap();
+export function gebaeudeUmgebungFlaechen(modell,kern,thema,entwurf){
+ if(!entwurf)return [];
+ const key=thema+'|'+JSON.stringify(entwurf),cached=kontextCache.get(modell);if(cached?.key===key)return cached.flaechen;
+ const v=pruefeGebaeudeUmgebung(entwurf),bbox=kern.modelBounds(modell),neon=thema==='neon',farben=neon?{wand:'#293e52',kante:'#678da3',decke:'#193348',boden:'#1b3338',weg:'#4c6170',gruen:'#315c50',baum:'#3d7061',stamm:'#746052',nachbar:'#3b4e60'}:{wand:'#c4c6c3',kante:'#87949a',decke:'#b5b9b8',boden:'#abb6a6',weg:'#b8b2a7',gruen:'#81a278',baum:'#537950',stamm:'#8d7057',nachbar:'#aaafb4'};
+ const flaechen=[],hinzu=(punkte,part,farbe,stroke=farben.kante)=>{if(punkte.length>=3&&punkte.every(p=>p.every(Number.isFinite)))flaechen.push({points:punkte,fill:farbe,stroke,opacity:1,kind:'context',attrs:'data-building-context="'+part+'"',motion:null});};
+ const deckel=(kontur,z,part,farbe)=>hinzu(kontur.map(p=>[...p,z]),part,farbe,farbe);
+ const block=(kontur,z0,z1,part,farbe)=>{deckel(kontur,z1,part,farbe);deckel(kontur.slice().reverse(),z0,part,farbe);for(let i=0;i<kontur.length;i++){const a=kontur[i],b=kontur[(i+1)%kontur.length];hinzu([[...a,z0],[...b,z0],[...b,z1],[...a,z1]],part,farbe);}};
+ const h=Math.max(2.5,...modell.rooms.map(r=>r.h)),hoehe=Math.max(v.geschossHoehe,h+.12),boden=-v.eigenesGeschoss*hoehe-.15,oben=h+.12;
+ // The actual apartment stays at its original z=0. Only unmodeled closed
+ // storeys are schematic. Exterior walls are extruded once per span, not
+ // copied with thousands of opening meshes; horizontal bands mark floors.
+ for(const [z0,z1,anzahl,richtung] of [[boden,-.12,v.eigenesGeschoss,'unten'],[oben,oben+(v.geschosse-v.eigenesGeschoss-1)*hoehe,v.geschosse-v.eigenesGeschoss-1,'oben']]){
+  if(anzahl<=0)continue;
+  for(const r of modell.rooms){const g=kern.geometry(r);for(const kontur of g.polygon?[r.points]:g.cells.map(([x,y,b,h])=>[[x,y],[x+b,y],[x+b,y+h],[x,y+h]])){deckel(kontur,z0,'geschoss-'+richtung+'-boden',farben.decke);deckel(kontur,z1,'geschoss-'+richtung+'-dach',farben.decke);}
+   for(const w of g.walls)for(const q of kern.wallSections(modell,r,w)){if(q.contact||q.z0>0)continue;const n=kern.normal(w),d=kern.wallProps(modell,r,w).thickness??.2,a=kern.position(w,q.lo-w.lo),b=kern.position(w,q.hi-w.lo);const pa=[a[0]+n[0]*d,a[1]+n[1]*d],pb=[b[0]+n[0]*d,b[1]+n[1]*d];
+    hinzu([[...pa,z0],[...pb,z0],[...pb,z1],[...pa,z1]],'geschoss-'+richtung+'-fassade',farben.wand);
+    // Up to 16 bands even for a 40-storey visual model.
+    const schritt=Math.max(1,Math.ceil(anzahl/16));for(let i=schritt;i<anzahl;i+=schritt){const z=z0+(z1-z0)*i/anzahl,aa=[pa[0]+n[0]*.005,pa[1]+n[1]*.005],bb=[pb[0]+n[0]*.005,pb[1]+n[1]*.005];hinzu([[...aa,z-.035],[...bb,z-.035],[...bb,z+.035],[...aa,z+.035]],'geschoss-band',farben.kante,farben.kante);}
+   }
+  }
+ }
+ const rand=2.2,grund=[[bbox[0]-rand,bbox[1]-rand],[bbox[2]+rand,bbox[1]-rand],[bbox[2]+rand,bbox[3]+rand],[bbox[0]-rand,bbox[3]+rand]];
+ deckel(grund,boden-.025,'grund',farben.boden);
+ for(const o of v.umgebung){const part='umgebung-'+o.art,k=umgebungsKontur(o);
+  if(o.art==='weg'||o.art==='gruen'){deckel(k,boden+(o.art==='weg'?.014:.008),part,farben[o.art]);continue;}
+  if(o.art==='nachbar'){block(k,boden,boden+o.hoehe,part,farben.nachbar);continue;}
+  // Faceted crowns, fixed eight corners, no textures or animated vegetation.
+  const durchmesser=Math.min(o.breite,o.tiefe),radius=durchmesser/2,stamm=Math.max(.035,durchmesser*.055);
+  if(o.art==='baum')block([[o.x-stamm,o.y-stamm],[o.x+stamm,o.y-stamm],[o.x+stamm,o.y+stamm],[o.x-stamm,o.y+stamm]],boden,boden+o.hoehe*.53,part+'-stamm',farben.stamm);
+  const z=boden+(o.art==='baum'?o.hoehe*.45:o.hoehe*.12),mitteZ=boden+o.hoehe*.70,unten=[],mitte=[];for(let i=0;i<8;i++){const a=i*Math.PI/4;unten.push([o.x+Math.cos(a)*radius*.55,o.y+Math.sin(a)*radius*.55,z]);mitte.push([o.x+Math.cos(a)*radius,o.y+Math.sin(a)*radius,mitteZ]);}
+  for(let i=0;i<8;i++){const j=(i+1)%8;hinzu([unten[i],unten[j],mitte[j],mitte[i]],part,farben.baum,farben.baum);hinzu([mitte[i],mitte[j],[o.x,o.y,boden+o.hoehe]],part,farben.baum,farben.baum);}
+ }
+ kontextCache.set(modell,{key,flaechen});return flaechen;
+}
+
+
+export function erstelleUmgebungsEditor(document,kern){
+ const $=id=>document.getElementById(id),dialog=$('umgebung-dialog'),plan=$('umgebung-plan'),NS='http://www.w3.org/2000/svg';
+ let entwurf=null,modell=null,auswahl=null,verlauf=[],speichern=null,abbrechen=null;
+ const felder={art:'umgebung-art',x:'umgebung-x',y:'umgebung-y',breite:'umgebung-breite',tiefe:'umgebung-tiefe',hoehe:'umgebung-objekthoehe',winkel:'umgebung-winkel'};
+ const kopie=x=>JSON.parse(JSON.stringify(x)),status=text=>$('umgebung-status').textContent=text;
+ const option=(wert,text)=>{const o=document.createElement('option');o.value=wert;o.textContent=text;return o;};
+ $('umgebung-art').replaceChildren(...Object.entries(umgebungsArten).map(([id,titel])=>option(id,titel)));
+ function merken(){verlauf.push(kopie(entwurf));if(verlauf.length>30)verlauf.shift();$('umgebung-undo').disabled=false;}
+ function gebaeudeFelder(){const p=entwurf;$('umgebung-vorlage').value=p.typ;$('umgebung-geschosse').value=p.geschosse;$('umgebung-eigenes').value=p.eigenesGeschoss;$('umgebung-eigenes').max=p.geschosse-1;$('umgebung-hoehe').value=p.geschossHoehe;}
+ function gebaeudeLesen(){const kandidat={...entwurf,typ:$('umgebung-vorlage').value,geschosse:$('umgebung-geschosse').valueAsNumber,eigenesGeschoss:$('umgebung-eigenes').valueAsNumber,geschossHoehe:$('umgebung-hoehe').valueAsNumber};if(kandidat.geschossHoehe<Math.max(...modell.rooms.map(r=>r.h))+.12)throw Error('Geschosshöhe muss Raumhöhe plus 12 cm Geschossabstand umfassen.');return pruefeGebaeudeUmgebung(kandidat);}
+ function objFelder(o={art:'baum',x:0,y:0,breite:2,tiefe:2,hoehe:3,winkel:0}){for(const [k,id] of Object.entries(felder))$(id).value=o[k];$('umgebung-element').textContent=auswahl?'Element ändern':'Element hinzufügen';$('umgebung-loeschen').disabled=!auswahl;}
+ function elementWahl(id){auswahl=entwurf.umgebung.some(o=>o.id===id)?id:null;$('umgebung-auswahl').value=auswahl??'';const o=entwurf.umgebung.find(o=>o.id===auswahl);if(o)objFelder(o);else{const b=kern.modelBounds(modell);objFelder({art:'baum',x:b[2]+2,y:b[1],breite:2,tiefe:2,hoehe:3,winkel:0});}zeichnen();}
+ function listenRendern(){$('umgebung-auswahl').replaceChildren(option('','Neues Element'),...entwurf.umgebung.map((o,i)=>option(o.id,(i+1)+' · '+umgebungsArten[o.art])));if(!entwurf.umgebung.some(o=>o.id===auswahl))auswahl=null;$('umgebung-auswahl').value=auswahl??'';$('umgebung-loeschen').disabled=!auswahl;$('umgebung-element').textContent=auswahl?'Element ändern':'Element hinzufügen';$('umgebung-undo').disabled=!verlauf.length;}
+ const fill={weg:'#a49a87',gruen:'#80a775',baum:'#426e4c',strauch:'#638b57',nachbar:'#a0a9b5'};
+ function zeichnen(){if(!modell||!entwurf)return;const b=kern.modelBounds(modell),punkte=[...entwurf.umgebung.flatMap(umgebungsKontur),[b[0]-4,b[1]-4],[b[2]+4,b[3]+4]],minX=Math.min(...punkte.map(p=>p[0]))-1,minY=Math.min(...punkte.map(p=>p[1]))-1,maxX=Math.max(...punkte.map(p=>p[0]))+1,maxY=Math.max(...punkte.map(p=>p[1]))+1;plan.setAttribute('viewBox',[minX,minY,maxX-minX,maxY-minY].join(' '));plan.replaceChildren();
+  const polygon=(p,farbe,kante,id)=>{const e=document.createElementNS(NS,'polygon');e.setAttribute('points',p.map(v=>v.join(',')).join(' '));e.setAttribute('fill',farbe);e.setAttribute('stroke',kante);e.setAttribute('stroke-width',id===auswahl?'.16':'.07');if(id)e.setAttribute('data-context-id',id);plan.append(e);};
+  for(const r of modell.rooms){const g=kern.geometry(r);for(const kontur of g.polygon?[r.points]:g.cells.map(([x,y,w,h])=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]))polygon(kontur,'#e7e8e4','#4d676e');}
+  for(const o of entwurf.umgebung)polygon(umgebungsKontur(o),fill[o.art],o.id===auswahl?'#0578c0':'#41555c',o.id);
+ }
+ function aktualisiere(){gebaeudeFelder();listenRendern();elementWahl(auswahl);}
+ $('umgebung-vorlage').onchange=()=>{merken();const vorlage=gebaeudeVorlage($('umgebung-vorlage').value);entwurf={...vorlage,geschossHoehe:Math.max(vorlage.geschossHoehe,Math.max(...modell.rooms.map(r=>r.h))+.12),umgebung:entwurf.umgebung};aktualisiere();status('Vorlage gewählt. Geschosse und Umgebung sind frei anpassbar.');};
+ for(const id of ['umgebung-geschosse','umgebung-eigenes','umgebung-hoehe'])$(id).onchange=()=>{try{const neu=gebaeudeLesen();merken();entwurf=neu;gebaeudeFelder();status('Gebäudedaten im Entwurf.');}catch(e){status(e.message);}};
+ $('umgebung-auswahl').onchange=e=>elementWahl(e.target.value);
+ $('umgebung-neu').onclick=()=>elementWahl(null);
+ $('umgebung-art').onchange=()=>{if(auswahl)return;const a=$('umgebung-art').value,werte=a==='nachbar'?[6,8,7]:a==='weg'?[4,1.2,.1]:a==='gruen'?[5,4,.1]:a==='strauch'?[1.5,1.5,1]:[2,2,3];$('umgebung-breite').value=werte[0];$('umgebung-tiefe').value=werte[1];$('umgebung-objekthoehe').value=werte[2];};
+ plan.addEventListener('click',event=>{const target=event.target.closest?.('[data-context-id]');if(target){elementWahl(target.getAttribute('data-context-id'));return;}const p=plan.createSVGPoint();p.x=event.clientX;p.y=event.clientY;const pos=p.matrixTransform(plan.getScreenCTM().inverse());$('umgebung-x').value=Math.round(pos.x*10)/10;$('umgebung-y').value=Math.round(pos.y*10)/10;status('Position gewählt. Element hinzufügen oder ändern.');});
+ $('umgebung-element').onclick=()=>{try{const basis=gebaeudeLesen(),o={id:auswahl??'u-'+kern.uid()};for(const [k,id] of Object.entries(felder))o[k]=k==='art'?$(id).value:$(id).valueAsNumber;const umgebung=auswahl?basis.umgebung.map(x=>x.id===auswahl?o:x):[...basis.umgebung,o],neu=pruefeGebaeudeUmgebung({...basis,umgebung});merken();entwurf=neu;auswahl=o.id;aktualisiere();status('Element im Entwurf übernommen.');}catch(e){status(e.message);}};
+ $('umgebung-loeschen').onclick=()=>{if(!auswahl)return;merken();entwurf={...entwurf,umgebung:entwurf.umgebung.filter(o=>o.id!==auswahl)};auswahl=null;aktualisiere();status('Element aus Entwurf entfernt.');};
+ $('umgebung-undo').onclick=()=>{if(!verlauf.length)return;entwurf=verlauf.pop();aktualisiere();status('Letzten Entwurfsschritt rückgängig gemacht.');};
+ $('umgebung-speichern').onclick=()=>{try{const neu=gebaeudeLesen();speichern(neu);dialog.close();}catch(e){status(e.message);}};
+ function cancel(){abbrechen?.();dialog.close();} $('umgebung-abbrechen').onclick=cancel;dialog.addEventListener('cancel',e=>{e.preventDefault();cancel();});
+ return {oeffnen({typ,vorhanden,projekt,uebernehmen,verwerfen}){modell=projekt;entwurf=vorhanden?pruefeGebaeudeUmgebung(vorhanden):gebaeudeVorlage(typ);if(entwurf.typ!==typ){entwurf={...gebaeudeVorlage(typ),umgebung:entwurf.umgebung};}entwurf.geschossHoehe=Math.max(entwurf.geschossHoehe,Math.max(...modell.rooms.map(r=>r.h))+.12);auswahl=null;verlauf=[];speichern=uebernehmen;abbrechen=verwerfen;aktualisiere();status('Schematischer Entwurf; nichts gespeichert.');dialog.showModal();}};
+}

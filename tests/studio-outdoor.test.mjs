@@ -144,3 +144,20 @@ test('same Core outdoor editor validates atomically, fits camera and leaves ther
  const locked={...m,geometryLocked:true};assert.throws(()=>Core.aussenbereichBearbeiten(locked,area.id,null),/gesperrt/);assert.throws(()=>Core.assertGeometryLock({...locked,outdoorAreas:[]},locked),/gesperrt/);
  Core.aussenbereichBearbeiten(m,area.id,{...area,elevation:-.05,thickness:.1});assert.equal(m.outdoorAreas[0].thickness,.1);Core.aussenbereichBearbeiten(m,area.id,null);assert.equal(m.outdoorAreas.length,0);
 });
+
+import {gebaeudeVorlage,pruefeGebaeudeUmgebung,gebaeudeUmgebungFlaechen,umgebungsKontur} from '../studio/gebaeudekontext.mjs';
+test('custom visual building types and environment have bounded opaque geometry, no planning mutation',()=>{
+ const modell=Core.initial(),vorher=JSON.stringify(modell),bedarf=Core.calc(modell).total;
+ for(const typ of ['einfamilienhaus','mehrfamilienhaus','hochhaus']){
+  const v=gebaeudeVorlage(typ);assert.equal(v.typ,typ);assert.ok(v.geschosse>=1);
+  const a=gebaeudeUmgebungFlaechen(modell,Core,'neon',v);assert(a.some(s=>s.attrs.includes('"grund"')));assert(a.every(s=>s.opacity===1&&s.kind==='context'&&!s.attrs.includes('data-room')));
+ }
+ const v={...gebaeudeVorlage('hochhaus'),geschosse:16,eigenesGeschoss:11,umgebung:[
+  {id:'path',art:'weg',x:8,y:4,breite:5,tiefe:2,hoehe:.1,winkel:45},
+  {id:'tree',art:'baum',x:7,y:2,breite:2,tiefe:2,hoehe:5,winkel:0},
+  {id:'neighbor',art:'nachbar',x:12,y:1,breite:4,tiefe:8,hoehe:10,winkel:0}
+ ]};
+ const s=gebaeudeUmgebungFlaechen(modell,Core,'daylight',v);assert(s.some(x=>x.attrs.includes('geschoss-oben')));assert(s.some(x=>x.attrs.includes('geschoss-unten')));assert(s.some(x=>x.attrs.includes('umgebung-baum')));assert(s.some(x=>x.attrs.includes('umgebung-nachbar')));assert(s.some(x=>x.attrs.includes('umgebung-weg')));assert(s.length<200);assert.equal(gebaeudeUmgebungFlaechen(modell,Core,'daylight',v),s);
+ assert(umgebungsKontur(v.umgebung[0]).every(p=>p.every(Number.isFinite)));
+ assert.throws(()=>pruefeGebaeudeUmgebung({...v,eigenesGeschoss:16}));assert.throws(()=>pruefeGebaeudeUmgebung({...v,umgebung:[v.umgebung[0],v.umgebung[0]]}));assert.equal(JSON.stringify(modell),vorher);assert.equal(Core.calc(modell).total,bedarf);
+});

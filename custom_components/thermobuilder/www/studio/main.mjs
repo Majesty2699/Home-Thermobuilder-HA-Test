@@ -1,3 +1,4 @@
+import {gebaeudeVorlagen,pruefeGebaeudeUmgebung,erstelleUmgebungsEditor} from './gebaeudekontext.mjs?v=1.1.61';
 import {tageslichtModell} from './tageslicht.mjs?v=1.1.61';
 import {validiereHimmelsOrt,erstelleHimmelsBerechner} from './model/shared/himmelsverlauf.mjs?v=1.1.61';
 import {standardTemperaturSkala,sichereTemperaturSkala} from './temperatur-farbskala.mjs?v=1.1.61';
@@ -94,7 +95,7 @@ function ereignisAnzeigen(ereignis){
 }
 
 function setModel(m,{isReal=false}={}){
- if(metadataPending){clearTimeout(metadataPending.timer);metadataPending=null;$('rename-save').disabled=false;}validateModel(m,Core,LiveData);$('import-report').hidden=!(Array.isArray(m.geometryImportNotes)||Array.isArray(m.geometryImportIssues));showImportIssues=true;selectedImportIssue=null;reviewFeedback();selectedRadiator=null;const heatOption=Array.from($("overlay").options).find(o=>o.value==="heat");heatOption.disabled=(m.geometryOnly===true||m.version>=10)&&!Core.calc(m,'design').rooms.some(row=>row.thermalReview?.released);if(heatOption.disabled&&$("overlay").value==="heat")$("overlay").value="none";if(isReal)$('ha-config').disabled=true;roomBindingUI.clear();model=m;if(!ha){himmelsOrt=null;$('himmels-breite').value='';$('himmels-laenge').value='';}grafikVerlaufZuruecksetzen();draftId=null;real=isReal;view='overview';detailsOpen=false;zeitleisteHinterDetails=false;selectedRoom=null;previewRoom=null;snapshot=null;live=null;history=null;lastRoomTemps={};bindings={};profileState=ha?'loading':'ready';profileSupported=false;profileSaved=false;profilePending=false;liveEvents=[];liveSamples=[];calcCache={model:null,snapshot:null,design:null,result:null};startPerspektiveAnwenden();timeline.setHistory(null);scene.reset();localMarkers=null;localLayoutReady=false;localLayoutKey=null;if(!ha)restoreLocalLayout(m,++localGeneration);render(true);
+ if(metadataPending){clearTimeout(metadataPending.timer);metadataPending=null;$('rename-save').disabled=false;}validateModel(m,Core,LiveData);$('import-report').hidden=!(Array.isArray(m.geometryImportNotes)||Array.isArray(m.geometryImportIssues));showImportIssues=true;selectedImportIssue=null;reviewFeedback();selectedRadiator=null;const heatOption=Array.from($("overlay").options).find(o=>o.value==="heat");heatOption.disabled=(m.geometryOnly===true||m.version>=10)&&!Core.calc(m,'design').rooms.some(row=>row.thermalReview?.released);if(heatOption.disabled&&$("overlay").value==="heat")$("overlay").value="none";if(isReal)$('ha-config').disabled=true;roomBindingUI.clear();model=m;umgebungsEinstellungLaden(m);if(!ha){himmelsOrt=null;$('himmels-breite').value='';$('himmels-laenge').value='';}grafikVerlaufZuruecksetzen();draftId=null;real=isReal;view='overview';detailsOpen=false;zeitleisteHinterDetails=false;selectedRoom=null;previewRoom=null;snapshot=null;live=null;history=null;lastRoomTemps={};bindings={};profileState=ha?'loading':'ready';profileSupported=false;profileSaved=false;profilePending=false;liveEvents=[];liveSamples=[];calcCache={model:null,snapshot:null,design:null,result:null};startPerspektiveAnwenden();timeline.setHistory(null);scene.reset();localMarkers=null;localLayoutReady=false;localLayoutKey=null;if(!ha)restoreLocalLayout(m,++localGeneration);render(true);
 }
 async function restoreLocalLayout(m,generation){
  $('ha-config').disabled=true;
@@ -324,7 +325,7 @@ function render(fit=false){
  aktualisiereFarbskala($('overlay').value,temperaturVorschau??temperaturSkala,showImportIssues&&targetIssues.length>0);
  $('railing-height').hidden=!model.outdoorAreas?.some(a=>a.type==='balcony');$('scene-wrap').dataset.theme=$('theme').value;$('scene-wrap').dataset.overlay=$('overlay').value;$('tageslicht-hinweis').hidden=$('theme').value!=='tageslauf';if(!$('tageslicht-hinweis').hidden){const licht=tageslichtModell(model.northAzimuthDegrees,snapshot??{});$('tageslicht-hinweis').textContent=licht.hinweis+(licht.zeit!==null?' · '+new Date(licht.zeit).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'');}
  const himmel=$('theme').value==='tageslauf'&&himmelsbahnAktiv&&view==='overview'?himmelsBerechnen(himmelsOrt,model.northAzimuthDegrees,meta.mode==='replay'?meta.requestedAt:snapshot?.at??Date.now()):null;$('himmelsbahn-hinweis').textContent=!himmelsOrt?'Standort fehlt. Himmelsbahnen nicht berechnet.':!Number.isFinite(model.northAzimuthDegrees)?'Nordausrichtung fehlt. Himmelsbahnen nicht eingezeichnet.':'Astronomische Bahn, gestrichelt unter Horizont. Mond: beleuchteter Anteil.';
- if(view==='overview'||view==='room')scene.update({himmel,model,result:measured?result:design,snapshot:!ha&&localMarkers!==null&&meta.mode!=='replay'?{...(snapshot||{}),markers:localMarkers.map(d=>({...d,status:'unbound'}))}:snapshot||{},theme:$('theme').value,temperaturSkala:temperaturVorschau??temperaturSkala,gebaeudekontext:view==='overview'&&$('gebaeudekontext').value==='unten',railingHeight:Number($('railing-height').value),alertsEnabled:ha&&real&&meta.mode==='live'&&sensorStatusBereit,profileReady:sensorStatusBereit,notIntended:effektiveNichtVorgesehen(model,bindings),radiatorBindings:bindings.radiators??{},radiatorLive:real&&meta.mode==='live'&&meta.source==='live'&&!!live&&snapshot?.at===live.at,overlay:$('overlay').value,presentationMode:praesentationAktiv&&view==='overview'&&!previewRoom&&!detailsOpen,selectedRoom,previewRoom,selectedComponent:historischesEreignis?.component??selectedRadiator??(view==='room'&&roomBindingUI.get(selectedRoom)?.directObject?roomBindingUI.get(selectedRoom)?.object:null),selectedLeaf:historischesEreignis?.leaf??null,selectedMarker:historischesEreignis?.marker??null,exterior,fit,showImportIssues,selectedImportIssue});
+ if(view==='overview'||view==='room')scene.update({himmel,model,result:measured?result:design,snapshot:!ha&&localMarkers!==null&&meta.mode!=='replay'?{...(snapshot||{}),markers:localMarkers.map(d=>({...d,status:'unbound'}))}:snapshot||{},theme:$('theme').value,temperaturSkala:temperaturVorschau??temperaturSkala,gebaeudekontext:view==='overview'&&kontextModus==='unten',gebaeudeUmgebung:view==='overview'&&Object.hasOwn(gebaeudeVorlagen,kontextModus)?gebaeudeUmgebung:null,railingHeight:Number($('railing-height').value),alertsEnabled:ha&&real&&meta.mode==='live'&&sensorStatusBereit,profileReady:sensorStatusBereit,notIntended:effektiveNichtVorgesehen(model,bindings),radiatorBindings:bindings.radiators??{},radiatorLive:real&&meta.mode==='live'&&meta.source==='live'&&!!live&&snapshot?.at===live.at,overlay:$('overlay').value,presentationMode:praesentationAktiv&&view==='overview'&&!previewRoom&&!detailsOpen,selectedRoom,previewRoom,selectedComponent:historischesEreignis?.component??selectedRadiator??(view==='room'&&roomBindingUI.get(selectedRoom)?.directObject?roomBindingUI.get(selectedRoom)?.object:null),selectedLeaf:historischesEreignis?.leaf??null,selectedMarker:historischesEreignis?.marker??null,exterior,fit,showImportIssues,selectedImportIssue});
  $('stage-title').textContent=view==='room'?(model.rooms.find(r=>r.id===selectedRoom)?.name||'Raum')+' · 3D':measured?'3D-Haus · '+(meta.mode==='replay'?'Verlauf':'Live'):'3D-Haus · Auslegungsmodell';
  $('scene-label').textContent=selectedRoom?(model.rooms.find(r=>r.id===selectedRoom)?.name||'Raum'):previewRoom?(model.rooms.find(r=>r.id===previewRoom)?.name+' · Doppelklick öffnen'):'Ganzes Haus';
  const strip=$('room-strip');strip.replaceChildren();for(const r of [{id:null,name:'Alle Räume'},...model.rooms.filter(r=>!Core.isSpecial(r))]){
@@ -446,8 +447,28 @@ const erlaubteAnsichten=new Set([...$('theme').options].map(option=>option.value
 try{const gespeichert=localStorage.getItem(ansichtSpeicherSchluessel);if(erlaubteAnsichten.has(gespeichert))$('theme').value=gespeichert;}catch{}
 $('theme').onchange=()=>{if(!erlaubteAnsichten.has($('theme').value))$('theme').value='neon';try{localStorage.setItem(ansichtSpeicherSchluessel,$('theme').value);}catch{}render();};
 const kontextSpeicherSchluessel='thermobuilder-studio-gebaeudekontext-v1';
-try{if(localStorage.getItem(kontextSpeicherSchluessel)==='unten')$('gebaeudekontext').value='unten';}catch{}
-$('gebaeudekontext').onchange=()=>{try{localStorage.setItem(kontextSpeicherSchluessel,$('gebaeudekontext').value);}catch{}render(true);if(view==='overview')scene.reset();};
+let kontextModus='aus',gebaeudeUmgebung=null,umgebungsSchluessel=null;
+const umgebungsEditor=erstelleUmgebungsEditor(document,Core);
+function umgebungsEinstellungLaden(projekt){
+ kontextModus='aus';gebaeudeUmgebung=null;
+ // View-only browser preference scoped to this HA installation or local project.
+ // The room ID stays stable when measured geometry changes.
+ umgebungsSchluessel='thermobuilder-studio-umgebung-v1:'+encodeURIComponent((ha?'ha:':'lokal:'+(projekt.name??'')+':')+(projekt.rooms[0]?.id??'leer'));
+ try{const roh=localStorage.getItem(umgebungsSchluessel);
+  if(roh){const p=JSON.parse(roh);gebaeudeUmgebung=p.umgebung?pruefeGebaeudeUmgebung(p.umgebung):null;if(['aus','unten'].includes(p.modus)||gebaeudeUmgebung?.typ===p.modus)kontextModus=p.modus;}
+  else if(localStorage.getItem(kontextSpeicherSchluessel)==='unten')kontextModus='unten';
+ }catch{}
+ $('gebaeudekontext').value=kontextModus;
+}
+function umgebungSpeichern(modus,umgebung){
+ if(!umgebungsSchluessel)throw Error('Zuerst ein Projekt laden.');
+ localStorage.setItem(umgebungsSchluessel,JSON.stringify({modus,umgebung}));kontextModus=modus;gebaeudeUmgebung=umgebung;$('gebaeudekontext').value=modus;render(true);if(view==='overview')scene.reset();
+}
+function umgebungOeffnen(typ){
+ if(!model)return;umgebungsEditor.oeffnen({typ,vorhanden:gebaeudeUmgebung,projekt:model,uebernehmen:neu=>{umgebungSpeichern(neu.typ,neu);status('Gebäude und Umgebung privat in diesem Browser gespeichert; keine Änderung am Projekt.','good');},verwerfen:()=>{$('gebaeudekontext').value=kontextModus;}});
+}
+$('gebaeudekontext').onchange=()=>{const modus=$('gebaeudekontext').value;if(Object.hasOwn(gebaeudeVorlagen,modus)){umgebungOeffnen(modus);return;}try{umgebungSpeichern(modus,gebaeudeUmgebung);}catch(error){$('gebaeudekontext').value=kontextModus;status(error.message,'bad');}};
+$('umgebung-gestalten').onclick=()=>umgebungOeffnen(gebaeudeUmgebung?.typ??'einfamilienhaus');
 function praesentationsStatus(text){$('praesentation').setAttribute('aria-pressed',String(praesentationAktiv));$('praesentation').textContent='Präsentation: '+text;}
 function stoppePraesentation(){if(praesentationTimer!==null)clearTimeout(praesentationTimer);praesentationTimer=null;praesentationAktiv=false;praesentationsStatus('aus');if(model)render();}
 function pausierePraesentation(){if(!praesentationAktiv)return;letztePraesentationEingabe=performance.now();praesentationsStatus('wartet');if(praesentationTimer===null)planePraesentation();}
