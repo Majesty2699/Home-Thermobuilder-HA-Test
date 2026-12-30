@@ -113,7 +113,10 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await until('frameDoc().querySelector("#binding-profile-info").textContent.includes("Dialogentwurf")','positions import missing');
  assert.equal(await run('frameDoc().querySelectorAll(".binding-marker-row").length'),2);
  assert.equal(await run('wsCalls.filter(x=>x.type==="thermobuilder/save_studio_bindings").length'),0);
+ const recorderBeforeProfileSave=await run('wsCalls.filter(x=>x.type==="history/history_during_period").length');
  await run('frameDoc().querySelector("#save-binding-profile").click();true');await until('window.savedProfile.profile_revision===1&&frameDoc().querySelector("#status").textContent.includes("dauerhaft")','profile save not confirmed');
+ await until('wsCalls.filter(x=>x.type==="history/history_during_period").length>'+recorderBeforeProfileSave+'&&frameDoc().querySelector(".tb-timeline-note").textContent.includes("Messpunkte")','automatic history reloaded after profile save');
+ assert.match(await run('frameDoc().querySelector("#status").textContent'),/dauerhaft/,'background history must not overwrite save confirmation');
  assert.equal(await run('wsCalls.filter(x=>x.type==="thermobuilder/save_studio_bindings").length'),1);
  assert.deepEqual(await run('window.savedProfile.bindings.markers[0].positionCm.slice(0,2)'),[100,120]);assert.equal(await run('window.savedProfile.bindings.markers[1].id'),'marker-import-test');
  await run('window.previousFrameDoc=frameDoc();panel.shadowRoot.querySelector("iframe").contentWindow.location.reload();true');

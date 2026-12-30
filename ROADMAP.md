@@ -32,6 +32,10 @@ Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast,
 
 - [ ] Layout-Arbeitsansichten vollständig auf das vereinbarte Schema prüfen: U-Wert-Bibliothek, Wandmaterial/Herkunft, alle thermisch relevanten Material- oder Leistungswerte ausschließlich unter Thermo, Maße und Wandstärken im Grundriss, Geräte-/Bauteilzuordnungen unter Objekte, Prüf- und Freigabezustände unter Prüfung. Auch dynamisch nachträglich eingehängte Inspector-Elemente korrekt einsortieren; sämtliche Bauteilarten, Ansichtwechsel, direkte Prüfsprünge und Mobilbreite im echten Browser prüfen.
 
+- [ ] Einzelne Wandabschnitte im Wandeditor direkt entfernen: explizite Vorschau, welcher der angrenzenden Eckpunkte entfernt bzw. wie der geschlossene Raum verbunden wird. Maße, U-Werte, Bauteile, gesperrte Nachbarn, echte Schrägen, Polygonvalidität und Undo schützen; keine offene Raumkontur oder automatische Geometrieänderung beim Laden. Bestehende Eckpunktlöschung bleibt verfügbar.
+
+- [ ] Winkel-/Flucht-Einrasthilfe für direkt anschließende Polygonwandstücke: bei aktivem Magnet nahe einer tatsächlichen Geraden exakt auf deren Verlängerung projizieren, Maß-/Sperr- und Kollisionsregeln respektieren. Erkennbare Vorschau, bewusstes Einrasten und Rückgängig; absichtliche Knicke/Schrägen und thermisch unterschiedliche Teilflächen nicht automatisch vereinigen. Browser-Nutzerprüfung mit mehreren Annäherungswinkeln und deaktiviertem Magnet.
+
 ## Veröffentlichtes Zehnerpaket Dev 1.1.55
 
 Priorisierung: zuerst reproduzierbare Bedienungs- und Live-Datenfehler, dann universelle Messrollen und Fachfunktionen. Jeder Punkt benötigt einen eigenen konkreten Abnahmetest; unfertige Punkte werden nicht als erledigt gezählt. Formatänderungen nur explizit; keine produktive Datenänderung durch Tests.

@@ -113,7 +113,7 @@ function setHistory(h,{liveBleibt=false}={}){history=historyForModel(normalizeHi
 // Zeitleiste und Hausgrafik teilen exakt denselben read-only Recorder-Cache.
 function zeitleistenVerlaufAutomatisch(){
  if(!ha||!real||!model||!timelineOpen||profileState!=="ready"||meta.mode!=="live"||history)return;
- if(grafikVerlauf&&grafikStatus==='ready'){setHistory(grafikVerlauf,{liveBleibt:true});status(history.frames.length+' aufgezeichnete Momentaufnahmen geladen. Live-Ansicht bleibt aktiv.','good');return;}
+ if(grafikVerlauf&&grafikStatus==='ready'){setHistory(grafikVerlauf,{liveBleibt:true});return;} // Die Zeitleiste zeigt Messpunkte selbst; keine Speicher-/Fehlermeldung im globalen Status überschreiben.
  grafikVerlaufLaden();
 }
 function clearPreviewHash(){if(!ha&&location.hash==='#editor-preview')try{window.history.replaceState(null,'',location.pathname+location.search);}catch{}}
