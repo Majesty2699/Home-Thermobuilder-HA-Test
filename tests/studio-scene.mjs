@@ -138,6 +138,18 @@ try{
  await run('window.umgebung={version:1,typ:"hochhaus",geschosse:16,eigenesGeschoss:11,geschossHoehe:3.3,umgebung:[{id:"neutral-tree",art:"baum",x:7,y:4,breite:2,tiefe:2,hoehe:3,winkel:0}]};fixture.api.update({...fixture.data,gebaeudeUmgebung:umgebung});fixture.fallback.update({...fixture.data,gebaeudeUmgebung:umgebung});true');
  const umgebungSurfaces=await run('fixture.actualSurfaces.filter(s=>s.kind==="context").map(s=>({attrs:s.attrs,opacity:s.opacity}))');assert(umgebungSurfaces.some(s=>s.attrs.includes("umgebung-baum")));assert(umgebungSurfaces.some(s=>s.attrs.includes("geschoss-oben")));assert(umgebungSurfaces.every(s=>s.opacity===1));assert.equal(await run('document.querySelectorAll("#fallback2 [data-building-context]").length'),umgebungSurfaces.length);const umgebungView=await run('fixture.actualRenderer.getView()');assert(umgebungView.opaqueContextMaterialCount>0);await run('fixture.actualRenderer.setView({yaw:1,pitch:.6});true');assert.equal((await run('fixture.actualRenderer.getView()')).opaqueContextMaterialCount,umgebungView.opaqueContextMaterialCount);
  await run('fixture.api.update(fixture.data);fixture.fallback.update(fixture.data);true');assert.equal(await run('fixture.actualSurfaces.filter(s=>s.kind==="context").length'),0);console.log('PASS actual WebGL and fallback custom building context and tree, opaque materials, rotation, removal.');
+ // Only obstructing upper context follows the cutaway, not the closed apartment below.
+ for(const overlay of ['temperature','humidity','heat']){
+  await run('window.contextFixture={...fixture.data,autoExterior:true,interiorMode:"innen",gebaeudeUmgebung:umgebung,overlay:'+JSON.stringify(overlay)+'};fixture.api.update(contextFixture);fixture.fallback.update(contextFixture);true');
+  const kontextRegeln=await run('fixture.actualSurfaces.filter(s=>s.kind==="context").map(s=>({below:s.points.every(p=>p[2]<=0),cutaway:s.cutaway??null,opacity:s.opacity}))');
+  assert.ok(kontextRegeln.some(s=>s.below)&&kontextRegeln.some(s=>!s.below));
+  assert.ok(kontextRegeln.filter(s=>s.below).every(s=>s.cutaway===null&&s.opacity===1));
+  assert.ok(kontextRegeln.filter(s=>!s.below).every(s=>JSON.stringify(s.cutaway)==="[0,0,0,1]"));
+  assert.equal(await run('Array.from(document.querySelectorAll("#fallback2 [data-building-context^=geschoss-unten]")).every(p=>!p.hasAttribute("data-building-context-cutaway")&&getComputedStyle(p).opacity==="1")'),true);
+  assert.equal(await run('Array.from(document.querySelectorAll("#fallback2 [data-building-context^=geschoss-oben]")).every(p=>p.hasAttribute("data-building-context-cutaway")&&p.style.opacity==="0")'),true);
+ }
+ await run('fixture.api.update(fixture.data);fixture.fallback.update(fixture.data);true');
+ console.log('PASS lower context stays opaque in interior overview through temperature, humidity and heat; upper context fades only when obstructing.');
 
  // Hosted Windows may default to reduced motion. Explicitly exercise normal motion first, then reduced motion below.
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});assert.equal(await run('matchMedia("(prefers-reduced-motion: reduce)").matches'),false);
