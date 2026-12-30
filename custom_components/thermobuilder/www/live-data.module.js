@@ -53,7 +53,7 @@ const LiveData=(()=>{
  }
  function candidates(hass){
    if(hass?.user?.is_admin!==true)return [];
-   return Object.entries(hass.states||{}).filter(([id])=>Object.keys(domains).some(k=>validEntity(id,k))).slice(0,4000).map(([id,s])=>({id,name:String(s?.attributes?.friendly_name||id).slice(0,120),unit:String((id.startsWith('weather.')?s?.attributes?.temperature_unit:s?.attributes?.unit_of_measurement)||'').slice(0,10)}));
+   return Object.entries(hass.states||{}).filter(([id])=>Object.keys(domains).some(k=>validEntity(id,k))).sort(([a],[b])=>Number(b.startsWith('weather.'))-Number(a.startsWith('weather.'))).slice(0,4000).map(([id,s])=>({id,name:String(s?.attributes?.friendly_name||id).slice(0,120),unit:String((id.startsWith('weather.')?s?.attributes?.temperature_unit:s?.attributes?.unit_of_measurement)||'').slice(0,10),deviceClass:String(s?.attributes?.device_class||'').slice(0,40)}));
  }
  function assertMapping(model){
    const check=(v,k)=>{if(v!==undefined&&v!==''&&!validEntity(v,k))throw Error('Ungültige HA-Entität ('+k+').');};
