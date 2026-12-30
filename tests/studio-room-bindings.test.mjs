@@ -102,7 +102,7 @@ import {verfuegbareMessansichten} from '../studio/room-bindings.mjs';
 test('available live views depend on configured roles, scopes and not on offline values or stale history',()=>{
  const modell={rooms:[{id:'a',sensor:'sensor.a'},{id:'b'}],components:[{id:'win',room:'b',type:'window'},{id:'rad',room:'a',type:'radiator',qn:1000,n:1.3}]};
  const leer=verfuegbareMessansichten(modell,{});assert(leer.has('temperature'));assert(leer.has('heat'));assert(!leer.has('co2'));assert(!leer.has('openings'));assert(!leer.has('heatingEnergy'));
- const profil={co2:{b:'sensor.co2'},radiators:{rad:{supply:'sensor.supply'}},expectedSensors:['component|win|contactSensor'],expectationMode:'optional'};
+ const profil={co2:{b:'sensor.co2'},radiators:{rad:{supply:'sensor.temp'}},expectedSensors:['component|win|contactSensor'],expectationMode:'optional'};
  assert(verfuegbareMessansichten(modell,profil,'b').has('co2'));assert(!verfuegbareMessansichten(modell,profil,'a').has('co2'));assert(verfuegbareMessansichten(modell,profil,'b').has('sensors'));assert(!verfuegbareMessansichten(modell,profil,'b').has('openings'));assert(!verfuegbareMessansichten(modell,profil).has('heatingEnergy'));
- profil.radiators.rad.return='sensor.return';assert(verfuegbareMessansichten(modell,profil,'a').has('heatingEnergy'));modell.components[0].contactSensor='binary_sensor.contact';assert(verfuegbareMessansichten(modell,profil,'b').has('openings'));delete profil.co2.b;assert(!verfuegbareMessansichten(modell,profil).has('co2'));
+ profil.radiators.rad.return='sensor.other';assert(verfuegbareMessansichten(modell,profil,'a').has('heatingEnergy'));modell.components[0].contactSensor='binary_sensor.window';assert(verfuegbareMessansichten(modell,profil,'b').has('openings'));delete profil.co2.b;assert(!verfuegbareMessansichten(modell,profil).has('co2'));
 });
