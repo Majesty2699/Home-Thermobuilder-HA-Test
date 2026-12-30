@@ -27,6 +27,10 @@ try{
  const aktuellesFenster=async()=>(await read()).components.find(c=>c.id==='demo-window');
  await eingabe('fenster-vorgabe-uf','5.7');await eingabe('fenster-vorgabe-ug','2.7');
  assert.equal(await run('document.getElementById("fenster-vorgabe-speichern").disabled'),true);
+ // A pure selection keeps typed global inputs and their DOM instance, not only saved values.
+ await run('window.__neutralGlobalField=document.getElementById("fenster-vorgabe-uf");document.querySelector("#plan [data-comp=demo-window]").dispatchEvent(new MouseEvent("click",{bubbles:true,button:0}));true');
+ assert.equal(await run('window.__neutralGlobalField===document.getElementById("fenster-vorgabe-uf")'),true);assert.equal(await run('document.getElementById("fenster-vorgabe-uf").valueAsNumber'),5.7);
+ await run('delete window.__neutralGlobalField;true');
  await run('document.getElementById("fenster-vorgabe-bestand").click();document.getElementById("fenster-vorgabe-vorschau").click();true');
  assert.match(await run('document.getElementById("fenster-vorgabe-ergebnis").textContent'),/1 vorhandene Fenster/);assert.equal((await aktuellesFenster()).uf,1.5);
  await run('document.getElementById("fenster-vorgabe-speichern").click();true');assert.equal((await aktuellesFenster()).uf,5.7);assert.equal((await aktuellesFenster()).ug,2.7);
