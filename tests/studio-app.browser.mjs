@@ -40,7 +40,7 @@ try{
 
  await run('document.querySelector("#overlay").value="activity";document.querySelector("#overlay").dispatchEvent(new Event("change"));true');
  assert.match(await run('document.querySelector("#scene-host button").textContent'),/aktive Zustände|Zustand unbekannt|Keine Zustandsdaten/);
- await pause(250);
+ await run('document.querySelector("#exterior").click();true');await pause(450);
  let pnt;for(let i=0;i<30&&!pnt;i++){pnt=await run('(()=>{const b=[...document.querySelectorAll("#scene-host button")].find(b=>b.textContent.includes("Wohnbereich")&&!b.hidden);if(!b)return null;const p=b.getBoundingClientRect();const x=p.x+p.width/2,y=p.y+p.height/2;return document.elementFromPoint(x,y)===b?{x,y}:null;})()');if(!pnt)await pause(100);}
  assert.ok(pnt,'visible WebGL room label');
  const click=async count=>{await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:count,...pnt});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:count,...pnt});};

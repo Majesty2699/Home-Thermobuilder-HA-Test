@@ -17,14 +17,14 @@ Die Arbeitsansicht trennt die Bedienfelder, nicht das Projekt. Umschalten änder
 
 ## Heizlast und Freigabe
 
-1. Raumform, angrenzende Wände und alle Öffnungsmaße prüfen.
-2. U-Werte und Referenztemperaturen für Wände, Boden, Decke und Fenster angeben. Teilflächen werden separat gerechnet; Öffnungen reduzieren die Wandrestfläche.
+1. Raumform, lichte Maße und angrenzende Wände prüfen; Geometrie bestätigen und sperren.
+2. Objektpositionen und Maße aller Bauteile bestätigen und separat sperren (ab Developer 1.1.62). U-Werte und Referenztemperaturen für Wände, Boden, Decke und Fenster angeben. Teilflächen werden separat gerechnet; Öffnungen reduzieren die Wandrestfläche.
 3. Lüftungsmodell und Heizkörper-Nenndaten prüfen. Ein Detail-U-Wert ersetzt den pauschalen Wert. Nennleistung und Exponent sind Modellparameter, keine Messdaten.
-4. Geometrie zuerst bestätigen und sperren. Wärmedaten anschließend bestätigen. Raumweise Wärmebilanz und Wärmepfeile werden erst bei vollständigen, plausiblen, freigegebenen Eingaben angezeigt. Gesamtberichte erst bei vollständigem Projekt.
+4. Thermo bestätigen und sperren, wenn Geometrie und Objekte bereits gesperrt sind. Bei einem älteren Projekt zunächst den ausdrücklichen Dialog „Dreistufige Prüfung aktivieren“ verwenden. Die Geometriefreigabe bleibt erhalten; Objekt- und Thermofreigaben werden neu geprüft. In HA jede notwendige Entsperrung separat speichern und Bestätigung abwarten. Raumweise Wärmebilanz und Wärmepfeile werden erst bei vollständigen, plausiblen, freigegebenen Eingaben angezeigt. Gesamtberichte erst bei vollständigem Projekt.
 
 ## Studio und Home Assistant
 
-Studio zeigt die Hausübersicht oder Raumdetails. Ein Klick wählt einen Raum aus, Doppelklick öffnet seine Details. Zuordnungen je Raum und Objekt ausdrücklich wählen und speichern; optional nicht vorgesehene Funktionen erzeugen keine fehlende-Sensor-Warnung. Zugeordnete, ungültige Zustände bleiben erkennbar. Siehe [HA-Installation](ha-installation.md).
+Studio zeigt die Hausübersicht zunächst außen und wechselt bei Raumfokus oder Annäherung fließend nach innen. In den Szeneneinstellungen zwischen Auto, Innen und Außen wechseln. Unter Gebäude & Umgebung eine schematische Vorlage (Ein-, Mehrfamilien- oder Hochhaus) wählen; Anzahl und Lage der Geschosse sowie Umgebungselemente bewusst bearbeiten. Die Umgebung ist eine private, projektbezogene Browseransicht, keine thermische Gebäudeerweiterung. Studio zeigt nur die Messansichten der tatsächlich zugeordneten Rollen; fehlende oder ungültige Werte zugeordneter Sensoren werden nicht ersetzt. Ein Klick wählt einen Raum aus, Doppelklick öffnet seine Details. Zuordnungen je Raum und Objekt ausdrücklich wählen und speichern; optional nicht vorgesehene Funktionen erzeugen keine fehlende-Sensor-Warnung. Zugeordnete, ungültige Zustände bleiben erkennbar. Siehe [HA-Installation](ha-installation.md).
 
 ## Projekte, Import und Sicherungen
 
