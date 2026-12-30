@@ -76,6 +76,18 @@ Die ausdrücklich für Stable reservierten Funktionen folgen separat. Eine Beta 
 - Reale Wohnungsgeometrie separat prüfen (Kontaktfläche großes Bad/großes Schlafzimmer, versetzte Wand und Schachtmaße, Fenster-/Türabstände). Keine Maße, thermischen Freigaben oder Sensorzuordnungen ohne explizite Bestätigung ändern. Vollständige Norm-/Wärmebrückenvalidierung, komplexe Referenz-/Mehrgeschossmodelle, Modbus/Steuerung, eigene Hardware, HD/Möbel/KI und Lizenz-/Vertriebsstrategie bleiben separate Stable-Arbeit.
 - Erst nach der praktischen Abnahme und ausdrücklicher Freigabe den eingefrorenen Developer-Stand als nächste Beta 1.2.0 nach main übernehmen. Developer-Tests bleiben in developer; exakter Architekturvergleich und vollständige Kandidatentests bleiben Pflicht.
 
+## Nächstes Developer-Zehnerpaket nach 1.1.58 (Vorbereitung, keine Freigabe)
+
+1. [x] Tageslauf: räumlicher Farbverlauf, wetter-/tageszeitabhängige Grundfarbe, dezentes Bodenraster; WebGL/SVG-Regression.
+2. [x] Raumschilder: echte Raumtemperatur in Zuhause/Temperatur, optionale fehlende Sensoren neutral ohne Text, echte Warnungen erhalten; WebGL/SVG-Regression.
+3. [x] Vier vorgeschlagene Farbpaletten mit Blau-Rot, fließendem Verlauf oder bisherigen drei Klassen, individuelle Grenzen und Farben, lokales Speichern; Fach- und Browserregression.
+4. [x] Farbeingabe: sofortiger leichter Farbstreifen, auf 180 ms Ruhe verzögerte 3D-Vorschau, 60 Eingabeereignisse ohne synchronen Dashboard-Neuaufbau; reale HA-Panel-Fixture.
+5. [x] Kompakter kontrastreicher Nordkompass mit Winkelmarken und unbekanntem Status, Auswahl per Klick oder Zahl als Entwurf, ausdrückliches Speichern; 72 px, F5, Sperre und unveränderte Geometrie im echten Layout-Test.
+6. [x] Kontrast: klarere Raumetiketten in 2D und hellen 3D-Stilen, dunklere semi-transparente Hausinfo ohne zusätzliche Unschärfe.
+7. [x] Haus-HA-Zuordnung: Wetterbereich zeigt bestehende Außentemperatur-Entität und direkten Layout-Zugang zur manuellen/Live-Eingabe, getrennt von Normwert; Schutz nicht gespeicherter Profilentwürfe, keine doppelte Datenquelle.
+
+Punktmarkierungen bedeuten Umsetzung, nicht Freigabe; Paket auf zehn Punkte ergänzen und komplett prüfen.
+
 ## Ergänzungen zur nächsten Entwicklungsrunde
 
 - Geometrie: durchgehende logisch zusammengehörige Wandfluchten mit vollständiger lichter Gesamtlänge, gemeinsame Verschiebung, tatsächliche Gegenwandzuordnung und sichere automatische Vereinigung nach einer echten Geometrieänderung. Unterschiedliche thermische Teilabschnitte, Bauteile, Maßsperren sowie bestätigte Nachbarräume schützen. Exakte Ausrichtung einer Polygonstufe darf eine Nullkante entfernen, ohne Öffnungen zu verlieren. Keine automatische Änderung beim Laden; echte Browser- und Fachtests.
