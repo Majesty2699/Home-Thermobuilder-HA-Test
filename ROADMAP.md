@@ -8,7 +8,7 @@ Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast,
 | --- | --- |
 | Stable | 1.0.0 – stabiler Planer wie 0.3.4 plus geprüftes Kanalmenü (einmaliger Backport) |
 | Beta | 1.1.0 – eingefrorener Dev-Stand 1.0.19; Praxistest ausstehend |
-| Development | 1.1.57 – zehn einzeln geprüfte Verbesserungen, gemeinsames Freigabegate läuft |
+| Development | 1.1.58 – zehn einzeln geprüfte Verbesserungen, gemeinsames Freigabegate läuft |
 | HA-Test | 1.1.57 als Developer-Vorabversion veröffentlicht (104/104, 177,637 s, CI erfolgreich); tatsächlich installiert zuletzt 1.1.54. Installation und HA-Praxistest separat. |
 
 ## Veröffentlichtes Zehnerpaket Dev 1.1.55
@@ -39,7 +39,9 @@ Priorisierung: zuerst reproduzierbare Bedienungs- und Live-Datenfehler, dann uni
 9. [x] Maßketten und angrenzende Wandkonturen: sichere Vorschau betroffener Wände, Kontaktflächen und Bauteile bei Maßkorrektur, zuerst Konflikte und bestätigte Räume anzeigen; keine stillen Änderungen fremder Raummaße.
 10. [x] Architektur: einen konkreten bestehenden Geometrie- und Anzeige-/Statuspfad in verständliche deutsche Fach-/Model/Service/View-Module zerlegen, bestehende Modulabhängigkeiten/Tests und Entwicklerleitfaden aktualisieren, öffentliche Adapter und Projektformate unverändert lassen.
 
-## Zehnerpaket Dev 1.1.57 – vor der Beta
+## Veröffentlichtes Zehnerpaket Dev 1.1.57
+
+Vollständig verifiziert: 104/104 Tests in 177,637 s, exakte GitHub-CI erfolgreich und Developer-Vorabversion veröffentlicht.
 
 1. [x] Fester Blendrahmen/Fassadenprofile bleiben stehen, unabhängig beweglicher Gläser und Flügelrahmen. Sammelkontakt mit nur schematischer Flügelaufteilung kennzeichnet die Flügelposition als unbekannt, statt Öffnung zu behaupten. Feste Rahmenmarken auch im Live-Grundriss und sichtseitiger Rahmenversatz außen. Tatsächlicher Studio-WebGL-/SVG- und nativer HA-Karten-Browsertest einschließlich Kontextverlust bestanden; thermische Maße unverändert.
 2. [x] Beleuchtung: tatsächlich von der zugeordneten HA-Entität gemeldete Helligkeit, RGB-Farbe und Kelvin-Wert im aktuellen und Recorder-Zustand, sichtbarer RGB-Farbpunkt am platzierten Leuchtenobjekt (WebGL und SVG), kontrastreiche Textlabels; Aus/fehlende Werte ohne erfundene Farbe oder Helligkeit. Alte Archive kompatibel, ungültige Attribute abgelehnt. Live-/Recorder-Fachtests sowie echte Studio- und Timeline-Browsertests bestanden.

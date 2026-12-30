@@ -44,8 +44,19 @@ export function privateContent(f,text){
  const studioFixtureIds=new Set(["sensor.a","sensor.outside","sensor.temp","climate.test","sensor.humidity","sensor.absent","binary_sensor.window","binary_sensor.battery","binary_sensor.used","binary_sensor.device_batteriestand","binary_sensor.network","binary_sensor.unknown","fan.test","sensor.vent","sensor.co2","sensor.solar","sensor.grid","sensor.house","sensor.price","light.light","sensor.secret","sensor.demo_temperature","cover.test","sensor.newtemp","sensor.labeltemp","sensor.assigned","sensor.hidden","sensor.other","sensor.valve","switch.invalid"]);
  const neutral=new Set(['sensor.thermobuilder_','sensor.aussentemperatur','sensor.dachboden','binary_sensor.fenster','fan.lueftung','sensor.lueftungsrichtung','sensor.lufttemperatur','sensor.zimmer_temperatur','sensor.solltemperatur','sensor.luftfeuchte']);
  if(developerOnly(f))for(const id of ['cover.test','sensor.private_fixture','sensor.attic','binary_sensor.demo_contact','fan.demo_vent','sensor.demo_direction','sensor.demo_air','sensor.invalid','sensor.thermobuilder_feedback','binary_sensor.demo_window','sensor.demo_dir','sensor.demo_t','sensor.wrong','fan.demo','sensor.room','climate.rad','sensor.hum','sensor.out','sensor.humidity','sensor.bad','sensor.empty','sensor.unknown','binary_sensor.win','fan.device','sensor.direction','sensor.air','sensor.missing','switch.foo','sensor.thermobuilder_loop','sensor.h','sensor.no','sensor.w','switch.x','climate.private_fixture','binary_sensor.demo','sensor.shaft','binary_sensor.private_fixture','sensor.neutral_temperature'])neutral.add(id);
+ // Reviewed neutral 1.1.58 fixtures, restricted to their exact test files.
+ const neuePruefentitaeten={
+   'tests/studio-ha-source.test.mjs':['automation.fixture','automation.unassigned','schedule.fixture','switch.fixture'],
+   'tests/studio-dashboards.mjs':['automation.fixture','schedule.fixture'],
+   'tests/studio-measurement-source.browser.mjs':['automation.fixture','schedule.fixture','sensor.pressure'],
+   'tests/studio-app.browser.mjs':['light.fixture'],
+   'tests/studio-room-bindings.test.mjs':['sensor.pressure','sensor.count','sensor.text','binary_sensor.leak'],
+   'tests/studio-messwerte.test.mjs':['sensor.fixture'],
+   'tests/python/test-studio-bindings.py':['automation.fixture','schedule.fixture','switch.fixture']
+ };
+ if(developerOnly(f)&&Object.hasOwn(neuePruefentitaeten,f))for(const id of neuePruefentitaeten[f])neutral.add(id);
  if(f!=='tools/release-profile.mjs'){
-   const ids=Array.from(text.matchAll(/(["'])(?:sensor|binary_sensor|switch|fan|light|cover|climate|number|input_number|input_boolean)\.[a-z0-9_]+\1/g),m=>m[0].slice(1,-1));
+   const ids=Array.from(text.matchAll(/(["'])(?:sensor|binary_sensor|switch|fan|light|cover|climate|number|input_number|input_boolean|schedule|automation)\.[a-z0-9_]+\1/g),m=>m[0].slice(1,-1));
    if(ids.some(id=>!neutral.has(id)&&!((f.startsWith('studio/')||f.startsWith('custom_components/thermobuilder/www/studio/'))&&/^(?:sensor|fan)\.demo_[a-z0-9_]+$/.test(id))&&!(developerOnly(f)&&f.startsWith('tests/studio-')&&/^(?:sensor|binary_sensor|switch|fan|light|climate)\.(?:demo_[a-z0-9_]+|[a-z][a-z0-9_]{0,20})$/.test(id)&&studioFixtureIds.has(id))))reasons.push('unreviewed-ha-entity-literal');
  }
  return reasons;
