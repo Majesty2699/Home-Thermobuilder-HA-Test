@@ -117,3 +117,12 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<.00001,a+' != '+b);const room=(id,x,y
  const plain=room('rectangle',0,0,4,3),rect=model([plain]),r=C.wandsegmentEntfernenVorschau(rect,plain.id,'n0','start');assert(r.ok,r.reason);assert.equal(r.candidate.rooms[0].points.length,3);assert.equal(r.candidate.version,3);
  console.log('PASS direct segment removal: explicit endpoint, valid closed room, surviving material, blocked attached object and lock, rectangle migration, preview non-mutating.');
 }
+
+{
+ const a=room('magnet',0,0,4,3);delete a.rects;a.points=[[0,0],[1.5,.51],[4,1.333],[4,4],[0,4]];const m=model([a]);m.version=3;const old=JSON.stringify(m);
+ const snap=C.polygonWinkelMagnet(a.points,1,true);assert(snap.guide);assert.notDeepEqual(snap.points,a.points);const n=C.editPolygon(m,a.id,snap.points,false,true);assert(n.ok,n.reason);C.applyGeometry(m,n);const w=C.geometry(a).walls[0];assert.equal(C.fluchtendeWandabschnitte(a,w.id).length,2);C.normalisiereNeueWandfluchten(m,JSON.parse(old),{room:a.id});assert.equal(a.points.length,4);
+ const p=[[0,0],[1.5,.51],[4,1.333],[4,4],[0,4]];assert.equal(C.polygonWinkelMagnet(p,1,false).guide,null);
+ assert.equal(C.polygonWinkelMagnet([[0,0],[1,1],[4,1.333],[4,4],[0,4]],1,true).guide,null);
+ const unequal=JSON.parse(old),room2=unequal.rooms[0];room2.walls.p0={u:1,boundary:'outside',neighborT:20};room2.walls.p1={u:2,boundary:'outside',neighborT:20};let n2=C.editPolygon(unequal,room2.id,snap.points,false,true);assert(n2.ok,n2.reason);C.applyGeometry(unequal,n2);C.normalisiereNeueWandfluchten(unequal,JSON.parse(old),{});assert.equal(room2.points.length,5,'different thermal sections must stay separate');
+ console.log('PASS precise sloped wall angle magnet, exact fusion, disabled magnet, real kink and distinct thermal properties preserved.');
+}
