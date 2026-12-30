@@ -1,5 +1,20 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.57 - Developer / Sichere Ansichten, Profilübernahme und Langzeitstatistik, 30.12.2026
+
+1. Fester Blendrahmen bleibt bei geöffneten Fenstern und Balkontüren in 2D/3D sichtbar und unbewegt. Beweglicher Flügelrahmen und Glas getrennt; Sammelkontakt mit nicht eindeutiger Flügelzuordnung kennzeichnet den Flügel als unbekannt. Geometrie und Wärmebilanz unverändert.
+2. Tatsächlich gemeldete HA-Lichtfarbe (RGB), Kelvin-Wert und Helligkeit auch im Recorder-Verlauf. Farbpunkt am platzierten Leuchtenobjekt in WebGL und SVG; bei ausgeschaltetem Licht oder fehlenden Attributen keine erfundene Farbe.
+3. Lüfterbetrieb, Richtung und Lufttemperatur unabhängig voneinander anzeigen. Gemeldete Temperaturfarbe in allen Themen; unbekannte Richtung kein Pfeil, unbekannte Temperatur neutraler Pfeil bei bekannter Richtung, bekannter Betrieb bleibt sichtbar. Reduzierte Bewegung und von der Kamerapassung unabhängiger Overlay-Layer.
+4. Klickbare Archivmarken in eigener Spur, eindeutige Auswahl gleichzeitiger Ereignisse und Sprung zum entsprechenden Raum, Bauteil, Flügel oder Geräteobjekt. Kontaktwechsel exakt am Recorder-Zeitpunkt, übrige Messwerte bleiben zeitlich ausgewiesene Stichprobe; keine Zuordnungsänderung oder Gerätesteuerung.
+5. Private Profil-Datei mit Quellraum-/Bauteil-/Flügelbezeichnungen ohne Modellgeometrie oder Messverlauf. Expliziter Zielvergleich und Konfliktvorschau, keine automatische Zuordnung oder Speicherung; Zielbestand anderer Räume bleibt geschützt, nicht übertragbare Positionen/Zuordnungen werden angezeigt. Alte v1-Dateien lesbar, Basis-Sensoren im Planmodell nicht geändert.
+6. Expliziter lesender HA-Langzeitstatistikabruf für zugeordnete Energiezähler, rollierende letzte vollständige 24 Stunden, 7 Tage und 30 Tage. Quellen, gültige Stunden und Teilabdeckung sichtbar. Keine Schätzung von Lücken, keine Doppelzählung, keine Recorder-Schreibbefehle.
+7. Release-Gate Laufzeit: identische 104 Prüfungen, vier isolierte Nicht-WebGL-Browser begrenzt zu zweit, GPU-/Performance-/Update-Tests weiterhin separat. Vergleich 183,873 s → 174,944 s (4,86 % schneller), reale 10-Sekunden-Inaktivitätsprüfung unverändert, Laufzeiten transparent erfasst.
+8. Raumfreigabe nach tatsächlicher opaker Restfläche: vollständig verglaste Wand und vollständig belegte Materialflächen ohne künstlichen Grund-U-Wert möglich; reale positive Restflächen weiterhin bei fehlendem U gesperrt. JS-/Python-Gleichheit, Sperren, Vorzeichen und klare Abgrenzung von offenen Norm-/Fachvalidierungen dokumentiert.
+9. Desktop-Detailleiste und Zeitleiste überdecken einander nicht; auf schmalen Geräten jeweils eine Leiste mit eigener Bedienung und unabhängiger Inspector-Bildlaufleiste. Reale mobile Viewports, Ladefolge und native Karte geprüft.
+10. Bestehende Zeitleisten-/Archiv- und Recorder-Pfade in getrennte deutsch benannte Model-, View- und Service-Module verschoben, gemeinsame Messwerte und Energierollen zentralisiert, kompatible öffentliche Adapter beibehalten. Build-, Auslieferungs- und Schicht-/Zyklusprüfung erweitert; visueller Architekturvergleich zum exakt geprüften Vorgänger.
+
+Alle zehn Punkte einzeln geprüft; Veröffentlichung erst nach gemeinsamer vollständiger lokaler Prüfung und GitHub-CI. Keine automatische HA-Installation, keine Beta- oder Stable-Freigabe.
+
 ## 1.1.56 - Developer / Universelle Messrollen, Tageslicht und präzise Planung, 30.12.2026
 
 1. Einheitliche Statusanzeigen: gelb dauerhaft Importprüfung, gelb blinkend tatsächliche Gerätewarnung, rot dauerhaft erwarteter fehlender Sensor, rot blinkend zugeordnetes Offline-Gerät. Optionale Rollen neutral, tatsächliche HA-Registry-Zuordnung statt Namensheuristik, identische Studio-/native Logik.

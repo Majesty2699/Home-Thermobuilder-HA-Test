@@ -159,3 +159,11 @@ Ab jetzt: neue Funktionen zuerst in passendem Fachmodul, nicht durch Konzentrier
 - `studio/statusmeldungen.mjs`, `freie-messrollen.mjs` und `zuordnungsprofil-transfer.mjs`: gemeinsame fachliche Zustands- bzw. Datenvertragsregeln; getrennte Dialogansichten.
 
 Die Build-Werkzeuge erfassen die ausdrücklich geladenen `src/`-Module als echte Build-Abhängigkeiten; generierte Studio-Unterordner werden reproduzierbar gebaut. Die interaktive Architekturübersicht lässt sich auch für Developer erzeugen, ohne Beta oder Stable freizugeben.
+
+## Tatsächliche Modultrennung (Developer 1.1.57)
+
+- `studio/model/archiv/zeitaufnahme.mjs` enthält das unabhängige Archiv-Datenmodell: begrenzte Dateivalidierung, zeitbezogene Abfrage, exakte aufgezeichnete Kontaktwechsel, keine DOM-/Netz-/Speicheraufrufe. `studio/view/zeitleiste/zeitleiste-anzeige.mjs` besitzt UI, Tastatur-/Zeiteingabe, Ereignisauswahl und Wiedergabetimer; sie verwendet nur die reine Archivlogik.
+- `studio/model/shared/messwerte.mjs`, `energie-zaehlerrollen.mjs` und `energie-statistik.mjs`: gemeinsame Messwertverträge, Energiezählerdefinition, reine Statistik-Auswertung. Keine Duplizierung in WebGL, HA oder Browseransicht.
+- `studio/services/ha-recorder-dienst.mjs` kapselt nur die lesenden, begrenzten HA-Recorder-Aufrufe, Berechtigungsprüfung, explizite Sensorlisten und Statistik-Abfrage. `studio/ha-source.mjs` bleibt Übergangsschicht für bestehende projektbezogene Aufbereitung. Die bisherigen `studio/timeline.mjs` und `studio/messwerte.mjs` bleiben dünne kompatible öffentliche Adapter.
+- Neue `studio/model`, `studio/view`, `studio/services` werden wie `src` im statischen Architekturtest nach Schichtbeziehungen und Zyklen geprüft. Build, Dateiauslieferung, Versionscache und isolierte Tests nutzen die expliziten verschachtelten Modulpunkte.
+- Testlaufzeit vor/nach bei gleichbleibenden 104 Prüfungen: 183,873 s → 174,944 s auf dem Entwicklungs-PC (4,86 %). Vier Browser mit explizit deaktiviertem WebGL, separatem Profil/Port laufen begrenzt zu zweit. Alle WebGL-, Performance- und Update-Tests bleiben exklusiv; reale 10-s-Inaktivitätsprüfung unverändert.

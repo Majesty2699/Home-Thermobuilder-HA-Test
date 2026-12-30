@@ -15,7 +15,7 @@ const manifest='custom_components/thermobuilder/manifest.json';
 const vendorId=f=>f.includes('/pdfjs/')?'vendor:pdfjs':'vendor:three';
 const generated=f=>f==='index.html'||['index.html','live-data.module.js','native-card.js'].includes(f.slice(haPrefix.length))&&f.startsWith(haPrefix)||f.startsWith(haPrefix+'studio/');
 const sourceFile=f=>!developerOnly(f)&&!privatePath(f)&&!isVendor(f)&&(/\.(?:js|mjs|py|html|css|cmd)$/.test(f)||f===manifest)&&!f.startsWith('tools/');
-const neueSchicht=datei=>/^src\/(model|view|services|fachlogik|validierung|schnittstellen|adapter)\//.exec(datei)?.[1]??null;
+const neueSchicht=datei=>/^(?:src|studio)\/(model|view|services|fachlogik|validierung|schnittstellen|adapter)\//.exec(datei)?.[1]??null;
 const schichtGruppen={model:'Model / Validierung',fachlogik:'Model / Validierung',validierung:'Model / Validierung',view:'View / Shared',services:'Services',schnittstellen:'Services',adapter:'Services'};
 const layer=f=>schichtGruppen[neueSchicht(f)]??(f.startsWith('vendor:')||f.startsWith('extern:')?'Externe Grenzen':generated(f)?'Build-Produkte':f==='build.mjs'||f.endsWith('.cmd')||/server|startup-update|channel-runner/.test(f)?'Start & Build':f.endsWith('.py')?'HA-Backend':/core\.js$|model\.mjs$|materials\.js$|templates\.js$|pane-leaf\.mjs$|room-bindings\.mjs$/.test(f)?'Model / Validierung':/live-data|live-trends|project-storage|reports|ha-source|neon-import|transfer|insights|panel\.js/.test(f)?'Services':f===manifest?'HA-Backend':'View / Shared');
 const groupOrder=['Start & Build','Model / Validierung','Services','View / Shared','HA-Backend','Build-Produkte','Externe Grenzen'];

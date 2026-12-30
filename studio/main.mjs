@@ -32,6 +32,10 @@ let nominalPending=null,nominalBlocked=false,metadataPending=null;
 let profileState='loading',profileSupported=false,profileSaved=false,profilePending=false,localLayoutKey=null,localLayoutReady=false,localMarkers=null,localGeneration=0;
 let showImportIssues=true,selectedImportIssue=null;
 let navOpen=false,detailsOpen=false,miniOpen=true,timelineOpen=false;
+const schmaleAnzeige=matchMedia('(max-width: 740px)');
+function detailsAnzeigen(){detailsOpen=true;if(schmaleAnzeige.matches&&timelineOpen){timelineOpen=false;timeline.pause();}}
+function zeitleisteAnzeigen(){timelineOpen=true;if(schmaleAnzeige.matches)detailsOpen=false;}
+
 let praesentationAktiv=false,praesentationTimer=null,letztePraesentationEingabe=0;
 const PRAESENTATION_WARTEZEIT=10000;
 let previewRoom=null,lastRoomTemps={},liveEvents=[],liveSamples=[],calcCache={model:null,snapshot:null,design:null,result:null};
@@ -40,7 +44,7 @@ function renderPanels(scenePage){
  document.body.dataset.nav=navOpen?'open':'closed';$('studio-nav').hidden=!navOpen;$('nav-toggle').setAttribute('aria-expanded',String(navOpen));
  const stack=$('dashboard-stack'),detailHost=scenePage?$('scene-wrap'):$('main-grid');if(stack.parentElement!==detailHost)detailHost.append(stack);
  $('main-grid').dataset.details=scenePage&&detailsOpen?'open':'closed';$('dashboard-stack').hidden=scenePage&&!detailsOpen;$('detail-panel-header').hidden=!scenePage;$('details-toggle').setAttribute('aria-expanded',String(detailsOpen));
- $('scene-info').hidden=!scenePage||!miniOpen||detailsOpen;$('info-toggle').setAttribute('aria-expanded',String(miniOpen&&!detailsOpen));
+ $('scene-info').hidden=!scenePage||!miniOpen||detailsOpen||schmaleAnzeige.matches&&timelineOpen;$('info-toggle').setAttribute('aria-expanded',String(miniOpen&&!detailsOpen));
  const timelineCard=$('timeline-card'),host=scenePage?$('scene-wrap'):document.querySelector('.scene-stack');if(timelineCard.parentElement!==host)host.append(timelineCard);timelineCard.hidden=!timelineOpen;$('timeline-toggle').setAttribute('aria-expanded',String(timelineOpen));$('timeline-toggle').textContent=(timelineOpen?'Zeitleiste ausblenden':'Zeitleiste anzeigen')+(meta.mode==='replay'?' · Verlauf':'');
 }
 function renderMiniInfo(auslegung,momentbedarf){
@@ -53,7 +57,8 @@ function renderMiniInfo(auslegung,momentbedarf){
  $('design-kpi-label').textContent=raum?'Raum · Auslegung':'Haus · Auslegung';$('live-kpi-label').textContent=raum?'Raum · Modellbedarf':'Haus · Modellbedarf';$('outside-kpi-label').textContent=raum?'Raumtemperatur':'Außen';
  $('design-kpi').textContent=Number.isFinite(daten.auslegung)?fmt(daten.auslegung)+' W':'—';$('live-kpi').textContent=Number.isFinite(daten.modellbedarf)?fmt(daten.modellbedarf)+' W':'—';const temperatur=raum?daten.temperatur:daten.aussen;$('outside-kpi').textContent=Number.isFinite(temperatur)?fmt(temperatur,1)+' °C':'—';
 }
-$('timeline-toggle').onclick=()=>{timelineOpen=!timelineOpen;if(!timelineOpen)timeline.pause();render();};$('nav-toggle').onclick=()=>{navOpen=!navOpen;render();};$('details-toggle').onclick=()=>{if(previewRoom&&!detailsOpen){selectRoom(previewRoom);return;}detailsOpen=!detailsOpen;render();};$('details-close').onclick=()=>{detailsOpen=false;render();};$('mini-open-details').onclick=()=>{if(previewRoom){selectRoom(previewRoom);return;}detailsOpen=true;render();};$('info-toggle').onclick=()=>{if(detailsOpen){detailsOpen=false;miniOpen=true;}else miniOpen=!miniOpen;render();};$('review-toggle').onclick=()=>{detailsOpen=true;render();$('import-review').open=true;};
+$('timeline-toggle').onclick=()=>{if(timelineOpen){timelineOpen=false;timeline.pause();}else zeitleisteAnzeigen();render();};$('nav-toggle').onclick=()=>{navOpen=!navOpen;render();};$('details-toggle').onclick=()=>{if(previewRoom&&!detailsOpen){selectRoom(previewRoom);return;}if(detailsOpen)detailsOpen=false;else detailsAnzeigen();render();};$('details-close').onclick=()=>{detailsOpen=false;render();};$('mini-open-details').onclick=()=>{if(previewRoom){selectRoom(previewRoom);return;}detailsAnzeigen();render();};$('info-toggle').onclick=()=>{if(detailsOpen){detailsOpen=false;miniOpen=true;}else miniOpen=!miniOpen;render();};$('review-toggle').onclick=()=>{detailsAnzeigen();render();$('import-review').open=true;};
+schmaleAnzeige.addEventListener?.('change',()=>{if(schmaleAnzeige.matches&&detailsOpen&&timelineOpen){timelineOpen=false;timeline.pause();}render();});
 function pageUI(){
  const scenePage=view==='overview'||view==='room',p=pageLabels[view]??pageLabels.overview;renderPanels(scenePage);
  $('main-grid').dataset.page=view==='overview'?'home':view==='room'?'room':'section';$('stage-card').hidden=!scenePage;$('back-home').hidden=view==='overview';$('breadcrumb-separator').hidden=view==='overview';$('breadcrumb-label').textContent=view==='room'?(model?.rooms.find(r=>r.id===selectedRoom)?.name||'Raum'):view==='overview'?'Zuhause':p[0];$('page-title').textContent=view==='room'?(model?.rooms.find(r=>r.id===selectedRoom)?.name||p[0]):p[0];$('page-subtitle').textContent=p[1];$('back-room').hidden=view!=='room';
@@ -123,7 +128,7 @@ function renderRadiator(){
   else{activateBindings(next);post('studio-bindings',{bindings});render();status('Heizkörperzuordnung für diese HA-Sitzung übernommen. Keine Gerätesteuerung.','good');}
  }});
 }
-function selectRoom(id,focus=true,keepObject=false,ereignis=null){pausierePraesentation();historischesEreignis=ereignis;if(!keepObject&&id&&roomBindingUI.has(id)){const state=roomBindingUI.get(id);Object.assign(state,{directObject:false,object:id,field:'',entity:'',explicit:false});delete state.bulkConfirm;}if(model?.components.find(c=>c.id===selectedRadiator)?.room!==id)selectedRadiator=null;if(!id){navigate('overview');return;}const r=model?.rooms.find(r=>r.id===id&&!Core.isSpecial(r));if(!r)return;if(selectedImportIssue&&resolveImportIssue(model,(model.geometryImportIssues??[]).find(x=>x.id===selectedImportIssue),Core)?.room!==id)selectedImportIssue=null;view='room';detailsOpen=true;miniOpen=true;selectedRoom=id;previewRoom=null;if(exterior){exterior=false;$('exterior').textContent='Innen';$('exterior').setAttribute('aria-pressed','false');focus=true;}render();if(focus)scene.focusRoom(id);}
+function selectRoom(id,focus=true,keepObject=false,ereignis=null){pausierePraesentation();historischesEreignis=ereignis;if(!keepObject&&id&&roomBindingUI.has(id)){const state=roomBindingUI.get(id);Object.assign(state,{directObject:false,object:id,field:'',entity:'',explicit:false});delete state.bulkConfirm;}if(model?.components.find(c=>c.id===selectedRadiator)?.room!==id)selectedRadiator=null;if(!id){navigate('overview');return;}const r=model?.rooms.find(r=>r.id===id&&!Core.isSpecial(r));if(!r)return;if(selectedImportIssue&&resolveImportIssue(model,(model.geometryImportIssues??[]).find(x=>x.id===selectedImportIssue),Core)?.room!==id)selectedImportIssue=null;view='room';if(ereignis&&schmaleAnzeige.matches)detailsOpen=false;else detailsAnzeigen();miniOpen=true;selectedRoom=id;previewRoom=null;if(exterior){exterior=false;$('exterior').textContent='Innen';$('exterior').setAttribute('aria-pressed','false');focus=true;}render();if(focus)scene.focusRoom(id);}
 function geometryResult(result){return {...result,total:null,netTotal:null,rooms:result.rooms.map(row=>({...row,load:null,details:row.details.map(d=>({...d,q:null}))}))};}
 
 // Contextual controls, one selected object/role at a time; no automatic assignment.

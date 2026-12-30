@@ -192,3 +192,8 @@ body{display:flex;flex-direction:column;overflow:hidden}
 @keyframes raum-boden-puls{0%,100%{filter:brightness(1.05) saturate(1.1)}50%{filter:brightness(1.35) saturate(1.6)}}.raum-boden-puls{animation:raum-boden-puls 3.6s ease-in-out infinite;stroke:#65d8e8;stroke-width:2px}@media(prefers-reduced-motion:reduce){.raum-boden-puls{animation:none;filter:brightness(1.2)}}
 
 #sensor-standard-dialog{width:min(490px,calc(100vw - 24px));max-width:calc(100vw - 24px);padding:0}#sensor-standard-dialog .dialog-body{min-width:0;width:100%;padding:clamp(12px,4vw,20px)}#sensor-standard-dialog h2,#sensor-standard-dialog p{overflow-wrap:anywhere}#sensor-standard-dialog .dialog-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
+
+/* Keep the potentially scrollable timeline separate from the detail inspector. On narrow screens the two are switched, never stacked. */
+@media(min-width:741px){.main-grid[data-details="open"] .scene-wrap .timeline-card{right:calc(min(370px,46%) + 16px)}}
+#dashboard-stack{min-width:0;scrollbar-gutter:stable}#room-bindings,.dashboard-stack .dashboard{overflow-wrap:anywhere;min-width:0}#room-bindings .room-binding-field input,#room-bindings .room-binding-field select{min-width:0;max-width:100%}
+#profil-import-vorschau label:has(select){display:grid;min-width:0;overflow-wrap:anywhere;margin-bottom:6px}#profil-import-vorschau select{min-width:0;max-width:100%;width:100%}#profil-import-vorschau pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}

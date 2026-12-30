@@ -1,5 +1,5 @@
 /* View: lokale Temperaturdarstellungspräferenz, keine Modelldaten. */
-import {standardTemperaturSkala,validiereTemperaturSkala,sichereTemperaturSkala,temperaturLegende} from './temperatur-farbskala.mjs?v=1.1.56';
+import {standardTemperaturSkala,validiereTemperaturSkala,sichereTemperaturSkala,temperaturLegende} from './temperatur-farbskala.mjs?v=1.1.57';
 export function temperaturSkalaEditor({button,dialog,lesen,speichern,vorschau}){
  const felder=Object.fromEntries(['untereGrenze','obereGrenze','kalt','normal','warm'].map(key=>[key,dialog.querySelector('[data-skala="'+key+'"]')])),meldung=dialog.querySelector('[data-skala-meldung]');
  const zeigen=skala=>{for(const [key,feld] of Object.entries(felder))feld.value=skala[key];};

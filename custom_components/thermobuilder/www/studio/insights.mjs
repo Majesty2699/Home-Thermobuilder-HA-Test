@@ -1,3 +1,4 @@
+import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.57';
 /* Studio read-only event and energy analysis. No external API or persistence. */
 const HOUR=3600000,DAY=24*HOUR,GAP=15*60000;
 const finite=Number.isFinite;
@@ -53,11 +54,7 @@ export function recentEvents(history,at,liveEvents=[],limit=150){
  for(const e of liveEvents)if(e.at<=at&&e.at>=at-DAY)all.set(e.id+'@'+e.at,e);return [...all.values()].sort((a,b)=>b.at-a.at).slice(0,limit);
 }
 const keys=['solarW','houseW','gridW','batteryW'];
-export const energyCounters=Object.freeze({
- solarKWh:['solarW','positive','PV-Ertrag'],houseKWh:['houseW','positive','Hausverbrauch'],
- gridImportKWh:['gridW','positive','Netzbezug'],gridExportKWh:['gridW','negative','Einspeisung'],
- batteryDischargeKWh:['batteryW','positive','Akku-Entladung'],batteryChargeKWh:['batteryW','negative','Akku-Ladung']
-});
+export {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.57';
 /** A configured counter is authoritative, even if temporarily unavailable. Never add W estimates to its delta. */
 export function energySelection(report,key){
  const [power,sign]=energyCounters[key],c=report.counters[key],s=report.stats[power];
@@ -107,10 +104,4 @@ export function activityMetric(snapshot,room,model){
  return {known:values.filter(v=>v!==null).length,active:values.filter(v=>v===true).length,unknown:values.filter(v=>v===null).length};
 }
 
-// HA Recorder hourly cumulative sum, with distinct coverage for each rolling period.
-export const energieStatistikZeitraeume=Object.freeze([24,168,720]);
-export function energieStatistikAuswerten(zeilen,ende){
- if(!Number.isSafeInteger(ende)||ende%HOUR!==0||!Array.isArray(zeilen)||zeilen.length>722)throw Error('Ungültiger Statistikzeitraum');
- const stunden=new Map(),doppelt=new Set();for(const zeile of zeilen){if(!zeile||!Number.isSafeInteger(zeile.start)||zeile.start%HOUR!==0||zeile.end!==zeile.start+HOUR||zeile.start<ende-721*HOUR||zeile.end>ende)continue;if(stunden.has(zeile.start)){doppelt.add(zeile.start);continue;}stunden.set(zeile.start,Number.isFinite(zeile.sum)?zeile.sum:null);}
- const result={};for(const anzahl of energieStatistikZeitraeume){let kwh=null,abdeckung=0,ungueltig=0;const start=ende-anzahl*HOUR;for(let zeit=start;zeit<ende;zeit+=HOUR){if(doppelt.has(zeit)||doppelt.has(zeit-HOUR))continue;const vorher=stunden.get(zeit-HOUR),nachher=stunden.get(zeit);if(!finite(vorher)||!finite(nachher))continue;const delta=nachher-vorher;if(!finite(delta)||delta<0){ungueltig++;continue;}kwh=(kwh??0)+delta;abdeckung++;}result[anzahl]={start,end:ende,value:kwh,coveredHours:abdeckung,totalHours:anzahl,invalidHours:ungueltig};}return result;
-}
+export {energieStatistikZeitraeume,energieStatistikAuswerten} from './model/shared/energie-statistik.mjs?v=1.1.57';

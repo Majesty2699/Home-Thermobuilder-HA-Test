@@ -1,6 +1,6 @@
-import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs?v=1.1.56';
-import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.1.56';
-import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.1.56';
+import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs?v=1.1.57';
+import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.1.57';
+import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.1.57';
 /* Fachlogik für private Zuordnungsprofil-Dateien. Keine Modell-, Speicher- oder HA-Schreibbefehle. */
 const format='thermobuilder-zuordnungsprofil',maxBytes=60000;
 const felder=['co2','energy','energyCounters','weather','sun','devices','consumers','markers','radiators','roomSources','notIntended','expectationMode','expectedSensors','measurementSources','contactPolarities','customMeasurements'];

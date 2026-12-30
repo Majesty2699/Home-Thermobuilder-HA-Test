@@ -1,21 +1,21 @@
-import {tageslichtModell} from './tageslicht.mjs?v=1.1.56';
-import {standardTemperaturSkala,sichereTemperaturSkala} from './temperatur-farbskala.mjs?v=1.1.56';
-import {temperaturSkalaEditor} from './temperatur-skala-editor.mjs?v=1.1.56';
+import {tageslichtModell} from './tageslicht.mjs?v=1.1.57';
+import {standardTemperaturSkala,sichereTemperaturSkala} from './temperatur-farbskala.mjs?v=1.1.57';
+import {temperaturSkalaEditor} from './temperatur-skala-editor.mjs?v=1.1.57';
 const skalenSpeicherschluessel='thermobuilder-temperatur-skala-v1';
 let temperaturSkala={...standardTemperaturSkala},temperaturVorschau=null;try{temperaturSkala=sichereTemperaturSkala(JSON.parse(localStorage.getItem(skalenSpeicherschluessel)));}catch{}
-import {zeigeProfilTransfer} from './zuordnungsprofil-editor.mjs?v=1.1.56';
-import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.1.56';
-import {zeigeMessrollenEditor} from './freie-messrollen-editor.mjs?v=1.1.56';
-import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyProfileRoomBinding,deviceGroups,deviceRoleCandidates,deviceDefaultAssignments,normalizeRoomSources,roomDeviceOverview,slotKey,normalizeSlotExpectation,entityAssignments,roomAssignmentStatus,normalizeRoomExpectations,contactAssignmentConflict,sensorVorgabenOptional,effektiveNichtVorgesehen,gueltigeMessquellen,messquelleSpeichern,istKontaktRolle,gueltigeKontaktPolaritaeten,kontaktPolaritaetSpeichern} from './room-bindings.mjs?v=1.1.56';
-import {messwertRolle,messwertEinheiten,normalisiereMesswert} from './messwerte.mjs?v=1.1.56';
-import {observedEvents,recentEvents,ansichtsdaten} from './insights.mjs?v=1.1.56';
-import {reconcileLivePaneContacts} from './pane-leaf.mjs?v=1.1.56';
-import {createStudioScene} from './scene.mjs?v=1.1.56';
-import {overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.56';
-import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.1.56';
-import {renderDashboard} from './dashboards.mjs?v=1.1.56';
-import {createDemo} from './demo.mjs?v=1.1.56';
-import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue} from './model.mjs?v=1.1.56';
+import {zeigeProfilTransfer} from './zuordnungsprofil-editor.mjs?v=1.1.57';
+import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.1.57';
+import {zeigeMessrollenEditor} from './freie-messrollen-editor.mjs?v=1.1.57';
+import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyProfileRoomBinding,deviceGroups,deviceRoleCandidates,deviceDefaultAssignments,normalizeRoomSources,roomDeviceOverview,slotKey,normalizeSlotExpectation,entityAssignments,roomAssignmentStatus,normalizeRoomExpectations,contactAssignmentConflict,sensorVorgabenOptional,effektiveNichtVorgesehen,gueltigeMessquellen,messquelleSpeichern,istKontaktRolle,gueltigeKontaktPolaritaeten,kontaktPolaritaetSpeichern} from './room-bindings.mjs?v=1.1.57';
+import {messwertRolle,messwertEinheiten,normalisiereMesswert} from './messwerte.mjs?v=1.1.57';
+import {observedEvents,recentEvents,ansichtsdaten} from './insights.mjs?v=1.1.57';
+import {reconcileLivePaneContacts} from './pane-leaf.mjs?v=1.1.57';
+import {createStudioScene} from './scene.mjs?v=1.1.57';
+import {overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.57';
+import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.1.57';
+import {renderDashboard} from './dashboards.mjs?v=1.1.57';
+import {createDemo} from './demo.mjs?v=1.1.57';
+import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue} from './model.mjs?v=1.1.57';
 const $=id=>document.getElementById(id),ha=window.parent!==window&&location.hash==='#ha';
 let radiatorModule=null,selectedRadiator=null;
 let historischesEreignis=null;
@@ -32,6 +32,10 @@ let nominalPending=null,nominalBlocked=false,metadataPending=null;
 let profileState='loading',profileSupported=false,profileSaved=false,profilePending=false,localLayoutKey=null,localLayoutReady=false,localMarkers=null,localGeneration=0;
 let showImportIssues=true,selectedImportIssue=null;
 let navOpen=false,detailsOpen=false,miniOpen=true,timelineOpen=false;
+const schmaleAnzeige=matchMedia('(max-width: 740px)');
+function detailsAnzeigen(){detailsOpen=true;if(schmaleAnzeige.matches&&timelineOpen){timelineOpen=false;timeline.pause();}}
+function zeitleisteAnzeigen(){timelineOpen=true;if(schmaleAnzeige.matches)detailsOpen=false;}
+
 let praesentationAktiv=false,praesentationTimer=null,letztePraesentationEingabe=0;
 const PRAESENTATION_WARTEZEIT=10000;
 let previewRoom=null,lastRoomTemps={},liveEvents=[],liveSamples=[],calcCache={model:null,snapshot:null,design:null,result:null};
@@ -40,7 +44,7 @@ function renderPanels(scenePage){
  document.body.dataset.nav=navOpen?'open':'closed';$('studio-nav').hidden=!navOpen;$('nav-toggle').setAttribute('aria-expanded',String(navOpen));
  const stack=$('dashboard-stack'),detailHost=scenePage?$('scene-wrap'):$('main-grid');if(stack.parentElement!==detailHost)detailHost.append(stack);
  $('main-grid').dataset.details=scenePage&&detailsOpen?'open':'closed';$('dashboard-stack').hidden=scenePage&&!detailsOpen;$('detail-panel-header').hidden=!scenePage;$('details-toggle').setAttribute('aria-expanded',String(detailsOpen));
- $('scene-info').hidden=!scenePage||!miniOpen||detailsOpen;$('info-toggle').setAttribute('aria-expanded',String(miniOpen&&!detailsOpen));
+ $('scene-info').hidden=!scenePage||!miniOpen||detailsOpen||schmaleAnzeige.matches&&timelineOpen;$('info-toggle').setAttribute('aria-expanded',String(miniOpen&&!detailsOpen));
  const timelineCard=$('timeline-card'),host=scenePage?$('scene-wrap'):document.querySelector('.scene-stack');if(timelineCard.parentElement!==host)host.append(timelineCard);timelineCard.hidden=!timelineOpen;$('timeline-toggle').setAttribute('aria-expanded',String(timelineOpen));$('timeline-toggle').textContent=(timelineOpen?'Zeitleiste ausblenden':'Zeitleiste anzeigen')+(meta.mode==='replay'?' · Verlauf':'');
 }
 function renderMiniInfo(auslegung,momentbedarf){
@@ -53,7 +57,8 @@ function renderMiniInfo(auslegung,momentbedarf){
  $('design-kpi-label').textContent=raum?'Raum · Auslegung':'Haus · Auslegung';$('live-kpi-label').textContent=raum?'Raum · Modellbedarf':'Haus · Modellbedarf';$('outside-kpi-label').textContent=raum?'Raumtemperatur':'Außen';
  $('design-kpi').textContent=Number.isFinite(daten.auslegung)?fmt(daten.auslegung)+' W':'—';$('live-kpi').textContent=Number.isFinite(daten.modellbedarf)?fmt(daten.modellbedarf)+' W':'—';const temperatur=raum?daten.temperatur:daten.aussen;$('outside-kpi').textContent=Number.isFinite(temperatur)?fmt(temperatur,1)+' °C':'—';
 }
-$('timeline-toggle').onclick=()=>{timelineOpen=!timelineOpen;if(!timelineOpen)timeline.pause();render();};$('nav-toggle').onclick=()=>{navOpen=!navOpen;render();};$('details-toggle').onclick=()=>{if(previewRoom&&!detailsOpen){selectRoom(previewRoom);return;}detailsOpen=!detailsOpen;render();};$('details-close').onclick=()=>{detailsOpen=false;render();};$('mini-open-details').onclick=()=>{if(previewRoom){selectRoom(previewRoom);return;}detailsOpen=true;render();};$('info-toggle').onclick=()=>{if(detailsOpen){detailsOpen=false;miniOpen=true;}else miniOpen=!miniOpen;render();};$('review-toggle').onclick=()=>{detailsOpen=true;render();$('import-review').open=true;};
+$('timeline-toggle').onclick=()=>{if(timelineOpen){timelineOpen=false;timeline.pause();}else zeitleisteAnzeigen();render();};$('nav-toggle').onclick=()=>{navOpen=!navOpen;render();};$('details-toggle').onclick=()=>{if(previewRoom&&!detailsOpen){selectRoom(previewRoom);return;}if(detailsOpen)detailsOpen=false;else detailsAnzeigen();render();};$('details-close').onclick=()=>{detailsOpen=false;render();};$('mini-open-details').onclick=()=>{if(previewRoom){selectRoom(previewRoom);return;}detailsAnzeigen();render();};$('info-toggle').onclick=()=>{if(detailsOpen){detailsOpen=false;miniOpen=true;}else miniOpen=!miniOpen;render();};$('review-toggle').onclick=()=>{detailsAnzeigen();render();$('import-review').open=true;};
+schmaleAnzeige.addEventListener?.('change',()=>{if(schmaleAnzeige.matches&&detailsOpen&&timelineOpen){timelineOpen=false;timeline.pause();}render();});
 function pageUI(){
  const scenePage=view==='overview'||view==='room',p=pageLabels[view]??pageLabels.overview;renderPanels(scenePage);
  $('main-grid').dataset.page=view==='overview'?'home':view==='room'?'room':'section';$('stage-card').hidden=!scenePage;$('back-home').hidden=view==='overview';$('breadcrumb-separator').hidden=view==='overview';$('breadcrumb-label').textContent=view==='room'?(model?.rooms.find(r=>r.id===selectedRoom)?.name||'Raum'):view==='overview'?'Zuhause':p[0];$('page-title').textContent=view==='room'?(model?.rooms.find(r=>r.id===selectedRoom)?.name||p[0]):p[0];$('page-subtitle').textContent=p[1];$('back-room').hidden=view!=='room';
@@ -99,7 +104,7 @@ function demo(){clearPreviewHash();
 }
 async function selectRadiator(id,part){
  const originModel=model,c=model?.components.find(c=>c.id===id&&c.type==='radiator');if(!c)return;
- try{radiatorModule??=await import('./radiator-inspector.mjs?v=1.1.56');}catch{throw Error('Heizkörper-Inspektor nicht verfügbar. Studio-Server neu starten.');}
+ try{radiatorModule??=await import('./radiator-inspector.mjs?v=1.1.57');}catch{throw Error('Heizkörper-Inspektor nicht verfügbar. Studio-Server neu starten.');}
  if(model!==originModel||!model.components.some(x=>x.id===id))return;
  if(selectedRoom!==c.room)selectRoom(c.room);selectedRadiator=id;detailsOpen=true;render();if(part==='thermostat')$('radiator-inspector').querySelector('[data-ri-binding="climate"]')?.focus();
 }
@@ -123,7 +128,7 @@ function renderRadiator(){
   else{activateBindings(next);post('studio-bindings',{bindings});render();status('Heizkörperzuordnung für diese HA-Sitzung übernommen. Keine Gerätesteuerung.','good');}
  }});
 }
-function selectRoom(id,focus=true,keepObject=false,ereignis=null){pausierePraesentation();historischesEreignis=ereignis;if(!keepObject&&id&&roomBindingUI.has(id)){const state=roomBindingUI.get(id);Object.assign(state,{directObject:false,object:id,field:'',entity:'',explicit:false});delete state.bulkConfirm;}if(model?.components.find(c=>c.id===selectedRadiator)?.room!==id)selectedRadiator=null;if(!id){navigate('overview');return;}const r=model?.rooms.find(r=>r.id===id&&!Core.isSpecial(r));if(!r)return;if(selectedImportIssue&&resolveImportIssue(model,(model.geometryImportIssues??[]).find(x=>x.id===selectedImportIssue),Core)?.room!==id)selectedImportIssue=null;view='room';detailsOpen=true;miniOpen=true;selectedRoom=id;previewRoom=null;if(exterior){exterior=false;$('exterior').textContent='Innen';$('exterior').setAttribute('aria-pressed','false');focus=true;}render();if(focus)scene.focusRoom(id);}
+function selectRoom(id,focus=true,keepObject=false,ereignis=null){pausierePraesentation();historischesEreignis=ereignis;if(!keepObject&&id&&roomBindingUI.has(id)){const state=roomBindingUI.get(id);Object.assign(state,{directObject:false,object:id,field:'',entity:'',explicit:false});delete state.bulkConfirm;}if(model?.components.find(c=>c.id===selectedRadiator)?.room!==id)selectedRadiator=null;if(!id){navigate('overview');return;}const r=model?.rooms.find(r=>r.id===id&&!Core.isSpecial(r));if(!r)return;if(selectedImportIssue&&resolveImportIssue(model,(model.geometryImportIssues??[]).find(x=>x.id===selectedImportIssue),Core)?.room!==id)selectedImportIssue=null;view='room';if(ereignis&&schmaleAnzeige.matches)detailsOpen=false;else detailsAnzeigen();miniOpen=true;selectedRoom=id;previewRoom=null;if(exterior){exterior=false;$('exterior').textContent='Innen';$('exterior').setAttribute('aria-pressed','false');focus=true;}render();if(focus)scene.focusRoom(id);}
 function geometryResult(result){return {...result,total:null,netTotal:null,rooms:result.rooms.map(row=>({...row,load:null,details:row.details.map(d=>({...d,q:null}))}))};}
 
 // Contextual controls, one selected object/role at a time; no automatic assignment.
@@ -280,12 +285,12 @@ function showImportTarget(id){
 }
 function editImportTarget(id){
  const target=StudioTransfer.issueTarget(model,id,Core);if(!target)throw Error('Importbezug nicht mehr vorhanden.');
- if(ha){StudioTransfer.setIssueFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.56#ha';return;}
+ if(ha){StudioTransfer.setIssueFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.57#ha';return;}
  const draft=StudioTransfer.make(sessionStorage,model,validateTransfer);StudioTransfer.setIssueFocus(sessionStorage,model,id,draft,Core);goDraft(draft);
 }
 function editComponentTarget(id){
  if(!model)throw Error('Zuerst einen Plan laden.');
- if(ha){StudioTransfer.setComponentFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.56#ha';return;}
+ if(ha){StudioTransfer.setComponentFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.57#ha';return;}
  const draft=StudioTransfer.make(sessionStorage,model,validateTransfer);StudioTransfer.setComponentFocus(sessionStorage,model,id,draft,Core);goDraft(draft);
 }
 function reportNotes(notes,issues=[],interactive=false){
@@ -317,7 +322,7 @@ function previewNeon(){
  }catch(error){$('import-summary').textContent='Import für diese Etage nicht möglich.';reportNotes([error.message]);}
 }
 async function openNeon(raw){
- try{neonModule??=await import('./neon-import.mjs?v=1.1.56');}catch(error){throw Error('NeoPlan3D-Importmodul nicht verfügbar. Studio-Server neu starten und das Projekt erneut laden. Der aktuelle Grundriss bleibt unverändert.');}
+ try{neonModule??=await import('./neon-import.mjs?v=1.1.57');}catch(error){throw Error('NeoPlan3D-Importmodul nicht verfügbar. Studio-Server neu starten und das Projekt erneut laden. Der aktuelle Grundriss bleibt unverändert.');}
  const floors=neonModule.listNeonFloors(raw);
  pendingImport=raw;previewImport=null;
  $('import-title').textContent='NeoPlan3D-Grundriss importieren';$('import-floor-label').hidden=false;$('confirm-import').hidden=false;$('close-import').textContent='Abbrechen';
@@ -353,7 +358,7 @@ const validateTransfer=m=>validateModel(m,Core,LiveData);
 function downloadPlan(m,name='ThermoBuilder_Entwurf.json'){const u=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);}
 function goDraft(id){if(!StudioTransfer.validId(id))throw Error('Ungültiger Entwurf.');location.href='../index.html#studio-draft/'+id;}
 $('editor-nav').onclick=()=>$('editor').click();
-$('editor').onclick=guard(()=>{if(ha){location.href='../index.html?v=1.1.56#ha';return;}if(!model)throw Error('Zuerst einen Plan laden.');const id=StudioTransfer.make(sessionStorage,model,validateTransfer);goDraft(id);});
+$('editor').onclick=guard(()=>{if(ha){location.href='../index.html?v=1.1.57#ha';return;}if(!model)throw Error('Zuerst einen Plan laden.');const id=StudioTransfer.make(sessionStorage,model,validateTransfer);goDraft(id);});
 $('export-model').onclick=guard(()=>{if(!model)throw Error('Kein Plan geladen.');downloadPlan(model);status('Aktueller Plan als JSON exportiert.');});
 function showDrafts(){const box=$('drafts-list');box.replaceChildren();const rows=StudioTransfer.list(sessionStorage);if(!rows.length){box.textContent='Noch keine Entwürfe. Öffne einen Plan und wähle Plan bearbeiten.';return;}for(const row of rows){const line=document.createElement('div');line.className='draft-line';const name=document.createElement('strong');name.textContent=row.name;line.append(name);const open=document.createElement('button');open.type='button';open.className='button primary';open.textContent='Fortsetzen';open.onclick=guard(()=>{StudioTransfer.load(sessionStorage,row.id,validateTransfer);goDraft(row.id);});const save=document.createElement('button');save.type='button';save.className='button';save.textContent='JSON';save.onclick=guard(()=>downloadPlan(StudioTransfer.load(sessionStorage,row.id,validateTransfer)));const remove=document.createElement('button');remove.type='button';remove.className='button';remove.textContent='Entfernen';remove.onclick=guard(()=>{if(confirm('Diesen Sitzungsentwurf entfernen? Gespeicherte Originalpläne bleiben unverändert. Bitte zuerst als JSON sichern.')){StudioTransfer.remove(sessionStorage,row.id);showDrafts();}});line.append(open,save,remove);box.append(line);}}
 $('drafts-open').onclick=guard(()=>{showDrafts();$('drafts-dialog').showModal();});

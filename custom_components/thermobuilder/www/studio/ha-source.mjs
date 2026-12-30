@@ -1,10 +1,11 @@
-import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.1.56';
-import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.56';
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.56';
-import {stateLabel,energyCounters,energieStatistikAuswerten} from './insights.mjs?v=1.1.56';
-import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.56';
-import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert,lichtfarbeAusRgb} from './messwerte.mjs?v=1.1.56';
-import {gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.1.56';
+import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.1.57';
+import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.1.57';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.1.57';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.1.57';
+import {stateLabel,energyCounters} from './insights.mjs?v=1.1.57';
+import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs?v=1.1.57';
+import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert,lichtfarbeAusRgb} from './messwerte.mjs?v=1.1.57';
+import {gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.1.57';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
@@ -162,7 +163,7 @@ export async function requestHAHistory(hass,thermalModel,extraBindings={},opts={
  if(end<start||!Number.isFinite(end)||!Number.isFinite(start))throw new RangeError('Invalid HA history dates');
  const m=mapping(thermalModel,extraBindings),empty=()=>({version:1,source:'history',frames:[]});
  if(!m.ids.length||typeof hass.callWS!=='function'||hass?.connected===false||hass?.connection?.connected===false)return empty();
- const response=await hass.callWS({type:'history/history_during_period',start_time:new Date(start).toISOString(),end_time:new Date(end).toISOString(),entity_ids:m.ids,include_start_time_state:true,significant_changes_only:false,minimal_response:false,no_attributes:false});
+ const response=await leseHaRecorderHistorie(hass,m.ids,start,end);
  if(!response||typeof response!=='object'||Array.isArray(response))return empty();
  const lists=new Map();let totalRecords=0;
  for(const id of m.ids){const source=own(response,id);if(!Array.isArray(source))continue;if(source.length>100000||(totalRecords+=source.length)>250000)throw new RangeError('HA history record limit; fewer entities required');const list=source.map(q=>normalize(q,NaN)).filter(q=>q&&Number.isFinite(q.at)&&q.at<=end).sort((a,b)=>a.at-b.at);if(list.length)lists.set(id,{list,i:0,current:null});}
@@ -185,9 +186,5 @@ export async function requestHAEnergyStatistics(hass,thermalModel,bindings={},no
  const map=mapping(thermalModel,bindings),ende=Math.floor(now/3600000)*3600000,quellen=[];
  for(const [key,entity] of Object.entries(map.counters))if(entity)quellen.push({key,entity,room:null,label:energyCounters[key][2]});
  for(const d of map.consumers)if(d.counter)quellen.push({key:'consumer:'+d.id,entity:d.counter,room:d.room,label:d.label});
- const ids=[...new Set(quellen.map(q=>q.entity))];if(!ids.length)return {end:ende,sources:[]};
- const metadata=await hass.callWS({type:'recorder/get_statistics_metadata',statistic_ids:ids});if(!Array.isArray(metadata))throw Error('HA-Statistikmetadaten fehlen');
- const passend=new Set(metadata.filter(q=>q&&ids.includes(q.statistic_id)&&q.has_sum===true&&q.unit_class==='energy'&&typeof q.statistics_unit_of_measurement==='string').map(q=>q.statistic_id));
- const statistikIds=ids.filter(id=>passend.has(id));let daten={};if(statistikIds.length){daten=await hass.callWS({type:'recorder/statistics_during_period',statistic_ids:statistikIds,start_time:new Date(ende-721*3600000).toISOString(),end_time:new Date(ende).toISOString(),period:'hour',types:['sum'],units:{energy:'kWh'}});if(!daten||typeof daten!=='object'||Array.isArray(daten))throw Error('HA-Statistikantwort ungültig');}
- return {end:ende,sources:quellen.map(quelle=>{const rows=own(daten,quelle.entity),verified=passend.has(quelle.entity);return {...quelle,verified,periods:energieStatistikAuswerten(verified&&Array.isArray(rows)?rows:[],ende)};})};
+ return leseHaEnergieStatistik(hass,quellen,ende);
 }
