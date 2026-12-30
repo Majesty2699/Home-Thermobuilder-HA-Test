@@ -8,7 +8,7 @@ Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast,
 | --- | --- |
 | Stable | 1.0.0 – stabiler Planer wie 0.3.4 plus geprüftes Kanalmenü (einmaliger Backport) |
 | Beta | 1.1.0 – eingefrorener Dev-Stand 1.0.19; Praxistest ausstehend |
-| Development | 1.1.63 – Studio-Steuerung und konsistente Ansicht in Entwicklung |
+| Development | 1.1.63 – zehn Studio-Punkte lokal umgesetzt und gezielt geprüft; Vollgate und CI ausstehend |
 | HA-Test | 1.1.62 als Developer-Vorabversion veröffentlicht (lokales Gate und GitHub-CI bestanden); praktische HA-Abnahme separat, installierte Version nicht automatisch voraussetzen. |
 
 ## Developer-Schwerpunkt 1.1.63 – Studio (30.12., 16:55–17:01)
@@ -22,10 +22,10 @@ Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast,
 - [x] Fließender Übergang zwischen Temperatur-, Feuchte-, Wärme- und weiteren verfügbaren Messansichten einschließlich manueller Wechsel sowie synchroner Legende; keine unnötigen geometrischen Neuerzeugungen. Lokal: gemeinsame persistente Farb- und Pfeilebene bei manuellen und automatisch gesteuerten Ansichten, reale Browserprüfungen einschließlich deaktivierter Präsentation und reduzierter Bewegung PASS.
 - [x] Animierte Wärmepfeile entsprechend gültigem, vorzeichenrichtigem Wärmestrom, keine Animation bei 0 oder fehlenden Daten; zugängliche statische Darstellung bei reduzierter Bewegung, WebGL/SVG. Lokal: richtungstreue instanzierte Marker für positive/negative Ströme, SVG-Bewegung entlang berechneter Pfeile, keine Animation ohne Wärmeansicht oder bei reduzierter Bewegung; echter WebGL/SVG-Test PASS.
 - [x] Leicht transparente Innenwände in der Innenansicht mit weiterhin erkennbaren Konturen und sichtbarer Bodenfarbe in engen Bädern/Fluren. Deckkraft passend zum Schnitt, Außenfassade und Nachbarwohnungen geschlossen; keine Geometrie-/Thermoänderung. Lokal: gemeinsame Wandflächen und Stärke transparent, Außenflächen und Nachbarhöhen opak; echte WebGL/SVG-Tests in Neon/Tageslicht und Kernregression bestanden.
-- [ ] Studio-Renderlast begrenzen: keine unnötige Neuberechnung unveränderter Geometrie oder Daueranimation im Hintergrund; tatsächliches Desktop-/Mobilviewport- und Software-Rendering mit Wiederholungen, Messzeit und reduzierter Bewegung. Umfassende Stable-Ressourcenoptimierung und reale Handy-Abnahme getrennt.
+- [x] Studio-Renderlast begrenzen: keine unnötige Neuberechnung unveränderter Geometrie oder Daueranimation im Hintergrund; tatsächliches Desktop-/Mobilviewport- und Software-Rendering mit Wiederholungen, Messzeit und reduzierter Bewegung. Umfassende Stable-Ressourcenoptimierung und reale Handy-Abnahme getrennt. Lokal: fünf Analogwertänderungen ohne Geometrie-Neuaufbau, physische Kontaktänderung bleibt korrekt; RTX 4070 Desktop p95 18,1 ms und SwiftShader p95 50,1 ms, je 0 Buffer-Neuaufbauten und keine Long Tasks; echte mobile Touch-Gesten, ausgeblendete Szene 0 Draws, reduzierte Bewegung PASS.
 ## Erweiterte Standardansicht-Abnahme (Nutzerwunsch 30.12., 19:07)
 
-- [ ] Frischer Einstieg ohne gespeicherte Einstellungen, ohne Sensorzuordnung und mit teilweiser Zuordnung, echte Desktop-/Handy-Viewports, gleiche Startperspektive, intuitive Einstellungen und Zurück zur Gesamtansicht, keine falschen Offline-Meldungen, nur verfügbare Messansichten. Ladezustände und F5 im realen Browser, inklusive Tastatur und Touch. In Studio-Punkte Zustandssteuerung, Startkamera und Renderlast einbeziehen; nicht als künstlichen zusätzlichen Releasepunkt zählen.
+- [x] Frischer Einstieg ohne gespeicherte Einstellungen, ohne Sensorzuordnung und mit teilweiser Zuordnung, echte Desktop-/Handy-Viewports, gleiche Startperspektive, intuitive Einstellungen und Zurück zur Gesamtansicht, keine falschen Offline-Meldungen, nur verfügbare Messansichten. Ladezustände und F5 im realen Browser, inklusive Tastatur und Touch. In Studio-Punkte Zustandssteuerung, Startkamera und Renderlast einbezogen: getrennte Browserprofile, echte mobile Touch-Eingaben (Raum/Zurück), nicht konfigurierte Messansichten ausgeblendet; Raumknöpfe bleiben bei Live-Daten bestehen. Synthetische HA-Teilzuordnung und Ladezustände in separaten Browser-Regressionen PASS; praktische Geräteabnahme bleibt offen.
 
 ## Nächster Dev-Geometriepunkt
 

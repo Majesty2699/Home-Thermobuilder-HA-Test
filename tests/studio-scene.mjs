@@ -170,6 +170,20 @@ try{
   assert.equal(await run('fixture.actualRenderer.getView().presentationTransitionActive'),true);
  }
  console.log('PASS manual non-presentation measurement switching shares persistent overlay and transitions.');
+ // Real analogue samples have different snapshot identities and timestamps.
+ // Geometry may only rebuild for a real opening or actuator geometry change.
+ await run('(()=>{const model=structuredClone(fixture.data.model);model.components.find(c=>c.id==="demo-window").contactSensor="binary_sensor.demo_window";window.messfolge={...fixture.data,model,result:Core.calc(model,"design"),overlay:"temperature",fit:false,snapshot:{at:1,live:{temps:{demo:20},components:{"demo-window":{status:"valid",open:false}}}}};fixture.api.update(messfolge);fixture.fallback.update(messfolge);window.messBoden=document.querySelector("#fallback2 [data-zone-type]");return true;})()');
+ const messAufbau=await run('fixture.actualRenderer.getView().geometryBuildCount');
+ for(const [index,wert] of [20.1,20.2,20.4,21.5,19.5].entries()){
+  await run('window.messfolge={...messfolge,snapshot:{...messfolge.snapshot,at:'+String(index+2)+',live:{...messfolge.snapshot.live,temps:{demo:'+wert+'}}},result:{...messfolge.result}};fixture.api.update(messfolge);fixture.fallback.update(messfolge);true');
+  assert.equal(await run('fixture.actualRenderer.getView().geometryBuildCount'),messAufbau);
+  assert.equal(await run('document.querySelector("#fallback2 [data-zone-type]")===messBoden'),true);
+  assert.ok((await run('document.querySelector("#host button[data-room-label]").textContent')).includes(wert.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})));
+ }
+ await run('window.messfolge={...messfolge,snapshot:{...messfolge.snapshot,live:{...messfolge.snapshot.live,components:{"demo-window":{status:"valid",open:true}}}}};fixture.api.update(messfolge);fixture.fallback.update(messfolge);true');
+ assert.ok(await run('fixture.actualRenderer.getView().geometryBuildCount')>messAufbau,'real contact state rebuilds opening only as required');
+ console.log('PASS five analogue live samples, updated labels, zero scene buffer rebuilds; genuine open contact still reconciled.');
+
 
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await run('window.solarFixture={...fixture.data,fit:false,theme:"tageslauf",model:{...fixture.data.model,northAzimuthDegrees:0},snapshot:{weather:{sunElevation:45,sunAzimuth:90,cloudCoverage:0}}};fixture.api.update(solarFixture);fixture.fallback.update(solarFixture);true');const sonnig=await run('fixture.actualRenderer.getView()');assert.ok(sonnig.solarLight.richtung[0]>.7);assert.ok(sonnig.solarLight.schatten);assert.equal(sonnig.solarLight.animiert,false);
  await run('window.wolkig={...solarFixture,snapshot:{weather:{sunElevation:45,sunAzimuth:90,cloudCoverage:100}}};fixture.api.update(wolkig);fixture.fallback.update(wolkig);true');const wolkig=await run('fixture.actualRenderer.getView()');assert.equal(wolkig.geometryBuildCount,sonnig.geometryBuildCount);assert.ok(wolkig.solarLight.aktuelleIntensitaet<sonnig.solarLight.aktuelleIntensitaet);

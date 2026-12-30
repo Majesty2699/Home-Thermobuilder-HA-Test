@@ -1,5 +1,20 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.63 - Developer / Einheitliche Studio-Ansicht und geräteübergreifende Startkamera, 30.12.2026
+
+1. Einheitliche Studio-Zustandssteuerung für Haus, Raum, Innen/Außen/Auto, Live und Archiv. Manuelle Auswahl gilt bis zur tatsächlichen Navigation; keine doppelte Raumfokussierung.
+2. Präsentation standardmäßig aktiv. Erst nach zehn Sekunden ohne Bedienung wechseln die tatsächlich verfügbaren Messansichten; ausdrückliches Ausschalten bleibt nach F5 gespeichert.
+3. Startperspektive projektweit und geräteübergreifend in einem separaten privaten HA-Ansichtsprofil speichern; dieselben Winkel in Studio und nativer Karte, revisionsgeschützte Quittung. Keine spontane Kamerazurücksetzung, keine Änderung der thermischen Daten.
+4. Geschlossene untere Nachbaretagen bleiben bei Innen- und Außenansicht in der Übersicht sichtbar; nur verdeckender Kontext blendet aus. Bei konkreter Raumwahl werden nicht zugehörige Gebäudeflächen ausgeblendet.
+5. Sonnen- und Mondverlauf unabhängig vom Ladezeitpunkt des HA-Sensorprofils darstellen. Fehlender Standort oder Nordrichtung wird ehrlich angezeigt; Rückkehr gültiger Daten und verschiedene Viewports aktualisieren die Projektion.
+6. Mond-Azimut, Höhe und beleuchteten Anteil gegen unabhängige NASA/JPL-Ephemeriden prüfen. Tagesbahn statt geschlossener 24-Stunden-Umlaufbahn; exakter Horizontschnitt, Mitternacht und Sommer-/Winterzeit.
+7. Temperatur-, Feuchte-, Wärme- und weitere Messansichten auch bei manuellem Wechsel weich und synchron mit der Legende anzeigen. Keine unnötigen geometrischen Neuerzeugungen.
+8. Gültige Wärmeverluste und Wärmezuflüsse durch gerichtete bewegte Marker entlang der berechneten Pfeile animieren. Nullwerte und fehlende Werte bleiben ohne Pfeil, reduzierte Bewegung bleibt statisch.
+9. Tatsächliche gemeinsame Innenwände in der Studio-Innenansicht leicht transparent darstellen, damit die Bodenfarben erkennbar bleiben. Außenfassade und Nachbarwohnungen bleiben geschlossen; Geometrie und Wärmedaten unverändert.
+10. Ressourcenschonenderes Studio: reine Analogwertänderungen behalten die vorhandene Geometrie und die Raumknöpfe, echte Kontaktänderungen werden weiterhin verarbeitet. Mobile Pulsanimation begrenzen; Hardware-/Software-WebGL und echte Touch-Bedienung sowie ausgeblendete Ansicht prüfen.
+
+Developer-Vorabversion nur nach vollständigem lokalem Gate und GitHub-CI. Keine automatische HA-Installation, keine automatische Migration, keine Beta- oder Stable-Freigabe.
+
 ## 1.1.62 - Developer / Getrennte Freigaben, Wärmebilanz und Gebäudeumgebung, 30.12.2026
 
 1. Dreistufige Raumprüfung: Geometrie → Objekte → Thermo. Heizkörperpositionen lassen sich trotz gesperrter Raumgeometrie bestätigen; Thermo erst nach vollständiger Objektprüfung. Alte Freigaben bleiben bis ausdrücklich bestätigter Format-12-Umstellung geschützt, HA-Sperren bis zur Speicherquittung.
