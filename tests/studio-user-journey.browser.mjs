@@ -33,6 +33,7 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  const choose=async(id,value)=>{
   // Real click, then keyboard selection via Home/down/Enter, not changing JS value.
   const index=await run(`(()=>{const e=frameDoc().querySelector('#${id}');return [...e.options].findIndex(x=>x.value===${JSON.stringify(value)})})()`);assert.ok(index>=0);
+  const radiatorAbschnitt=await run('(()=>{const e=frameDoc().querySelector('+JSON.stringify('#'+id)+'),d=e?.closest("details[data-radiator-section]");return d&&!d.open?d.dataset.radiatorSection:null;})()');if(radiatorAbschnitt)await hit('[data-radiator-section="'+radiatorAbschnitt+'"] > summary');
   await hit('#'+id);await key('Home','Home',36);for(let i=0;i<index;i++)await key('ArrowDown','ArrowDown',40);await key('Enter','Enter',13);
   assert.equal(await run(`frameDoc().querySelector('#${id}').value`),value,'native select '+id);
  };
