@@ -381,6 +381,17 @@
   const geomCount=geometryIssues.length,thermoCount=issues.length-geomCount,conflictCount=issues.filter(x=>/conflict|invalid|symbolic-gap/.test(x.code)).length;
   overview.innerHTML='<dt>Raumkontur</dt><dd>'+(r.confirmed?'Bestätigt':'Offen')+'</dd><dt>Wände</dt><dd>'+wallCount+' Segmente</dd><dt>Öffnungsmaße</dt><dd>'+openings.filter(c=>c.confirmed).length+' / '+openings.length+' bestätigt</dd><dt>Heizkörper-Nenndaten</dt><dd>'+radiatorScope.filter(c=>c.radiatorNominalConfirmed).length+' / '+radiatorScope.length+' bestätigt</dd><dt>Offene Geometrie / Thermo</dt><dd>'+geomCount+' / '+thermoCount+'</dd><dt>Widersprüche</dt><dd>'+conflictCount+'</dd>';row.insertBefore(overview,row.querySelector('.inspector-actions'));
   const detail=row.querySelector('details');if(detail)detail.open=true;
+  const planungsangaben=offenePlanungsangaben(Core,model,r);
+  const planungsZiel=id=>{const c=model.components.find(x=>x.id===id),w=geometry(r).walls.find(x=>x.id===(c?.wall??id));return c?issueTarget(id)+(w?' · '+sides[w.side]+' ('+w.id+') · '+fmt(c.offset,2)+' m ab Wandanfang':' · Wand nicht zugeordnet'):w?issueTarget(id)+' ('+w.id+')':issueTarget(id);};
+  const planungspruefung=document.createElement('details');planungspruefung.className='layout-review-planning';planungspruefung.open=planungsangaben.length>0;
+  planungspruefung.innerHTML='<summary>'+planungsangaben.length+' offene Planungsangaben</summary><p class="small">Bestand, Vorgaben und nicht festgelegte Daten sind separat sichtbar. Diese Hinweise ersetzen keine Bestätigung und sind nicht gleichbedeutend mit fehlenden Heizlastdaten.</p>'+(planungsangaben.length?'<ul>'+planungsangaben.map(a=>'<li>'+esc(a.text)+' · <button type="button" data-planning-id="'+esc(a.id)+'" data-planning-field="'+esc(a.feld)+'" data-planning-view="'+esc(a.ansicht)+'">'+esc(planungsZiel(a.id))+'</button></li>').join('')+'</ul>':'<p class="small">Keine der hier erfassten offenen Planungsangaben gefunden.</p>');
+  row.append(planungspruefung);
+  for(const button of planungspruefung.querySelectorAll('[data-planning-id]'))button.onclick=()=>{
+   const id=button.dataset.planningId,feld=button.dataset.planningField,ansicht=button.dataset.planningView;
+   setLayoutArbeitsansicht(ansicht);
+   if(model.components.some(c=>c.id===id))selectComp(id);else if(geometry(r).walls.some(w=>w.id===id))selectWall(r.id,id);else selectRoom(r.id);
+   const target=$(feld)??(feld==='cu'?root.querySelector('[data-effective-u]'):null);if(target){for(let box=target.closest('details');box;box=box.parentElement?.closest('details'))box.open=true;target.scrollIntoView?.({block:'center'});}
+  };
   for(const button of row.querySelectorAll('[data-review-target]'))button.onclick=()=>{
     const id=button.dataset.reviewTarget,code=button.dataset.reviewCode??'',c=model.components.find(x=>x.id===id),wall=geometry(r).walls.find(w=>w.id===id),geom=/geometry|symbolic-gap/.test(code);
     let feld=c?(geom?'cconfirmed':c.type==='radiator'?'rad-confirm-nominal':'cu'):wall?(geom?'wthickness':'wu'):id==='ceil'?'rcu':id==='floor'?'rfu':code==='ventilation-missing'||code==='ventilation-invalid'?'vent-mode':geom?'rconfirmed':code==='outdoor-design-temperature-missing'?'out':'rt';

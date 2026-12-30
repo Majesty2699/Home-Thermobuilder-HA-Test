@@ -4,6 +4,49 @@
  * Abhängigkeiten über den Konstruktor: Fachmodell (nur Lesen), aktuelle Auswahl,
  * DOM und Auswahl-Callback. Keine Persistenz, HA-Kommunikation oder Modelländerung.
  */
+
+function offenePlanungsangaben(fachmodell, modell, raum) {
+ const angaben=[], hinweis=(id,feld,ansicht,text)=>angaben.push({id,feld,ansicht,text});
+ const vorhanden=(objekt,feld)=>Object.hasOwn(objekt??{},feld);
+ const geometrie=fachmodell.geometry(raum);
+ for(const wand of geometrie.walls){
+  const eigenschaften=raum.walls?.[wand.id];
+  if(!vorhanden(eigenschaften,'thickness'))hinweis(wand.id,'wthickness','grundriss','Wandstärke: automatisch ermittelt, nicht ausdrücklich eingetragen');
+  if(!vorhanden(eigenschaften,'boundary'))hinweis(wand.id,'wbound','thermo','Wandgrenze: automatische Zuordnung prüfen');
+  if(!raum.review?.thermal&&vorhanden(eigenschaften,'u')&&(!eigenschaften.uProvenance||eigenschaften.uProvenance==='estimated'||eigenschaften.wallGroup))hinweis(wand.id,'wu','thermo','U-Wert: Herkunft / Vorgabe prüfen (noch nicht thermisch freigegeben)');
+ }
+ if(!raum.review?.thermal){
+  for(const [feld,bezeichnung] of [['rt','Norm-Raumtemperatur'],['vent-mode','Lüftung / Luftwechsel'],['rcu','Decke · U-Wert und Referenztemperatur'],['rfu','Boden · U-Wert und Referenztemperatur']])hinweis(raum.id,feld,'thermo',bezeichnung+': gespeicherte Werte prüfen');
+ }
+ for(const bauteil of modell.components.filter(c=>c.room===raum.id)){
+  const id=bauteil.id;
+  if(bauteil.confirmed!==true)hinweis(id,'cconfirmed','objekte','Position und Maße nicht bestätigt');
+  if(!geometrie.walls.some(w=>w.id===bauteil.wall))hinweis(id,'cwall','objekte','Wandzuordnung fehlt oder ist ungültig');
+  if(!raum.review?.thermal&&fachmodell.heatOpening(bauteil))hinweis(id,'cu','thermo','Wärmedurchgang: gespeicherten Pauschal- oder Detailwert prüfen');
+  if(['window','balcony'].includes(bauteil.type)){
+   if(!bauteil.windowWings?.length)hinweis(id,'window-wings','objekte','Flügelzahl: Bestand / nicht festgelegt');
+   for(const [index,bauart] of (bauteil.windowWings??[]).entries())if(bauart==='unknown')hinweis(id,'window-operation-'+index,'objekte','Flügel '+(index+1)+': Öffnungsart / Anschlag nicht festgelegt');
+   if(!bauteil.panes?.length&&!(bauteil.glassW>0&&bauteil.glassH>0))hinweis(id,'cgw','objekte','Glasabmessungen nicht eingetragen (schematische Darstellung)');
+  }
+  if(bauteil.type==='door'){
+   if(!bauteil.doorMount||bauteil.doorMount==='legacy')hinweis(id,'door-mount','objekte','Türzarge: bisherige Darstellung / Einbauebene nicht festgelegt');
+   if(!bauteil.hinge)hinweis(id,'mirror-door-hinge','objekte','Türanschlag: Vorgabedarstellung überprüfen');
+   if(!bauteil.openDirection)hinweis(id,'mirror-door-direction','objekte','Türöffnungsrichtung: Vorgabedarstellung überprüfen');
+  }
+  if(bauteil.type==='shutter'){
+   if(!bauteil.shutterVariant)hinweis(id,'shutter-variant','objekte','Rollladenkasten: Bestand / Bauart nicht näher angegeben');
+   if(['aufsatz','vorbau'].includes(bauteil.shutterVariant)&&!vorhanden(bauteil,'shutterDepth'))hinweis(id,'shutter-depth','objekte','Montagetiefe: vorläufige Zeichentiefe');
+  }
+  if(bauteil.type==='radiator'){
+   if(!bauteil.radiatorKind&&!bauteil.radiatorReference?.type)hinweis(id,'rad-kind','objekte','Heizkörpertyp: nicht festgelegt');
+   if(!vorhanden(bauteil,'visualDepth'))hinweis(id,'rad-depth','objekte','Heizkörpertiefe: Zeichenvorgabe prüfen');
+   if(!vorhanden(bauteil,'visualWallOffset'))hinweis(id,'rad-wall-distance','objekte','Heizkörper-Wandabstand: Zeichenvorgabe prüfen');
+   if(!bauteil.thermostatMount)hinweis(id,'rad-thermostat-side','objekte','Thermostatmontage: Vorgabeposition prüfen');
+  }
+ }
+ return angaben;
+}
+
 function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, auswahlLesen, bauteilLesen, raumAuswaehlen, htmlMaskieren}) {
  const $=id=>document.getElementById(id);
  const arbeitsansichten=Object.freeze({
@@ -74,10 +117,11 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  function pruefUebersichtRendern(){
    const root=$('inspector');if(arbeitsansicht!=='pruefung'||!root?.prepend||typeof document.createElement!=='function')return;
    root.querySelector('#layout-pruefuebersicht')?.remove();
-   const model=modellLesen(),auswahl=auswahlLesen(),rooms=model.rooms.filter(r=>!fachmodell.isSpecial(r)),rows=rooms.map(r=>({r,issues:fachmodell.roomReleaseIssues(model,r),geometry:r.review?.geometry===true,thermal:r.review?.thermal===true}));
+   const model=modellLesen(),auswahl=auswahlLesen(),rooms=model.rooms.filter(r=>!fachmodell.isSpecial(r)),rows=rooms.map(r=>({r,issues:fachmodell.roomReleaseIssues(model,r),geometry:r.review?.geometry===true,thermal:r.review?.thermal===true,angaben:offenePlanungsangaben(fachmodell,model,r)}));
    const released=rows.filter(q=>q.geometry&&q.thermal&&!q.issues.length).length,section=document.createElement('section');
    section.id='layout-pruefuebersicht';section.className='rect layout-review-overview';
-   section.innerHTML='<b>Prüfstatus Wohnung</b><p class="small">'+released+' / '+rows.length+' beheizte Räume vollständig freigegeben</p>'+rows.map(q=>'<button type="button" class="layout-review-room '+(auswahl.room===q.r.id?'active':'')+'" data-layout-review-room="'+htmlMaskieren(q.r.id)+'"><span>'+htmlMaskieren(q.r.name)+'</span><small>'+htmlMaskieren((q.geometry?'Geometrie gesperrt':'Geometrie offen')+' · '+(q.thermal?'Thermo gesperrt':'Thermo offen')+' · '+q.issues.length+' Prüfpunkte')+'</small></button>').join('');
+   section.innerHTML='<b>Prüfstatus Wohnung</b><p class="small">'+released+' / '+rows.length+' beheizte Räume für die Heizlast freigegeben</p>'+(model.northAzimuthDegrees===undefined? '<p class="small">Gebäude: <button type="button" id="layout-pruefung-nord">Nordrichtung nicht festgelegt</button> (Tageslichtansicht).</p>':'')+rows.map(q=>'<button type="button" class="layout-review-room '+(auswahl.room===q.r.id?'active':'')+'" data-layout-review-room="'+htmlMaskieren(q.r.id)+'"><span>'+htmlMaskieren(q.r.name)+'</span><small>'+htmlMaskieren((q.geometry?'Geometrie gesperrt':'Geometrie offen')+' · '+(q.thermal?'Thermo gesperrt':'Thermo offen')+' · '+q.issues.length+' Heizlast-Prüfpunkte · '+q.angaben.length+' offene Planungsangaben')+'</small></button>').join('');
+   const nord=section.querySelector('#layout-pruefung-nord');if(nord)nord.onclick=()=>{arbeitsansichtSetzen('grundriss');$('nord-ausrichtung')?.scrollIntoView?.({block:'center'});};
    for(const b of section.querySelectorAll('[data-layout-review-room]'))b.onclick=()=>raumAuswaehlen(b.dataset.layoutReviewRoom);
    root.prepend(section);
  }
