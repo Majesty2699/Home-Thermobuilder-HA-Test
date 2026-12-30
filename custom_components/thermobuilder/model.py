@@ -754,8 +754,18 @@ def room_thermal_issues(m,r,geos=None,rooms=None):
     for w in walls:
         wid=w['id'];p=r['walls'].get(wid)
         if p is None:add('wall-input-missing',wid)
-        if (not positive(p.get('u') if p else None) or any(not positive(x.get('u')) for x in (p or {}).get('patches',[]))) and (p is None or p.get('boundary')!='adiabatic'):add('wall-u-missing',wid)
-        for q in wall_sections(r,w,rooms,geos):
+        sections=wall_sections(r,w,rooms,geos)
+        openings=[c for c in m['components'] if c['room']==rid and c['wall']==wid and heat_opening(c)]
+        if p is not None and not any(q.get('contact') for q in sections):
+            try:
+                patches=p.get('patches',[]);check_patches(r,patches,w)
+                holes=[(c['offset'],c['sill'],c['width'],c['height']) for c in openings]
+                net=w['length']*r['h']-sum(c['width']*c['height'] for c in openings)
+                parts=[max(0,patch['width']*patch['height']-sum(rectangle_intersection(patch_rect(patch),h) for h in holes)) for patch in patches]
+                if p.get('boundary')!='adiabatic' and ((net-sum(parts)>1e-8 and not positive(p.get('u'))) or any(a>1e-8 and not positive(patch.get('u')) for a,patch in zip(parts,patches))):add('wall-u-missing',wid)
+            except (ValueError,TypeError,KeyError):add('wall-geometry-conflict',wid)
+        elif any(not positive(x.get('u')) for x in (p or {}).get('patches',[])):add('wall-u-missing',wid)
+        for q in sections:
             c=q.get('contact');op,conflict=section_openings(m,r,w,q)
             net=(q['hi']-q['lo'])*(q['z1']-q['z0'])-sum(x['area'] for x in op)
             if q.get('conflict') or conflict or net<-.001:add('wall-conflict',wid)
@@ -763,7 +773,7 @@ def room_thermal_issues(m,r,geos=None,rooms=None):
             if q.get('geometry_conflict') or geom_conflict or (q['hi']-q['lo'])*(q['z1']-q['z0'])-sum(x['area'] for x in geom)<-.001:add('wall-geometry-conflict',wid)
             if c:
                 remote=c['walls'].get(q['wall']['id'],{})
-                if not positive(p.get('u') if p else None) or not positive(remote.get('u')):add('shared-wall-u-missing',wid)
+                if net>1e-8 and (not positive(p.get('u') if p else None) or not positive(remote.get('u'))):add('shared-wall-u-missing',wid)
                 if (p or {}).get('patches') or remote.get('patches'):add('shared-wall-patches-unsupported',wid)
                 a=q['wall']['a'];gap=abs(dot((a[0]-w['a'][0],a[1]-w['a'][1]),w['normal']))
                 if gap<.001 and ((p or {}).get('thickness') is not None or remote.get('thickness') is not None):add('shared-wall-symbolic-gap',wid)
@@ -771,6 +781,7 @@ def room_thermal_issues(m,r,geos=None,rooms=None):
                 for x in op:
                     if x['room']!=rid:opening(x,q['wall'],c)
             elif p:
+                if any(s.get('contact') for s in sections) and net>1e-8 and p['boundary']!='adiabatic' and not positive(p.get('u')):add('wall-u-missing',wid)
                 if p['boundary']=='neighbor':
                     if not finite(p.get('neighborT')):add('reference-temperature-missing',wid)
                 elif p['boundary'] not in ('outside','adiabatic'):reference(p['boundary'],wid)
@@ -793,8 +804,8 @@ def calculate(m,temps,thermostats,outside):
     def one(r,ts,ext,refs,links=None,design=False):
         rid=r["id"];T=ts.get(rid);area,walls=geos[rid];details={}
         def heat(a,u,t,zone=None,invalid=False):
-            q=a*u*(T-t) if not invalid and finite(a,u,T,t) else None
-            if links is not None and zone in links:
+            q=0.0 if not invalid and finite(a) and 0<=a<=1e-8 else a*u*(T-t) if not invalid and finite(a,u,T,t) else None
+            if links is not None and zone in links and not (q==0 and a<=1e-8):
                 if q is None:links[zone][2]=True
                 else:
                     links[zone][0]+=a*u

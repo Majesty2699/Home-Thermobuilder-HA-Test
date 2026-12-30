@@ -661,10 +661,11 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // Split a surface into the residual base area and non-overlapping patches.
  // Openings are subtracted from the patch rectangles, never added to opaque area.
  function thermalDetails(base,patches,holes,T,invalid=false){
-  if(!patches?.length)return [{...base,q:invalid||!Number.isFinite(base.area)||!Number.isFinite(base.u)||!Number.isFinite(T)||!Number.isFinite(base.ref)?null:base.area*base.u*(T-base.ref)}];
+  const strom=(flaeche,uwert,referenz,fehler)=>fehler||!Number.isFinite(flaeche)||flaeche<0?null:flaeche<=1e-8?0:![uwert,T,referenz].every(Number.isFinite)?null:flaeche*uwert*(T-referenz);
+  if(!patches?.length)return [{...base,q:strom(base.area,base.u,base.ref,invalid)}];
   const parts=patches.map((p,i)=>{const A=Math.max(0,patchArea(p)-holes.reduce((sum,h)=>sum+rectIntersection(patchRect(p),h),0));return {...base,id:base.id+'-patch-'+i,name:base.name+' · '+(p.name||'Teilfläche '+(i+1)),area:A,u:p.u,patch:p};});
   const residual=base.area-parts.reduce((a,p)=>a+p.area,0);
-  return [{...base,name:base.name+' · Restfläche',area:Math.max(0,residual)},...parts].map(p=>({...p,q:invalid||residual< -1e-6||![p.area,p.u,T,p.ref].every(Number.isFinite)?null:p.area*p.u*(T-p.ref)}));
+  return [{...base,name:base.name+' · Restfläche',area:Math.max(0,residual)},...parts].map(p=>({...p,q:strom(p.area,p.u,p.ref,invalid||residual< -1e-6)}));
  }
  function referenceTemperatures(model,mode,live){
   const zones=model.thermalZones??[],design=mode==='design',actual=mode==='live',outside=design?model.outside:actual?live.outside:model.currentOutside,values=Object.create(null),balanced=zones.filter(z=>z.mode==='balance');
@@ -675,7 +676,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const provisional=calc(model,mode,live,values);
   for(const z of balanced){let H=z.outdoorH,S=0,invalid=!thermalRange(H,0,100000);
    if(H>0){if(!Number.isFinite(outside))invalid=true;else S=H*outside;}
-   for(const rr of provisional.rooms)for(const d of rr.details)if(d.refZone===z.id){const h=d.area*d.u;if(!Number.isFinite(h)||!Number.isFinite(d.q)){invalid=true;continue;}H+=h;S+=h*rr.T;}
+   for(const rr of provisional.rooms)for(const d of rr.details)if(d.refZone===z.id){if(d.area<=1e-8&&d.q===0)continue;const h=d.area*d.u;if(!Number.isFinite(h)||!Number.isFinite(d.q)){invalid=true;continue;}H+=h;S+=h*rr.T;}
    const T=S/H;values[z.id]=!invalid&&H>0&&thermalRange(T,-80,80)?T:null;
   }return values;
  }
@@ -745,10 +746,15 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const reference=(id,key)=>{if(zones.has(id)){const z=zones.get(id);if(z.mode==='balance')add('balanced-reference-needs-full-model',key);else if(!Number.isFinite(z.temp))add('reference-temperature-missing',key);return;}const x=byId.get(id);if(x){if(!Number.isFinite(x.temp)||isSpecial(x)&&x.zoneTempConfirmed!==true)add('reference-temperature-missing',key);return;}add('boundary-invalid',key);};
   const opening=(c,w,owner)=>{if(c.confirmed!==true)add('opening-geometry-unconfirmed',c.id);if(!w||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>owner.h+.001)add('opening-geometry-invalid',c.id);try{const b=windowBreakdown(c);if(!positive(uw(c))||b&&(b.Af>1e-8&&!positive(c.uf)||b.panes.some(p=>!positive(opaquePane(p)?p.up:p.ug))))add('opening-u-missing',c.id);}catch{add('opening-u-missing',c.id);}};
   for(const c of model.components.filter(c=>c.room===r.id&&heatOpening(c)))opening(c,g.walls.find(w=>w.id===c.wall),r);
-  for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w);if(!p)add('wall-input-missing',w.id);if((!positive(p?.u)||p?.patches?.some(x=>!positive(x.u)))&&p?.boundary!=='adiabatic')add('wall-u-missing',w.id);
+  for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w);if(!p)add('wall-input-missing',w.id);
+   // Only the real opaque residual area needs an opaque-wall U-value. A full-size
+   // window/door is still checked separately and keeps its own thermal boundary.
+   const wallOpenings=model.components.filter(c=>c.room===r.id&&c.wall===w.id&&heatOpening(c));
+   if(!ss.some(s=>s.contact)&&p){try{checkPatchList(p.patches,g,r,w);const net=w.len*r.h-wallOpenings.reduce((sum,c)=>sum+c.width*c.height,0),parts=thermalDetails({id:w.id,name:'',area:net,u:p.u,ref:0},p.patches,wallOpenings.map(c=>[c.offset,c.sill,c.width,c.height]),0);if(p.boundary!=='adiabatic'&&parts.some(part=>part.area>1e-8&&!positive(part.u)))add('wall-u-missing',w.id);}catch{add('wall-geometry-conflict',w.id);}}
+   else if(p?.patches?.some(x=>!positive(x.u)))add('wall-u-missing',w.id);
    for(const q of ss){const c=q.contact,o=sectionOpenings(model,r,w,q),area=(q.hi-q.lo)*(q.z1-q.z0),net=area-o.openings.reduce((a,x)=>a+x.area,0);if(q.conflict||o.conflict||net<-.001)add('wall-conflict',w.id);const geom=sectionOpenings(model,r,w,q,true);if(q.geometryConflict||geom.conflict||area-geom.openings.reduce((a,x)=>a+x.area,0)<-.001)add('wall-geometry-conflict',w.id);
-    if(c){const remote=c.r.walls?.[c.w.id];if(!positive(p?.u)||!positive(remote?.u))add('shared-wall-u-missing',w.id);if(p?.patches?.length||remote?.patches?.length)add('shared-wall-patches-unsupported',w.id);if(c.gap<.001&&(thickness(r,w)!==null||thickness(c.r,c.w)!==null))add('shared-wall-symbolic-gap',w.id);if(!Number.isFinite(c.r.temp)||isSpecial(c.r)&&c.r.zoneTempConfirmed!==true)add('reference-temperature-missing',w.id);for(const x of o.openings)if(x.room!==r.id)opening(x.source,c.w,c.r);}
-    else if(p){if(p.boundary==='neighbor'){if(!Number.isFinite(p.neighborT))add('reference-temperature-missing',w.id);}else if(!['outside','adiabatic'].includes(p.boundary))reference(p.boundary,w.id);}
+    if(c){const remote=c.r.walls?.[c.w.id];if(net>1e-8&&(!positive(p?.u)||!positive(remote?.u)))add('shared-wall-u-missing',w.id);if(p?.patches?.length||remote?.patches?.length)add('shared-wall-patches-unsupported',w.id);if(c.gap<.001&&(thickness(r,w)!==null||thickness(c.r,c.w)!==null))add('shared-wall-symbolic-gap',w.id);if(!Number.isFinite(c.r.temp)||isSpecial(c.r)&&c.r.zoneTempConfirmed!==true)add('reference-temperature-missing',w.id);for(const x of o.openings)if(x.room!==r.id)opening(x.source,c.w,c.r);}
+    else if(p){if(ss.some(s=>s.contact)&&net>1e-8&&p.boundary!=='adiabatic'&&!positive(p.u))add('wall-u-missing',w.id);if(p.boundary==='neighbor'){if(!Number.isFinite(p.neighborT))add('reference-temperature-missing',w.id);}else if(!['outside','adiabatic'].includes(p.boundary))reference(p.boundary,w.id);}
    }
   }
   for(const k of ['ceil','floor']){if(!positive(r[k+'U'])||r[k+'Patches']?.some(x=>!positive(x.u)))add('surface-u-missing',k);if(r[k+'Ref'])reference(r[k+'Ref'],k);else if(!Number.isFinite(r[k+'T']))add('reference-temperature-missing',k);}
@@ -784,7 +790,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
     if(s.conflict)warnings.push('Gemeinsame Wand: U-Werte, Wandstärken oder Nachbarräume widersprüchlich');
     if(openings.conflict)warnings.push('Gemeinsame Wand: Öffnungen überlappen sich');
     const suffix=sections.length>1?'@'+i:'',label=s.contact?' · '+s.contact.r.name:'';
-    details.push({id:w.id+suffix,name:'Wand '+sides[w.side]+label,area:Math.max(0,net),u:U,ref,refZone:zone,q:!invalid&&finite(net,U,T,ref)?U*Math.max(0,net)*(T-ref):null,w,section:s});
+    details.push({id:w.id+suffix,name:'Wand '+sides[w.side]+label,area:Math.max(0,net),u:U,ref,refZone:zone,q:!invalid&&Number.isFinite(net)&&Math.abs(net)<=1e-8?0:!invalid&&finite(net,U,T,ref)?U*Math.max(0,net)*(T-ref):null,w,section:s});
     for(const c of openings.openings){const V=uw(c),q=!invalid&&finite(c.area,V,T,ref)?c.area*V*(T-ref):null;details.push({id:c.id+suffix+'@'+w.id,name:types[c.type].label+label,area:c.area,u:V,ref,refZone:zone,q,w,c:c.source,section:s});}
    }
   }
