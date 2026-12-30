@@ -1,5 +1,5 @@
 /* Eigenständige SVG-Himmelsebene: nur Projektions-/Ansichtsdaten, keine Gebäudeflächen. */
-import {himmelsWeltpunkt} from '../../model/shared/himmelsverlauf.mjs?v=1.1.61';
+import {himmelsWeltpunkt} from '../../model/shared/himmelsverlauf.mjs?v=1.1.62';
 const ns='http://www.w3.org/2000/svg';
 const farben={sonne:'#ffbb55',mond:'#c8ddff'};
 export function erstelleHimmelsAnzeige(host,core){const doc=host.ownerDocument,svg=doc.createElementNS(ns,'svg');svg.classList.add('himmelsverlauf');svg.setAttribute('role','img');svg.setAttribute('aria-label','Astronomisch berechnete Sonnen- und Mondbahnen, gestrichelt unter Horizont');svg.hidden=true;svg.style.display="none";host.append(svg);

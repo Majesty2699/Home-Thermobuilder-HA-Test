@@ -1,5 +1,5 @@
 /* View: lokale Datei, Vergleich und ausdrückliche Auswahl; kein HA-Schreibzugriff. */
-import {exportiereZuordnungsprofil,leseZuordnungsdatei,profilAufAndereStruktur,pruefeProfilUebernahme,profilVergleichen,profilAuswahlAnwenden} from './zuordnungsprofil-transfer.mjs?v=1.1.61';
+import {exportiereZuordnungsprofil,leseZuordnungsdatei,profilAufAndereStruktur,pruefeProfilUebernahme,profilVergleichen,profilAuswahlAnwenden} from './zuordnungsprofil-transfer.mjs?v=1.1.62';
 export function zeigeProfilTransfer(host,{modell,entwurf,pruefen,aktuell,download,uebernehmen,hinweis,katalog=[]}){
  const element=(tag,text='')=>{const knoten=document.createElement(tag);knoten.textContent=text;return knoten;};
  const button=(text,id)=>{const knoten=element('button',text);knoten.type='button';knoten.id=id;return knoten;};

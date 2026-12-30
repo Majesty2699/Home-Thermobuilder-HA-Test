@@ -33,8 +33,8 @@ Weitere echte Studio-Ansichten: [Luftfeuchtigkeit](docs/beispielhaus/studio-feuc
 | --- | --- |
 | Layout Builder | Maßstäbliche 2D-Grundrisse, freie Raumkonturen, Wandstärken, Türen, Fenster, Heizkörper, Außenbereiche und 3D-Ansicht. |
 | Thermische Planung | Raumweise U-Werte, Fenster-Teilflächen, angrenzende Referenztemperaturen, Lüftung, Heizkörperkennlinien und berechnete Wärmebilanzen. |
-| Prüfung & Freigabe | Geometrie und Wärmedaten separat prüfen und sperren. Unvollständige Räume liefern keine scheinbar gültigen Ergebnisse. |
-| Studio | Interaktive Haus- und Raumansichten mit Temperatur, Feuchte, Geräte- und Heizungsstatus, optionaler Zeitachse und mehreren 3D-Stilen. |
+| Prüfung & Freigabe | Geometrie, Objekte und Wärmedaten in dieser Reihenfolge prüfen und separat sperren (dreistufige Prüfung ab Format 12). Unvollständige Räume liefern keine scheinbar gültigen Ergebnisse. |
+| Studio | Interaktive Haus- und Raumansichten mit automatisch fließendem Außen-/Innenwechsel, konfigurierten Messrollen, optionaler Zeitachse und mehreren 3D-Stilen. Gebäudevorlagen und individuell gestaltbare, lokal gespeicherte schematische Umgebung. |
 | Home Assistant | Experimentelle native Integration und Dashboardkarten, explizite Sensorzuordnungen und private Modellspeicherung. Keine Geräte-Steuerbefehle. |
 
 Die Berechnung ist eine stationäre Modellnäherung (U · A · ΔT, Lüftungs- und Heizkörpermodell), keine zertifizierte DIN-Heizlastberechnung oder unmittelbare Wärmestrommessung. Siehe [Modellgrenzen](docs/thermal-validation.md).

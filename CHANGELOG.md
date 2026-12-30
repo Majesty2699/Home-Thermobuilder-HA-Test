@@ -1,5 +1,20 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.62 - Developer / Getrennte Freigaben, Wärmebilanz und Gebäudeumgebung, 30.12.2026
+
+1. Dreistufige Raumprüfung: Geometrie → Objekte → Thermo. Heizkörperpositionen lassen sich trotz gesperrter Raumgeometrie bestätigen; Thermo erst nach vollständiger Objektprüfung. Alte Freigaben bleiben bis ausdrücklich bestätigter Format-12-Umstellung geschützt, HA-Sperren bis zur Speicherquittung.
+2. Materialbibliotheken, Wandmaterial/Herkunft und Glas-/Platten-U-Werte ausschließlich im Thermo-Arbeitsbereich anzeigen. Geometrie- und Objektfelder bleiben in ihren passenden Reitern.
+3. Gemeinsamen Baustoffkatalog für globale und einzelne Wände verwenden: λ auswählen oder manuell eingeben, etwa Stahlbeton 1 %/2 % Stahlanteil. U aus vorhandener Wanddicke und Übergangswiderständen mit Vorschau berechnen; keine still bestätigten Schätzwerte.
+4. Konkrete IWU-Hochhaus-Flachdachaufbauten (U 0,35 bzw. 0,63 W/(m²K)) als separate Quellenwerte sowie editierbare Boden- und Deckenschichtvorlagen. Der tatsächliche Bestand muss geprüft werden.
+5. Einheitliche vorzeichenrichtige Wärmebilanz von Wänden, Öffnungen, Decke, Boden und Lüftung in Planer, Studio und kompakter HA-Karte. Verlust + Zufluss = Netto; Nullwerte und fehlende Werte unterscheiden, Haushaltshülle und Heizbedarf nicht doppelt zählen.
+6. Studio-Gebäudevorlagen Einfamilienhaus, Mehrfamilienhaus und Hochhaus mit anpassbarer Geschossanzahl, Geschosshöhe und eigener Geschosslage. Frei platzierbare, bearbeitbare Wege, Grünflächen, Bäume, Sträucher und schematische Nachbargebäude; lokal gespeicherter visueller Entwurf mit Undo, ohne Einfluss auf Wärmeplanung.
+7. Live-Auswahl und Messwertdetails nur für konfigurierte Messrollen, etwa CO₂, Fensterkontakt und Heizleistung mit erforderlichen Vor-/Rücklauf- und weiteren Eingaben. Zugeordnete Offline-Sensoren bleiben sichtbar; ausgeblendete Messrollen können weiterhin konfiguriert werden. Modell-Heizlast bleibt separat.
+8. Einzelne Wandsegmente direkt im Wandeditor entfernen: Endpunkt wählen, Auswirkung auf Maße und erhaltene Wandwerte prüfen, ausdrücklich übernehmen oder abbrechen. Bauteile, Gegenwände und Sperren schützen; geschlossene Kontur und Undo bleiben erhalten.
+9. Winkel- und Fluchtmagnet für angrenzende Polygonabschnitte. Bei aktivierter Hilfe nahe der tatsächlichen Geraden präzise einrasten, sichtbare Vorschau; exakte Fusion erst nach Bearbeitung, unterschiedliche Bauteileigenschaften und echte Winkel bleiben geschützt.
+10. Hausansicht startet geschlossen außen, blendet bei Raumfokus oder Annäherung weich zur Innenansicht und beim Herauszoomen zurück. Manuell Innen, Außen oder Auto wählen; WebGL wiederverwendet Flächenmasken ohne Geometrie-Neuaufbau je Frame. SVG-Ersatz, reduzierte Bewegung und kompakte HA-Karte berücksichtigt.
+
+Developer-Vorabversion nur nach vollständigem lokalem Gate und GitHub-CI. Keine automatische HA-Installation, keine automatische Migration, keine Beta- oder Stable-Freigabe.
+
 ## 1.1.61 - Developer / Dynamische Ansichten und Außenreferenzen, 30.12.2026
 
 1. Dauerhaften Hinweis zur Wohnung darunter aus der Szene entfernt; erklärender Hinweis bleibt an der Ansichtsoption erhalten.
