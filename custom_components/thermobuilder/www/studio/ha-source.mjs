@@ -70,18 +70,19 @@ function described(record,kind,invertiert=false){
 }
 function recordedEvents(lists,map,start,end){
  // A physical contact is identified by its model object and optional leaf, not just its HA entity.
- const watch=new Map(),add=(entity,kind,label,room=null,kontakt=null,invertiert=false)=>{
+ const watch=new Map(),add=(entity,kind,label,room=null,kontakt=null,invertiert=false,ziel=null)=>{
    if(!entity)return;const namensPrefix=map.rooms.find(raum=>raum.id===room)?.name;
-   const descriptor={kind,label:String(namensPrefix?namensPrefix+' · '+label:label).slice(0,115),room,kontakt,invertiert};
+   const descriptor={kind,label:String(namensPrefix?namensPrefix+' · '+label:label).slice(0,115),room,kontakt,invertiert,ziel};
    const existing=watch.get(entity)??[];
    // Keep distinct model contact targets. Other roles preserve the previous single event per entity.
-   if(kontakt||!existing.length){existing.push(descriptor);watch.set(entity,existing);}
+   if(kontakt||!existing.length||ziel&&!existing.some(alt=>alt.kontakt||alt.ziel?.kind===ziel.kind&&alt.ziel?.id===ziel.id)){existing.push(descriptor);watch.set(entity,existing);}
  };
  for(const c of map.components){
    const name={window:'Fenster',door:'Tür',balcony:'Balkontür',ventilation:'Lüftung'}[c.type];
-   add(c.contact??c.run,c.type==='ventilation'?'fan':c.type,c.label??name,c.room,c.contact?{componentId:c.id,leafId:null}:null,c.invertiert);
+   add(c.contact??c.run,c.type==='ventilation'?'fan':c.type,c.label??name,c.room,c.contact?{componentId:c.id,leafId:null}:null,c.invertiert,c.run?{kind:'component',id:c.id}:null);
    for(const [index,leaf] of (c.leaves??[]).entries())add(leaf.entity,c.type,(c.label??name)+' · Flügel '+(index+1),c.room,{componentId:c.id,leafId:leaf.id},leaf.invertiert);
  }
+ for(const marker of map.markers)if(marker.device)add(marker.device,marker.kind,marker.label,marker.room,null,marker.invertiert,{kind:'marker',id:marker.id});
  for(const d of map.devices)add(d.id,d.kind,d.label,d.room,null,d.invertiert);
  for(const r of map.rooms){add(r.thermostat,r.thermostat?.startsWith('climate.')?'climate':'sensor','Thermostat',r.id);add(r.sensor,'sensor','Raumtemperatursensor',r.id);add(r.target,'sensor','Sollwertsensor',r.id);add(r.humidity,'sensor','Feuchtesensor',r.id);add(r.co2,'sensor','CO₂-Sensor',r.id);}
  add(map.outside,'sensor','Außentemperatursensor');add(map.weather,'weather','Wetter');add(map.sun,'sun','Sonne');
@@ -93,7 +94,7 @@ function recordedEvents(lists,map,start,end){
      const zustand=described(record,d.kind,d.invertiert);
      if(prev!==null&&zustand!==prev&&record.at>start&&record.at<=end){
        const at=Math.round(record.at),open=d.kontakt?kontaktOffen(record,d.invertiert):null;
-       out.push({id:'rec-'+at+'-'+serial++,room:d.room,label:(d.label+': '+prev+' → '+zustand).slice(0,240),severity:zustand==='Nicht verfügbar'?'error':prev==='Nicht verfügbar'?'success':zustand==='Offen'?'warning':'info',at,...(d.kontakt?{kontakt:{...d.kontakt,status:open===null?'invalid':'valid',open}}:{})});
+       out.push({id:'rec-'+at+'-'+serial++,room:d.room,label:(d.label+': '+prev+' → '+zustand).slice(0,240),severity:zustand==='Nicht verfügbar'?'error':prev==='Nicht verfügbar'?'success':zustand==='Offen'?'warning':'info',at,...(d.kontakt?{kontakt:{...d.kontakt,status:open===null?'invalid':'valid',open}}:{}),...(d.ziel?{ziel:d.ziel}:{})});
        if(out.length>6000)cap();
      }
      prev=zustand;

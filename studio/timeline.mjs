@@ -25,6 +25,7 @@ function radiatorReading(v){
  if(st!=='valid'&&(mode!==null||activity!==null||currentTempC!==null||targetTempC!==null))throw Error('Invalid radiator climate status');
  return {climate:{status:st,mode,activity,currentTempC,targetTempC},temperature:reading(v.temperature,-80,120),valvePosition:reading(v.valvePosition,0,100),supply:reading(v.supply,-80,180),return:reading(v.return,-80,180),flowRate:reading(v.flowRate,0,10000)};
 }
+function normalisiereEreignisZiel(rohwert){const ziel=rec(rohwert,'Event target'),kind=choice(ziel.kind,['component','marker']);if(!kind)throw Error('Invalid event target');return {kind,id:id(ziel.id)};}
 function normalisiereKontaktEreignis(rohwert){
  const kontakt=rec(rohwert,'Kontaktzustand'),zustand=choice(kontakt.status,['valid','invalid']),open=bool(kontakt.open);
  if(!zustand||(zustand==='valid')!==(open!==null))throw Error('Invalid contact event');
@@ -76,7 +77,7 @@ function normalizeFrame(f,now){
  const markerIds=new Set(),covered=new Set(),markers=array(f.markers,v=>{v=rec(v,'Marker');const key=id(v.id);if(markerIds.has(key))throw Error('Duplicate marker ID');markerIds.add(key);if(!Array.isArray(v.positionCm)||v.positionCm.length!==3||v.positionCm.some(n=>!Number.isSafeInteger(n)||n<0||n>100000))throw Error('Invalid marker position');return {id:key,room:id(v.room),kind:choice(v.kind,['light','sensor','switch','fan','cover','window','door','climate','consumer']),label:str(v.label,120),positionCm:v.positionCm.slice(),status:status(v.status),reading:str(v.reading,120),placementValid:bool(v.placementValid),...lichtdetailsNormalisieren(v,true),...(v.coverOpenings!=null?(()=>{if(v.kind!=='cover'||!Array.isArray(v.coverOpenings)||!v.coverOpenings.length||v.coverOpenings.length>16)throw Error('Invalid cover targets');const ids=v.coverOpenings.map(id);if(ids.some(k=>covered.has(k)||!covered.add(k)))throw Error('Duplicate cover target');const p=num(v.coverPosition,0,100);if(p!==null&&v.status!=='valid')throw Error('Invalid cover reading');return {coverOpenings:ids,coverPosition:p};})():{})};},80);
  const messrollenIds=new Set(),customMeasurements=array(f.customMeasurements,roh=>{const rolle=rec(roh,'Free measurement'),key=id(rolle.id),scope=choice(rolle.scope,['building','room','component']),zustand=choice(rolle.status,['valid','invalid','unbound']);if(messrollenIds.has(key)||!scope||!zustand)throw Error('Invalid free measurement');messrollenIds.add(key);const object=scope==='building'?'':id(rolle.object),room=scope==='building'?null:rolle.room==null?null:id(rolle.room),entity=rolle.entity??'',label=str(rolle.label,80),unit=str(rolle.unit,24)??'',value=num(rolle.value,-Infinity,Infinity);if(scope==='building'&&(rolle.object!==''||rolle.room!=null)||scope==='room'&&room!==object||typeof entity!=='string'||entity&&(!/^(sensor|number|climate)\.[a-z0-9_]+$/.test(entity)||entity.length>250||entity.startsWith('sensor.thermobuilder_'))||!label?.trim()||(zustand==='valid')!==(value!==null)||(zustand==='unbound')!==!entity)throw Error('Invalid free measurement');return {id:key,scope,object,room,label,entity,value,unit,status:zustand};},80);
  const live={outside:temp(l.outside),temps:map(l.temps,temp),thermostats:map(l.thermostats,temp),targets:map(l.targets,temp),humidity:map(l.humidity,v=>num(v,0,100)),components:map(l.components,component,800),status:{outside:s.outside==null?null:reading(s.outside),rooms:map(s.rooms,v=>{v=rec(v,'Room status');return Object.fromEntries(['temps','thermostats','targets','humidity'].map(k=>[k,v[k]==null?null:reading(v[k])]));})},sampleTimes:Object.fromEntries(['temps','thermostats','targets','humidity'].map(k=>[k,map(st[k],v=>v==null?null:stamp(v,at))]))};
- return {at,live,co2:map(f.co2,v=>num(v,0,100000)),energy,energyCounters,energyConsumers,markers,...(f.customMeasurements!=null?{customMeasurements}:{}),...(f.radiators!=null?{radiators:map(f.radiators,radiatorReading,200)}:{}),weather:{condition:str(w.condition,100),temperature:temp(w.temperature),sunElevation:num(w.sunElevation,-90,90),...(w.sunAzimuth!=null?{sunAzimuth:num(w.sunAzimuth,0,360)}:{}),...(w.cloudCoverage!=null?{cloudCoverage:num(w.cloudCoverage,0,100)}:{})},devices:array(f.devices,v=>{v=rec(v,'Device');return {id:id(v.id),room:v.room==null?null:id(v.room),kind:str(v.kind,60),label:str(v.label),state:scalar(v.state),...(v.kind==='sensor'&&v.unit!=null?{unit:str(v.unit,24)}:{}),activity:str(v.activity,40),position:num(v.position,0,100),brightness:num(v.brightness,0,100),...lichtdetailsNormalisieren(v)};},800),schedules:array(f.schedules,v=>{v=rec(v,'Schedule');return {id:id(v.id),room:v.room==null?null:id(v.room),label:str(v.label),start:timeOfDay(v.start),end:timeOfDay(v.end),target:temp(v.target)};},200),events:array(f.events,v=>{v=rec(v,'Event');return {id:id(v.id),room:v.room==null?null:id(v.room),label:str(v.label,240),severity:choice(v.severity,['info','success','warning','error']),at:stamp(v.at,at),...(v.kontakt!=null?{kontakt:normalisiereKontaktEreignis(v.kontakt)}:{})};},400),...(f.contactTransitionsComplete===false?{contactTransitionsComplete:false}:{})};
+ return {at,live,co2:map(f.co2,v=>num(v,0,100000)),energy,energyCounters,energyConsumers,markers,...(f.customMeasurements!=null?{customMeasurements}:{}),...(f.radiators!=null?{radiators:map(f.radiators,radiatorReading,200)}:{}),weather:{condition:str(w.condition,100),temperature:temp(w.temperature),sunElevation:num(w.sunElevation,-90,90),...(w.sunAzimuth!=null?{sunAzimuth:num(w.sunAzimuth,0,360)}:{}),...(w.cloudCoverage!=null?{cloudCoverage:num(w.cloudCoverage,0,100)}:{})},devices:array(f.devices,v=>{v=rec(v,'Device');return {id:id(v.id),room:v.room==null?null:id(v.room),kind:str(v.kind,60),label:str(v.label),state:scalar(v.state),...(v.kind==='sensor'&&v.unit!=null?{unit:str(v.unit,24)}:{}),activity:str(v.activity,40),position:num(v.position,0,100),brightness:num(v.brightness,0,100),...lichtdetailsNormalisieren(v)};},800),schedules:array(f.schedules,v=>{v=rec(v,'Schedule');return {id:id(v.id),room:v.room==null?null:id(v.room),label:str(v.label),start:timeOfDay(v.start),end:timeOfDay(v.end),target:temp(v.target)};},200),events:array(f.events,v=>{v=rec(v,'Event');return {id:id(v.id),room:v.room==null?null:id(v.room),label:str(v.label,240),severity:choice(v.severity,['info','success','warning','error']),at:stamp(v.at,at),...(v.kontakt!=null?{kontakt:normalisiereKontaktEreignis(v.kontakt)}:{}),...(v.ziel!=null?{ziel:normalisiereEreignisZiel(v.ziel)}:{})};},400),...(f.contactTransitionsComplete===false?{contactTransitionsComplete:false}:{})};
 }
 export function normalizeHistory(raw,{now=Date.now()}={}){
  if(typeof raw==='string'){if(raw.length>maxBytes)throw Error('History too large');raw=JSON.parse(raw);}
@@ -103,13 +104,13 @@ export function timelineWindow(history,spanMs=DAY_MS,{focusAt,startAt}={}){
  const begin=Math.max(first,Math.min(last-width,Math.round(wanted)));
  return {first:begin,last:begin+width};
 }
-export function createTimeline({host,onChange}){
+export function createTimeline({host,onChange,onEvent=()=>{}}){
  if(!host?.ownerDocument||typeof onChange!=='function')throw Error('Timeline host and callback required');
  const d=host.ownerDocument,root=d.createElement('section');root.className='tb-timeline';root.setAttribute('aria-label','24-Stunden-Zeitleiste');
- root.innerHTML='<header><strong>Zeitleiste</strong><span class="tb-timeline-source"></span><button type="button" class="tb-timeline-live">Live</button></header><div class="tb-timeline-time" aria-live="polite"></div><div class="tb-timeline-navigation"><label>Zeitraum <select class="tb-timeline-span" aria-label="Sichtbaren Zeitraum auswählen"><option value="86400000">24 h · Gesamt</option><option value="43200000">12 h</option><option value="21600000">6 h</option><option value="10800000">3 h</option><option value="3600000">1 h</option><option value="1800000">30 min</option></select></label><div class="tb-timeline-pan" role="group" aria-label="Zeitausschnitt verschieben"><button type="button" class="tb-timeline-older" aria-label="Älteren Zeitausschnitt anzeigen">‹ Älter</button><button type="button" class="tb-timeline-newer" aria-label="Neueren Zeitausschnitt anzeigen">Neuer ›</button></div></div><div class="tb-timeline-track"><div class="tb-timeline-markers" aria-hidden="true"></div><input type="range" min="0" max="0" value="0" step="1" aria-label="Historischen Zeitpunkt auswählen"></div><div class="tb-timeline-ticks"></div><label class="tb-timeline-events-label">Ereignis wählen <select class="tb-timeline-events" aria-label="Aufgezeichnetes Ereignis auswählen"><option value="">Zeitmarke auswählen …</option></select></label><footer><button type="button" class="tb-timeline-play" aria-label="Wiedergabe starten">▶ Start</button><label>Tempo <select class="tb-timeline-speed" aria-label="Wiedergabetempo"><option value="1">1×</option><option value="30">30×</option><option value="60">60×</option><option value="120">120×</option><option value="300" selected>300×</option><option value="900">900×</option><option value="1800">1800×</option></select></label><span class="tb-timeline-note"></span></footer>';
+ root.innerHTML='<header><strong>Zeitleiste</strong><span class="tb-timeline-source"></span><button type="button" class="tb-timeline-live">Live</button></header><div class="tb-timeline-time" aria-live="polite"></div><div class="tb-timeline-navigation"><label>Zeitraum <select class="tb-timeline-span" aria-label="Sichtbaren Zeitraum auswählen"><option value="86400000">24 h · Gesamt</option><option value="43200000">12 h</option><option value="21600000">6 h</option><option value="10800000">3 h</option><option value="3600000">1 h</option><option value="1800000">30 min</option></select></label><div class="tb-timeline-pan" role="group" aria-label="Zeitausschnitt verschieben"><button type="button" class="tb-timeline-older" aria-label="Älteren Zeitausschnitt anzeigen">‹ Älter</button><button type="button" class="tb-timeline-newer" aria-label="Neueren Zeitausschnitt anzeigen">Neuer ›</button></div></div><div class="tb-timeline-track"><div class="tb-timeline-markers" aria-label="Aufgezeichnete Zeitmarken"></div><input type="range" min="0" max="0" value="0" step="1" aria-label="Historischen Zeitpunkt auswählen"></div><div class="tb-timeline-ticks"></div><label class="tb-timeline-events-label">Ereignis wählen <select class="tb-timeline-events" aria-label="Aufgezeichnetes Ereignis auswählen"><option value="">Zeitmarke auswählen …</option></select></label><footer><button type="button" class="tb-timeline-play" aria-label="Wiedergabe starten">▶ Start</button><label>Tempo <select class="tb-timeline-speed" aria-label="Wiedergabetempo"><option value="1">1×</option><option value="30">30×</option><option value="60">60×</option><option value="120">120×</option><option value="300" selected>300×</option><option value="900">900×</option><option value="1800">1800×</option></select></label><span class="tb-timeline-note"></span></footer>';
  host.append(root);
  const q=s=>root.querySelector(s),sourceEl=q('.tb-timeline-source'),liveBtn=q('.tb-timeline-live'),playBtn=q('.tb-timeline-play'),speedEl=q('.tb-timeline-speed'),spanEl=q('.tb-timeline-span'),olderBtn=q('.tb-timeline-older'),newerBtn=q('.tb-timeline-newer'),slider=q('input'),timeEl=q('.tb-timeline-time'),track=q('.tb-timeline-markers'),ticks=q('.tb-timeline-ticks'),note=q('.tb-timeline-note'),ereignisAuswahl=q('.tb-timeline-events');
- let history={version:1,source:'history',frames:[]},live=null,liveSource='live',mode='live',requestedAt=null,timer=null,disposed=false,snapshot=null,meta=null,lastTick=null,playbackSpeed=300,zoomMs=DAY_MS,visible={first:undefined,last:undefined};
+ let history={version:1,source:'history',frames:[]},live=null,liveSource='live',mode='live',requestedAt=null,timer=null,disposed=false,snapshot=null,meta=null,lastTick=null,playbackSpeed=300,zoomMs=DAY_MS,visible={first:undefined,last:undefined},ereignisIndex=new Map(),aktivesEreignis=null;
  const fmt=at=>Number.isFinite(at)?new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short'}).format(new Date(at)):'-';
  const span=()=>({first:history.frames[0]?.at,last:history.frames.at(-1)?.at});
  const clamp=(at,range)=>Math.max(range.first,Math.min(range.last,Math.round(at)));
@@ -122,8 +123,9 @@ export function createTimeline({host,onChange}){
        const left=Math.max(first,history.frames[i-1].at+MAX_GAP_MS),right=Math.min(last,f.at);
        if(right>left){const gap=d.createElement('span');gap.className='tb-timeline-gap';gap.style.left=((left-first)/width*100)+'%';gap.style.width=((right-left)/width*100)+'%';track.append(gap);}
      }
-     for(const event of f.events??[]){const key=event.id+'@'+event.at;if(event.at<first||event.at>last||seen.has(key))continue;seen.add(key);const marker=d.createElement('span');marker.className='tb-timeline-marker';marker.style.left=((event.at-first)/width*100)+'%';marker.title=fmt(event.at)+' · '+(event.label??'Ereignis');track.append(marker);const option=d.createElement('option');option.value=String(event.at);option.textContent=marker.title;ereignisAuswahl.append(option);ereignisAuswahl.disabled=false;}
+     for(const event of f.events??[]){const key=event.id+'@'+event.at;if(event.at<first||event.at>last||seen.has(key))continue;seen.add(key);const marker=d.createElement('button');marker.type='button';marker.tabIndex=-1;marker.className='tb-timeline-marker';marker.dataset.eventKey=key;marker.style.left=((event.at-first)/width*100)+'%';marker.title=fmt(event.at)+' · '+(event.label??'Ereignis');marker.setAttribute('aria-label',marker.title);marker.onclick=()=>selectEvent(key);track.append(marker);const option=d.createElement('option');option.value=key;option.dataset.at=String(event.at);option.textContent=marker.title;ereignisAuswahl.append(option);ereignisAuswahl.disabled=false;}
    });
+   ereignisAuswahl.value=aktivesEreignis??'';
  }
  function setWindow(options={},force=false){
    const next=timelineWindow(history,zoomMs,options);
@@ -159,20 +161,22 @@ export function createTimeline({host,onChange}){
    } else {snapshot=live;meta={mode,source:liveSource,at:live?.at??null,requestedAt:live?.at??null,sampledAt:live?.at??null,gap:!live};}
    render();onChange(snapshot,{...meta});
  }
- function seek(at){
+ function seek(at,eventKey=null){
    const bounds=span();if(bounds.first===undefined||!Number.isFinite(at))return;
-   stop();mode='replay';requestedAt=clamp(at,bounds);ensureVisible(requestedAt);publish();
+   aktivesEreignis=eventKey;stop();mode='replay';requestedAt=clamp(at,bounds);ensureVisible(requestedAt);ereignisAuswahl.value=eventKey??'';publish();
  }
+ function selectEvent(ereignis){const key=typeof ereignis==='string'?ereignis:ereignis&&ereignis.id+'@'+ereignis.at,eintrag=ereignisIndex.get(key);if(!eintrag)return false;seek(eintrag.at,key);onEvent(structuredClone(eintrag));return true;}
+ function hasEvent(ereignis){return !!ereignis&&ereignisIndex.has(ereignis.id+'@'+ereignis.at);}
  function tick(){
    if(disposed||timer===null)return;
-   const now=performance.now(),elapsed=Math.max(0,now-lastTick);lastTick=now;const {last}=span();
+   aktivesEreignis=null;ereignisAuswahl.value='';const now=performance.now(),elapsed=Math.max(0,now-lastTick);lastTick=now;const {last}=span();
    requestedAt=Math.min(last,Math.round(requestedAt+elapsed*playbackSpeed));
    ensureVisible(requestedAt);
    if(requestedAt>=last)stop();publish();
  }
  function pan(direction){
    if(!history.frames.length)return;
-   stop();const width=visible.last-visible.first;
+   stop();aktivesEreignis=null;ereignisAuswahl.value='';const width=visible.last-visible.first;
    if(width<=0)return;
    const oldFirst=visible.first;setWindow({startAt:visible.first+direction*width});
    if(visible.first===oldFirst){render();return;}
@@ -190,7 +194,7 @@ export function createTimeline({host,onChange}){
    if(timer!==null)tick();playbackSpeed=value;
  });
  olderBtn.addEventListener('click',()=>pan(-1));newerBtn.addEventListener('click',()=>pan(1));
- ereignisAuswahl.addEventListener('change',()=>{if(ereignisAuswahl.value!=='')seek(Number(ereignisAuswahl.value));});
+ ereignisAuswahl.addEventListener('change',()=>{if(ereignisAuswahl.value!=='')selectEvent(ereignisAuswahl.value);});
  slider.addEventListener('input',()=>seek((visible.first??0)+Number(slider.value)));
  slider.addEventListener('keydown',e=>{
    const deltas={ArrowLeft:-60000,ArrowDown:-60000,ArrowRight:60000,ArrowUp:60000,PageDown:-900000,PageUp:900000};
@@ -203,7 +207,7 @@ export function createTimeline({host,onChange}){
  });
  liveBtn.addEventListener('click',goLive);
  function setHistory(raw){
-   const next=normalizeHistory(raw??{version:1,source:'history',frames:[]});stop();history=next;live=null;liveSource='live';mode=history.frames.length?'replay':'live';requestedAt=history.frames.at(-1)?.at??null;
+   const next=normalizeHistory(raw??{version:1,source:'history',frames:[]});stop();history=next;ereignisIndex=new Map(history.frames.flatMap(frame=>frame.events??[]).map(event=>[event.id+'@'+event.at,event]));aktivesEreignis=null;live=null;liveSource='live';mode=history.frames.length?'replay':'live';requestedAt=history.frames.at(-1)?.at??null;
    zoomMs=DAY_MS;spanEl.value=String(zoomMs);setWindow({},true);publish();
  }
  function setLive(frame,{source=frame?.source??'history'}={}){
@@ -211,9 +215,9 @@ export function createTimeline({host,onChange}){
    live=frame==null?null:normalizeFrame(frame,Date.now());if(live&&source==='live')liveDiagnosen(frame,live);liveSource=source;
    if(mode==='live')publish();else render();
  }
- function goLive(){if(!live)return;stop();mode='live';requestedAt=null;setWindow();publish();}
+ function goLive(){if(!live)return;stop();aktivesEreignis=null;ereignisAuswahl.value='';mode='live';requestedAt=null;setWindow();publish();}
  function getState(){return {...meta,snapshot,playing:timer!==null,historyCount:history.frames.length,hasLive:!!live,zoomMs,windowStart:visible.first??null,windowEnd:visible.last??null,playbackSpeed};}
  function dispose(){stop();disposed=true;root.remove();}
  mark();publish();
- return {setHistory,setLive,getState,goLive,dispose,seek,pause:()=>{stop();render();}};
+ return {setHistory,setLive,getState,goLive,dispose,seek,selectEvent,hasEvent,pause:()=>{stop();render();}};
 }

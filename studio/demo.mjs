@@ -38,7 +38,7 @@ export function createDemo(core,now=Date.now()){
       devices.push({id:r.id+'-window',room:r.id,kind:'binary_sensor',label:'Fenster '+r.name,state:opened?'on':'off'});
       devices.push({id:r.id+'-cover',room:r.id,kind:'cover',label:'Rollladen '+r.name,state:(dayHour>=7&&dayHour<=20)||r.id==='demo-living'?'open':'closed',position:dayHour>=7&&dayHour<=20?100:r.id==='demo-living'?25:0});
       devices.push({id:r.id+'-heater',room:r.id,kind:'climate',label:'Heizung '+r.name,state:temps[r.id]<targets[r.id]?'heating':'idle'});
-      if(opened&&Math.abs(i-Math.round(i))<.001)events.push({id:r.id+'-window-'+Math.round(i),room:r.id,label:'Beispiel: Fenster offen',severity:'warning',at});
+      if(tick>0&&frames.at(-1)?.live.components[r.id+'-window']?.open!==opened)events.push({id:r.id+'-window-'+tick,room:r.id,label:'Beispiel: Fenster '+(opened?'geöffnet':'geschlossen'),severity:opened?'warning':'info',at,kontakt:{componentId:r.id+'-window',leafId:null,status:'valid',open:opened}});
     }
     components['demo-bath-vent']={status:'valid',running:Math.floor(i)%3===0,direction:'exhaust',temperature:temps['demo-bath'],tempStatus:'valid',reason:'Simuliert'};
     const solarW=Math.round(sunlight*2150),houseW=Math.round(430+380*Math.max(0,Math.sin(i/2))),batteryW=solarW>houseW?-Math.min(800,solarW-houseW):Math.min(180,houseW);
