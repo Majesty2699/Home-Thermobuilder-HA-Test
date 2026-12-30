@@ -76,3 +76,34 @@ console.log('PASS 7 explicit release tests: nominal data, no-heater confirmation
  assert.match(nichtEindeutig.kontaktMarkup,/Mehrdeutige Kontaktfläche: 4,00 m²/);assert.match(nichtEindeutig.kontaktMarkup,/Geometrisch zugeordnet: 0,00 m²/);assert.doesNotMatch(nichtEindeutig.bauteileMarkup,/data-gegenwand-objekt=/);
  console.log('PASS actual gross contact/remainder geometry, explicit ambiguity, opposite opening selection and no model modification.');
 }
+
+// Format 12: staged review keeps old formats intact and never treats unconfirmed heaters as ready.
+{
+ const start=ready(),r=start.rooms[0];start.version=12;r.review={geometry:false,objects:false,thermal:false};start.components[1].confirmed=false;
+ const models=[start],cases=[];
+ function transition(name,prior,next,accepted){let ok=true;try{for(const x of next.rooms)Core.validateRoomReview(x,next.version);Core.assertRoomReviewLocks(next,prior);}catch{ok=false;}assert.equal(ok,accepted,name);cases.push({prior,next,accepted});return next;}
+ const geo=clone(start);geo.rooms[0].review.geometry=true;transition('geometry before heater confirmation',start,geo,true);
+ const early=clone(geo);early.rooms[0].review.thermal=true;transition('thermal before objects',geo,early,false);
+ const unconfirmed=clone(geo);unconfirmed.rooms[0].review.objects=true;transition('unconfirmed heater prevents object lock',geo,unconfirmed,false);
+ const confirmed=clone(geo);confirmed.components[1].confirmed=true;transition('object editable despite geometry locked',geo,confirmed,true);
+ const moving=clone(confirmed);moving.rooms[0].h+=.1;transition('geometry stays protected',confirmed,moving,false);
+ const objects=clone(confirmed);objects.rooms[0].review.objects=true;transition('object stage accepted',confirmed,objects,true);
+ const changed=clone(objects);changed.components[1].offset+=.1;transition('object geometry protected',objects,changed,false);changed.rooms[0].review.objects=false;transition('unlock and change separately',objects,changed,false);
+ const unlock=clone(objects);unlock.rooms[0].review.objects=false;transition('explicit object unlock',objects,unlock,true);transition('change after unlock',unlock,changed,true);
+ const thermal=clone(objects);thermal.rooms[0].review.thermal=true;transition('thermal last',objects,thermal,true);assert(Core.calc(thermal,'design').rooms[0].thermalReview.released);
+ const sensors=clone(thermal);sensors.rooms[0].sensor='sensor.neutral_temperature';transition('sensor assignment remains editable',thermal,sensors,true);
+ const bad=clone(thermal);bad.rooms[0].review.geometry=false;transition('cannot unlock geometry while preserving dependent locks',thermal,bad,false);
+ const cascade=clone(thermal);cascade.rooms[0].review={geometry:false,objects:false,thermal:false};transition('geometry unlock clears all',thermal,cascade,true);
+ const old=clone(geo);old.version=11;delete old.rooms[0].review.objects;old.rooms[0].review.thermal=true;
+ const migrated=clone(old);migrated.version=12;migrated.rooms[0].review.objects=false;migrated.rooms[0].review.thermal=false;transition('explicit migration retains geometry with no implied confirmation',old,migrated,true);
+ const draft=clone(migrated);draft.components[1].confirmed=true;transition('legacy scope protected until migration',old,draft,false);transition('new geometry scope after migration',migrated,draft,true);
+ const reverted=clone(draft);delete reverted.rooms[0].review.objects;transition('cannot silently downgrade a staged review',draft,reverted,false);
+ const py=spawnSync(process.env.PYTHON||'python',['-c',`import importlib.util,json,sys
+spec=importlib.util.spec_from_file_location('neutral_model','custom_components/thermobuilder/model.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);data=json.load(sys.stdin)
+def test(c):
+ try:
+  m.validate(c['next']);m.assert_room_review_locks(c['next'],c['prior']);m.assert_new_room_reviews(c['next'],c['prior']);return True
+ except ValueError:return False
+print(json.dumps([test(c) for c in data]))`],{input:JSON.stringify(cases),encoding:'utf8'});assert.equal(py.status,0,py.stderr);assert.deepEqual(JSON.parse(py.stdout),cases.map(c=>c.accepted));
+ console.log('PASS format 12 geometry -> objects -> thermal, unconfirmed radiator blocked, explicit migration, sensor independence, unlock cascade and JS/Python parity.');
+}

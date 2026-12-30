@@ -161,7 +161,7 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10,11) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10,11,12) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
     if "northAzimuthDegrees" in m and (type(m["northAzimuthDegrees"]) not in (int,float) or not math.isfinite(m["northAzimuthDegrees"]) or not 0 <= m["northAzimuthDegrees"] < 360):
         raise ValueError("Invalid north orientation")
@@ -198,7 +198,7 @@ def validate(m):
         validate_ventilation(r)
         if "review" in r:
             review=r["review"]
-            if m["version"]<10 or not isinstance(review,dict) or not {"geometry","thermal"}<=set(review)<={"geometry","thermal","noRadiator"} or any(type(v) is not bool for v in review.values()) or review["thermal"] and not review["geometry"]:raise ValueError("Invalid room review / project format")
+            if m["version"]<10 or not isinstance(review,dict) or not {"geometry","thermal"}<=set(review)<={"geometry","objects","thermal","noRadiator"} or any(type(v) is not bool for v in review.values()) or review["thermal"] and not review["geometry"] or "objects" in review and (m["version"]<12 or review["objects"] and not review["geometry"] or review["thermal"] and not review["objects"]):raise ValueError("Invalid room review / project format")
         if not isinstance(r["walls"],dict) or len(r["walls"])>200:raise ValueError("Invalid walls")
         for w in r["walls"].values():
             num(w,"u",0,20);num(w,"neighborT",-60,70)
@@ -643,8 +643,8 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
     for w in walls:
         out=[]
         for q in wall_sections(r,w,rooms,geos):
-            c=q.get('contact');op,_=section_openings(m,r,w,q)
-            if scope=='geometry':
+            c=q.get('contact')
+            if scope in ('geometry','geometryOnly','objects'):
                 def physical(rr,ww):
                     result=[]
                     for x in m['components']:
@@ -654,11 +654,21 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
                     return result
                 if c:
                     a=q['wall']['a'];gap=max(0,dot((a[0]-w['a'][0],a[1]-w['a'][1]),w['normal']))
-                out.append([q['lo'],q['hi'],q['z0'],q['z1'],[c['id'],q['wall']['id'],gap,c['walls'].get(q['wall']['id'],{}).get('thickness')] if c else None,ordered(physical(r,w)+(physical(c,q['wall']) if c else []))])
-            else:out.append([q['lo'],q['hi'],q['z0'],q['z1'],q.get('u'),c['walls'].get(q['wall']['id'],{}).get('u') if c else None,c.get('temp') if c else None,ordered([[x['id'],x['area'],uw(x)] for x in op])])
+                base=[q['lo'],q['hi'],q['z0'],q['z1'],[c['id'],q['wall']['id'],gap,c['walls'].get(q['wall']['id'],{}).get('thickness')] if c else None]
+                if scope=='geometryOnly':out.append(base)
+                else:
+                    base.append(ordered(physical(r,w)+(physical(c,q['wall']) if c else [])))
+                    if scope=='objects':
+                        other=[dict(pick(x,'id type wall offset width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'),panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in x['panes']] if 'panes' in x else None) for x in m['components'] if c and x['room']==c['id'] and x['wall']==q['wall']['id'] and heat_opening(x) and any(t[0]==x['id'] for t in physical(c,q['wall']))]
+                        base.append(ordered(other))
+                    out.append(base)
+            else:
+                op,_=section_openings(m,r,w,q)
+                out.append([q['lo'],q['hi'],q['z0'],q['z1'],q.get('u'),c['walls'].get(q['wall']['id'],{}).get('u') if c else None,c.get('temp') if c else None,ordered([[x['id'],x['area'],uw(x)] for x in op])])
         boundaries.append([w['id'],out])
-    if scope=='geometry':
-        return {'room':pick(r,'points rects h kind confirmed'),'walls':keyed(r['walls'],'thickness'),'boundaries':boundaries,'components':[dict(pick(c,'id type wall offset width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'),panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in c['panes']] if 'panes' in c else None) for c in components]}
+    if scope=='geometryOnly':return {'room':pick(r,'points rects h kind confirmed'),'walls':keyed(r['walls'],'thickness'),'boundaries':boundaries}
+    if scope in ('geometry','objects'):
+        return {'room':pick(r,'points rects h kind confirmed'),'walls':keyed(r['walls'],'thickness'),'boundaries':boundaries,'components':[dict(pick(c,'id type wall offset width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'+(' thermostatMount radiatorKind distanceConstraints' if scope=='objects' else '')),panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in c['panes']] if 'panes' in c else None) for c in components]}
     reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
     zones={x['id']:x for x in m.get('thermalZones',[])}
     references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
@@ -667,19 +677,46 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
 
 # Explicit creation of a review lock must satisfy the same deterministic gates
 # as the editor. Existing locks are not silently re-opened on unrelated writes.
+def uses_object_review(r):
+    return 'objects' in r.get('review',{})
+
+def room_geometry_issues(m,r,legacy=False,geos=None,rooms=None):
+    geos=geos or {x['id']:geometry(x) for x in m['rooms']}
+    rooms=rooms or {x['id']:x for x in m['rooms']}
+    codes={'room-geometry-unconfirmed','room-geometry-invalid','shared-wall-symbolic-gap','reference-room'}
+    if legacy:codes.update({'opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict'})
+    issues=[i for i in room_thermal_issues(m,r,geos,rooms) if i['code'] in codes]
+    if not legacy:
+        for w in geos[r['id']][1]:
+            if any(q.get('geometry_conflict') for q in wall_sections(r,w,rooms,geos)):issues.append({'code':'wall-geometry-conflict','id':w['id']})
+    return issues
+
+def room_object_issues(m,r,geos=None,rooms=None,known_issues=None):
+    geos=geos or {x['id']:geometry(x) for x in m['rooms']}
+    rooms=rooms or {x['id']:x for x in m['rooms']}
+    issues=[i for i in (room_thermal_issues(m,r,geos,rooms) if known_issues is None else known_issues) if i['code'] in ('opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict')]
+    walls=geos[r['id']][1]
+    for c in m['components']:
+        if c['room']!=r['id'] or heat_opening(c):continue
+        w=next((w for w in walls if w['id']==c['wall']),None)
+        if c.get('confirmed') is not True:issues.append({'code':'object-geometry-unconfirmed','id':c['id']})
+        if not w or not finite(c.get('offset'),c.get('width'),c.get('height'),c.get('sill')) or c['width']<=0 or c['height']<=0 or c['offset']<-.001 or c['offset']+c['width']>w['length']+.001 or c['sill']<0 or c['sill']+c['height']>r['h']+.001:issues.append({'code':'object-geometry-invalid','id':c['id']})
+    return issues
+
 def assert_new_room_reviews(next_model,prior=None):
     old={r['id']:r.get('review',{}) for r in (prior or {}).get('rooms',[])}
-    geometry_codes={'room-geometry-unconfirmed','room-geometry-invalid','opening-geometry-unconfirmed','opening-geometry-invalid','shared-wall-symbolic-gap','wall-geometry-conflict','reference-room'}
     new_thermal=[]
     for r in next_model['rooms']:
         review=r.get('review',{})
         previous=old.get(r['id'],{})
         geometry_new=review.get('geometry') is True and previous.get('geometry') is not True
         thermal_new=review.get('thermal') is True and previous.get('thermal') is not True
-        if not geometry_new and not thermal_new:continue
-        issues=room_thermal_issues(next_model,r)
-        if geometry_new and any(i['code'] in geometry_codes for i in issues):
-            raise ValueError('Raumgeometrie zuerst vollständig prüfen.')
+        objects_new=review.get('objects') is True and previous.get('objects') is not True
+        if uses_object_review(r):
+            if 'objects' not in previous and 'geometry' in previous and (review['objects'] or review['thermal']):raise ValueError('Alte Raumfreigabe zuerst ausdrücklich auf die neue Objektprüfung umstellen.')
+            if review['objects'] and not review['geometry'] or review['thermal'] and not review['objects']:raise ValueError('Reihenfolge: Geometrie, Objekte, Thermo.')
+        if geometry_new and room_geometry_issues(next_model,r,not uses_object_review(r)):raise ValueError('Raumgeometrie zuerst vollständig prüfen.')
+        if objects_new and room_object_issues(next_model,r):raise ValueError('Objektpositionen und Maße zuerst vollständig prüfen.')
         if thermal_new:
             if room_release_issues(next_model,r):raise ValueError('Raumwärmedaten zuerst vollständig prüfen.')
             new_thermal.append(r['id'])
@@ -690,17 +727,22 @@ def assert_new_room_reviews(next_model,prior=None):
 
 def assert_room_review_locks(next_model,prior):
     old_rooms={r['id']:r for r in prior['rooms']};new_rooms={r['id']:r for r in next_model['rooms']}
-    locked=[r for r in old_rooms.values() if r.get('review',{}).get('geometry') or r.get('review',{}).get('thermal')]
+    if any(uses_object_review(r) and r['id'] in new_rooms and not uses_object_review(new_rooms[r['id']]) for r in old_rooms.values()):raise ValueError('Die dreistufige Raumprüfung kann nicht auf das alte Prüfverfahren zurückgesetzt werden.')
+    locked=[r for r in old_rooms.values() if r.get('review',{}).get('geometry') or r.get('review',{}).get('thermal') or r.get('review',{}).get('objects')]
     if not locked:return
     old_geos={r['id']:geometry(r) for r in old_rooms.values()};new_geos={r['id']:geometry(r) for r in new_rooms.values()}
     for old in locked:
         r=new_rooms.get(old['id']);review=old.get('review',{})
         if r is None or 'review' not in r:raise ValueError('Gesperrter Raum muss zuerst ausdrücklich freigegeben werden.')
-        for scope in ('geometry','thermal'):
-            if review.get(scope) is True and room_review_shape(prior,old,scope,old_rooms,old_geos)!=room_review_shape(next_model,r,scope,new_rooms,new_geos):raise ValueError('Gesperrte Raumplanung zuerst ausdrücklich freigeben.')
+        for stage in ('geometry','objects','thermal'):
+            scope='geometryOnly' if stage=='geometry' and uses_object_review(old) else stage
+            if review.get(stage) is True and room_review_shape(prior,old,scope,old_rooms,old_geos)!=room_review_shape(next_model,r,scope,new_rooms,new_geos):raise ValueError('Gesperrte Raumplanung zuerst ausdrücklich freigeben.')
 
 def room_release_issues(m,r,geos=None,rooms=None):
     issues=room_thermal_issues(m,r,geos,rooms)
+    if uses_object_review(r):
+        for issue in room_object_issues(m,r,geos,rooms,issues):
+            if issue not in issues:issues.append(issue)
     radiators=[c for c in m['components'] if c['room']==r['id'] and c['type']=='radiator']
     no_radiator=r.get('review',{}).get('noRadiator') is True
     if not radiators and not no_radiator:issues.append({'code':'radiator-plan-unconfirmed','id':r['id']})
@@ -896,7 +938,7 @@ def calculate(m,temps,thermostats,outside):
             row["components_w"]={k:None for k in row["components_w"]}
     elif m["version"]>=10:
         for rid,row in result.items():
-            r=rooms[rid];physics_issues=room_thermal_issues(m,r,geos,rooms);issues=room_release_issues(m,r,geos,rooms);review=r.get("review",{});released=m["version"]>=10 and review.get("geometry") is True and review.get("thermal") is True and not issues
+            r=rooms[rid];physics_issues=room_thermal_issues(m,r,geos,rooms);issues=room_release_issues(m,r,geos,rooms);review=r.get("review",{});released=m["version"]>=10 and review.get("geometry") is True and review.get("thermal") is True and (not uses_object_review(r) or review.get("objects") is True) and not issues
             row["thermalReview"]={"released":released,"issues":issues,"preliminaryLoad":row["design_w"] if not physics_issues else None}
             if not released:
                 for k in ("radiator_power_w","load","net_w","design_w","design_net_w"):row[k]=None

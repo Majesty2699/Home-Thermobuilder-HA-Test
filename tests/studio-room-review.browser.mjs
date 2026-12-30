@@ -46,8 +46,20 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  assert.equal(await run('frameDoc().querySelector("#format-migration-dialog").open'),true);assert.equal(await run('fixtureModel.version'),10);
  await hit('#format-migration-accept');assert.equal(await run('fixtureModel.version'),10);await hit('#update');await until('modelRevision===4','outside reference save acknowledged');
  assert.equal(await run('fixtureModel.version'),11);assert.equal(await run('fixtureModel.rooms[0].ceilRef'),'outside');assert.equal(await run('frameDoc().querySelector("#rct").disabled'),true);
- await hit('#studio-open');await until('frameDoc()?.querySelector("#project-meta")?.textContent.includes("Projektformat 11")','Studio accepts format 11');
- assert.equal(await run('fixtureModel.rooms[0].ceilRef'),'outside');assert.equal(await run('modelRevision'),4);assert.deepEqual(errors,[]);
- console.log('PASS explicit format 11 migration, isolated HA save acknowledgement and Studio load without extra writes.');
+ console.log('PASS explicit format 11 migration and isolated HA save acknowledgement.');
+ // Legacy result must remain locked until a separate, acknowledged migration.
+ await hit('[data-layout-workspace=pruefung]');await hit('#review-migrate');assert.equal(await run('frameDoc().querySelector("#format-migration-dialog").open'),true);await hit('#format-migration-cancel');assert.equal(await run('fixtureModel.version'),11);
+ await hit('#review-migrate');await hit('#format-migration-accept');assert.equal(await run('fixtureModel.version'),11);
+ await hit('[data-review-code=object-geometry-unconfirmed]');assert.equal(await run('frameDoc().querySelector("#cconfirmed").disabled'),true);
+ await run('window.resolveModelSave=null;window.delayModelSave=true');await hit('#update');await until('typeof resolveModelSave==="function"','pending migration acknowledgement');
+ assert.equal(await run('frameDoc().querySelector("#cconfirmed").disabled'),true);
+ await run('resolveModelSave()');await until('modelRevision===5&&!frameDoc().querySelector("#cconfirmed").disabled','format 12 migration acknowledged');
+ assert.equal(await run('fixtureModel.version'),12);assert.equal(await run('fixtureModel.rooms[0].review.objects'),false);assert.equal(await run('fixtureModel.rooms[0].review.geometry'),true);
+ await hit('#cconfirmed');await hit('#update');await until('modelRevision===6','object position saved');
+ await hit('[data-layout-workspace=pruefung]');await hit('#review-objects');await hit('#update');await until('modelRevision===7','object review saved');
+ await hit('#review-thermal');await hit('#update');await until('modelRevision===8','thermal review saved');
+ await hit('#studio-open');await until('frameDoc()?.querySelector("#project-meta")?.textContent.includes("Projektformat 12")','Studio accepts format 12');
+ assert.equal(await run('fixtureModel.rooms[0].ceilRef'),'outside');assert.equal(await run('modelRevision'),8);assert.deepEqual(errors,[]);
+ console.log('PASS explicit format 12 conversion, old geometry protection until save ACK, staged object and thermal release, Studio accepts format 12 without extra writes.');
 
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-room-review-ha-'))await fs.rm(real,{recursive:true,force:true});}catch{}}

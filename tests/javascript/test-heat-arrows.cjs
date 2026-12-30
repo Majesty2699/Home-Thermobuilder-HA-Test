@@ -69,3 +69,14 @@ const waermeAus=C.heatFlowArrows(nurInnenwand,innereBilanz,{room:warmraum.id})[0
 close(waermeAus.q,-waermeEin.q);assert.ok(deltas(waermeAus)[0]>0&&deltas(waermeEin)[0]>0);
 assert.equal(C.calc(nurInnenwand,'live',{temps:{warm_balance:24},outside:0}).netTotal,null);
 console.log('PASS signed building net cancels internal gains/losses, distinct nonnegative heating demand, same physical arrow direction.');
+// Summary uses each signed row once, never clips a gain or silently treats missing as zero.
+const balanceRoom=room('signed',0,0,4,3,20);balanceRoom.ceilU=1;balanceRoom.ceilT=10;balanceRoom.floorU=1;balanceRoom.floorT=25;
+for(const w of C.geometry(balanceRoom).walls)balanceRoom.walls[w.id]={u:1,boundary:'adiabatic',neighborT:20};
+balanceRoom.walls.n0={u:1,boundary:'outside',neighborT:20};const signedModel=model([balanceRoom]);signedModel.outside=0;
+const signedRow=C.calc(signedModel).rooms[0],sum=signedRow.heatBalance;
+close(sum.verlust,320);close(sum.gewinn,-60);close(sum.netto,260);close(sum.bedarf,260);
+close(sum.gruppen.reduce((v,g)=>v+g.netto,0),signedRow.total);
+assert.equal(sum.gruppen.find(g=>g.id==='air').netto,0);assert.equal(sum.gruppen.find(g=>g.id==='ceil').netto,120);assert.equal(sum.gruppen.find(g=>g.id==='floor').netto,-60);
+const missing=C.calc(signedModel,'live',{temps:{signed:20},outside:null}).rooms[0].heatBalance;assert.equal(missing.netto,null);assert.equal(missing.verlust,null);assert.equal(missing.gewinn,null);assert(missing.fehlend>0);
+assert.match(C.waermebilanzText(signedRow),/Netto: \+260,0 W/);assert.match(C.waermebilanzText(signedRow),/Boden: -60,0 W/);
+console.log('PASS 200 W wall + 120 W ceiling − 60 W floor = 260 W net, ventilation 0 W, missing reference not treated as zero.');

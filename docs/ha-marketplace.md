@@ -28,3 +28,7 @@ Offizielle Quellen (HA Core 2026.12):
 - [Contributor-Dokumentation – Restarts und Frontend-Code](https://contributors.home-assistant.io/marketplace/guides/integrations/)
 - [Core 2026.12.3 – Frontend-API](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/frontend/__init__.py)
 - [Core 2026.12.3 – Integrationsmetadaten](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/loader.py)
+
+## Aktualisierung von Repository-Informationen
+
+Bei über GitHub-Link hinzugefügten eigenen Repositories prüft Home Assistant die GitHub-API beim Start und in der Regel alle 48 Stunden; der öffentliche Marketplace-Katalog wird alle sechs Stunden aktualisiert. Ist die neue Developer-Vorversion bereits in der manuellen Versionsliste sichtbar, aber noch nicht als Update gemeldet, kann im Repository-Menü **Informationen aktualisieren** gewählt werden. Das aktualisiert die Metadaten, installiert aber keine Integration und startet Home Assistant nicht neu. Vorabversionen müssen für den Developer-Kanal eingeschlossen sein. Siehe [HA Marketplace Releases](https://contributors.home-assistant.io/marketplace/guides/releases/) und [HA Marketplace](https://www.home-assistant.io/integrations/marketplace/).

@@ -56,7 +56,7 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
   pruefung:{titel:'Prüfung & Freigabe',hinweis:'Raumweise Daten prüfen, bestätigen und sperren'}
  });
  let arbeitsansicht='grundriss';
- const layoutThermoFeld=/^(rt|ra|rn|rcu|rct|rfu|rft|ceil-ref|floor-ref|wu|wt|wbound|resetwall|cu|cug|cuf|cpsi|cqn|cn|vent-(?:mode|own-actual|d-|a-).*|shutter-(?:enable|disable|r|rsi|rse)|pane-\d+-(?:ug|psi|up|panelPsi)|tp-.*|wg-.*|mat-.*|wm-.*|rad-(?:catalog|bath-catalog|apply-bath-catalog|kind|apply-catalog|confirm-nominal|nominal|fan|hyd|valve|flow|pressure|dp|kv|curve).*|hyd-.*|fan-.*|handle-.*)$/;
+ const layoutThermoFeld=/^(rt|ra|rn|rcu|rct|rfu|rft|ceil-ref|floor-ref|wu|wt|wbound|resetwall|cu|cug|cuf|cpsi|cqn|cn|vent-(?:mode|own-actual|d-|a-).*|shutter-(?:enable|disable|r|rsi|rse)|pane-\d+-(?:ug|psi|up|panelPsi)|pane-reset-\d+|tp-.*|wg-.*|mat-.*|wm-.*|rad-(?:catalog|bath-catalog|apply-bath-catalog|kind|apply-catalog|confirm-nominal|nominal|fan|hyd|valve|flow|pressure|dp|kv|curve).*|hyd-.*|fan-.*|handle-.*)$/;
  const layoutBestaetigung=/^(rconfirmed|cconfirmed|zoneTemp|confirmThickness|rad-confirm-nominal|review-.*)$/;
  const layoutObjektFeld=/^(cname|cwall|coffset|cend|cwidth|cheight|csill|centercomp|delcomp|lock-c-.*|group-.*|shutter-fit|shutter-variant|shutter-depth|rad-.*|window-.*|pane-.*|cft|cfb|cfl|cfr|cga|cgw|cgh|uniform-frame-area|edit-frame|edit-glass|select-pane|door-mount|mirror-door-.*|contact-.*|vent-status|vent-dir-sensor|vent-direction|vent-temp|rsensor|rtherm|rtarget|rhumidity|quick.*)$/;
  function layoutKategorien(element,basis){
@@ -81,6 +81,11 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
    const startKategorie=bauteilLesen()?'objekte':'grundriss';
    const sicht=(element,sichtbar)=>{element.classList.toggle('layout-ausgeblendet',!sichtbar);return sichtbar;};
    function elementSichtbarkeit(element,basis){
+    // Semantisch markierte Gruppen werden als Einheit angezeigt. Materialeditoren
+    // erzeugen ihre Felder dynamisch und besitzen bewusst nicht überall IDs.
+    const einzig=element.dataset?.layoutOnly;
+    if(einzig){const sichtbar=einzig.split(' ').includes(aktiveAnsicht);if(sichtbar)for(const kind of element.querySelectorAll('.layout-ausgeblendet'))kind.classList.remove('layout-ausgeblendet');return sicht(element,sichtbar);}
+    if(element.matches('p[data-effective-u],p[data-u-source]'))return sicht(element,aktiveAnsicht==='thermo');
     if(element.dataset?.paneConversion!==undefined)return sicht(element,aktiveAnsicht==='objekte');
     if(element.id==='room-review'||element.id==='layout-pruefuebersicht')return sicht(element,aktiveAnsicht==='pruefung');
     if(element.classList.contains('inspector-title')||element.matches('p[data-effective-u]')&&aktiveAnsicht==='thermo')return sicht(element,true);
@@ -117,10 +122,10 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  function pruefUebersichtRendern(){
    const root=$('inspector');if(arbeitsansicht!=='pruefung'||!root?.prepend||typeof document.createElement!=='function')return;
    root.querySelector('#layout-pruefuebersicht')?.remove();
-   const model=modellLesen(),auswahl=auswahlLesen(),rooms=model.rooms.filter(r=>!fachmodell.isSpecial(r)),rows=rooms.map(r=>({r,issues:fachmodell.roomReleaseIssues(model,r),geometry:r.review?.geometry===true,thermal:r.review?.thermal===true,angaben:offenePlanungsangaben(fachmodell,model,r)}));
+   const model=modellLesen(),auswahl=auswahlLesen(),rooms=model.rooms.filter(r=>!fachmodell.isSpecial(r)),rows=rooms.map(r=>({r,issues:fachmodell.roomReleaseIssues(model,r),geometry:r.review?.geometry===true,objects:r.review?.objects,thermal:r.review?.thermal===true,angaben:offenePlanungsangaben(fachmodell,model,r)}));
    const released=rows.filter(q=>q.geometry&&q.thermal&&!q.issues.length).length,section=document.createElement('section');
    section.id='layout-pruefuebersicht';section.className='rect layout-review-overview';
-   section.innerHTML='<b>Prüfstatus Wohnung</b><p class="small">'+released+' / '+rows.length+' beheizte Räume für die Heizlast freigegeben</p>'+(model.northAzimuthDegrees===undefined? '<p class="small">Gebäude: <button type="button" id="layout-pruefung-nord">Nordrichtung nicht festgelegt</button> (Tageslichtansicht).</p>':'')+rows.map(q=>'<button type="button" class="layout-review-room '+(auswahl.room===q.r.id?'active':'')+'" data-layout-review-room="'+htmlMaskieren(q.r.id)+'"><span>'+htmlMaskieren(q.r.name)+'</span><small>'+htmlMaskieren((q.geometry?'Geometrie gesperrt':'Geometrie offen')+' · '+(q.thermal?'Thermo gesperrt':'Thermo offen')+' · '+q.issues.length+' Heizlast-Prüfpunkte · '+q.angaben.length+' offene Planungsangaben')+'</small></button>').join('');
+   section.innerHTML='<b>Prüfstatus Wohnung</b><p class="small">'+released+' / '+rows.length+' beheizte Räume für die Heizlast freigegeben</p>'+(model.northAzimuthDegrees===undefined? '<p class="small">Gebäude: <button type="button" id="layout-pruefung-nord">Nordrichtung nicht festgelegt</button> (Tageslichtansicht).</p>':'')+rows.map(q=>'<button type="button" class="layout-review-room '+(auswahl.room===q.r.id?'active':'')+'" data-layout-review-room="'+htmlMaskieren(q.r.id)+'"><span>'+htmlMaskieren(q.r.name)+'</span><small>'+htmlMaskieren((q.geometry?'Geometrie gesperrt':'Geometrie offen')+' · '+(q.objects===undefined?'Alte Prüfung':q.objects?'Objekte gesperrt':'Objekte offen')+' · '+(q.thermal?'Thermo gesperrt':'Thermo offen')+' · '+q.issues.length+' Heizlast-Prüfpunkte · '+q.angaben.length+' offene Planungsangaben')+'</small></button>').join('');
    const nord=section.querySelector('#layout-pruefung-nord');if(nord)nord.onclick=()=>{arbeitsansichtSetzen('grundriss');$('nord-ausrichtung')?.scrollIntoView?.({block:'center'});};
    for(const b of section.querySelectorAll('[data-layout-review-room]'))b.onclick=()=>raumAuswaehlen(b.dataset.layoutReviewRoom);
    root.prepend(section);

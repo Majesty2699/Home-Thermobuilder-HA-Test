@@ -51,3 +51,11 @@ assert.equal(C.wallContacts(pair,a,side).length,1);M.apply(pTarget,M.fromLayers(
 near(a.walls.e0.u,b.walls.w0.u);assert.deepEqual(clone(a.walls.e0.uConstruction),clone(b.walls.w0.uConstruction));M.manualRecord(pTarget);assert.equal(a.walls.e0.uConstruction,undefined);assert.equal(b.walls.w0.uConstruction,undefined);
 assert.equal(M.safeRecord({method:'layers',kind:'wall',layers:[{name:'X',cm:3,lambda:0}],ri:.13,re:.04}),null);
 console.log('PASS material library: sourced age estimates, custom layers and validation, heat loss, detailed windows without geometry alteration, shared walls, provenance/stale marker, template data, roundtrip.');
+
+// Published high-rise roof variants are separate from generic vintage estimates.
+near(M.fromPreset('ceil','iwu2003-hhf-roof-24-10').u,.35);
+near(M.fromPreset('ceil','iwu2003-hhf-roof-15-6').u,.63);
+assert.throws(()=>M.fromPreset('floor','iwu2003-hhf-roof-15-6'),/Baualtersklasse/);
+assert.equal(M.assemblyTemplates('ceil').length,3);assert.equal(M.assemblyTemplates('floor').length,3);
+for(const kind of ['ceil','floor'])for(const template of M.assemblyTemplates(kind)){const film=M.surfaces[kind];assert(M.fromLayers(kind,template.layers,...film).u>0);}
+console.log('PASS specific IWU 2003 roof assemblies, independent age values and editable floor/ceiling layer templates.');

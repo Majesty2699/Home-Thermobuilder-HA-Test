@@ -1,6 +1,7 @@
 /* U-value reference library and bounded one-dimensional assembly calculator. */
 const MaterialTools=(()=>{
  const IWU='https://www.iwu.de/fileadmin/publikationen/energie/2024_IWU_Diefenbach_Cischinsky_Endbericht_MISIMKO.pdf#page=219';
+ const IWU_HH_F='https://www.iwu.de/fileadmin/publikationen/gebaeudebestand/2003_IWU_BornEtAl_Energieeinsparung-f%C3%BCr-31-Musterh%C3%A4user-der-Geb%C3%A4udetypologie.pdf#page=71';
  const PHI='https://passregsos.passiv.de/images/c/cf/31_pdf_ratgeber-energieeffiz-bauen-sanieren.pdf#page=33';
  const R_SOURCE='https://www.baunetzwissen.de/glossar/w/waermeuebergangswiderstand-1324889';
  const ages=['bis 1978','1979–1994','1995–2008','2009–2018','2018–2023']; // source age classes, retaining overlap in 2018
@@ -48,7 +49,7 @@ const MaterialTools=(()=>{
  function comparisons(kind){return (legalValues[kind]??[]).map(([label,reference,max])=>({label,reference,max}));}
  const labels={wall:'Außenwand',ceil:'Dach / oberste Geschossdecke',floor:'Kellerdecke / Fußboden',window:'Fenster Uw'};
  const materials=[
-  ['Eigener Baustoff',null],['Gips-/Kalkputz (Beispiel)',.7],['Stahlbeton (Beispiel)',2.3],
+  ['Eigener Baustoff',null],['Gips-/Kalkputz (Beispiel)',.7],['Stahlbeton (1 % Stahlanteil, Richtwert)',2.3,'https://publications.rwth-aachen.de/record/465411/files/5323.pdf#page=98'],['Stahlbeton (2 % Stahlanteil, Richtwert)',2.5,'https://publications.rwth-aachen.de/record/465411/files/5323.pdf#page=98'],
   ['Vollziegel (Beispiel)',.81],['Hochlochziegel (Beispiel)',.45],['Porenbeton (Beispiel)',.16],
   ['Holz/OSB (Beispiel)',.13],['EPS/Mineralwolle WLS 035',.035],['XPS WLS 035',.035],
   ['Kalziumsilikat (Beispiel)',.062],['PIR (Beispiel)',.026]
@@ -64,6 +65,26 @@ const MaterialTools=(()=>{
   door:[{name:'Holz (Beispiel)',cm:5,lambda:.13}],
   shutter:[{name:'OSB (Beispiel)',cm:2,lambda:.13}]
  };
+ // The IWU example records the published whole-assembly U values rather than
+ // reverse-engineering unknown layer conductivities. These are not measurements of the user's building.
+ function constructionPresets(kind){return kind==='ceil'?[
+  {id:'iwu2003-hhf-roof-24-10',kind,u:.35,label:'Hochhaus 1969–1978 · Flachdach: 24 cm Stahlbeton + 10 cm Wärmedämmung, Dachhaut/Kies · U 0,35',source:'IWU 2003, HH_F, S. 71'},
+  {id:'iwu2003-hhf-roof-15-6',kind,u:.63,label:'Hochhaus 1969–1978 · Flachdach: 15 cm Stahlbeton + 6 cm Schaumglas, Dachhaut · U 0,63',source:'IWU 2003, HH_F, S. 71'}
+ ]:[];}
+ function assemblyTemplates(kind){
+  const concrete={name:'Stahlbeton (Richtwert)',cm:20,lambda:2.3},plaster={name:'Putz (Beispiel)',cm:1.5,lambda:.7},insulation={name:'Wärmedämmung WLS 035 (Beispiel)',cm:6,lambda:.035};
+  if(kind==='ceil')return [
+   {id:'slab',label:'Massive Geschossdecke · Beton, ungedämmt',layers:[plaster,concrete]},
+   {id:'flat-roof',label:'Massives Flachdach · Beton und Dämmung (Schichtannahmen)',layers:[plaster,concrete,{...insulation,cm:10}]},
+   {id:'top-floor',label:'Oberste Geschossdecke · Beton und Dämmung',layers:[plaster,concrete,insulation]}
+  ];
+  if(kind==='floor')return [
+   {id:'slab',label:'Massiver Boden / Geschossdecke · Beton, ungedämmt',layers:[concrete,plaster]},
+   {id:'cellar',label:'Kellerdecke · Beton mit Dämmung unterseitig',layers:[concrete,insulation]},
+   {id:'floating',label:'Geschossdecke · Estrich und Dämmschicht',layers:[{name:'Zementestrich (Beispiel)',cm:5,lambda:1.4},insulation,concrete]}
+  ];
+  return [];
+ }
  const glassExamples=[
   {id:'double',label:'2-fach Wärmeschutzglas, Alu-Abstandhalter',ug:1.1,uf:1.3,psi:.06},
   {id:'triple',label:'3-fach Wärmeschutzglas, warme Kante',ug:.6,uf:1,psi:.05}
@@ -96,7 +117,7 @@ const MaterialTools=(()=>{
  }
  function detailedWindow(c){return !!c&&(Array.isArray(c.panes)&&c.panes.length>0||[c.glassW,c.glassH].every(v=>ok(v,.000001,100)));}
  function fromPreset(kind,id){
-  const p=[...presets(kind),...officialPresets(kind),...officialPresets(kind,"2027")].find(p=>p.id===id);
+  const p=[...presets(kind),...officialPresets(kind),...officialPresets(kind,"2027"),...constructionPresets(kind)].find(p=>p.id===id);
   if(!p)throw Error('Bitte eine Baualtersklasse wählen.');
   return {method:'age',id:p.id,kind,u:p.u};
  }
@@ -172,10 +193,10 @@ const MaterialTools=(()=>{
   const {core,change,status}=options,kind=target.kind,stored=recordFor(target),inUse=active(stored,target,core);
   const esc=core.esc,fmt=(v,n=3)=>Number.isFinite(v)?core.fmt(v,n):'–';
   const key='material-'+kind,box=root.ownerDocument.createElement('details');
-  box.id=key;box.className='rect';box.open=!!stored;
+  box.id=key;box.className='rect';box.dataset.layoutOnly='thermo';box.open=!!stored;
   const supportsAge=presets(kind).length>0,supportsOfficial=officialPresets(kind).length>0,detail=kind==='window'&&detailedWindow(target.c);
-  const modes=[...(supportsAge?[['age','Baualtersklasse (IWU)']]:[]),...(supportsOfficial?[['official','Amtlicher Bestand (2020)'],['official2027','Amtlicher Bestand (ab 2027)']]:[]),...(kind==='window'?[['glazing','Glas/Rahmen/Randverbund (Beispiel)']]:[['layers','Eigener Schichtaufbau']])];
-  let method=stored?.id?.startsWith('banz2027-')?'official2027':stored?.id?.startsWith('banz2020-')?'official':stored?.method??(detail?'glazing':modes[0][0]);
+  const modes=[...(supportsAge?[['age','Baualtersklasse (IWU)']]:[]),...(supportsOfficial?[['official','Amtlicher Bestand (2020)'],['official2027','Amtlicher Bestand (ab 2027)']]:[]),...(constructionPresets(kind).length?[['construction','Konkrete Bestandsaufbauten (IWU 2003)']]:[]),...(kind==='window'?[['glazing','Glas/Rahmen/Randverbund (Beispiel)']]:[['layers','Eigener Schichtaufbau']])];
+  let method=stored?.id?.startsWith('iwu2003-')?'construction':stored?.id?.startsWith('banz2027-')?'official2027':stored?.id?.startsWith('banz2020-')?'official':stored?.method??(detail?'glazing':modes[0][0]);
   if(!modes.some(m=>m[0]===method))method=modes[0][0];
   const outside=kind==='wall'?core.wallProps(target.model,target.r,target.w).boundary==='outside':kind==='ceil'||kind==='floor'?target.r[kind+'Ref']==='outside':true;
   const surface=surfaces[(kind==='wall'||kind==='ceil'||kind==='floor')?(kind+(outside?'':'Inside')):'wall'];
@@ -196,11 +217,11 @@ const MaterialTools=(()=>{
     ri=parse($('[data-mat="ri"]')?.value);re=parse($('[data-mat="re"]')?.value);
     layers=layers.map((old,i)=>({name:$('[data-mat="name'+i+'"]')?.value??'',cm:parse($('[data-mat="cm'+i+'"]')?.value),lambda:parse($('[data-mat="lambda'+i+'"]')?.value)}));
    }
-   if(method==='age'||method==='official'||method==='official2027')selected=$('[data-mat-age]')?.value??selected;
+   if(method==='age'||method==='official'||method==='official2027'||method==='construction')selected=$('[data-mat-age]')?.value??selected;
    if(method==='glazing')glazing=$('[data-mat-glazing]')?.value??glazing;
   }
   function draft(){
-   if(method==='age'||method==='official'||method==='official2027'){if(detail)throw Error('Detailliertes Fenster: pauschaler Uw nur als Vergleichswert, bitte Glas/Rahmen auswählen.');return fromPreset(kind,selected);}
+   if(method==='age'||method==='official'||method==='official2027'||method==='construction'){if(detail)throw Error('Detailliertes Fenster: pauschaler Uw nur als Vergleichswert, bitte Glas/Rahmen auswählen.');return fromPreset(kind,selected);}
    if(method==='glazing'){if(!detail)throw Error('Zuerst Glas-/Rahmenmaße erfassen, sonst pauschalen Uw wählen.');return fromGlazing(glazing);}
    return fromLayers(kind,layers,ri,re);
   }
@@ -211,23 +232,27 @@ const MaterialTools=(()=>{
     if(rec.method==='layers'){
      const a=calculate(rec.layers,rec.ri,rec.re);
      preview.innerHTML='Rsi + Σ(d/λ) + Rse = '+fmt(a.r)+' m²K/W<br><b>U = '+fmt(a.u,4)+' W/(m²K)</b> · Schichten gesamt '+fmt(a.thickness,2)+' cm.<br>R je Schicht: '+a.parts.map(v=>fmt(v)).join(' + ')+' m²K/W.'+(kind==='wall'?' Wandstärke im Grundriss bleibt unverändert.':'');
-    }else if(rec.method==='age')preview.innerHTML='<b>U = '+fmt(rec.u)+' W/(m²K)</b> ('+(rec.id.startsWith('banz2027-')?'Amtlicher Pauschalwert ab 2027, nicht gemessen':rec.id.startsWith('banz2020-')?'Amtlicher Pauschalwert 2020, nicht gemessen':'IWU-Modellwert, nicht gemessen')+').';
+    }else if(rec.method==='age')preview.innerHTML='<b>U = '+fmt(rec.u)+' W/(m²K)</b> ('+(rec.id.startsWith('iwu2003-')?'IWU Hochhaus-Beispiel, nicht gemessen':rec.id.startsWith('banz2027-')?'Amtlicher Pauschalwert ab 2027, nicht gemessen':rec.id.startsWith('banz2020-')?'Amtlicher Pauschalwert 2020, nicht gemessen':'IWU-Modellwert, nicht gemessen')+').';
     else {
      const next={...target.c,ug:rec.ug,uf:rec.uf,psi:rec.psi};
      preview.innerHTML='Ug '+fmt(rec.ug)+' · Uf '+fmt(rec.uf)+' W/(m²K) · Ψ '+fmt(rec.psi)+' W/(mK).<br><b>Uw ≈ '+fmt(core.uw(next))+' W/(m²K)</b> auf Basis der bestehenden Glas-/Rahmenmaße; individuell gesetzte Glasparameter bleiben erhalten.';
     }
-   }catch(e){button.disabled=true;const p=(method==='age'||method==='official'||method==='official2027')&&detail?[...presets(kind),...officialPresets(kind),...officialPresets(kind,"2027")].find(p=>p.id===selected):null;preview.textContent=(p?'Vergleich Uw '+fmt(p.u)+' W/(m²K) · ':'')+e.message;}
+   }catch(e){button.disabled=true;const p=(method==='age'||method==='official'||method==='official2027'||method==='construction')&&detail?[...presets(kind),...officialPresets(kind),...officialPresets(kind,"2027"),...constructionPresets(kind)].find(p=>p.id===selected):null;preview.textContent=(p?'Vergleich Uw '+fmt(p.u)+' W/(m²K) · ':'')+e.message;}
   }
   function draw(){
-   if(method==='official'||method==='official2027'){
+   if(method==='construction'){
+    fields.innerHTML='<div class="field"><label>Konkreter Bestandsaufbau</label><select data-mat-age aria-label="Bestandsaufbau">'+option('','Bitte wählen …',selected)+constructionPresets(kind).map(p=>option(p.id,p.label,selected)).join('')+'</select></div><p class="small">Quelle: '+source(IWU_HH_F,'IWU 2003, Hochhaus-Typ HH_F, S. 71')+'. Vollständiger veröffentlichter U-Wert; Materialien und Dicken gemäß Beispiel, nicht am eigenen Gebäude bestätigt. Keine Annahme unbekannter Einzel-λ-Werte. Bei bekanntem abweichendem Aufbau eigene Schichten auswählen.</p>';
+   }else if(method==='official'||method==='official2027'){
     const edition=method==='official2027'?'2027':'2020';fields.innerHTML='<div class="field"><label>Konstruktion und Baualtersklasse</label><select data-mat-age aria-label="Amtlicher Bestandswert">'+option('','Bitte wählen …',selected)+officialPresets(kind,edition).map(p=>option(p.id,p.label,selected)).join('')+'</select></div><p class="small">Quelle: '+(edition==='2027'?source(B2026,'BAnz AT 20.11.2026 B1, Tabellen 2/3 · ab 01.01.2027'):source(B2020,'BAnz AT 04.12.2020 B1, Tabellen 2/3 · bis 31.12.2026'))+'. Ausgangszustand ohne nachträgliche Dämmung; keine Bauteilmessung. Regionaltypische Konstruktion und Nachweise haben Vorrang. Fehlende Tabellenwerte bleiben unbekannt. Die Auswahl ist ausdrücklich; bestehende Projekte werden nicht automatisch umgerechnet.</p>';
    }else if(method==='age'){
     fields.innerHTML='<div class="field"><label>Typischer Ursprungszustand</label><select data-mat-age aria-label="Baualtersklasse">'+option('','Bitte wählen …',selected)+presets(kind).map(p=>option(p.id,p.label,selected)).join('')+'</select></div><p class="small">Quelle: '+source(IWU,'IWU 2024, Tabelle 10')+'. Modellannahmen nach Baualter, nicht Normgrenzwerte. Fenster bis 1978: bereits angenommener Ersatz ursprünglicher Einfachverglasung. Nicht für jede einzelne Konstruktion repräsentativ.'+(kind==='wall'?' Wandwerte beziehen sich auf Außenwände; Innenwände besser als Schichtaufbau erfassen.':'')+'</p>';
    }else if(method==='glazing'){
     fields.innerHTML='<div class="field"><label>Glas-/Rahmenbeispiel</label><select data-mat-glazing aria-label="Glas-/Rahmenbeispiel">'+option('','Bitte wählen …',glazing)+glassExamples.map(g=>option(g.id,g.label,glazing)).join('')+'</select></div><p class="small">Quelle: '+source(PHI,'Passivhaus-Institut, Beispielkonstruktionen')+'. Produktspezifische Daten haben Vorrang. Bestehende Öffnungsmaße und individuelle Scheibenwerte werden nicht verändert.</p>';
    }else{
-    fields.innerHTML='<div class="form-grid">'+numeric('ri','Rsi [m²K/W]',ri,.01,0,2)+numeric('re','Rse [m²K/W]',re,.01,0,2)+'</div><div class="inspector-actions"><button data-mat-exterior>Außenluft</button><button data-mat-interior>Innen/Referenzraum</button></div><p class="small">R-Werte nach Wärmestromrichtung (oben .10, seitlich .13, unten .17 innen; außen .04). '+source(R_SOURCE,'Hintergrund Rsi/Rse')+'. Bei Erdreich, Luftspalten oder nicht homogenen Schichten reicht diese vereinfachte Rechnung nicht.</p>'+
+    const templates=assemblyTemplates(kind);
+    fields.innerHTML=(templates.length?'<div class="field"><label>Aufbauvorlage (editierbare Annahmen)</label><select data-mat-template>'+option('','Eigene Schichten / Vorlage wählen','')+templates.map(t=>option(t.id,t.label,'')).join('')+'</select></div><p class="small">Die Vorlage ersetzt nur die Entwurfsschichten. Dicken und λ einzeln prüfen; keine Änderung am Projekt vor Übernahme. Für Erdreich bitte amtlichen Bestandswert oder gesonderten Nachweis verwenden.</p>':'')+'<div class="form-grid">'+numeric('ri','Rsi [m²K/W]',ri,.01,0,2)+numeric('re','Rse [m²K/W]',re,.01,0,2)+'</div><div class="inspector-actions"><button data-mat-exterior>Außenluft</button><button data-mat-interior>Innen/Referenzraum</button></div><p class="small">R-Werte nach Wärmestromrichtung (oben .10, seitlich .13, unten .17 innen; außen .04). '+source(R_SOURCE,'Hintergrund Rsi/Rse')+'. Bei Erdreich, Luftspalten oder nicht homogenen Schichten reicht diese vereinfachte Rechnung nicht.</p>'+
       layers.map((l,i)=>'<div class="rect"><b>Schicht '+(i+1)+'</b><div class="field"><label>Materialname</label><input data-mat="name'+i+'" type="text" maxlength="80" value="'+esc(l.name)+'"></div><div class="field"><label>Materialvorschlag (λ geschätzt)</label><select data-mat-pick="'+i+'">'+materials.map(([n,v],j)=>option(String(j),n+(v?' · '+v:''),'0')).join('')+'</select></div><div class="form-grid">'+numeric('cm'+i,'Dicke [cm]',l.cm,.01,.001,300)+numeric('lambda'+i,'λ [W/mK]',l.lambda,.001,.001,500)+'</div><button data-mat-delete="'+i+'">Schicht entfernen</button></div>').join('')+'<button data-mat-add '+(layers.length>=20?'disabled':'')+'>+ Materialschicht</button><p class="small">Materialvorschläge sind illustrative Ingenieurannahmen; bei bekanntem Baustoff λ laut Datenblatt verwenden. Keine Feuchte- oder Wärmebrückenprüfung.</p>';
+    if(templates.length)$('[data-mat-template]').onchange=e=>{const template=templates.find(t=>t.id===e.target.value);if(!template)return;collect();layers=clone(template.layers);draw();};
     fields.querySelectorAll('[data-mat-delete]').forEach(b=>b.onclick=()=>{collect();layers.splice(Number(b.dataset.matDelete),1);draw();});
     fields.querySelectorAll('[data-mat-pick]').forEach(s=>s.onchange=()=>{collect();const l=materials[Number(s.value)],i=Number(s.dataset.matPick);if(l&&l[1]){layers[i].name=l[0];layers[i].lambda=l[1];draw();}});
     $('[data-mat-add]').onclick=()=>{collect();if(layers.length<20)layers.push({name:'Eigener Baustoff',cm:1,lambda:.035});draw();};
@@ -241,5 +266,5 @@ const MaterialTools=(()=>{
   if(stored)$('[data-mat-clear]').onclick=()=>change(()=>manualRecord(target),'Annahmen entfernt; bisherige Zahlenwerte bleiben erhalten.');
   draw();
  }
- return {presets,officialPresets,comparisons,calculate,fromPreset,fromLayers,fromGlazing,safeRecord,recordFor,active,apply,manualRecord,detailedWindow,mount,materials,surfaces};
+ return {presets,officialPresets,constructionPresets,assemblyTemplates,comparisons,calculate,fromPreset,fromLayers,fromGlazing,safeRecord,recordFor,active,apply,manualRecord,detailedWindow,mount,materials,surfaces};
 })();
