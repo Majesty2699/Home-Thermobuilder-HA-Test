@@ -1617,7 +1617,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(modell.geometryLocked||!modell.rooms.some(r=>{const alt=vorher.rooms.find(a=>a.id===r.id);return !alt||JSON.stringify([r.points,r.rects])!==JSON.stringify([alt.points,alt.rects]);}))return;
   const muster=(m,r,w)=>JSON.stringify([w.a,w.b,wallContacts(m,r,w).map(c=>[c.r.id,round(c.lo,8),round(c.hi,8)])]);
   for(const id of modell.rooms.map(r=>r.id)){
-   let r=modell.rooms.find(r=>r.id===id);if(r.review?.geometry)continue;
+   let r=modell.rooms.find(r=>r.id===id);if(r.review?.geometry||!r.points||isSpecial(r))continue; // keep rectangle-part and special-zone editors intact; explicit split may convert ordinary rectangles.
    const alt=vorher.rooms.find(a=>a.id===id),alteMuster=new Set(alt?geometry(alt).walls.map(w=>muster(vorher,alt,w)):[]);
    if(r.points&&geometry(r).walls.some(w=>!alteMuster.has(muster(modell,r,w))))for(let ecke=0;ecke<r.points.length;ecke++){const schnapp=rastenderWandTrennpunkt(modell,id,ecke);if(schnapp.ok){Object.assign(modell,schnapp.kandidat);r=modell.rooms.find(r=>r.id===id);}}
    for(let versuche=0;versuche<60;versuche++){
