@@ -40,20 +40,20 @@ const run=(exe,a,cwd,extra={},group='setup',name=a.at(-1))=>{
  console.log('[DURATION] '+group+' '+name+': '+(durationMs/1000).toFixed(3)+'s ('+(ok?'PASS':'FAIL')+')');
  if(!ok)throw Error('Prüfung fehlgeschlagen: '+exe+' '+a.join(' ')+' ('+(r.error?.message??r.status)+')');
 };
-// Only process-isolated JS/Python tests run concurrently. Real Chromium and
-// update/restart scenarios remain sequential, avoiding GPU and port contention.
+// Process-isolated JS/Python and a narrowly audited set of non-WebGL Chromium tests may overlap.
+// WebGL/performance and server update/restart tests remain sequential, avoiding GPU contention.
 // A nested gate invoked by a gate regression receives one worker.
 const workerCount=Math.max(1,Math.min(4,Math.floor(Number(process.env.THERMOBUILDER_GATE_WORKERS)||os.availableParallelism())));
 const wallTimes={};
-async function isolatedTests(files,exe,prefix,cwd,group){
+async function isolatedTests(files,exe,prefix,cwd,group,{workers=workerCount,extra={}}={}){
  const started=performance.now(),results=new Array(files.length);let next=0;
  async function worker(){for(;;){const index=next++;if(index>=files.length)return;const file=files[index],begin=performance.now();
-  results[index]=await new Promise(resolve=>execFile(exe,[...prefix,file],{cwd,encoding:'utf8',windowsHide:true,env:{...process.env,THERMOPLAN_NO_OPEN:'1',PYTHONDONTWRITEBYTECODE:'1',GITHUB_STEP_SUMMARY:'',THERMOBUILDER_GATE_WORKERS:'1'},timeout:180000,maxBuffer:16*1024*1024},(error,stdout,stderr)=>resolve({file,error,stdout,stderr,durationMs:Math.round(performance.now()-begin)})));
+  results[index]=await new Promise(resolve=>execFile(exe,[...prefix,file],{cwd,encoding:'utf8',windowsHide:true,env:{...process.env,THERMOPLAN_NO_OPEN:'1',PYTHONDONTWRITEBYTECODE:'1',GITHUB_STEP_SUMMARY:'',THERMOBUILDER_GATE_WORKERS:'1',...extra},timeout:180000,maxBuffer:16*1024*1024},(error,stdout,stderr)=>resolve({file,error,stdout,stderr,durationMs:Math.round(performance.now()-begin)})));
  }}
- await Promise.all(Array.from({length:Math.min(workerCount,files.length)},worker));
+ await Promise.all(Array.from({length:Math.min(workers,files.length)},worker));
  wallTimes[group]=Math.round(performance.now()-started);let fehlgeschlagen=[];
  for(const row of results){const {file,error,stdout,stderr,durationMs}=row;console.log('\n['+group+'] '+file);if(stdout)process.stdout.write(stdout);if(stderr)process.stderr.write(stderr);timings.push({group,name:file,durationMs,status:error?'FAIL':'PASS'});console.log('[DURATION] '+group+' '+file+': '+(durationMs/1000).toFixed(3)+'s ('+(error?'FAIL':'PASS')+')');if(error)fehlgeschlagen.push(file+' ('+(error.code??error.message)+')');}
- console.log('['+group+'] '+files.length+' Tests; '+workerCount+' Worker; '+(wallTimes[group]/1000).toFixed(3)+' s reale Gruppenlaufzeit.');if(fehlgeschlagen.length)throw Error('Prüfung fehlgeschlagen: '+fehlgeschlagen.join(', '));
+ console.log('['+group+'] '+files.length+' Tests; '+workers+' Worker; '+(wallTimes[group]/1000).toFixed(3)+' s reale Gruppenlaufzeit.');if(fehlgeschlagen.length)throw Error('Prüfung fehlgeschlagen: '+fehlgeschlagen.join(', '));
 }
 function timingSummary(status){
  const elapsedMs=Math.round(performance.now()-qstart),testTimings=timings.filter(t=>['JS','BROWSER','UPDATE','PY'].includes(t.group)),totals=Object.fromEntries(['JS','BROWSER','UPDATE','PY','setup'].map(group=>[group,timings.filter(t=>t.group===group).reduce((s,t)=>s+t.durationMs,0)])),slowest=[...testTimings].sort((a,b)=>b.durationMs-a.durationMs).slice(0,5),seconds=ms=>(ms/1000).toFixed(3)+' s';
@@ -138,8 +138,15 @@ try{
    const tests=files.filter(f=>/^(?:tests\/(?:javascript|integration)\/)?test-.*(?:\.cjs|-bridge\.mjs)$/.test(f)).sort().concat('tools/test-repo-analytics.mjs');
    if(tests.length<20)throw Error('Erwartete JS-Regressionen fehlen.');
    const studioUnits=files.filter(f=>/^tests\/studio-.*\.test\.mjs$/.test(f)).sort();const jsTests=[...tests,...studioUnits];await isolatedTests(jsTests,process.execPath,[],tmp,'JS');js=jsTests.length;
-   for(const f of files.filter(f=>/^(?:tests\/browser\/)?test-.*-browser\.mjs$/.test(f)).sort()){console.log('\n[BROWSER] '+f);run(process.execPath,[f],tmp,process.env.CHROME_BIN?{}:process.platform==='win32'?{}:{CHROME_BIN:'google-chrome'},'BROWSER',f);browserFiles++;}
-   for(const f of files.filter(f=>/^tests\/studio-.*\.mjs$/.test(f)&&!f.endsWith('.test.mjs')).sort()){run(process.execPath,[f],tmp,process.env.CHROME_BIN?{}:process.platform==='win32'?{}:{CHROME_BIN:'google-chrome'},'BROWSER',f);browserFiles++;}
+   const browserTests=[...files.filter(f=>/^(?:tests\/browser\/)?test-.*-browser\.mjs$/.test(f)).sort(),...files.filter(f=>/^tests\/studio-.*\.mjs$/.test(f)&&!f.endsWith('.test.mjs')).sort()];
+   // Only audited independent browser fixtures with a fresh process/profile, ephemeral server
+   // and explicit disabled WebGL run together. All other tests, especially performance, are exclusive.
+   const domOnly=['tests/studio-view-persistence.browser.mjs','tests/studio-measurement-source.browser.mjs','tests/studio-load-order.browser.mjs','tests/studio-timeline.browser.mjs'];
+   const parallel=domOnly.filter(f=>browserTests.includes(f)&&(()=>{const text=fs.readFileSync(path.join(tmp,f),'utf8');return text.includes('--disable-webgl')&&text.includes('fs.mkdtemp(')&&text.includes('listen(0,')&&text.includes('--remote-debugging-port=0');})());
+   const browserEnv=process.env.CHROME_BIN?{}:process.platform==='win32'?{}:{CHROME_BIN:'google-chrome'},browserStarted=performance.now();
+   for(const f of browserTests.filter(f=>!parallel.includes(f))){console.log('\n[BROWSER] '+f);run(process.execPath,[f],tmp,browserEnv,'BROWSER',f);browserFiles++;}
+   if(parallel.length){console.log('\n[BROWSER] Isolierte Browser ohne WebGL: '+parallel.length+' Tests, realer 10-Sekunden-Timer unverändert.');await isolatedTests(parallel,process.execPath,[],tmp,'BROWSER',{workers:Math.min(2,workerCount),extra:browserEnv});browserFiles+=parallel.length;}
+   wallTimes.BROWSER=Math.round(performance.now()-browserStarted);if(browserFiles!==browserTests.length)throw Error('Browser-Testplanung unvollständig');
    for(const name of ['test-startup-update.mjs','test-server-update.mjs','test-server-restart.mjs','test-server-channels.mjs']){const candidates=files.filter(f=>f===name||f==='tests/update/'+name);if(candidates.length!==1)throw Error('Update-Test fehlt oder doppelt: '+name);const f=candidates[0];console.log('\n[UPDATE] '+f);run(process.execPath,[f],tmp,{},'UPDATE',f);servers++;}
  }
  if(!jsOnly){

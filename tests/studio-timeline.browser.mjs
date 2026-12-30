@@ -5,7 +5,7 @@ const page='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/t
 const server=http.createServer(async(req,res)=>{if(req.url==='/'){res.setHeader('content-type','text/html');return res.end(page);}if(['/timeline.mjs','/insights.mjs','/messwerte.mjs','/timeline.css'].includes(req.url)){res.setHeader('content-type',req.url.endsWith('.mjs')?'application/javascript':'text/css');return res.end(await fs.readFile(path.join('studio',req.url.slice(1))));}res.writeHead(404);res.end();});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const profile=await fs.mkdtemp(path.join(os.tmpdir(),'thermobuilder-timeline-')),chrome=process.env.CHROME_BIN||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const child=spawn(chrome,['--headless=new','--no-first-run','--disable-background-networking','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
+const child=spawn(chrome,['--headless=new','--disable-webgl','--no-first-run','--disable-background-networking','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
 let ws;
 try{
  const pause=ms=>new Promise(r=>setTimeout(r,ms));let file='';for(let i=0;i<100;i++){try{file=await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8');break;}catch{await pause(100);}}assert.ok(file,'Browser ready');
