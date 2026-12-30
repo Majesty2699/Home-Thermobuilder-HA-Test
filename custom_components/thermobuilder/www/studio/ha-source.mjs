@@ -62,6 +62,7 @@ function kontaktOffen(record,invertiert=false){return available(record)&&['on','
 function described(record,kind,invertiert=false){
  if(!available(record))return 'Nicht verfügbar';
  if(kind==='sensor')return 'Verfügbar';
+ if(kind==='ventDirection')return record.state==='supply'?'Zuluft':record.state==='exhaust'?'Abluft':'Nicht verfügbar';
  if(kind==='weather')return /^[a-z_ -]{1,40}$/.test(record.state)?record.state:'Nicht verfügbar';
  if(kind==='sun')return record.state==='above_horizon'?'Über dem Horizont':record.state==='below_horizon'?'Unter dem Horizont':'Nicht verfügbar';
  const a=record.attributes,act=kind==='climate'&&climateActivity.has(a.hvac_action)?a.hvac_action:null;
@@ -76,11 +77,12 @@ function recordedEvents(lists,map,start,end){
    const descriptor={kind,label:String(namensPrefix?namensPrefix+' · '+label:label).slice(0,115),room,kontakt,invertiert,ziel};
    const existing=watch.get(entity)??[];
    // Keep distinct model contact targets. Other roles preserve the previous single event per entity.
-   if(kontakt||!existing.length||ziel&&!existing.some(alt=>alt.kontakt||alt.ziel?.kind===ziel.kind&&alt.ziel?.id===ziel.id)){existing.push(descriptor);watch.set(entity,existing);}
+   if(kontakt||!existing.length||ziel&&!existing.some(alt=>alt.kontakt||alt.ziel?.kind===ziel.kind&&alt.ziel?.id===ziel.id&&alt.kind===kind)||!ziel&&diskreteGeraete.has(kind)&&!existing.some(alt=>alt.room===room&&alt.kind===kind)){existing.push(descriptor);watch.set(entity,existing);}
  };
  for(const c of map.components){
    const name={window:'Fenster',door:'Tür',balcony:'Balkontür',ventilation:'Lüftung'}[c.type];
    add(c.contact??c.run,c.type==='ventilation'?'fan':c.type,c.label??name,c.room,c.contact?{componentId:c.id,leafId:null}:null,c.invertiert,c.run?{kind:'component',id:c.id}:null);
+   if(c.type==='ventilation'&&c.dir)add(c.dir,'ventDirection',(c.label??name)+' Richtung',c.room,null,false,{kind:'component',id:c.id});
    for(const [index,leaf] of (c.leaves??[]).entries())add(leaf.entity,c.type,(c.label??name)+' · Flügel '+(index+1),c.room,{componentId:c.id,leafId:leaf.id},leaf.invertiert);
  }
  for(const marker of map.markers)if(marker.device)add(marker.device,marker.kind,marker.label,marker.room,null,marker.invertiert,{kind:'marker',id:marker.id});
@@ -90,15 +92,17 @@ function recordedEvents(lists,map,start,end){
  const out=[];let serial=0,omittedThrough=null;
  const cap=()=>{out.sort((a,b)=>a.at-b.at);const discarded=out.splice(0,Math.max(0,out.length-3000));if(discarded.length)omittedThrough=Math.max(omittedThrough??0,discarded.at(-1).at);};
  for(const [entity,descriptors] of watch)for(const d of descriptors){
-   const list=lists.get(entity)?.list??[];let prev=d.kontakt?'Nicht verfügbar':null;
+   const list=lists.get(entity)?.list??[],leseWechsel=d.kontakt?null:diskreterWechselLeser(map,d,entity);let prev=d.kontakt?'Nicht verfügbar':null,vorherigerWechsel=null;
    for(const record of list){
-     const zustand=described(record,d.kind,d.invertiert);
-     if(prev!==null&&zustand!==prev&&record.at>start&&record.at<=end){
+     const zustand=described(record,d.kind,d.invertiert),wechsel=leseWechsel?leseWechsel(record):null,signatur=wechsel?JSON.stringify(wechsel):null;
+     if(prev===null&&wechsel)prev='Nicht verfügbar';
+     const attributWechsel=vorherigerWechsel!==null&&signatur!==vorherigerWechsel;
+     if(prev!==null&&(zustand!==prev||attributWechsel)&&record.at>start&&record.at<=end){
        const at=Math.round(record.at),open=d.kontakt?kontaktOffen(record,d.invertiert):null;
-       out.push({id:'rec-'+at+'-'+serial++,room:d.room,label:(d.label+': '+prev+' → '+zustand).slice(0,240),severity:zustand==='Nicht verfügbar'?'error':prev==='Nicht verfügbar'?'success':zustand==='Offen'?'warning':'info',at,...(d.kontakt?{kontakt:{...d.kontakt,status:open===null?'invalid':'valid',open}}:{}),...(d.ziel?{ziel:d.ziel}:{})});
+       out.push({id:'rec-'+at+'-'+serial++,room:d.room,label:(d.label+': '+(zustand===prev?'Gemeldeter Gerätezustand aktualisiert':prev+' → '+zustand)).slice(0,240),severity:zustand==='Nicht verfügbar'?'error':prev==='Nicht verfügbar'?'success':zustand==='Offen'?'warning':'info',at,...(d.kontakt?{kontakt:{...d.kontakt,status:open===null?'invalid':'valid',open}}:{}),...(d.ziel?{ziel:d.ziel}:{}),...(wechsel?{wechsel}:{})});
        if(out.length>6000)cap();
      }
-     prev=zustand;
+     prev=zustand;vorherigerWechsel=signatur;
    }
  }
  cap();return {events:out,omittedThrough};
@@ -119,6 +123,38 @@ function zeitplanInfo(kind,record,state,at){
  }
  const ausloesung=state===null?NaN:zeitpunkt(own(attribute,'last_triggered')),laeufe=state===null?null:own(attribute,'current');
  return {lastTriggeredAt:Number.isSafeInteger(ausloesung)&&ausloesung>=0&&ausloesung<=at?ausloesung:null,runningCount:Number.isSafeInteger(laeufe)&&laeufe>=0&&laeufe<=10000?laeufe:null};
+}
+ const stateAllowed={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],schedule:['on','off'],automation:['on','off'],window:['on','off'],door:['on','off'],contact:['on','off'],binary_sensor:['on','off']};
+function geraeteMessung(d,s,at){let state=null;if(available(s)){if(d.kind==='sensor'){state=Number.isFinite(num(s.state))?s.state:null;}else if(stateAllowed[d.kind]?.includes(s.state))state=d.invertiert&&['window','door','contact'].includes(d.kind)?(s.state==='on'?'off':'on'):s.state;}const activity=d.kind==='climate'&&state!==null&&climateActivity.has(s.attributes.hvac_action)?s.attributes.hvac_action:null,position=d.kind==='cover'&&state!==null?valid(num(s.attributes.current_position),0,100):null,brightness=d.kind==='light'&&available(s)&&s.state==='on'?valid(num(s.attributes.brightness)*100/255,0,100):null;const lightColor=d.kind==='light'&&state==='on'?lichtfarbeAusRgb(own(s.attributes,'rgb_color')):null,lightKelvin=d.kind==='light'&&state==='on'?valid(num(own(s.attributes,'color_temp_kelvin')),1000,40000):null;const unit=d.kind==='sensor'&&typeof s?.attributes?.unit_of_measurement==='string'?s.attributes.unit_of_measurement.slice(0,24):null;const {invertiert:_,...sichtbar}=d;return {...sichtbar,state,...zeitplanInfo(d.kind,s,state,at),...(unit?{unit}:{}),...(activity!==null?{activity}:{}),...(position!==null?{position}:{}),...(brightness!==null?{brightness}: {}),...(lightColor?{lightColor}:{}),...(lightKelvin!==null?{lightKelvin}:{})};}
+function markerMessung(m,raw,d,verbraucher){
+   let status='unbound',reading=null,coverPosition=null,lichtdetails={};
+   if(m.device){status='invalid';
+     if(available(raw)&&d&&d.state!==null){status='valid';if(m.kind==='sensor'){const unit=raw.attributes?.unit_of_measurement;reading=String(d.state)+(typeof unit==='string'&&unit.length<=24?' '+unit:'');}
+       else if(m.kind==='cover'&&Number.isFinite(d.position))reading=fmtMarker(d.position)+' % offen';
+       else if(m.kind==='light'){lichtdetails={lightOn:d.state==='on',...(d.lightColor?{lightColor:d.lightColor}:{}),...(d.lightKelvin!==undefined?{lightKelvin:d.lightKelvin}:{})};reading=d.state==='off'?'Aus':['An',Number.isFinite(d.brightness)?fmtMarker(d.brightness)+' %':null,d.lightKelvin!==undefined?fmtMarker(d.lightKelvin)+' K':null].filter(Boolean).join(' · ');}
+       else if(['window','door'].includes(m.kind)){const offen=kontaktOffen(raw,m.invertiert);if(offen===null)status='invalid';else reading=stateLabel(m.kind,offen?'on':'off');}else reading=stateLabel(m.kind,d.state,d.activity);}
+   }else if(m.consumer){status='invalid';const d=verbraucher;if(Number.isFinite(d?.powerW)){status='valid';reading=fmtMarker(d.powerW)+' W';}else if(Number.isFinite(d?.counter?.value)){status='valid';reading=fmtMarker(d.counter.value,2)+' kWh Zähler';}}
+   if(m.coverRequested){if(!m.coverOpenings){status='invalid';reading='Öffnungszuordnung ungültig';}else if(status==='valid'){const p=d?.position;if(Number.isFinite(p)&&!(d.state==='closed'&&p!==0)&&!(d.state==='open'&&p===0)){coverPosition=p;reading=fmtMarker(p)+' % offen';}else{status='invalid';reading='Position fehlt / widersprüchlich';}}}
+   return {id:m.id,room:m.room,kind:m.kind,label:m.label,positionCm:m.positionCm,status,reading:reading==null?null:String(reading).slice(0,120),placementValid:m.placementValid,...lichtdetails,...(m.coverOpenings?{coverOpenings:m.coverOpenings,coverPosition}:{})};
+ }
+const diskreteGeraete=new Set(['light','cover','fan','switch','climate']);
+function diskreterWechselLeser(map,descriptor,entitaet){
+ if(!diskreteGeraete.has(descriptor.kind)&&descriptor.kind!=='ventDirection')return null;
+ const ziel=descriptor.ziel,geraet=map.devices.find(eintrag=>eintrag.id===entitaet&&eintrag.room===descriptor.room&&diskreteGeraete.has(eintrag.kind));
+ const marker=ziel?.kind==='marker'&&geraet?map.markers.find(eintrag=>eintrag.id===ziel.id&&eintrag.kind===geraet.kind):null;
+ const lueftung=ziel?.kind==='component'?map.components.find(eintrag=>eintrag.id===ziel.id&&eintrag.type==='ventilation'):null;
+ if(!geraet&&!marker&&!lueftung)return null;
+ return record=>{
+   const wechsel={},lesung=geraet?geraeteMessung(geraet,record,record.at):null;
+   if(lesung){const {id,kind,state,activity,position,brightness,lightColor,lightKelvin}=lesung;wechsel.geraet={id,kind,state,activity:activity??null,position:position??null,brightness:brightness??null,...(lightColor?{lightColor}:{}),...(lightKelvin!=null?{lightKelvin}:{})};}
+   if(marker&&lesung){
+     const {id,kind,status,reading,lightOn,lightColor,lightKelvin,coverPosition}=markerMessung(marker,record,lesung,null);
+     wechsel.marker={id,kind,status,reading,...(lightOn!=null?{lightOn}:{}),...(lightColor?{lightColor}:{}),...(lightKelvin!=null?{lightKelvin}:{}),...(kind==='cover'?{coverPosition:coverPosition??null}:{})};
+   }
+   if(lueftung&&descriptor.kind==='fan'){const running=kontaktOffen(record);wechsel.lueftung={id:lueftung.id,art:'betrieb',status:running===null?'invalid':'valid',running};}
+   if(lueftung&&descriptor.kind==='ventDirection'){const direction=available(record)&&['supply','exhaust'].includes(record.state)?record.state:null;wechsel.lueftung={id:lueftung.id,art:'richtung',directionStatus:direction===null?'invalid':'valid',direction};}
+   return Object.keys(wechsel).length?wechsel:null;
+ };
 }
 function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  const r=(id)=>id?get(id):null;
@@ -147,19 +183,8 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true) {
  const condition=available(w)&&/^[a-z_ -]{1,40}$/.test(w.state)?w.state:null;
  const weather={condition,temperature:available(w)?tempC(own(w.attributes,'temperature'),own(w.attributes,'temperature_unit')||(allowWeatherConfig?defaultTemperatureUnit:undefined)):null,sunElevation:available(sun)?valid(num(own(sun.attributes,'elevation')),-90,90):null};
  const sonnenAzimut=available(sun)?valid(num(own(sun.attributes,'azimuth')),0,360):null,cloudCoverage=available(w)?valid(num(own(w.attributes,'cloud_coverage')),0,100):null;if(sonnenAzimut!==null)weather.sunAzimuth=sonnenAzimut;if(cloudCoverage!==null)weather.cloudCoverage=cloudCoverage;
- const stateAllowed={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],schedule:['on','off'],automation:['on','off'],window:['on','off'],door:['on','off'],contact:['on','off'],binary_sensor:['on','off']};
- const devices=map.devices.map(d=>{const s=r(d.id);let state=null;if(available(s)){if(d.kind==='sensor'){state=Number.isFinite(num(s.state))?s.state:null;}else if(stateAllowed[d.kind]?.includes(s.state))state=d.invertiert&&['window','door','contact'].includes(d.kind)?(s.state==='on'?'off':'on'):s.state;}const activity=d.kind==='climate'&&available(s)&&climateActivity.has(s.attributes.hvac_action)?s.attributes.hvac_action:null,position=d.kind==='cover'&&available(s)?valid(num(s.attributes.current_position),0,100):null,brightness=d.kind==='light'&&available(s)&&s.state==='on'?valid(num(s.attributes.brightness)*100/255,0,100):null;const lightColor=d.kind==='light'&&state==='on'?lichtfarbeAusRgb(own(s.attributes,'rgb_color')):null,lightKelvin=d.kind==='light'&&state==='on'?valid(num(own(s.attributes,'color_temp_kelvin')),1000,40000):null;const unit=d.kind==='sensor'&&typeof s?.attributes?.unit_of_measurement==='string'?s.attributes.unit_of_measurement.slice(0,24):null;const {invertiert:_,...sichtbar}=d;return {...sichtbar,state,...zeitplanInfo(d.kind,s,state,at),...(unit?{unit}:{}),...(activity!==null?{activity}:{}),...(position!==null?{position}:{}),...(brightness!==null?{brightness}: {}),...(lightColor?{lightColor}:{}),...(lightKelvin!==null?{lightKelvin}:{})};});
- const markers=map.markers.map(m=>{
-   let status='unbound',reading=null,coverPosition=null,lichtdetails={};
-   if(m.device){const raw=r(m.device),d=devices.find(d=>d.id===m.device);status='invalid';
-     if(available(raw)&&d&&d.state!==null){status='valid';if(m.kind==='sensor'){const unit=raw.attributes?.unit_of_measurement;reading=String(d.state)+(typeof unit==='string'&&unit.length<=24?' '+unit:'');}
-       else if(m.kind==='cover'&&Number.isFinite(d.position))reading=fmtMarker(d.position)+' % offen';
-       else if(m.kind==='light'){lichtdetails={lightOn:d.state==='on',...(d.lightColor?{lightColor:d.lightColor}:{}),...(d.lightKelvin!==undefined?{lightKelvin:d.lightKelvin}:{})};reading=d.state==='off'?'Aus':['An',Number.isFinite(d.brightness)?fmtMarker(d.brightness)+' %':null,d.lightKelvin!==undefined?fmtMarker(d.lightKelvin)+' K':null].filter(Boolean).join(' · ');}
-       else if(['window','door'].includes(m.kind)){const offen=kontaktOffen(raw,m.invertiert);if(offen===null)status='invalid';else reading=stateLabel(m.kind,offen?'on':'off');}else reading=stateLabel(m.kind,d.state,d.activity);}
-   }else if(m.consumer){const d=energyConsumers.find(d=>d.id===m.consumer);status='invalid';if(Number.isFinite(d?.powerW)){status='valid';reading=fmtMarker(d.powerW)+' W';}else if(Number.isFinite(d?.counter?.value)){status='valid';reading=fmtMarker(d.counter.value,2)+' kWh Zähler';}}
-   if(m.coverRequested){if(!m.coverOpenings){status='invalid';reading='Öffnungszuordnung ungültig';}else if(status==='valid'){const d=devices.find(d=>d.id===m.device),p=d?.position;if(Number.isFinite(p)&&!(d.state==='closed'&&p!==0)&&!(d.state==='open'&&p===0)){coverPosition=p;reading=fmtMarker(p)+' % offen';}else{status='invalid';reading='Position fehlt / widersprüchlich';}}}
-   return {id:m.id,room:m.room,kind:m.kind,label:m.label,positionCm:m.positionCm,status,reading:reading==null?null:String(reading).slice(0,120),placementValid:m.placementValid,...lichtdetails,...(m.coverOpenings?{coverOpenings:m.coverOpenings,coverPosition}:{})};
- });
+ const devices=map.devices.map(geraet=>geraeteMessung(geraet,r(geraet.id),at));
+ const markers=map.markers.map(marker=>markerMessung(marker,r(marker.device),devices.find(geraet=>geraet.id===marker.device),energyConsumers.find(verbraucher=>verbraucher.id===marker.consumer)));
  const radiators=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>[id,normaliseRadiatorReadings(b,Object.fromEntries(Object.values(b).map(eid=>[eid,r(eid)])),{temperatureUnit:defaultTemperatureUnit,messquellen:Object.fromEntries(Object.keys(b).map(f=>[f,own(map.quellen,`radiator|${id}|${f}`)]))})]));
  return {at,live,co2,energy,energyCounters,energyConsumers,weather,devices,markers,...(map.freieMessrollen.length?{customMeasurements:freieMessrollenLesen(map.freieMessrollen,map.modell,r)}:{}),...(Object.keys(radiators).length?{radiators}:{}),schedules:[],events:[]};
 }

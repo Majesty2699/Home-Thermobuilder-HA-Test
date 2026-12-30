@@ -167,3 +167,22 @@ test('explicit HA schedule and automation monitoring, historical data only, no a
  assert.equal(archive.frames[1].devices.find(d=>d.kind==='automation').lastTriggeredAt,null);
  const forged=structuredClone(history);forged.frames[0].devices.find(d=>d.kind==='automation').lastTriggeredAt=end;assert.throws(()=>normalizeHistory(forged,{now:end}),/future timestamp/);
 });
+
+test('sub-sample exact discrete light, cover, ventilation and climate changes; no numerical interpolation',async()=>{
+ const end=Date.UTC(2026,1,1,12),start=end-300000;
+ const thermal={rooms:[{id:'one',name:'Neutraler Raum',h:2.5,rects:[[0,0,4,3]],sensor:'sensor.temp'}],components:[{id:'win',room:'one',wall:'north',type:'window',offset:.2,width:1,sill:1,height:1.1},{id:'vent',room:'one',type:'ventilation',ventStatus:'fan.test',ventDirectionSensor:'sensor.demo_direction',ventTempSensor:'sensor.vent'}]};
+ const marker=(id,kind,entity)=>({id,room:'one',kind,label:id,positionCm:[100,100,200],entity});
+ const profile={markers:[marker('lampe','light','light.light'),{...marker('rollo','cover','cover.test'),coverOpenings:['win']}],devices:[{entity:'climate.test',kind:'climate',room:'one',label:'Neutral'}]};
+ const rec=(seconds,s,a={})=>({s,a,lu:(start+seconds*1000)/1000});
+ const records={'sensor.temp':[rec(0,'20',{unit_of_measurement:'°C'}),rec(50,'22',{unit_of_measurement:'°C'})],'light.light':[rec(0,'off'),rec(10,'on',{brightness:128,rgb_color:[10,20,30],color_temp_kelvin:3100}),rec(20,'on',{brightness:200,rgb_color:[20,40,60]}),rec(35,'off')],'cover.test':[rec(0,'closed',{current_position:0}),rec(12,'opening',{current_position:25}),rec(22,'opening',{current_position:75}),rec(32,'open',{current_position:100}),rec(42,'unavailable')],'fan.test':[rec(0,'off'),rec(15,'on'),rec(45,'off')],'sensor.demo_direction':[rec(0,'supply'),rec(25,'exhaust'),rec(55,'unknown')],'sensor.vent':[rec(0,'12',{unit_of_measurement:'°C'}),rec(30,'20',{unit_of_measurement:'°C'})],'climate.test':[rec(0,'heat',{hvac_action:'idle'}),rec(17,'heat',{hvac_action:'heating'}),rec(57,'heat',{hvac_action:'idle'})]};
+ const raw=await requestHAHistory({...hass,callWS:async()=>records},thermal,profile,{start,end,now:end,stepMs:300000});
+ const h=historyForModel(normalizeHistory(raw,{now:end}),thermal);assert.equal(h.frames.length,2);
+ const at=seconds=>sampleAt(h,start+seconds*1000),lampe=seconds=>at(seconds).markers.find(x=>x.id==='lampe'),rollo=seconds=>at(seconds).markers.find(x=>x.id==='rollo'),vent=seconds=>at(seconds).live.components.vent;
+ assert.equal(lampe(9).lightOn,false);assert.equal(lampe(10).lightColor,'#0a141e');assert.equal(lampe(20).lightColor,'#14283c');assert.equal(lampe(20).lightKelvin,undefined);assert.equal(lampe(35).lightOn,false);assert.equal(lampe(35).lightColor,undefined);
+ assert.equal(rollo(11).coverPosition,0);assert.equal(rollo(12).coverPosition,25);assert.equal(rollo(22).coverPosition,75);assert.equal(rollo(32).coverPosition,100);assert.equal(rollo(42).coverPosition,null);
+ assert.equal(vent(14).running,false);assert.equal(vent(15).running,true);assert.equal(vent(25).direction,'exhaust');assert.equal(vent(45).running,false);assert.equal(vent(55).direction,null);assert.equal(vent(55).temperature,12);assert.equal(at(56).live.temps.one,20);assert.equal(at(56).at,start);
+ assert.equal(at(17).devices.find(x=>x.kind==='climate').activity,'heating');assert.equal(at(57).devices.find(x=>x.kind==='climate').activity,'idle');assert.equal(at(300).live.temps.one,22);assert.equal(at(300).live.components.vent.temperature,20);
+ const forged=structuredClone(raw);forged.frames[1].events.find(x=>x.wechsel?.marker?.kind==='light').wechsel.marker.lightColor='#bad';assert.throws(()=>normalizeHistory(forged,{now:end}),/Invalid light/);
+ const foreign=structuredClone(raw);foreign.frames[1].events.find(x=>x.wechsel?.lueftung).wechsel.lueftung.id='win';assert.throws(()=>historyForModel(normalizeHistory(foreign,{now:end}),thermal),/fremdes Lüftungsereignis/);
+ const incomplete=structuredClone(h);incomplete.frames[1].contactTransitionsComplete=false;assert.equal(sampleAt(incomplete,start+20000).markers.find(x=>x.id==='lampe').lightOn,false);
+});

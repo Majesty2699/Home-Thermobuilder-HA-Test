@@ -32,23 +32,72 @@ function normalisiereKontaktEreignis(rohwert){
  if(!zustand||(zustand==='valid')!==(open!==null))throw Error('Invalid contact event');
  return {componentId:id(kontakt.componentId),leafId:kontakt.leafId==null?null:id(kontakt.leafId),status:zustand,open};
 }
-/** Use only contact changes actually recorded before the requested timestamp.
- * Other measurements stay at the previous sample, including its time and values.
- */
-function kontaktEreignisseAnwenden(vorher,nachher,zeitpunkt){
- if(!nachher||nachher.at-vorher.at>MAX_GAP_MS||nachher.contactTransitionsComplete===false)return vorher;
- const ereignisse=(nachher.events??[]).filter(ereignis=>ereignis.kontakt&&ereignis.at>vorher.at&&ereignis.at<=zeitpunkt).sort((a,b)=>a.at-b.at);
- if(!ereignisse.length)return vorher;
- const komponenten={...vorher.live.components};
- for(const {kontakt} of ereignisse){
-   const alt=komponenten[kontakt.componentId];
-   if(!alt)continue;
-   if(kontakt.leafId!==null){
-     if(!Object.hasOwn(alt.leaves??{},kontakt.leafId))continue;
-     komponenten[kontakt.componentId]={...alt,leaves:{...alt.leaves,[kontakt.leafId]:{status:kontakt.status,open:kontakt.open}}};
-   }else komponenten[kontakt.componentId]={...alt,status:kontakt.status,open:kontakt.open,reason:null};
+const diskreteZustaende={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off']};
+function diskreterWechselNormalisieren(rohwert){
+ const wechsel=rec(rohwert,'Discrete event');
+ if(Object.keys(wechsel).some(key=>!['geraet','marker','lueftung'].includes(key)))throw Error('Invalid discrete event');
+ const ausgabe={};
+ if(wechsel.geraet!=null){
+   const geraet=rec(wechsel.geraet,'Device event'),kind=choice(geraet.kind,Object.keys(diskreteZustaende));
+   if(!kind||Object.keys(geraet).some(key=>!['id','kind','state','activity','position','brightness','lightColor','lightKelvin'].includes(key)))throw Error('Invalid device event');
+   const state=choice(geraet.state,diskreteZustaende[kind]),activity=choice(geraet.activity,['off','heating','cooling','idle','drying','fan','preheating','defrosting']),position=num(geraet.position,0,100),brightness=num(geraet.brightness,0,100);
+   if(activity!==null&&(kind!=='climate'||state===null)||position!==null&&(kind!=='cover'||state===null)||brightness!==null&&(kind!=='light'||state!=='on'))throw Error('Invalid device event reading');
+   ausgabe.geraet={id:id(geraet.id),kind,state,activity,position,brightness,...lichtdetailsNormalisieren(geraet)};
  }
- return {...vorher,live:{...vorher.live,components:komponenten}};
+ if(wechsel.marker!=null){
+   const marker=rec(wechsel.marker,'Marker event'),kind=choice(marker.kind,Object.keys(diskreteZustaende)),zustand=choice(marker.status,['valid','invalid']),coverPosition=num(marker.coverPosition,0,100);
+   if(!kind||!zustand||Object.keys(marker).some(key=>!['id','kind','status','reading','lightOn','lightColor','lightKelvin','coverPosition'].includes(key))||coverPosition!==null&&(kind!=='cover'||zustand!=='valid')||ausgabe.geraet&&ausgabe.geraet.kind!==kind)throw Error('Invalid marker event');
+   const licht=lichtdetailsNormalisieren(marker,true);
+   if(kind==='light'&&zustand==='valid'&&typeof licht.lightOn!=='boolean')throw Error('Invalid marker light event');
+   if(kind==='light'&&ausgabe.geraet&&zustand==='valid'&&(licht.lightOn!==(ausgabe.geraet.state==='on')||licht.lightColor!==ausgabe.geraet.lightColor||licht.lightKelvin!==ausgabe.geraet.lightKelvin))throw Error('Conflicting light event');
+   ausgabe.marker={id:id(marker.id),kind,status:zustand,reading:str(marker.reading,120),...licht,...(kind==='cover'?{coverPosition}:{})};
+ }
+ if(wechsel.lueftung!=null){
+   const lueftung=rec(wechsel.lueftung,'Ventilation event'),art=choice(lueftung.art,['betrieb','richtung']);
+   if(art==='betrieb'){
+     const zustand=choice(lueftung.status,['valid','invalid']),running=bool(lueftung.running);
+     if(!zustand||(zustand==='valid')!==(running!==null)||Object.keys(lueftung).some(key=>!['id','art','status','running'].includes(key)))throw Error('Invalid ventilation operation event');
+     ausgabe.lueftung={id:id(lueftung.id),art,status:zustand,running};
+   }else if(art==='richtung'){
+     const directionStatus=choice(lueftung.directionStatus,['valid','invalid']),direction=choice(lueftung.direction,['supply','exhaust']);
+     if(!directionStatus||(directionStatus==='valid')!==(direction!==null)||Object.keys(lueftung).some(key=>!['id','art','directionStatus','direction'].includes(key)))throw Error('Invalid ventilation direction event');
+     ausgabe.lueftung={id:id(lueftung.id),art,directionStatus,direction};
+   }else throw Error('Invalid ventilation event kind');
+ }
+ if(!Object.keys(ausgabe).length)throw Error('Empty discrete event');
+ return ausgabe;
+}
+/** Apply only recorded discrete state changes before the selected time. Numeric
+ * temperature, energy and other measurement values retain the sampled time. */
+function zustandsEreignisseAnwenden(vorher,nachher,zeitpunkt){
+ if(!nachher||nachher.at-vorher.at>MAX_GAP_MS||nachher.contactTransitionsComplete===false)return vorher;
+ const ereignisse=(nachher.events??[]).filter(ereignis=>(ereignis.kontakt||ereignis.wechsel)&&ereignis.at>vorher.at&&ereignis.at<=zeitpunkt).sort((a,b)=>a.at-b.at);
+ if(!ereignisse.length)return vorher;
+ const komponenten={...vorher.live.components},geraete=[...(vorher.devices??[])],marker=[...(vorher.markers??[])];
+ for(const {kontakt,wechsel,ziel,room} of ereignisse){
+   if(kontakt){
+     const alt=komponenten[kontakt.componentId];
+     if(!alt)continue;
+     if(kontakt.leafId!==null){
+       if(!Object.hasOwn(alt.leaves??{},kontakt.leafId))continue;
+       komponenten[kontakt.componentId]={...alt,leaves:{...alt.leaves,[kontakt.leafId]:{status:kontakt.status,open:kontakt.open}}};
+     }else komponenten[kontakt.componentId]={...alt,status:kontakt.status,open:kontakt.open,reason:null};
+   }
+   if(!wechsel)continue;
+   if(wechsel.geraet){
+     const patch=wechsel.geraet,index=geraete.findIndex(eintrag=>eintrag.id===patch.id&&eintrag.kind===patch.kind&&eintrag.room===room);
+     if(index>=0){const {lightColor,lightKelvin,...alt}=geraete[index];geraete[index]={...alt,...patch};}
+   }
+   if(wechsel.marker&&ziel?.kind==='marker'&&ziel.id===wechsel.marker.id){
+     const patch=wechsel.marker,index=marker.findIndex(eintrag=>eintrag.id===patch.id&&eintrag.kind===patch.kind&&eintrag.room===room);
+     if(index>=0){const {lightOn,lightColor,lightKelvin,coverPosition,...alt}=marker[index];const {coverPosition:neuPosition,...daten}=patch;marker[index]={...alt,...daten,...(alt.coverOpenings?{coverPosition:neuPosition??null}:{})};}
+   }
+   if(wechsel.lueftung&&ziel?.kind==='component'&&ziel.id===wechsel.lueftung.id){
+     const {id:bauteilId,art,...daten}=wechsel.lueftung,alt=komponenten[bauteilId];
+     if(alt&&alt.open==null&&alt.leaves==null)komponenten[bauteilId]={...alt,...daten,...(art==='betrieb'?{reason:null}:{})};
+   }
+ }
+ return {...vorher,live:{...vorher.live,components:komponenten},devices:geraete,markers:marker};
 }
 // Device diagnostics are current observations, not recorder measurements.
 // Keep them on the live frame only, with bounded and validated values.
@@ -93,7 +142,7 @@ export function normalisiereZeitaufnahme(f,now){
  const markerIds=new Set(),covered=new Set(),markers=array(f.markers,v=>{v=rec(v,'Marker');const key=id(v.id);if(markerIds.has(key))throw Error('Duplicate marker ID');markerIds.add(key);if(!Array.isArray(v.positionCm)||v.positionCm.length!==3||v.positionCm.some(n=>!Number.isSafeInteger(n)||n<0||n>100000))throw Error('Invalid marker position');return {id:key,room:id(v.room),kind:choice(v.kind,['light','sensor','switch','fan','cover','window','door','climate','consumer']),label:str(v.label,120),positionCm:v.positionCm.slice(),status:status(v.status),reading:str(v.reading,120),placementValid:bool(v.placementValid),...lichtdetailsNormalisieren(v,true),...(v.coverOpenings!=null?(()=>{if(v.kind!=='cover'||!Array.isArray(v.coverOpenings)||!v.coverOpenings.length||v.coverOpenings.length>16)throw Error('Invalid cover targets');const ids=v.coverOpenings.map(id);if(ids.some(k=>covered.has(k)||!covered.add(k)))throw Error('Duplicate cover target');const p=num(v.coverPosition,0,100);if(p!==null&&v.status!=='valid')throw Error('Invalid cover reading');return {coverOpenings:ids,coverPosition:p};})():{})};},80);
  const messrollenIds=new Set(),customMeasurements=array(f.customMeasurements,roh=>{const rolle=rec(roh,'Free measurement'),key=id(rolle.id),scope=choice(rolle.scope,['building','room','component']),zustand=choice(rolle.status,['valid','invalid','unbound']);if(messrollenIds.has(key)||!scope||!zustand)throw Error('Invalid free measurement');messrollenIds.add(key);const object=scope==='building'?'':id(rolle.object),room=scope==='building'?null:rolle.room==null?null:id(rolle.room),entity=rolle.entity??'',label=str(rolle.label,80),unit=str(rolle.unit,24)??'',value=num(rolle.value,-Infinity,Infinity);if(scope==='building'&&(rolle.object!==''||rolle.room!=null)||scope==='room'&&room!==object||typeof entity!=='string'||entity&&(!/^(sensor|number|climate)\.[a-z0-9_]+$/.test(entity)||entity.length>250||entity.startsWith('sensor.thermobuilder_'))||!label?.trim()||(zustand==='valid')!==(value!==null)||(zustand==='unbound')!==!entity)throw Error('Invalid free measurement');return {id:key,scope,object,room,label,entity,value,unit,status:zustand};},80);
  const live={outside:temp(l.outside),temps:map(l.temps,temp),thermostats:map(l.thermostats,temp),targets:map(l.targets,temp),humidity:map(l.humidity,v=>num(v,0,100)),components:map(l.components,component,800),status:{outside:s.outside==null?null:reading(s.outside),rooms:map(s.rooms,v=>{v=rec(v,'Room status');return Object.fromEntries(['temps','thermostats','targets','humidity'].map(k=>[k,v[k]==null?null:reading(v[k])]));})},sampleTimes:Object.fromEntries(['temps','thermostats','targets','humidity'].map(k=>[k,map(st[k],v=>v==null?null:stamp(v,at))]))};
- return {at,live,co2:map(f.co2,v=>num(v,0,100000)),energy,energyCounters,energyConsumers,markers,...(f.customMeasurements!=null?{customMeasurements}:{}),...(f.radiators!=null?{radiators:map(f.radiators,radiatorReading,200)}:{}),weather:{condition:str(w.condition,100),temperature:temp(w.temperature),sunElevation:num(w.sunElevation,-90,90),...(w.sunAzimuth!=null?{sunAzimuth:num(w.sunAzimuth,0,360)}:{}),...(w.cloudCoverage!=null?{cloudCoverage:num(w.cloudCoverage,0,100)}:{})},devices:array(f.devices,v=>{v=rec(v,'Device');return {id:id(v.id),room:v.room==null?null:id(v.room),kind:str(v.kind,60),label:str(v.label),state:scalar(v.state),...(v.kind==='sensor'&&v.unit!=null?{unit:str(v.unit,24)}:{}),activity:str(v.activity,40),position:num(v.position,0,100),brightness:num(v.brightness,0,100),...lichtdetailsNormalisieren(v),...zeitplanInfoValidieren(v,at)};},800),schedules:array(f.schedules,v=>{v=rec(v,'Schedule');return {id:id(v.id),room:v.room==null?null:id(v.room),label:str(v.label),start:timeOfDay(v.start),end:timeOfDay(v.end),target:temp(v.target)};},200),events:array(f.events,v=>{v=rec(v,'Event');return {id:id(v.id),room:v.room==null?null:id(v.room),label:str(v.label,240),severity:choice(v.severity,['info','success','warning','error']),at:stamp(v.at,at),...(v.kontakt!=null?{kontakt:normalisiereKontaktEreignis(v.kontakt)}:{}),...(v.ziel!=null?{ziel:normalisiereEreignisZiel(v.ziel)}:{})};},400),...(f.contactTransitionsComplete===false?{contactTransitionsComplete:false}:{})};
+ return {at,live,co2:map(f.co2,v=>num(v,0,100000)),energy,energyCounters,energyConsumers,markers,...(f.customMeasurements!=null?{customMeasurements}:{}),...(f.radiators!=null?{radiators:map(f.radiators,radiatorReading,200)}:{}),weather:{condition:str(w.condition,100),temperature:temp(w.temperature),sunElevation:num(w.sunElevation,-90,90),...(w.sunAzimuth!=null?{sunAzimuth:num(w.sunAzimuth,0,360)}:{}),...(w.cloudCoverage!=null?{cloudCoverage:num(w.cloudCoverage,0,100)}:{})},devices:array(f.devices,v=>{v=rec(v,'Device');return {id:id(v.id),room:v.room==null?null:id(v.room),kind:str(v.kind,60),label:str(v.label),state:scalar(v.state),...(v.kind==='sensor'&&v.unit!=null?{unit:str(v.unit,24)}:{}),activity:str(v.activity,40),position:num(v.position,0,100),brightness:num(v.brightness,0,100),...lichtdetailsNormalisieren(v),...zeitplanInfoValidieren(v,at)};},800),schedules:array(f.schedules,v=>{v=rec(v,'Schedule');return {id:id(v.id),room:v.room==null?null:id(v.room),label:str(v.label),start:timeOfDay(v.start),end:timeOfDay(v.end),target:temp(v.target)};},200),events:array(f.events,v=>{v=rec(v,'Event');return {id:id(v.id),room:v.room==null?null:id(v.room),label:str(v.label,240),severity:choice(v.severity,['info','success','warning','error']),at:stamp(v.at,at),...(v.kontakt!=null?{kontakt:normalisiereKontaktEreignis(v.kontakt)}:{}),...(v.ziel!=null?{ziel:normalisiereEreignisZiel(v.ziel)}:{}),...(v.wechsel!=null?{wechsel:diskreterWechselNormalisieren(v.wechsel)}:{})};},400),...(f.contactTransitionsComplete===false?{contactTransitionsComplete:false}:{})};
 }
 export function normalisiereArchiv(raw,{now=Date.now()}={}){
  if(typeof raw==='string'){if(raw.length>maxBytes)throw Error('History too large');raw=JSON.parse(raw);}
@@ -107,7 +156,7 @@ export function normalisiereArchiv(raw,{now=Date.now()}={}){
 export function messungZumZeitpunkt(history,at){
  const frames=history?.frames??[];if(!Number.isFinite(at)||!frames.length||at<frames[0].at||at>frames.at(-1).at)return null;
  let lo=0,hi=frames.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(frames[mid].at<=at)lo=mid+1;else hi=mid-1;}
- const frame=frames[hi];return at-frame.at<=MAX_GAP_MS?(at===frame.at?frame:kontaktEreignisseAnwenden(frame,frames[hi+1],at)):null;
+ const frame=frames[hi];return at-frame.at<=MAX_GAP_MS?(at===frame.at?frame:zustandsEreignisseAnwenden(frame,frames[hi+1],at)):null;
 }
 export const TIMELINE_SPANS=Object.freeze([DAY_MS,12*3600000,6*3600000,3*3600000,3600000,30*60000]);
 /** A zoomed viewport is only a display window into the retained history, never synthetic data. */
