@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {erstelleAnsichtszustand,aendereAnsichtszustand,praesentationDarfLaufen} from '../studio/model/shared/ansicht-zustand.mjs';
+let z=erstelleAnsichtszustand();const dispatch=aktion=>z=aendereAnsichtszustand(z,aktion);
+assert.deepEqual([z.view,z.interiorMode,z.exterior,z.overlay,z.praesentation],['overview','auto',true,'none',true]);
+const bereit={modellVorhanden:true,messungVorhanden:true,profilBereit:true};
+assert.ok(praesentationDarfLaufen(z,bereit));assert.equal(praesentationDarfLaufen(z,{...bereit,profilBereit:false}),false);
+dispatch({typ:'messansicht',overlay:'humidity'});dispatch({typ:'schnitt'});assert.equal(z.exterior,false);
+dispatch({typ:'zeit',meta:{mode:'replay',source:'ha',requestedAt:100}});assert.equal(z.overlay,'humidity');assert.equal(z.interiorMode,'innen');assert.equal(praesentationDarfLaufen(z,bereit),false);
+dispatch({typ:'zeit',meta:{mode:'live',source:'live'}});assert.ok(praesentationDarfLaufen(z,bereit));assert.equal(z.interiorMode,'innen');
+dispatch({typ:'vorschau',id:'raum-a'});assert.equal(praesentationDarfLaufen(z,bereit),false);
+dispatch({typ:'raum',id:'raum-a'});assert.deepEqual([z.view,z.previewRoom,z.interiorMode,z.exterior],['room',null,'auto',false]);
+dispatch({typ:'schnitt'});dispatch({typ:'schnitt'});assert.equal(z.exterior,true);dispatch({typ:'raum',id:'raum-a'});assert.equal(z.interiorMode,'aussen');
+dispatch({typ:'schnitt'});assert.equal(z.exterior,false,'auto in room always derives inside');
+dispatch({typ:'raum',id:'raum-b'});assert.equal(z.selectedRoom,'raum-b');assert.equal(z.interiorMode,'auto');
+dispatch({typ:'navigation',seite:'energy'});assert.equal(z.selectedRoom,null);dispatch({typ:'navigation',seite:'overview'});assert.equal(z.exterior,true);
+dispatch({typ:'praesentation',aktiv:false});dispatch({typ:'modell'});assert.equal(z.praesentation,false);assert.equal(z.overlay,'humidity');assert.equal(z.meta.source,'none');
+const unveraendert=z;dispatch({typ:'messansicht',overlay:'invalid'});assert.equal(z,unveraendert);
+console.log('PASS central navigation/room, auto interior/exterior, replay/live, overlay, presentation preference and model reset transitions');
