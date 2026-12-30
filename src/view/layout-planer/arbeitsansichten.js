@@ -38,6 +38,7 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
    const startKategorie=bauteilLesen()?'objekte':'grundriss';
    const sicht=(element,sichtbar)=>{element.classList.toggle('layout-ausgeblendet',!sichtbar);return sichtbar;};
    function elementSichtbarkeit(element,basis){
+    if(element.dataset?.paneConversion!==undefined)return sicht(element,aktiveAnsicht==='objekte');
     if(element.id==='room-review'||element.id==='layout-pruefuebersicht')return sicht(element,aktiveAnsicht==='pruefung');
     if(element.classList.contains('inspector-title')||element.matches('p[data-effective-u]')&&aktiveAnsicht==='thermo')return sicht(element,true);
     if(element.matches('h3,h4'))return sicht(element,aktiveAnsicht===basis);

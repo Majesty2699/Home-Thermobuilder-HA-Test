@@ -66,11 +66,13 @@ try{
  console.log('PASS actual vertical mouse gesture adjusts horizontal sprosse and preserves profile width.');
  await pause(150);await click('#plan [data-comp="demo-window"]');await pause(900);
  const panelBefore=await read(),pBefore=panelBefore.components.find(x=>x.id==='demo-window');
+ await click('[data-layout-workspace=thermo]');assert.match(await run('Array.from(document.querySelectorAll("[data-pane-feld]")).find(e=>e.dataset.paneFeld==="1").textContent'),/Feld 2.*Glas/);assert.equal(await run('getComputedStyle(document.getElementById("pane-1-up").closest("[data-pane-conversion]")).display'),'none');assert.ok(await run('document.getElementById("pane-1-ug")&&!document.getElementById("pane-1-ug").closest(".layout-ausgeblendet")'));await click('[data-layout-workspace=objekte]');assert.notEqual(await run('getComputedStyle(document.getElementById("pane-1-up").closest("[data-pane-conversion]")).display'),'none');assert.deepEqual(await read(),panelBefore);
  await click('#pane-to-panel-1');assert.deepEqual(await read(),panelBefore);
  await run(`(()=>{document.getElementById('pane-1-up').value='0.5';document.getElementById('pane-1-panelPsi').value='0.03';return true;})()`);
  await click('#pane-to-panel-1');const panelModel=await read(),pAfter=panelModel.components.find(x=>x.id==='demo-window');
  assert.equal(panelModel.version,7);assert.equal(pAfter.panes[1].kind,'panel');assert.equal(pAfter.panes[1].up,.5);assert.equal(pAfter.panes[1].panelPsi,.03);assert.equal(pAfter.panes[1].ug,undefined);
  assert.deepEqual(pAfter.panes[0],pBefore.panes[0]);assert.deepEqual(pAfter.panes[2],pBefore.panes[2]);
+ await click('[data-layout-workspace=thermo]');assert.match(await run('Array.from(document.querySelectorAll("[data-pane-feld]")).find(e=>e.dataset.paneFeld==="1").textContent'),/Feld 2.*Platte/);assert.equal(await run('!!document.getElementById("pane-1-ug")'),false);assert.equal(await run('!!document.getElementById("pane-1-up")'),true);await click('[data-layout-workspace=objekte]');assert.deepEqual(await read(),panelModel);
  assert.deepEqual(await run('JSON.parse(localStorage.getItem("thermoplan-project-v1-vor-format7"))'),panelBefore);
  assert.equal(await run('document.getElementById("migration-backup7").hidden'),false);
  assert.equal(await run('document.querySelectorAll(\'#iso [data-comp="demo-window"][data-part="panel"][data-pane="1"]\').length'),1);

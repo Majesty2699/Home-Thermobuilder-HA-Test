@@ -93,6 +93,11 @@ Die ausdrücklich für Stable reservierten Funktionen folgen separat. Eine Beta 
 
 Punktmarkierungen bedeuten Umsetzung, nicht Freigabe; zehn Punkte komplett prüfen.
 
+## Developer-Paket nach 1.1.59 (in Vorbereitung)
+
+1. [x] Feldspezifische Fenster-U-Werte: eindeutige Feldnummer und Material-/Flügeltyp im Abschnittstitel; Glaswerte nur bei Glas, Plattenwerte nur bei Platte in Thermo. Materialumwandlung im Objekt-Reiter ausdrücklich und unverändert.
+2. [x] Balkone und Außenflächen bei unverbewegtem Maus-/Touch-Klick auswählen, verschiebende Gesten weiterhin als Kameraaktion; automatisch zum Grundriss-Reiter, ohne Modellspeicherung.
+
 ## Ergänzungen zur nächsten Entwicklungsrunde
 
 - Geometrie: durchgehende logisch zusammengehörige Wandfluchten mit vollständiger lichter Gesamtlänge, gemeinsame Verschiebung, tatsächliche Gegenwandzuordnung und sichere automatische Vereinigung nach einer echten Geometrieänderung. Unterschiedliche thermische Teilabschnitte, Bauteile, Maßsperren sowie bestätigte Nachbarräume schützen. Exakte Ausrichtung einer Polygonstufe darf eine Nullkante entfernen, ohne Öffnungen zu verlieren. Keine automatische Änderung beim Laden; echte Browser- und Fachtests.
@@ -406,6 +411,13 @@ Status: [x] implementiert, [~] teilweise vorhanden, [ ] offen; praktische Abnahm
 - Kalenderdatum in lokaler Zeitzone (23/24/25 Stunden bei Zeitumstellung), Tages-, Wochen- und Monatsvergleich, gemeinsamer Zeitabschnitt aller einbezogenen Heizkörper und belegte Dauer pro Quelle. Unbekannte Werte, wechselnde Zuordnungen und Datenlücken kenntlich machen; keine Extrapolation oder doppelte Durchflussquelle.
 - Raum-/Wohnungs-Wärmeverlustmodell mit tatsächlicher Raum- und Außentemperatur, bestätigten U-Werten, Flächen, Lüftung und angrenzenden Referenztemperaturen zeitlich integrieren; innere, gegenseitige Wärmeströme beim Wohnungssaldo nicht doppelt zählen. Modellheizbedarf und geschätzte abgegebene Heizenergie getrennt anzeigen; Differenz kann aus solaren/internen Gewinnen, Speicherwirkung, Temperaturänderungen oder Messunsicherheit stammen. Keine Gleichsetzung mit tatsächlichem Gesamtbedarf.
 - Auswertung mit Temperaturverlauf, mittlerer Außentemperatur, Heizgradstunden und klarer Modellrevision; Abnahme mit neutralen Referenztagen, unverändertem Raumzustand, abkühlender Wohnung, Datenlücken, Strom-/Wärmetrennung und Vergleich gegen vorhandenen Wärmemengenzähler, sofern wirklich vorhanden. Vor Stable separat umsetzen und freigeben.
+
+## Stable: Automatischer Grundrissentwurf aus Fluchtplan / Bild / PDF
+
+- Bestehenden PDF-/Bild-Unterlagenimport mit lokalem Erkennungsworkflow für Linien, Konturen, Wände, Räume, Türen, Fenster und ggf. Balkone erweitern. Ein Fluchtplan ist keine maßhaltige Bauzeichnung; Symbole, Fluchtwege und Beschriftungen von echter Geometrie unterscheiden.
+- Entwurf mit kalibriertem Maßstab, bekannter Referenzstrecke und sichtbarer Originalvorlage; Korrektur von Drehung/Perspektive als ausdrücklicher Schritt. Unklare Linien/Objekte, widersprüchliche Angaben und fehlende Maße als markierte Importprüfpunkte anzeigen, keine erfundenen Maße oder U-Werte.
+- Nutzer prüft und korrigiert den Entwurf raum- und bauteilweise, Maße, Wanddicken, Kontaktflächen und Öffnungspositionen bestätigen; Freigabe und ausdrückliche Übernahme erst danach. Keine automatische Überschreibung eines vorhandenen Modells oder HA-Zuordnungen. Heizlastfreigabe bleibt von vollständigen thermischen Eingaben abhängig.
+- Private Vorlage und abgeleitete Geometrie grundsätzlich lokal verarbeiten; externe KI-Dienste nur gesondert ausdrücklich zugelassen. Abnahmetests mit neutralen Vektor-/Raster-PDFs, schlechten Fotos, fehlendem Maßstab, schiefen Linien, Mehrdeutigkeiten, sicherem Abbruch, Undo und unverändertem bestehendem Projekt. Separate Stable-Freigabe.
 
 ## Stable: KI-Raumdesigner
 - [ ] Optionaler Einrichtungsassistent: aus bestätigten Raumkonturen, Wandöffnungen, Möbelfunktionen und Abmessungen mehrere maßstäbliche Varianten vorschlagen. Nutzerwünsche (Nutzung, Stil, vorhandene Möbel, Budget) explizit berücksichtigen.
