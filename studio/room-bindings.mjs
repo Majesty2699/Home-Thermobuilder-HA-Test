@@ -1,3 +1,4 @@
+import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs';
 import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs';
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
 import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs';
@@ -23,17 +24,17 @@ export function normalizeRoomSources(model,bindings,roomId,source){
  const next=structuredClone(bindings??{});next.roomSources??={};next.roomSources[roomId]={areaId:source.areaId,labelIds:labelSet(source.labelIds)};return next;
 }
 export function roomDeviceOverview(model,bindings,rid,source,catalog,devices=[]){
- const area=source?.areaId??'',labels=new Set(source?.labelIds??[]),slots=roomSlots(model,bindings,rid),used=usedEntityIds(model,bindings),groups=new Map();
+ const area=source?.areaId??'',labels=new Set(source?.labelIds??[]),slots=roomSlots(model,bindings,rid),freie=freieMessrollenImRaum(model,bindings,rid),used=usedEntityIds(model,bindings),groups=new Map();
  const matches=entry=>(!!area&&entry.areaId===area)||entry.labelIds?.some(id=>labels.has(id));
  for(const device of devices)if(matches(device))groups.set(device.id,{id:device.id,name:device.name,entities:[]});
  const seen=new Set();
  for(const entity of catalog??[]){
   if(!validId(entity.id)||seen.has(entity.id))continue;seen.add(entity.id);
-  const assigned=slots.filter(slot=>slot.current===entity.id);
-  if(!assigned.length&&!matches(entity))continue;
+  const assigned=slots.filter(slot=>slot.current===entity.id),freieZuordnungen=freie.filter(rolle=>rolle.entity===entity.id),freierVorschlag=freieMessrollenVorschlag(entity);
+  if(!assigned.length&&!freieZuordnungen.length&&!matches(entity))continue;
   const id=entity.deviceId??entity.id;if(!groups.has(id))groups.set(id,{id,name:entity.deviceName||entity.name||entity.id,entities:[]});
   const candidates=entity.suggestible!==false?slots.filter(slot=>!slot.current&&vorschlagErlaubt(bindings,slot)&&compatible(slot,entity,{recommend:true})&&(!used.has(entity.id)||erneutVorschlagen(model,bindings,slot,entity))):[];
-  groups.get(id).entities.push({...entity,assigned,candidates,assignment:assigned.length?'assigned':used.has(entity.id)?'elsewhere':candidates.length?'available':'unsupported'});
+  groups.get(id).entities.push({...entity,assigned,candidates,freieZuordnungen,freierVorschlag,assignment:assigned.length||freieZuordnungen.length?'assigned':used.has(entity.id)?'elsewhere':candidates.length||freierVorschlag?'available':'unsupported'});
  }
  return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(group=>({...group,entities:group.entities.sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id))}));
 }

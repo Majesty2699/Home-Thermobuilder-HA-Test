@@ -33,3 +33,29 @@ export function freieMessrollenLesen(rollen,modell,leseEntitaet){
   return {id,scope,object,room:raum,label,entity,value:wert,unit:einheit,status:!entity?'unbound':wert===null?'invalid':'valid'};
  });
 }
+
+// Metadata-based display suggestions; no device names or guessed units decide standard roles.
+const klassenNamen=Object.freeze({pressure:'Druck',atmospheric_pressure:'Luftdruck',temperature:'Temperatur',humidity:'Luftfeuchte',absolute_humidity:'Absolute Luftfeuchte',carbon_dioxide:'CO₂',carbon_monoxide:'CO',aqi:'Luftqualität',pm1:'PM1',pm25:'PM2,5',pm4:'PM4',pm10:'PM10',volatile_organic_compounds:'Flüchtige organische Verbindungen',volatile_organic_compounds_parts:'VOC',illuminance:'Beleuchtungsstärke',irradiance:'Sonnenstrahlung',voltage:'Spannung',current:'Strom',power:'Leistung',apparent_power:'Scheinleistung',reactive_power:'Blindleistung',power_factor:'Leistungsfaktor',energy:'Energie',energy_storage:'Gespeicherte Energie',battery:'Batterieladestand',volume_flow_rate:'Volumenstrom',volume:'Volumen',water:'Wasser',gas:'Gas',speed:'Geschwindigkeit',wind_speed:'Windgeschwindigkeit',moisture:'Materialfeuchte',frequency:'Frequenz',distance:'Abstand',duration:'Dauer',ph:'pH-Wert'});
+export function freieMessrollenVorschlag(entitaet){
+ if(!gueltigeEntitaet(entitaet?.id))return null;
+ const domain=entitaet.id.split('.')[0],klasse=entitaet.deviceClass??'',einheit=typeof entitaet.unit==='string'&&entitaet.unit.length<=24?entitaet.unit.trim():'';
+ if(['enum','timestamp','date'].includes(klasse))return null;
+ const numerisch=domain==='number'||entitaet.numericState===true||Object.hasOwn(klassenNamen,klasse)||!!einheit||['measurement','measurement_angle','total','total_increasing'].includes(entitaet.stateClass);
+ if(!numerisch&&domain!=='climate')return null;
+ const label=Object.hasOwn(klassenNamen,klasse)?klassenNamen[klasse]:typeof entitaet.name==='string'&&entitaet.name.trim()?entitaet.name:'Freier Messwert';
+ return {label:label.slice(0,80),unit:domain==='climate'?'':einheit,attribute:''};
+}
+export function freieMessrollenImRaum(modell,bindungen,raumId){
+ const bauteile=new Map((modell?.components??[]).filter(bauteil=>bauteil.room===raumId).map(bauteil=>[bauteil.id,bauteil.name||({radiator:'Heizkörper',window:'Fenster',door:'Tür',balcony:'Balkontür',ventilation:'Lüftung'}[bauteil.type]??bauteil.type)]));
+ const raum=modell?.rooms?.find(eintrag=>eintrag.id===raumId);
+ return (bindungen?.customMeasurements??[]).filter(rolle=>rolle.scope==='room'&&rolle.object===raumId||rolle.scope==='component'&&bauteile.has(rolle.object)).map(rolle=>({...rolle,objectName:rolle.scope==='room'?(raum?.name??raumId):bauteile.get(rolle.object)}));
+}
+/** Only the explicitly selected free role changes; stale edits fail atomically. */
+export function freieMessrolleAendern(modell,bindungen,raumId,rolle,vorher=null){
+ const aktuelle=validiereFreieMessrollen(bindungen?.customMeasurements,modell,{veralteteEntfernen:true}),imRaum=freieMessrollenImRaum(modell,{customMeasurements:aktuelle},raumId);
+ if(vorher){const alt=aktuelle.find(eintrag=>eintrag.id===vorher.id);if(!alt||!imRaum.some(eintrag=>eintrag.id===alt.id)||JSON.stringify(alt)!==JSON.stringify(vorher))throw Error('Messrolle wurde inzwischen geändert. Bitte neu öffnen.');}
+ if(rolle&&(rolle.scope==='room'&&rolle.object!==raumId||rolle.scope==='component'&&!modell.components?.some(bauteil=>bauteil.id===rolle.object&&bauteil.room===raumId)||!['room','component'].includes(rolle.scope)||vorher&&vorher.id!==rolle.id))throw Error('Messrolle muss zum ausgewählten Raum gehören.');
+ const naechste=aktuelle.filter(eintrag=>eintrag.id!==vorher?.id);
+ if(rolle){if(!vorher&&naechste.some(eintrag=>eintrag.id===rolle.id))throw Error('Messrollen-ID bereits vergeben.');naechste.push(rolle);}
+ return {...bindungen,customMeasurements:validiereFreieMessrollen(naechste,modell)};
+}

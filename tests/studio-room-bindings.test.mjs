@@ -1,3 +1,4 @@
+import {freieMessrollenImRaum,freieMessrollenVorschlag,freieMessrolleAendern} from '../studio/freie-messrollen.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import vm from 'node:vm';
 import {enrichRegistry,matchingArea,roomSlots,recommendations,compatible,applyModelRoomBinding,applyProfileRoomBinding,deviceGroups,deviceRoleCandidates,deviceDefaultAssignments,applyRoomBindingBatch,roomDeviceOverview,normalizeRoomSources,normalizeSlotExpectation} from '../studio/room-bindings.mjs';
 const m={version:3,rooms:[{id:'r',name:'Großes Bad',sensor:'sensor.assigned'}],components:[{id:'rad',room:'r',type:'radiator',qn:1000},{id:'w',room:'r',type:'window'}]};
@@ -78,4 +79,19 @@ test('four exact warning states, no false startup alert and explicit device rela
  const warning=m({gebunden:true,lesung:{status:'valid'},diagnosen:diagnosen['sensor.temp'],importPruefung:'Aufmaß prüfen'});assert.equal(warning.art,'warning');assert.equal(warning.farbe,'#ffd16a');assert.equal(warning.blinken,true);assert.equal(warning.gruende.length,2);
  const offline=m({gebunden:true,lesung:{status:'invalid'},diagnosen:diagnosen['sensor.temp'],importPruefung:'Aufmaß prüfen'});assert.equal(offline.art,'offline');assert.equal(offline.farbe,'#ff5368');assert.equal(offline.blinken,true);assert.equal(offline.gruende.length,3);
  assert.equal(m({gebunden:true,lesung:{status:'valid'},importPruefung:'Importprüfung'}).art,'import');assert.equal(meldungsStile.import.blinken,false);assert.equal(m({gebunden:true,live:false,diagnosen:diagnosen['sensor.temp']}),null);
+});
+
+test('free room/object roles are visible in device inventory, metadata labels and explicit revision-safe edits',()=>{
+ const pressure={id:'sensor.pressure',name:'Neutraler Messwert',deviceClass:'pressure',unit:'bar',areaId:'a',suggestible:true};
+ assert.deepEqual(freieMessrollenVorschlag(pressure),{label:'Druck',unit:'bar',attribute:''});
+ assert.equal(freieMessrollenVorschlag({id:'sensor.text',deviceClass:'enum',numericState:false}),null);
+ assert.ok(freieMessrollenVorschlag({id:'sensor.count',numericState:true,name:'Anzahl'}));assert.equal(freieMessrollenVorschlag({id:'binary_sensor.leak',deviceClass:'moisture'}),null);
+ const profile={customMeasurements:[],roomSources:{r:{areaId:'a',labelIds:[]}}},role={id:'fixture-role',scope:'component',object:'rad',label:'Anlagendruck',entity:pressure.id,attribute:'',unit:'bar'};
+ const initial=roomDeviceOverview(m,profile,'r',profile.roomSources.r,[pressure]);assert.equal(initial[0].entities[0].assignment,'available');assert.equal(initial[0].entities[0].freierVorschlag.label,'Druck');
+ const next=freieMessrolleAendern(m,profile,'r',role);assert.equal(profile.customMeasurements.length,0);assert.equal(freieMessrollenImRaum(m,next,'r')[0].object,'rad');
+ const inventory=roomDeviceOverview(m,next,'r',{areaId:'',labelIds:[]},[pressure]);assert.equal(inventory[0].entities[0].assignment,'assigned');assert.equal(inventory[0].entities[0].freieZuordnungen[0].label,'Anlagendruck');assert.equal(inventory[0].entities[0].assigned.length,0);
+ const updated=freieMessrolleAendern(m,next,'r',{...role,label:'Druck am Heizkörper'},role);assert.equal(updated.customMeasurements[0].label,'Druck am Heizkörper');
+ assert.throws(()=>freieMessrolleAendern(m,updated,'r',null,role),/inzwischen geändert/);
+ assert.throws(()=>freieMessrolleAendern(m,next,'r',{...role,object:'foreign'},role),/ausgewählten Raum/);
+ const removed=freieMessrolleAendern(m,updated,'r',null,updated.customMeasurements[0]);assert.equal(removed.customMeasurements.length,0);assert.deepEqual(removed.roomSources,profile.roomSources);
 });

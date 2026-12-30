@@ -46,7 +46,7 @@ const keys={
  '/studio/messwerte.mjs':'studio/messwerte.mjs',
  '/studio/model/shared/messwerte.mjs':'studio/model/shared/messwerte.mjs',
  '/studio/model/shared/energie-zaehlerrollen.mjs':'studio/model/shared/energie-zaehlerrollen.mjs',
- '/studio/model/shared/energie-statistik.mjs':'studio/model/shared/energie-statistik.mjs',
+ '/studio/model/shared/energie-statistik.mjs':'studio/model/shared/energie-statistik.mjs','/studio/model/shared/heizkoerper-leistung.mjs':'studio/model/shared/heizkoerper-leistung.mjs','/studio/model/shared/heizenergie-verlauf.mjs':'studio/model/shared/heizenergie-verlauf.mjs',
  '/studio/model.mjs':'studio/model.mjs',
  '/studio/pane-leaf.mjs':'studio/pane-leaf.mjs',
  '/studio/outdoor.mjs':'studio/outdoor.mjs',
