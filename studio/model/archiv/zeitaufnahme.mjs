@@ -17,8 +17,9 @@ const array=(v,f,max)=>{if(v===undefined||v===null)return [];if(!Array.isArray(v
 const status=v=>choice(v,['valid','invalid','unbound','unknown','unavailable']);
 const scalar=v=>v===undefined||v===null?null:typeof v==='string'?str(v):typeof v==='boolean'?v:num(v,-1e9,1e9);
 const timeOfDay=v=>{if(v==null)return null;if(typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('Invalid schedule time');return v;};
-function reading(v){v=rec(v,'Status');const out={status:status(v.status),reason:str(v.reason,180),value:scalar(v.value)};return out;}
-function component(v){v=rec(v,'Component');return {status:status(v.status),reason:str(v.reason,180),open:bool(v.open),running:bool(v.running),direction:choice(v.direction,['supply','exhaust']),...(v.directionStatus!=null?{directionStatus:status(v.directionStatus)}:{}),temperature:temp(v.temperature),tempStatus:status(v.tempStatus),...(v.leaves!=null?{leaves:map(v.leaves,q=>{q=rec(q,'Leaf reading');const st=status(q.status),open=bool(q.open);if(st==='valid'&&open===null||st!=='valid'&&open!==null)throw Error('Invalid leaf reading');return {status:st,open};},24)}:{})};}
+const pruefgrund=v=>v==null?{}:{pruefgrund:choice(v,['daten','verbindung'])};
+function reading(v){v=rec(v,'Status');const out={status:status(v.status),reason:str(v.reason,180),value:scalar(v.value),...pruefgrund(v.pruefgrund)};return out;}
+function component(v){v=rec(v,'Component');return {status:status(v.status),reason:str(v.reason,180),...pruefgrund(v.pruefgrund),open:bool(v.open),running:bool(v.running),direction:choice(v.direction,['supply','exhaust']),...(v.directionStatus!=null?{directionStatus:status(v.directionStatus)}:{}),temperature:temp(v.temperature),tempStatus:status(v.tempStatus),...(v.leaves!=null?{leaves:map(v.leaves,q=>{q=rec(q,'Leaf reading');const st=status(q.status),open=bool(q.open);if(st==='valid'&&open===null||st!=='valid'&&open!==null)throw Error('Invalid leaf reading');return {status:st,open,...pruefgrund(q.pruefgrund),...(q.reason!=null?{reason:str(q.reason,180)}:{})};},24)}:{})};}
 function heizkoerperQuellen(v){
  const quellen=rec(v,'Radiator sources'),felder=['supply','return','flowRate','roomTemp'];
  if(Object.keys(quellen).some(key=>!felder.includes(key)))throw Error('Invalid radiator source role');

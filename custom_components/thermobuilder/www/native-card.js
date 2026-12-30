@@ -346,6 +346,7 @@ function removeWallGroup(model,id){
   const schluessel='component|'+c.id+'|'+(visualVent(c)?'ventStatus':'contactSensor'),profil=options.live.sensorErwartungen,optional=profil?.expectationMode==='optional'?!(profil.expectedSensors??[]).includes(schluessel):(profil?.notIntended??[]).includes(schluessel);if(!bound&&(options.studioProfileReady===false||options.studioNotIntended?.includes(schluessel)||optional))return null;
   if(!bound||v?.status==='unbound')return {status:'unbound',reason:v?.reason||'Keine Zustandssensor-Zuordnung',label:'Nicht verknüpft',color:'#c84141',deviceAlert:'unbound'};
   const diagnosen=options.live.geraeteDiagnosen?.[bound]??[],offline=diagnosen.find(meldung=>meldung.art==='offline'),warnung=diagnosen.find(meldung=>meldung.art==='warning');if(offline)return {status:'invalid',reason:offline.text,label:'Gerät offline',color:'#c84141',deviceAlert:'offline'};const valid=v?.status==='valid'&&(visualVent(c)?typeof v.running==='boolean':typeof v.open==='boolean');
+  if(!valid&&v?.pruefgrund==='daten')return {status:'invalid',reason:v.reason||'Messwert oder Einheit prüfen',label:'Messdaten prüfen',color:'#ffd16a',deviceAlert:'warning',pruefgrund:'daten'};
   if(!valid)return {status:'invalid',reason:v?.reason||'Zustand nicht verfügbar oder ungültig',label:'Unbekannt / offline',color:'#c84141',deviceAlert:'offline'};
   if(!visualVent(c))return {status:'valid',open:v.open,label:v.open?(indivisibleContact(c)?'Offen (Flügel/Öffnungsart unbekannt)':'Offen (schematisch)'):'Geschlossen',reason:warnung?.text||v.reason||'Gültiger Kontaktsensor',color:warnung?'#ffd16a':'#307b62',...(warnung?{deviceAlert:'warning'}:{})};
   const direction=v.directionStatus!=='invalid'&&['supply','exhaust'].includes(v.direction)?v.direction:null,temperature=v.tempStatus!=='invalid'&&Number.isFinite(v.temperature)&&v.temperature>=-50&&v.temperature<=80?v.temperature:null;
@@ -500,9 +501,17 @@ function leafState(p,snapshot){
  if(snapshot==null)return {status:'unknown',open:null,alert:false};
  const q=leafOwn(snapshot,p.leaf.id);
  if(!q)return {status:'unknown',open:null,alert:false};
- if(q.status!=='valid'||typeof q.open!=='boolean')return {status:'invalid',open:null,alert:true};
+ if(q.status!=='valid'||typeof q.open!=='boolean')return {status:'invalid',open:null,alert:true,...(q.pruefgrund==='daten'?{deviceAlert:'warning',reason:q.reason??'Messdaten prüfen'}:{})};
  return {status:'valid',open:q.open,alert:false};
 }
+/** Einheitliche Anzeige der Flügelkontakte für Grundriss und Schnitt. */
+function sichtbarerFluegelzustand(bauteil,feld,optionen){
+ const schluessel='component|'+bauteil.id+'|leaf:'+feld.leaf.id,profil=optionen.live?.sensorErwartungen;
+ const optional=profil?.expectationMode==='optional'?!(profil.expectedSensors??[]).includes(schluessel):(profil?.notIntended??[]).includes(schluessel);
+ if(optionen.studioProfileReady===false||!feld.leaf.contactSensor&&(optional||optionen.studioNotIntended?.includes(schluessel)))return {status:'unknown',open:null,alert:false};
+ return leafState(feld,optionen.live?.components?.[bauteil.id]?.leaves);
+}
+const fluegelMeldungsart=zustand=>zustand.alert?(zustand.deviceAlert??(zustand.status==='unbound'?'unbound':'offline')):null;
 // Input points are in pane-local metre coordinates, returned as [x,y,z].
 // point(x) maps facade x to its real wall-plane world XY; z0 is opening sill.
 // Normal points outward. No dimensions/U-values/shapes are mutated.
@@ -1888,7 +1897,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  if(!c.confirmed)heizkoerperEbene+=line(a,b,'#79521d',Math.min(.018,breite*.2),'data-radiator-unconfirmed="true" pointer-events="none" stroke-dasharray=".075 .035" stroke-linecap="butt"');
  }else body+=line(a,b,sel?'#ffffff':types[c.type].color,c.type==='shutter'?.1:.14,`data-comp="${c.id}" data-room="${r.id}" stroke-linecap="butt" class="component" ${c.shutterVariant?'data-shutter-variant="'+c.shutterVariant+'"':''} ${c.confirmed?'':'stroke-dasharray=".12 .025"'}`);body+=windowPlanBars(c,w,a,b);
  if(c.type==='radiator'&&options.editable&&(selection.component===c.id||c.thermostatMount)){const t=thermostatGeometry(c,w),a=t.base,b=t.tip,attrs='data-comp="'+esc(c.id)+'" data-room="'+esc(c.room)+'" data-part="thermostat" data-thermostat-plan="true" data-thermostat-axis="'+(c.thermostatMount?.axis??'vertical')+'" data-thermostat-level="'+(c.thermostatMount?.level??'top')+'"';if(Math.hypot(a[0]-b[0],a[1]-b[1])>.001){heizkoerperEbene+=line(a,b,'#314552',t.radius*2.15,attrs+' stroke-linecap="round"');heizkoerperEbene+=line(a,b,'#dcebf0',t.radius*1.65,attrs+' stroke-linecap="round"');}else heizkoerperEbene+='<circle cx="'+a[0]+'" cy="'+a[1]+'" r="'+t.radius+'" fill="#dcebf0" stroke="#314552" stroke-width=".01" '+attrs+'/>';}
- if(options.live!=null&&hasPaneLeaves(c)){const t=tangent(w),n=normal(w),reverse=cross(t,n)>0,point=x=>a.map((v,i)=>v+t[i]*(reverse?c.width-x:x));for(const p of c.panes.filter(p=>p.leaf)){const state=leafState(p,options.live.components?.[c.id]?.leaves),pose=paneLeafPose(p,{point,normal:n,z0:c.sill},state),[u,v]=p.leaf.operation==='tilt'?pose.points.slice(2,4):pose.points.slice(0,2);body+=line(u,v,state.alert?'#ff5368':'#36778e',.08,'data-comp="'+esc(c.id)+'" data-room="'+esc(c.room)+'" data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" stroke-linecap="butt"');}}
+ if(options.live!=null&&hasPaneLeaves(c)){const t=tangent(w),n=normal(w),reverse=cross(t,n)>0,point=x=>a.map((v,i)=>v+t[i]*(reverse?c.width-x:x));for(const p of c.panes.filter(p=>p.leaf)){const state=sichtbarerFluegelzustand(c,p,options),meldung=fluegelMeldungsart(state),pose=paneLeafPose(p,{point,normal:n,z0:c.sill},state),[u,v]=p.leaf.operation==='tilt'?pose.points.slice(2,4):pose.points.slice(0,2);body+=line(u,v,meldung==='warning'?'#ffd16a':state.alert?'#ff5368':'#36778e',.08,'data-comp="'+esc(c.id)+'" data-room="'+esc(c.room)+'" data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'"'+(meldung?' data-device-alert="'+meldung+'"':'')+' stroke-linecap="butt"');}}
  }
  const beschriftung=roomLabelLayout(r,g,[[r.name,.17],[fmt(g.area,2)+" m2 "+fmt(T)+" C",.14],[isSpecial(r)?zoneLabel(r):fmt(load,0)+" W",.15]]);let [x,y]=beschriftung.mitte,w=0,h=0;if(options.editable&&g.polygon&&selection.room===r.id&&!selection.wall&&!selection.component)for(let k=0;k<r.points.length;k++){const p=r.points[k];body+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r=".075" fill="#fff" stroke="#0c8b87" stroke-width=".025" data-room="'+r.id+'" data-vertex="'+k+'" class="vertex"/>'; }body+=`<g data-room-label="${esc(r.id)}" pointer-events="none" text-anchor="middle" fill="#123342" paint-order="stroke" stroke="#edf8fa" stroke-width=".012" stroke-linejoin="round"${beschriftung.skalierung<.999||beschriftung.drehung?' transform="translate('+x+' '+y+') rotate('+beschriftung.drehung+') scale('+Math.max(.05,beschriftung.skalierung)+') translate('+-x+' '+-y+')"':''}><text x="${x+w/2}" y="${y+h/2-.16}" font-size=".17" font-weight="700">${esc(r.name)}</text><text x="${x+w/2}" y="${y+h/2+.10}" font-size=".14">${fmt(g.area,2)} m² · ${fmt(T)} °C</text><text x="${x+w/2}" y="${y+h/2+.33}" font-size=".15" font-weight="700">${isSpecial(r)?esc(zoneLabel(r)):fmt(load,0)+' W'}</text></g>`;
  }const zones=result.rooms.filter(x=>isSpecial(x.r));if(zones.length){body+='<defs>'+['shaft','chimney'].map(k=>'<pattern id="zone-hatch-'+k+'" width=".10" height=".10" patternUnits="userSpaceOnUse"><rect width=".10" height=".10" fill="'+zoneTypes[k].color+'"/><path d="M -.025 .025 L .025 -.025 M 0 .10 L .10 0 M .075 .125 L .125 .075" stroke="'+zoneTypes[k].ink+'" stroke-opacity=".28" stroke-width=".012"/></pattern>').join('')+'</defs>';for(const {r,g,T} of zones)body+=zonePlanSVG(model,r,g,T,selection,options);}body+=heizkoerperEbene;body+=dimensionsSVG(model,selection,options);if(options.snap!==false&&options.roomGuideTargets?.length){const rr=model.rooms.find(r=>r.id===selection.room);if(rr)for(const t of options.roomGuideTargets){const w=geometry(rr).walls.find(w=>w.id===t.from),other=model.rooms.find(r=>r.id===t.room),a=other&&geometry(other).walls.find(w=>w.id===t.wall);if(!w||!a)continue;const horizontal=w.side==='n'||w.side==='s';if(t.physical){const c=wallContacts(model,rr,w).find(q=>q.r.id===t.room&&q.w.id===t.wall&&Math.abs(q.gap-t.gap)<=.005&&!q.thicknessConflict);if(!c)continue;const mid=(w.f+a.f)/2;body+=line(horizontal?[c.lo,mid]:[mid,c.lo],horizontal?[c.hi,mid]:[mid,c.hi],'#0c8b87',.035,'stroke-dasharray=".10 .04" data-room-contact="true" pointer-events="none"');continue;}if(Math.abs(w.f-a.f)>.001)continue;const lo=Math.min(w.lo,a.lo)-.15,hi=Math.max(w.hi,a.hi)+.15;body+=line(horizontal?[lo,w.f]:[w.f,lo],horizontal?[hi,w.f]:[w.f,hi],'#0c8b87',.035,'stroke-dasharray=".10 .04" data-room-flucht="true" pointer-events="none"');}}if(image&&options.underlayPoints?.length)body+=underlaySVG(image,options.underlayPoints).replace(/^<image[^>]+\/>/,'');return {viewBox:vb.join(' '),body:body+heatFlowOverlay(model,result,selection,options)};}
@@ -2032,11 +2041,11 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
    drawAdd(poly(xs[i],xs[i+1],zs[j],zs[j+1]),move?'#aedee8':"#d9e3e7",move?'#247f99':active?"#ffffff":"#40657a",attrC+' data-part="frame" data-frame-fill="true"'+(hasPaneLeaves(c)||indivisibleContact(c)?' data-fixed-facade-profile="true"':'')+attrs+pulse("frame"),.08,1);
   }
   for(const [i,p] of visualPanes.entries()){const shape=poly(p.left,p.left+p.width,p.bottom,p.bottom+p.height);if(opaquePane(p)){drawAdd(shape,'#b3b0a7','#4e5961',attrC+' data-part="panel" data-pane="'+i+'"'+(selection.pane===undefined||selection.pane===i?pulse('panel'):''),.10,1);continue;}const wing=hasPaneLeaves(c)?null:wingOperation(c,visualPanes,p),op=p.leaf?.operation??wing?.operation,attrs=attrC+' data-part="glass" data-pane="'+i+'"'+(op?' data-window-wing="'+(wing?.index??i)+'" data-window-operation="'+op+'"':'')+(p.leaf?' data-field-role="'+(p.leaf.role??'window')+'"':'');if(p.leaf&&options.live!=null){
-    const notIntended=!p.leaf.contactSensor&&(options.studioProfileReady===false||options.studioNotIntended?.includes('component|'+c.id+'|leaf:'+p.leaf.id)),rawState=leafState(p,options.live.components?.[c.id]?.leaves),state=notIntended?{...rawState,status:'unknown',alert:false}:rawState,prev=leafState(p,options.previousLive?.components?.[c.id]?.leaves),
+    const state=sichtbarerFluegelzustand(c,p,options),meldung=fluegelMeldungsart(state),notIntended=!p.leaf.contactSensor&&state.status==='unknown',prev=leafState(p,options.previousLive?.components?.[c.id]?.leaves),
       ctx={point,normal:outward,z0},pose=paneLeafPose(p,ctx,state),old=paneLeafPose(p,ctx,prev),
-      tone=state.status==='invalid'||state.status==='unbound'?'#ff5368':'#365a73',
-      description=notIntended?'Flügelkontakt nicht vorgesehen – keine Live-Daten':state.status==='unbound'?'Flügelkontakt nicht zugeordnet':state.status==='invalid'?'Flügelzustand offline / ungültig':state.status==='unknown'?'Flügelzustand unbekannt':state.open?(pose.ambiguous?'Offen · Dreh-/Kippstellung unbekannt (schematisch)':'Offen · schematisch'):'Geschlossen',
-      leafAttrs=attrs+' data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" data-contact-leaf="'+(pose.reference?'unknown':state.open?'open':'closed')+'"'+(state.alert?' data-component-status="'+state.status+'"':'');
+      tone=meldung==='warning'?'#ffd16a':state.alert?'#ff5368':'#365a73',
+      description=notIntended?'Flügelkontakt nicht vorgesehen – keine Live-Daten':state.status==='unbound'?'Flügelkontakt nicht zugeordnet':state.status==='invalid'?(meldung==='warning'?state.reason??'Flügelmessdaten prüfen':'Flügelzustand offline / ungültig'):state.status==='unknown'?'Flügelzustand unbekannt':state.open?(pose.ambiguous?'Offen · Dreh-/Kippstellung unbekannt (schematisch)':'Offen · schematisch'):'Geschlossen',
+      leafAttrs=attrs+' data-facade-leaf="'+esc(p.leaf.id)+'" data-leaf-status="'+state.status+'" data-contact-leaf="'+(pose.reference?'unknown':state.open?'open':'closed')+'"'+(meldung?' data-component-status="'+state.status+'" data-device-alert="'+meldung+'"':'');
     const animate=!options.reducedMotion&&state.status==='valid'&&prev.status==='valid'&&state.open!==prev.open&&!pose.reference&&!old.reference;
     add(pose.points,col,tone,leafAttrs+(selection.pane===undefined||selection.pane===i?pulse('glass'):''),.10,.96,{label:description,frames:animate?[old.points,pose.points]:null});
     // A schematic moving sash is a distinct visual trim INSIDE the pane outline. It is not a new
@@ -2102,14 +2111,14 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
 const LiveData=(()=>{
  const domains={temperature:['sensor','climate'],outsideTemperature:['sensor','climate','weather'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
  const validEntity=(id,k)=>typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
- const invalid=reason=>({status:'invalid',reason,value:null}),unbound=()=>({status:'unbound',reason:'Nicht verknüpft',value:null}),valid=(value,at)=>({status:'valid',reason:'Verfügbar',value,at});
+ const invalid=(reason,pruefgrund='daten')=>({status:'invalid',reason,value:null,pruefgrund}),unbound=()=>({status:'unbound',reason:'Nicht verknüpft',value:null}),valid=(value,at)=>({status:'valid',reason:'Verfügbar',value,at});
  const numeric=x=>typeof x==='number'?x:typeof x==='string'&&x.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(x.trim())?Number(x):NaN;
  function read(hass,id,kind,attribute){
    if(!id)return unbound();
    if(!validEntity(id,kind))return invalid('Unpassender Entitätstyp');
-   if(hass?.connected===false||hass?.connection?.connected===false)return invalid('HA-Verbindung unterbrochen');
-   const s=hass?.states?.[id];if(!s)return invalid('Entität nicht vorhanden');
-   if(['unavailable','unknown'].includes(s.state))return invalid(s.state==='unavailable'?'Offline / unavailable':'Zustand unbekannt');
+   if(hass?.connected===false||hass?.connection?.connected===false)return invalid('HA-Verbindung unterbrochen','verbindung');
+   const s=hass?.states?.[id];if(!s)return invalid('Entität nicht vorhanden','verbindung');
+   if(['unavailable','unknown'].includes(s.state))return invalid(s.state==='unavailable'?'Offline / unavailable':'Zustand unbekannt','verbindung');
    const a=s.attributes??{},climate=id.startsWith('climate.'),weather=kind==='outsideTemperature'&&id.startsWith('weather.'),temperatur=kind==='temperature'||kind==='outsideTemperature',raw=weather?a.temperature:climate&&temperatur?a[attribute||'current_temperature']:s.state;
    const stamp=Date.parse(s.last_updated||s.last_changed||'');const at=Number.isFinite(stamp)?stamp:undefined;
    if(kind==='contact'||kind==='running')return ['on','off'].includes(raw)?valid(raw==='on',at):invalid('Erwartet on/off');
@@ -2141,11 +2150,11 @@ const LiveData=(()=>{
    }
    for(const c of (Array.isArray(m?.components)?m.components.slice(0,800):[])){
      if(!keyOk(c?.id))continue;
-     if(['window','balcony','door'].includes(c.type)){if(kontaktProfil===null){data.components[c.id]={status:'pending',reason:'Sensorprofil wird geladen'};continue;}const kontaktLesen=(entity,field)=>{const v=read(hass,entity,'contact'),record=kontaktProfil?.contactPolarities?.['component|'+c.id+'|'+field];return v.status==='valid'&&record?.entitaet===entity&&record.invertiert===true?{...v,value:!v.value}:v;};const q=kontaktLesen(c.contactSensor,'contactSensor');const leaves=Object.fromEntries((c.panes??[]).filter(p=>p.leaf&&keyOk(p.leaf.id)).map(p=>{const v=kontaktLesen(p.leaf.contactSensor,'leaf:'+p.leaf.id);return [p.leaf.id,{status:v.status,open:v.status==='valid'?v.value:null}];}));data.components[c.id]={status:q.status,reason:q.reason,open:q.status==='valid'?q.value:undefined,...(Object.keys(leaves).length?{leaves}:{})};}
+     if(['window','balcony','door'].includes(c.type)){if(kontaktProfil===null){data.components[c.id]={status:'pending',reason:'Sensorprofil wird geladen'};continue;}const kontaktLesen=(entity,field)=>{const v=read(hass,entity,'contact'),record=kontaktProfil?.contactPolarities?.['component|'+c.id+'|'+field];return v.status==='valid'&&record?.entitaet===entity&&record.invertiert===true?{...v,value:!v.value}:v;};const q=kontaktLesen(c.contactSensor,'contactSensor');const leaves=Object.fromEntries((c.panes??[]).filter(p=>p.leaf&&keyOk(p.leaf.id)).map(p=>{const v=kontaktLesen(p.leaf.contactSensor,'leaf:'+p.leaf.id);return [p.leaf.id,{status:v.status,open:v.status==='valid'?v.value:null,...(v.pruefgrund?{pruefgrund:v.pruefgrund,reason:v.reason}:{})}];}));data.components[c.id]={status:q.status,reason:q.reason,...(q.pruefgrund?{pruefgrund:q.pruefgrund}:{}),open:q.status==='valid'?q.value:undefined,...(Object.keys(leaves).length?{leaves}:{})};}
      else if(c.type==='ventilation'){
        const run=read(hass,c.ventStatus,'running'),dir=c.ventDirectionSensor?read(hass,c.ventDirectionSensor,'direction'):valid(['supply','exhaust'].includes(c.ventDirection)?c.ventDirection:null),temp=read(hass,c.ventTempSensor,'temperature');
        const lufttemperatur=temp.status==='valid'&&temp.value< -50?invalid('Lufttemperatur außerhalb −50…80 °C'):temp;
-       data.components[c.id]={status:run.status,reason:run.status==='valid'?'Betrieb verfügbar':run.reason,running:run.status==='valid'?run.value:undefined,direction:dir.status==='valid'?dir.value:null,directionStatus:dir.status,temperature:lufttemperatur.value,tempStatus:lufttemperatur.status};
+       data.components[c.id]={status:run.status,reason:run.status==='valid'?'Betrieb verfügbar':run.reason,...(run.pruefgrund?{pruefgrund:run.pruefgrund}:{}),running:run.status==='valid'?run.value:undefined,direction:dir.status==='valid'?dir.value:null,directionStatus:dir.status,temperature:lufttemperatur.value,tempStatus:lufttemperatur.status};
      }
    }
    const zugeordnet=Object.fromEntries([...mappedIds(m)].filter(id=>Array.isArray(diagnosen?.[id])&&diagnosen[id].length).map(id=>[id,diagnosen[id]]));if(Object.keys(zugeordnet).length)data.geraeteDiagnosen=zugeordnet;
@@ -2161,7 +2170,7 @@ const LiveData=(()=>{
    for(const r of model.rooms){check(r.sensor,'temperature');check(r.thermostat,'temperature');check(r.targetSensor,'temperature');check(r.humiditySensor,'humidity');}
  }
  function statusMarkup(s,label,esc){
-   const status=s?.status??'unbound',color=s?.deviceAlert==='not-intended'?'#8799a6':s?.deviceAlert==='warning'?'#ffd16a':['invalid','unbound'].includes(status)?'#ff5368':'#7cdbad';
+   const status=s?.status??'unbound',color=s?.deviceAlert==='not-intended'?'#8799a6':s?.deviceAlert==='warning'||s?.pruefgrund==='daten'?'#ffd16a':['invalid','unbound'].includes(status)?'#ff5368':'#7cdbad';
    return '<span style="color:'+color+'" title="'+esc(s?.reason||'Nicht verknüpft')+'">'+esc(label)+': '+esc(s?.reason||'Nicht verknüpft')+'</span>';
  }
  function roomStatus(live,r,esc){
@@ -2333,7 +2342,7 @@ class ThermoplanCard extends HTMLElement {
   this._refresh();
  }
  _clearModel(){this._dispose3D();this._resume3DView=null;this._model=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._focus=null;this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
- _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.1.59");}
+ _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.1.60");}
  async _loadModel(){
   if(!this._native||!this._connected||!this._hass?.user?.is_admin||this._loading)return;
   this._lastLoad=Date.now();this._loading=true;const generation=++this._generation,user=this._hass.user.id;
@@ -2351,7 +2360,7 @@ class ThermoplanCard extends HTMLElement {
     if(!this._profileReady||this._profileRevision!==profil.profile_revision||JSON.stringify(notIntended)!==JSON.stringify(this._notIntended)){
       const nextKontakt=profil.bindings??{};if(JSON.stringify(this._kontaktProfil?.contactPolarities??{})!==JSON.stringify(nextKontakt.contactPolarities??{}))this._events=null;this._kontaktProfil=nextKontakt;this._profileReady=true;this._profileRevision=profil.profile_revision;this._notIntended=notIntended;this._refresh(true);
     }
-    if(Date.now()-(this._warnungsRegistryAt||0)>300000){this._warnungsRegistryAt=Date.now();try{const regeln=await import('/thermobuilder-assets/studio/statusmeldungen.mjs?v=1.1.59');if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegeln=regeln;this._refresh(true);const registry=await this._hass.callWS({type:'config/entity_registry/list'});if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegistry=Array.isArray(registry)?registry:[];this._refresh(true);}catch{/* old or unavailable HA registry: no invented diagnostics */}}
+    if(Date.now()-(this._warnungsRegistryAt||0)>300000){this._warnungsRegistryAt=Date.now();try{const regeln=await import('/thermobuilder-assets/studio/statusmeldungen.mjs?v=1.1.60');if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegeln=regeln;this._refresh(true);const registry=await this._hass.callWS({type:'config/entity_registry/list'});if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegistry=Array.isArray(registry)?registry:[];this._refresh(true);}catch{/* old or unavailable HA registry: no invented diagnostics */}}
    }catch(error){if(generation===this._generation&&this._profileReady){this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._refresh(true);}}
   }catch(error){if(generation===this._generation){this._clearModel();this._error='HA-Modell nicht verfügbar. Bitte Integrationsstatus prüfen.';this._render();}}
   finally{if(generation===this._generation)this._loading=false;}
@@ -2364,21 +2373,22 @@ class ThermoplanCard extends HTMLElement {
  _live(){return this._liveData;}
  _collectEvents(){
   const m=this._model,l=this._liveData,now=Date.now(),next=new Map(),initial=this._events===null,prev=this._events||new Map();
-  const add=(id,room,label,kind,state,reason='',source='')=>{if(state==='unbound')return;next.set(id,{room,label,kind,state,reason,source});};
-  add('outside',null,'Außentemperatur','sensor',l.status?.outside?.status||'unbound',l.status?.outside?.reason,m.outsideSensor??'');
+  const add=(id,room,label,kind,state,reason='',source='',pruefgrund=null)=>{if(state==='unbound')return;next.set(id,{room,label,kind,state,reason,source,pruefgrund});};
+  add('outside',null,'Außentemperatur','sensor',l.status?.outside?.status||'unbound',l.status?.outside?.reason,m.outsideSensor??'',l.status?.outside?.pruefgrund);
   for(const r of m.rooms){const s=l.status?.rooms?.[r.id]||{};
-   for(const [k,label] of [['temps','Raumtemperatur'],['thermostats','Thermostat'],['targets','Solltemperatur'],['humidity','Luftfeuchte']])if(s[k])add('room:'+r.id+':'+k,r.id,r.name+' · '+label,'sensor',s[k].status,s[k].reason);
+   for(const [k,label] of [['temps','Raumtemperatur'],['thermostats','Thermostat'],['targets','Solltemperatur'],['humidity','Luftfeuchte']])if(s[k])add('room:'+r.id+':'+k,r.id,r.name+' · '+label,'sensor',s[k].status,s[k].reason,'',s[k].pruefgrund);
   }
-  for(const c of m.components){const s=l.components?.[c.id],r=m.rooms.find(x=>x.id===c.room),label=(r?.name?r.name+' · ':'')+(c.name||Core.types[c.type]?.label||c.type);if(Core.hasPaneLeaves(c)){for(const [i,p] of c.panes.entries()){if(!p.leaf?.contactSensor)continue;const q=Core.leafState(p,s?.leaves);if(q.status==='unknown')continue;const kind=p.leaf.role==='door'?'door':'window';add('leaf:'+c.id+':'+p.leaf.id,c.room,label+' · '+(kind==='door'?'Balkontür':'Flügel')+' '+(i+1),kind,q.status==='valid'?(q.open?'open':'closed'):'invalid');}continue;}if(!s||s.status==='unbound'||s.status==='pending')continue;
-   if(s.status!=='valid')add('part:'+c.id,c.room,label,'device','invalid',s.reason);
+  for(const c of m.components){const s=l.components?.[c.id],r=m.rooms.find(x=>x.id===c.room),label=(r?.name?r.name+' · ':'')+(c.name||Core.types[c.type]?.label||c.type);if(Core.hasPaneLeaves(c)){for(const [i,p] of c.panes.entries()){if(!p.leaf?.contactSensor)continue;const q=Core.leafState(p,s?.leaves);if(q.status==='unknown')continue;const kind=p.leaf.role==='door'?'door':'window';add('leaf:'+c.id+':'+p.leaf.id,c.room,label+' · '+(kind==='door'?'Balkontür':'Flügel')+' '+(i+1),kind,q.status==='valid'?(q.open?'open':'closed'):'invalid',s?.leaves?.[p.leaf.id]?.reason,'',s?.leaves?.[p.leaf.id]?.pruefgrund);}continue;}if(!s||s.status==='unbound'||s.status==='pending')continue;
+   if(s.status!=='valid')add('part:'+c.id,c.room,label,'device','invalid',s.reason,'',s.pruefgrund);
    else if(c.type==='ventilation')add('part:'+c.id,c.room,label,'vent',s.running?'running':'stopped');
    else add('part:'+c.id,c.room,label,c.type==='door'?'door':'window',s.open?'open':'closed');
   }
   for(const [id,x] of next){
-   const old=prev.get(id);if(old&&old.state===x.state&&old.kind===x.kind&&old.source===x.source&&old.reason===x.reason)continue;
+   const old=prev.get(id);if(old&&old.state===x.state&&old.kind===x.kind&&old.source===x.source&&old.reason===x.reason&&old.pruefgrund===x.pruefgrund)continue;
    let text='',severity='info',icon='mdi:information-outline';
-   if(x.state==='invalid'){text=(id==='outside'?'HA-Entität nicht verfügbar':'Nicht verfügbar')+(x.reason?' · '+(id==='outside'&&x.reason==='Offline / unavailable'?'HA-Zustand: unavailable':x.reason):'');severity='error';icon='mdi:alert-circle-outline';}
-   else if(old?.state==='invalid'&&x.state!=='invalid'){text='Wieder verfügbar'+(x.state==='open'?' · geöffnet':x.state==='running'?' · läuft':x.state==='closed'?' · geschlossen':x.state==='stopped'?' · gestoppt':'');severity='success';icon='mdi:check-circle-outline';}
+   if(x.state==='invalid'&&x.pruefgrund==='daten'){text='Messdaten prüfen'+(x.reason?' · '+x.reason:'');severity='warning';icon='mdi:alert-outline';}
+   else if(x.state==='invalid'){text=(id==='outside'?'HA-Entität nicht verfügbar':'Nicht verfügbar')+(x.reason?' · '+(id==='outside'&&x.reason==='Offline / unavailable'?'HA-Zustand: unavailable':x.reason):'');severity='error';icon='mdi:alert-circle-outline';}
+   else if(old?.state==='invalid'&&x.state!=='invalid'){text=(old.pruefgrund==='daten'?'Messdaten wieder gültig':'Wieder verfügbar')+(x.state==='open'?' · geöffnet':x.state==='running'?' · läuft':x.state==='closed'?' · geschlossen':x.state==='stopped'?' · gestoppt':'');severity='success';icon='mdi:check-circle-outline';}
    else if(x.state==='open'){text=initial||!old?'Ist geöffnet':'Geöffnet';severity='warning';icon=x.kind==='door'?'mdi:door-open':'mdi:window-open-variant';}
    else if(x.state==='running'){text=initial||!old?'Läuft':'Gestartet';icon='mdi:fan';}
    else if(old&&x.state==='closed'){text='Geschlossen';severity='success';icon=x.kind==='door'?'mdi:door-closed':'mdi:window-closed-variant';}
@@ -2423,7 +2433,7 @@ class ThermoplanCard extends HTMLElement {
   if(!this._connected||!this._native||this._config?.renderer==='svg'||this._thermal||this._rendererAttempted||typeof document!=='object')return;
   const host=this.shadowRoot.getElementById('webgl'),svg=this._scene;if(!host||!svg)return;
   this._rendererAttempted=true;this._rendererLoading=true;const generation=(this._rendererGeneration||0)+1;this._rendererGeneration=generation;
-  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.1.59'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.1.59').catch(()=>null)]).then(([module,outdoor])=>{
+  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.1.60'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.1.60').catch(()=>null)]).then(([module,outdoor])=>{
    if(generation!==this._rendererGeneration||!this._connected||!this._model||host!==this.shadowRoot.getElementById('webgl'))return;
    try{
     this._outdoorSurfaces=outdoor?.outdoorSurfaces;host.hidden=false;this._renderer=module.createScene3D(host,{style:this._appearance,presentation:'dashboard',heatArrowOverlay:true,onHeatArrowSelect:ziel=>this._waermestromAnzeigen(ziel),onRoomSelect:id=>{if(!this._model)return;this._focus=id||null;if(id){this._room=id;if(!this._cut){this._cut=true;this._renderScene(false);}}this._setFocusLabel();},onFocusChange:id=>{this._focus=id||null;this._setFocusLabel();},onViewChange:v=>{if(!this._renderer||!this._model)return;this._yaw=v.yaw;this._pitch=Core.roomPitch(v.pitch);const key=this._cutSignature();if(key!==this._cutKey)this._renderScene(false);},onError:()=>this._fallback3D(true)});
@@ -2513,7 +2523,7 @@ class ThermoBuilderDashboardCard extends HTMLElement {
  connectedCallback(){this._mount();}
  disconnectedCallback(){this._mounted=false;this.shadowRoot.replaceChildren();}
  set hass(value){this._hass=value;if(this._panel)this._panel.hass=value;}
- async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.1.59');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
+ async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.1.60');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
  getCardSize(){return 12;}
  static getStubConfig(){return {};}
 }

@@ -132,3 +132,14 @@ for(const selection of [{},{component:wc.id}]){const svg=C.planSVG(edge,C.calc(e
  }
  console.log('PASS editor opening symbol points to handle; physical hinge unchanged for both directions and turn-tilt.');
 }
+
+// Optional independent leaves must remain neutral in both plan and section, including during loading.
+{
+ const m=C.initial(),c=m.components[0];Object.assign(c,{width:2,height:1.6,offset:.3,sill:.5});C.setWindowPanes(c,[{left:.1,bottom:.1,width:1.8,height:1.4}]);C.setPaneLeaf(c,0,{id:'neutral-leaf',role:'door',operation:'turnLeft',direction:'inward',contactSensor:''});const key='component|'+c.id+'|leaf:neutral-leaf';
+ const render=(options)=>[C.planSVG(m,C.calc(m),{},options).body,C.isoSVG(m,C.calc(m),{component:c.id},{cut:false,...options}).body];
+ const original=JSON.stringify(m),optional={live:{components:{},sensorErwartungen:{expectationMode:'optional',expectedSensors:[]}}};for(const body of render(optional)){assert.match(body,/data-facade-leaf="neutral-leaf"[^>]*data-leaf-status="unknown"/);assert.doesNotMatch(body,/data-facade-leaf="neutral-leaf"[^>]*data-device-alert=/);}
+ const required={live:{components:{},sensorErwartungen:{expectationMode:'optional',expectedSensors:[key]}}};for(const body of render(required))assert.match(body,/data-facade-leaf="neutral-leaf"[^>]*data-device-alert="unbound"/);
+ for(const body of render({...required,studioProfileReady:false})){assert.doesNotMatch(body,/data-facade-leaf="neutral-leaf"[^>]*data-device-alert=/);}assert.equal(JSON.stringify(m),original);
+ c.panes[0].leaf.contactSensor='binary_sensor.demo_window';const live=pruefgrund=>({live:{components:{[c.id]:{leaves:{'neutral-leaf':{status:'invalid',open:null,pruefgrund}}}},sensorErwartungen:{expectationMode:'optional',expectedSensors:[]}}});for(const body of render(live('daten')))assert.match(body,/data-facade-leaf="neutral-leaf"[^>]*data-device-alert="warning"/);for(const body of render(live('verbindung')))assert.match(body,/data-facade-leaf="neutral-leaf"[^>]*data-device-alert="offline"/);
+ console.log('PASS optional/required/loading independent leaves consistent in plan and section, assigned malformed reading yellow and unavailable red.');
+}

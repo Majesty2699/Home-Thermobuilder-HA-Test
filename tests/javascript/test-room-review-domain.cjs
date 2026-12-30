@@ -63,3 +63,16 @@ console.log('PASS 7 explicit release tests: nominal data, no-heater confirmation
  assert(!nachher.some(x=>x.id===w.id&&['window-wings','window-operation-0','cgw'].includes(x.feld)));assert(!nachher.some(x=>x.id===t.id&&['door-mount','mirror-door-hinge','mirror-door-direction'].includes(x.feld)));assert(!nachher.some(x=>x.id===k.id&&['shutter-variant','cu'].includes(x.feld)));assert(nachher.some(x=>x.id===k.id&&x.feld==='shutter-depth'));r.review={geometry:true,thermal:true};assert(!pruefe(Core,m,r).some(x=>x.id===r.id&&x.ansicht==='thermo'));
  console.log('PASS planning defaults, explicit corrections and read-only review without thermal release changes.');
 }
+
+// Gross contact surfaces are not thermal net surfaces and must not invent an outdoor boundary.
+{
+ const anzeigen=Function(fs.readFileSync('src/view/layout-planer/wandkontakt-anzeige.js','utf8')+';return wandkontaktAnzeige')();
+ const m=Core.initial(),r=m.rooms[0],nachbar=Core.freshRoom('Neutraler Gegenraum',0,-2,2,2);nachbar.id='neutral-neighbor';nachbar.h=2;m.rooms.push(nachbar);
+ m.components.push({id:'neutral-door',room:nachbar.id,wall:'s0',type:'door',offset:.2,width:.8,height:1.9,sill:0,u:2});
+ const w=Core.geometry(r).walls.find(w=>w.id==='n0'),original=JSON.stringify(m),sections=Core.wallSections(m,r,w),anzeige=anzeigen(Core,m,r,w,sections);
+ assert.match(anzeige.kontaktMarkup,/Brutto-Wandfläche: 10,00 m²/);assert.match(anzeige.kontaktMarkup,/Geometrisch zugeordnet: 4,00 m²/);assert.match(anzeige.kontaktMarkup,/Nicht zugeordnet: 6,00 m²/);assert.match(anzeige.kontaktMarkup,/nicht automatisch Außenluft/);
+ assert.match(anzeige.bauteileMarkup,/data-compid="neutral-door" data-gegenwand-objekt="true"/);assert.match(anzeige.bauteileMarkup,/Neutraler Gegenraum · Tür/);assert.match(anzeige.bauteileMarkup,/data-compid="demo-window"/);assert.equal(JSON.stringify(m),original);
+ const konflikt=sections.map(abschnitt=>abschnitt.contact?{...abschnitt,geometryConflict:true,conflict:true}:abschnitt),nichtEindeutig=anzeigen(Core,m,r,w,konflikt);
+ assert.match(nichtEindeutig.kontaktMarkup,/Mehrdeutige Kontaktfläche: 4,00 m²/);assert.match(nichtEindeutig.kontaktMarkup,/Geometrisch zugeordnet: 0,00 m²/);assert.doesNotMatch(nichtEindeutig.bauteileMarkup,/data-gegenwand-objekt=/);
+ console.log('PASS actual gross contact/remainder geometry, explicit ambiguity, opposite opening selection and no model modification.');
+}

@@ -95,3 +95,5 @@ test('free room/object roles are visible in device inventory, metadata labels an
  assert.throws(()=>freieMessrolleAendern(m,next,'r',{...role,object:'foreign'},role),/ausgewählten Raum/);
  const removed=freieMessrolleAendern(m,updated,'r',null,updated.customMeasurements[0]);assert.equal(removed.customMeasurements.length,0);assert.deepEqual(removed.roomSources,profile.roomSources);
 });
+
+test('invalid units are not an offline device indication',()=>{const lesen={gebunden:true,live:true,lesung:{status:'invalid',pruefgrund:'daten',reason:'Einheit prüfen'}};const meldung=klassifiziereMeldung(lesen);assert.equal(meldung.art,'warning');assert.equal(meldung.farbe,'#ffd16a');assert.match(meldung.titel,/Einheit prüfen/);assert.equal(klassifiziereMeldung({...lesen,lesung:{status:'invalid',pruefgrund:'verbindung'}}).art,'offline');assert.equal(klassifiziereMeldung({...lesen,diagnosen:[{art:'offline',text:'Verbindung unterbrochen'}]}).art,'offline');});

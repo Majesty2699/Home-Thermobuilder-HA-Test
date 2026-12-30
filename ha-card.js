@@ -47,21 +47,22 @@ class ThermoplanCard extends HTMLElement {
  _live(){return this._liveData;}
  _collectEvents(){
   const m=this._model,l=this._liveData,now=Date.now(),next=new Map(),initial=this._events===null,prev=this._events||new Map();
-  const add=(id,room,label,kind,state,reason='',source='')=>{if(state==='unbound')return;next.set(id,{room,label,kind,state,reason,source});};
-  add('outside',null,'Außentemperatur','sensor',l.status?.outside?.status||'unbound',l.status?.outside?.reason,m.outsideSensor??'');
+  const add=(id,room,label,kind,state,reason='',source='',pruefgrund=null)=>{if(state==='unbound')return;next.set(id,{room,label,kind,state,reason,source,pruefgrund});};
+  add('outside',null,'Außentemperatur','sensor',l.status?.outside?.status||'unbound',l.status?.outside?.reason,m.outsideSensor??'',l.status?.outside?.pruefgrund);
   for(const r of m.rooms){const s=l.status?.rooms?.[r.id]||{};
-   for(const [k,label] of [['temps','Raumtemperatur'],['thermostats','Thermostat'],['targets','Solltemperatur'],['humidity','Luftfeuchte']])if(s[k])add('room:'+r.id+':'+k,r.id,r.name+' · '+label,'sensor',s[k].status,s[k].reason);
+   for(const [k,label] of [['temps','Raumtemperatur'],['thermostats','Thermostat'],['targets','Solltemperatur'],['humidity','Luftfeuchte']])if(s[k])add('room:'+r.id+':'+k,r.id,r.name+' · '+label,'sensor',s[k].status,s[k].reason,'',s[k].pruefgrund);
   }
-  for(const c of m.components){const s=l.components?.[c.id],r=m.rooms.find(x=>x.id===c.room),label=(r?.name?r.name+' · ':'')+(c.name||Core.types[c.type]?.label||c.type);if(Core.hasPaneLeaves(c)){for(const [i,p] of c.panes.entries()){if(!p.leaf?.contactSensor)continue;const q=Core.leafState(p,s?.leaves);if(q.status==='unknown')continue;const kind=p.leaf.role==='door'?'door':'window';add('leaf:'+c.id+':'+p.leaf.id,c.room,label+' · '+(kind==='door'?'Balkontür':'Flügel')+' '+(i+1),kind,q.status==='valid'?(q.open?'open':'closed'):'invalid');}continue;}if(!s||s.status==='unbound'||s.status==='pending')continue;
-   if(s.status!=='valid')add('part:'+c.id,c.room,label,'device','invalid',s.reason);
+  for(const c of m.components){const s=l.components?.[c.id],r=m.rooms.find(x=>x.id===c.room),label=(r?.name?r.name+' · ':'')+(c.name||Core.types[c.type]?.label||c.type);if(Core.hasPaneLeaves(c)){for(const [i,p] of c.panes.entries()){if(!p.leaf?.contactSensor)continue;const q=Core.leafState(p,s?.leaves);if(q.status==='unknown')continue;const kind=p.leaf.role==='door'?'door':'window';add('leaf:'+c.id+':'+p.leaf.id,c.room,label+' · '+(kind==='door'?'Balkontür':'Flügel')+' '+(i+1),kind,q.status==='valid'?(q.open?'open':'closed'):'invalid',s?.leaves?.[p.leaf.id]?.reason,'',s?.leaves?.[p.leaf.id]?.pruefgrund);}continue;}if(!s||s.status==='unbound'||s.status==='pending')continue;
+   if(s.status!=='valid')add('part:'+c.id,c.room,label,'device','invalid',s.reason,'',s.pruefgrund);
    else if(c.type==='ventilation')add('part:'+c.id,c.room,label,'vent',s.running?'running':'stopped');
    else add('part:'+c.id,c.room,label,c.type==='door'?'door':'window',s.open?'open':'closed');
   }
   for(const [id,x] of next){
-   const old=prev.get(id);if(old&&old.state===x.state&&old.kind===x.kind&&old.source===x.source&&old.reason===x.reason)continue;
+   const old=prev.get(id);if(old&&old.state===x.state&&old.kind===x.kind&&old.source===x.source&&old.reason===x.reason&&old.pruefgrund===x.pruefgrund)continue;
    let text='',severity='info',icon='mdi:information-outline';
-   if(x.state==='invalid'){text=(id==='outside'?'HA-Entität nicht verfügbar':'Nicht verfügbar')+(x.reason?' · '+(id==='outside'&&x.reason==='Offline / unavailable'?'HA-Zustand: unavailable':x.reason):'');severity='error';icon='mdi:alert-circle-outline';}
-   else if(old?.state==='invalid'&&x.state!=='invalid'){text='Wieder verfügbar'+(x.state==='open'?' · geöffnet':x.state==='running'?' · läuft':x.state==='closed'?' · geschlossen':x.state==='stopped'?' · gestoppt':'');severity='success';icon='mdi:check-circle-outline';}
+   if(x.state==='invalid'&&x.pruefgrund==='daten'){text='Messdaten prüfen'+(x.reason?' · '+x.reason:'');severity='warning';icon='mdi:alert-outline';}
+   else if(x.state==='invalid'){text=(id==='outside'?'HA-Entität nicht verfügbar':'Nicht verfügbar')+(x.reason?' · '+(id==='outside'&&x.reason==='Offline / unavailable'?'HA-Zustand: unavailable':x.reason):'');severity='error';icon='mdi:alert-circle-outline';}
+   else if(old?.state==='invalid'&&x.state!=='invalid'){text=(old.pruefgrund==='daten'?'Messdaten wieder gültig':'Wieder verfügbar')+(x.state==='open'?' · geöffnet':x.state==='running'?' · läuft':x.state==='closed'?' · geschlossen':x.state==='stopped'?' · gestoppt':'');severity='success';icon='mdi:check-circle-outline';}
    else if(x.state==='open'){text=initial||!old?'Ist geöffnet':'Geöffnet';severity='warning';icon=x.kind==='door'?'mdi:door-open':'mdi:window-open-variant';}
    else if(x.state==='running'){text=initial||!old?'Läuft':'Gestartet';icon='mdi:fan';}
    else if(old&&x.state==='closed'){text='Geschlossen';severity='success';icon=x.kind==='door'?'mdi:door-closed':'mdi:window-closed-variant';}

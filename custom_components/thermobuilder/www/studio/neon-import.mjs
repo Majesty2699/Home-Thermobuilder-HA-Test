@@ -1,6 +1,6 @@
 /* Local NeoPlan3D backup -> ThermoBuilder clear-room geometry. No HA/device binding, thermal inference or network access. */
-import {validateModel} from './model.mjs?v=1.1.59';
-import {importOutdoorAreas} from './outdoor.mjs?v=1.1.59';
+import {validateModel} from './model.mjs?v=1.1.60';
+import {importOutdoorAreas} from './outdoor.mjs?v=1.1.60';
 const EPS=1e-8,MAX_FLOORS=30,MAX_ROOMS=100,MAX_ITEMS=800;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;

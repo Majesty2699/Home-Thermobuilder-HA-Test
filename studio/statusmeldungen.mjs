@@ -27,7 +27,8 @@ export function klassifiziereMeldung({gebunden=false,erwartet=true,profilBereit=
  if(profilBereit){
   if(!gebunden&&erwartet)gruende.push({art:'unbound',text:meldungsStile.unbound.text});
   if(gebunden&&live){
-   if(lesung?.status==='invalid'||lesung?.status==='offline'||lesung?.status==='unavailable')gruende.push({art:'offline',text:lesung.reason??meldungsStile.offline.text});
+   if(lesung?.status==='invalid'&&lesung.pruefgrund==='daten')gruende.push({art:'warning',text:lesung.reason??'Messwert oder Einheit prüfen'});
+   else if(lesung?.status==='invalid'||lesung?.status==='offline'||lesung?.status==='unavailable')gruende.push({art:'offline',text:lesung.reason??meldungsStile.offline.text});
    for(const diagnose of Array.isArray(diagnosen)?diagnosen:[]){if(['offline','warning'].includes(diagnose?.art)&&typeof diagnose.text==='string'&&diagnose.text)gruende.push({art:diagnose.art,text:diagnose.text});}
   }
  }

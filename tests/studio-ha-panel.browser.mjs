@@ -142,6 +142,8 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await until('!!frameDoc().querySelector("[data-device-alert=offline][data-room=demo]")','assigned unavailable sensor must have red alert');
  await run('hass.states["sensor.newtemp"]={...hass.states["sensor.newtemp"],state:"22"};true');await new Promise(r=>setTimeout(r,1100));await run('panel.hass={...hass};true');
  await until('!frameDoc().querySelector("[data-device-alert=offline][data-room=demo]")','online sensor must not warn');
+ await run('hass.states["sensor.newtemp"]={...hass.states["sensor.newtemp"],attributes:{unit_of_measurement:"W"}};true');await new Promise(r=>setTimeout(r,1100));await run('panel.hass={...hass};true');await until('!!frameDoc().querySelector("[data-device-alert=warning][data-room=demo]")','incompatible unit is data warning not offline');assert.equal(await run('!!frameDoc().querySelector("[data-device-alert=offline][data-room=demo]")'),false);
+ await run('hass.states["sensor.newtemp"]={...hass.states["sensor.newtemp"],attributes:{unit_of_measurement:"°C"}};true');await new Promise(r=>setTimeout(r,1100));await run('panel.hass={...hass};true');await until('!frameDoc().querySelector("[data-device-alert=warning][data-room=demo]")','valid unit recovers');
  await run('frameDoc().querySelector("#room-binding-remove").click();true');
  await until('window.modelRevision===3&&fixtureModel.rooms[0].sensor===""&&!!frameDoc().querySelector("[data-device-alert=unbound][data-room=demo]")','room binding not removed or missing red warning');
  assert.equal(await run('wsCalls.filter(x=>x.type==="thermobuilder/save_model").length'),2);

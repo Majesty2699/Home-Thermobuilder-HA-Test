@@ -70,7 +70,7 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  function layoutKategorieUeberschrift(ueberschrift,bisherigeKategorie){
    if(!ueberschrift.matches?.('h3,h4'))return bisherigeKategorie;
    const text=ueberschrift.textContent.toLowerCase();
-   if(/ha-|home assistant|sensor|kontakt|entit|live|bauteile im raum|bauteile an der wand|verbundene bauteile|fensterbauart|glas|rahmen|flügel|türanschlag|einbauebene|einbau des rollladenkastens|thermostatmontage/.test(text))return 'objekte';
+   if(/ha-|home assistant|sensor|kontakt|entit|live|bauteile im raum|bauteile an der wand|bauteile an der gegenwand|verbundene bauteile|fensterbauart|glas|rahmen|flügel|türanschlag|einbauebene|einbau des rollladenkastens|thermostatmontage/.test(text))return 'objekte';
    if(/wärme|u-wert|material|heizkörper|ventil|hydraul|lüftung|decke und boden|teilflächen.*u|norm|^ist/.test(text))return 'thermo';
    if(/maß|wand|raumform|kontur|teilflächen|geometrie|polygon|anschluss/.test(text))return 'grundriss';
    return bisherigeKategorie;

@@ -93,10 +93,20 @@ Die ausdrücklich für Stable reservierten Funktionen folgen separat. Eine Beta 
 
 Punktmarkierungen bedeuten Umsetzung, nicht Freigabe; zehn Punkte komplett prüfen.
 
-## Developer-Paket nach 1.1.59 (in Vorbereitung)
+## Zehnerpaket Developer 1.1.60 (Freigabeprüfung)
 
-1. [x] Feldspezifische Fenster-U-Werte: eindeutige Feldnummer und Material-/Flügeltyp im Abschnittstitel; Glaswerte nur bei Glas, Plattenwerte nur bei Platte in Thermo. Materialumwandlung im Objekt-Reiter ausdrücklich und unverändert.
-2. [x] Balkone und Außenflächen bei unverbewegtem Maus-/Touch-Klick auswählen, verschiebende Gesten weiterhin als Kameraaktion; automatisch zum Grundriss-Reiter, ohne Modellspeicherung.
+1. [x] Fenster-Teilfelder: eindeutige Feldnummer und Material-/Flügelart, im Thermo-Reiter nur die zum jeweiligen Glas bzw. Plattenfeld gehörigen Koeffizienten; Materialumwandlung im Objekt-Reiter.
+2. [x] Außenflächen und Balkone sind mit Maus oder Touch direkt auswählbar. Eine Verschiebegeste bleibt eine Kamerabewegung, Auswahl ohne Änderung der Geometrie.
+3. [x] Offene Bestands- und Planungsangaben je Raum sichtbar, mit direktem Sprung zum relevanten Objekt/Feld. Automatische Vorgaben, fehlende Maße und nicht festgelegte Bauarten sind nicht still bestätigt.
+4. [x] Live-Außentemperatur: explizite Wetterentitäten und kompatible Sensoren in der Auswahlliste, Wetter zuerst auch bei großen HA-Registries; manuelle Eingabe bleibt möglich. Keine automatische Zuordnung oder Änderung des Normwerts.
+5. [x] Kompakte HA-Karte: Quellenname und tatsächlicher HA-Verfügbarkeitszustand im Aktivitätsfeed, alte Meldungen nicht als aktuell, fehlende Außentemperatur begründet unvollständige Wärmeansicht.
+6. [x] Native 3D-Wärmepfeile vollständig sichtbar und anklickbar oberhalb der Geometrie, vorzeichenrichtige Modellwerte, keine Änderung der Berechnung oder gefälschte Messwerte.
+7. [x] Wandkontaktübersicht: Bruttofläche, eindeutig zugeordnete, verbleibende und mehrdeutige Teilflächen getrennt in m², tatsächliche Lage/Höhe und genaue Gegenräume. Nicht zugeordnet bedeutet nicht automatisch Außenluft; keine automatische Modelländerung.
+8. [x] Gegenüberliegende, eindeutig geometrisch zugeordnete Fenster/Türen direkt in der Wand-Objektansicht auflisten; Objektname, Raum, Breite, Lage; Auswahl öffnet exakt das Originalobjekt ohne kopierte Bauteile. Die Wandkontakt- und Objektanzeige in einem deutsch benannten lesenden View-Modul gekapselt.
+9. [x] Inkompatible Messwerte/Einheiten führen bei erreichbarer HA-Entität zur gelben Datenwarnung statt fälschlichem Offline-Hinweis. Getrennte Wiederherstellung, tatsächliche HA-Unverfügbarkeit rot; die optionalen Gründe über Live- und Archivdaten ohne Änderung des bisherigen Statusvertrags erhalten.
+10. [x] Flügelkontakte und Renderstil: dieselbe optionale/erwartete Behandlung in Grundriss und Schnitt, keine rote Meldung während des Profilaufbaus; zugeordneter ungültiger Messwert gelb, Offline rot, fehlende erwartete Zuordnung rot. WebGL berücksichtigt explizite Warnart und verwendet zugehörigen Konturfarbton.
+
+Gezielte Fach-/Browserabnahmen, vollständige lokale und GitHub-CI-Gates vor Veröffentlichung.
 
 ## Ergänzungen zur nächsten Entwicklungsrunde
 

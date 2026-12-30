@@ -190,3 +190,5 @@ test('sub-sample exact discrete light, cover, ventilation and climate changes; n
  const foreign=structuredClone(raw);foreign.frames[1].events.find(x=>x.wechsel?.lueftung).wechsel.lueftung.id='win';assert.throws(()=>historyForModel(normalizeHistory(foreign,{now:end}),thermal),/fremdes Lüftungsereignis/);
  const incomplete=structuredClone(h);incomplete.frames[1].contactTransitionsComplete=false;assert.equal(sampleAt(incomplete,start+20000).markers.find(x=>x.id==='lampe').lightOn,false);
 });
+
+test('HA connected but incompatible unit versus real unavailability',()=>{const data=collectHASnapshot({...hass,states:{...states,'sensor.temp':mk('20',{unit_of_measurement:'W'})}},m,extras);assert.equal(data.live.temps.one,null);assert.equal(data.live.status.rooms.one.temps.pruefgrund,'daten');assert.equal(data.live.status.rooms.one.humidity.pruefgrund,'verbindung');const ausfall=collectHASnapshot({...hass,connected:false},m,extras);assert.equal(ausfall.live.status.rooms.one.temps.pruefgrund,'verbindung');});
