@@ -41,6 +41,14 @@ ec.dpKPa=10;assert.equal(C.valveMatch(49,ec).setting,'5');assert.equal(C.valveMa
 ec.dpKPa=15;assert.equal(C.valveMatch(100,ec).setting,'10');assert.equal(C.valveMatch(101,ec).setting,'11');assert.equal(C.valveMatch(151,ec).status,'insufficient');
 ec.dpKPa=61;assert.equal(C.valveMatch(40,ec).status,'pressure-range');
 ec.dpKPa=60;assert.equal(C.valveMatch(40,ec).status,'ok');
+const aq=C.oventropAqVentil();assert.equal(aq.dpKPa,null);assert.equal(aq.curve.length,17);
+assert.deepEqual(clone(aq.curve[12]),['13',130,10,60]);assert.deepEqual(clone(aq.curve[13]),['14',140,15,60]);
+assert.equal(C.valveMatch(130,aq).status,'pressure-unverified');
+aq.dpKPa=10;assert.equal(C.valveMatch(130,aq).setting,'13');assert.equal(C.valveMatch(130.1,aq).status,'pressure-range');
+aq.dpKPa=15;assert.equal(C.valveMatch(130.1,aq).setting,'14');assert.equal(C.valveMatch(170,aq).setting,'17');assert.equal(C.valveMatch(170.1,aq).status,'insufficient');
+aq.dpKPa=60;assert.equal(C.valveMatch(90,aq).status,'ok');aq.dpKPa=60.1;assert.equal(C.valveMatch(90,aq).status,'pressure-range');aq.dpKPa=150;assert.equal(C.valveMatch(90,aq).status,'pressure-range');
+rad.hydraulic=aq;C.validateHeating(rad);const aqCopy=ctx.T.captureComponent(rad);assert.equal(aqCopy.component.hydraulic.dpKPa,null);assert.equal(aqCopy.component.hydraulic.curve.length,17);
+console.log('PASS Oventrop AQ source, 130 l/h boundary, missing and conservative noise pressure bounds and portable curve.');
 const userFlow={mode:'flow',valve:'Fixture flow valve',dpKPa:15,curve:C.parseValveCurve('1; 25; 20; 50\n2; 30; 10; 40','flow')};
 const matchFlow=C.valveMatch(20,userFlow);assert.equal(matchFlow.setting,'2');assert.equal(matchFlow.flow,30);assert.equal(matchFlow.status,'over');
 rad.hydraulic=userFlow;C.validateHeating(rad);const flowCopy=ctx.T.captureComponent(rad);assert.equal(flowCopy.component.hydraulic.mode,'flow');assert.equal(flowCopy.component.hydraulic.dpKPa,null);assert.equal(flowCopy.component.hydraulic.curve[0].length,4);

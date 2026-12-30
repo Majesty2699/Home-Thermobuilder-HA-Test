@@ -31,7 +31,9 @@ for row in (["1",10],["1",20,30,20],["2",-1,10,60]):
     try:mod.validate_heating(bad)
     except ValueError:pass
     else:raise AssertionError("Invalid pressure independent curve accepted")
-print("PASS: Python pressure-independent valve metadata and range guards.")
+r["hydraulic"]={"mode":"flow","valve":"Oventrop AQ 10-170 l/h","dpKPa":15,"curve":[[str(i),i*10,10 if i<=13 else 15,60] for i in range(1,18)]}
+mod.validate_heating(r)
+print("PASS: Python pressure-independent valve metadata and range guards, 17 AQ marks.")
 
 # A copied manufacturer table is ordinary pressure-dependent model metadata.
 r["hydraulic"]={"mode":"kv","valve":"Oventrop AV 6 (1,5 K)","dpKPa":10,

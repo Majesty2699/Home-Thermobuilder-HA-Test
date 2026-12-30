@@ -48,6 +48,11 @@ el('rad-dp').value='15';el('rad-dp').emit('change');assert.ok(el('inspector').in
 el('rad-dp').value='70';el('rad-dp').emit('change');assert.ok(el('inspector').innerHTML.includes('bei diesem Druck zulässiger'));
 el('rad-valve-mode').value='kv';el('rad-valve-mode').emit('change');assert.equal(readRad().hydraulic.mode,'kv');assert.equal(readRad().hydraulic.curve.length,0);assert.equal(readRad().hydraulic.dpKPa,null);
 console.log('PASS Eclipse reference UI, missing and out-of-range pressure, explicit mode switch.');
+const beforeAQ=readRad();el('rad-oventrop-aq').click();assert.equal(readRad().hydraulic.mode,'flow');assert.equal(readRad().hydraulic.curve.length,17);assert.equal(readRad().hydraulic.dpKPa,null);assert.equal(readRad().qn,beforeAQ.qn);assert.equal(readRad().width,beforeAQ.width);
+assert.ok(el('inspector').innerHTML.includes('Druck nicht eingetragen'));el('rad-dp').value='10';el('rad-dp').emit('change');assert.ok(el('inspector').innerHTML.includes('Voreinstellung 10'));
+el('rad-dp').value='61';el('rad-dp').emit('change');assert.ok(el('inspector').innerHTML.includes('bei diesem Druck zulässiger'));
+el('rad-valve-mode').value='kv';el('rad-valve-mode').emit('change');assert.equal(readRad().hydraulic.curve.length,0);assert.equal(readRad().hydraulic.dpKPa,null);
+console.log('PASS Oventrop AQ UI explicit reference, unchanged radiator geometry and nominal data, pressure verification and limit.');
 
 el('rad-dp').value='12';el('rad-dp').emit('change');
 el('rad-valve-catalog').value='av6-1.5k';el('rad-apply-valve-catalog').click();
