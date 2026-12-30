@@ -48,7 +48,7 @@ Priorisierung: zuerst reproduzierbare Bedienungs- und Live-Datenfehler, dann uni
 6. [x] Sonnenstand und eigener realistischer Tageslichtmodus abhängig von verifizierter Orientierung, Ort und Uhrzeit (Live und Verlauf); drehbarer Nordpfeil im Grundriss, dynamische Schatten und weiche Übergänge zu Abend/Nacht; explizit zugeordnete HA-Wetterentität zur Beleuchtung bei Wolken/Dämmerung, transparente Modellannahmen, kein erfundener Wetterwert.
 7. [x] Badheizkörper-Auswahl um dokumentierte Hersteller-Katalogdaten ergänzen; exakte Baugröße, Nennleistung, Exponent und Tiefe nur aus belegten Quellen, manuelle Werte bleiben möglich.
 8. [x] Wandmaterial/-aufbau als gemeinsame Vorgabe und individuelle Dicke mit abgeleitetem U-Wert; Herkunft gemessen, abgeleitet oder geschätzt unterscheiden, keine unbeabsichtigte Änderung vorhandener lichter Maße.
-9. [ ] Maßketten und angrenzende Wandkonturen: sichere Vorschau betroffener Wände, Kontaktflächen und Bauteile bei Maßkorrektur, zuerst Konflikte und bestätigte Räume anzeigen; keine stillen Änderungen fremder Raummaße.
+9. [x] Maßketten und angrenzende Wandkonturen: sichere Vorschau betroffener Wände, Kontaktflächen und Bauteile bei Maßkorrektur, zuerst Konflikte und bestätigte Räume anzeigen; keine stillen Änderungen fremder Raummaße.
 10. [ ] Architektur: einen konkreten bestehenden Geometrie- und Anzeige-/Statuspfad in verständliche deutsche Fach-/Model/Service/View-Module zerlegen, bestehende Modulabhängigkeiten/Tests und Entwicklerleitfaden aktualisieren, öffentliche Adapter und Projektformate unverändert lassen.
 
 ## Ergänzungen zur nächsten Entwicklungsrunde

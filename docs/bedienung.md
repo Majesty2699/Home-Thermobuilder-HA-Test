@@ -39,3 +39,7 @@ Im Layout unter Nordausrichtung geografisch Nord relativ zur Planoberkante setze
 ### Badheizkörper
 
 Für exakt gemessene Höhe und Breite sind 36 Größen aus Purmo Flores/Flores M und Santorini M hinterlegt. Im Layout Herstellerreihe auswählen, dann QN, Exponent und Bautiefe ausdrücklich übernehmen; der Rückseitenabstand bleibt erhalten. Bei nicht aufgeführter Größe oder anderer Oberfläche manuell eingeben. QN gilt für den kompletten Heizkörper, 75/65/20 °C, EN 442. Keine Interpolation. Die Nennwerte stammen aus [Purmo Technische Spezifikation Badheizkörper 1/2025](https://www.purmo.com/public/prod/bcd2c0f2-6156-46c6-99cd-ddcde7354507/17740/44cdf737d58b79b2d5ccb7176b106c64/de-de-files-p_tec_bad-hk_1-2025_de_241201_web.pdf), S. 40 und 50, lackierte Standardausführung.
+
+### Maßketten prüfen
+
+Bei numerischer Wandlänge, Wandversatz, Dicke oder angrenzender Wandlänge zeigt der Planer vor dem Speichern die betroffenen Räume, Wandabschnitte, gemeinsamen Kontaktflächen in m² und bewegten Bauteile. Bestätigte Räume und Konflikte stehen zuerst; bei gesperrten unzulässigen Änderungen wird der Entwurf zurückgewiesen. Ziehen mit Folgen für andere Raummaße oder bestätigte Nachbarn fordert ebenfalls Bestätigung. Verwerfen erhält das Projekt exakt; eine inzwischen geänderte Revision verlangt erneute Vorschau. Die Bestätigung ersetzt keine gegebenenfalls nötige Formatmigration oder Wärmeprüfung.
