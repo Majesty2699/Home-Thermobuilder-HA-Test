@@ -110,6 +110,8 @@ class ThermoBuilderPanel extends HTMLElement {
     try{const [{collectHASnapshot},{geraeteDiagnosen},{usedEntityIds}]=await Promise.all([import(asset('./studio/ha-source.mjs')),import(asset('./studio/statusmeldungen.mjs')),import(asset('./studio/room-bindings.mjs'))]);
       if(!this.isConnected||!this._studio||this._studioLoadingProfile||model!==this._studioModel||bindings!==this._studioBindings||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true||this._hass.user.id!==user||folge<=(this._studioWerteGeliefert||0))return;
       this._studioWerteGeliefert=folge;
+      // Geolocation is sent only to the same-origin admin Studio iframe, never persisted/exported.
+      const config=hass.config??{},ort={latitude:config.latitude,longitude:config.longitude,timeZone:config.time_zone},ortSignatur=JSON.stringify(ort);if(ortSignatur!==this._studioHimmelsort){this._studioHimmelsort=ortSignatur;this._send('studio-himmelsort',{ort});}
       const snapshot=collectHASnapshot(hass,model,bindings,geraeteDiagnosen(this._studioRegistry,hass.states,usedEntityIds(model,bindings))),{at,...readings}=snapshot;
       if(Date.now()-(this._catalogStatusAt||0)>=10000){this._catalogStatusAt=Date.now();const updates=(this._studioCatalogIds??[]).map(id=>{const state=this._hass.states?.[id]?.state;return [id,state==null||state==='unavailable'?'offline':state==='unknown'?'unknown':'available'];});const key=JSON.stringify(updates);if(key!==this._catalogStatusSignature){this._catalogStatusSignature=key;this._send('studio-catalog-status',{updates});}}
       // Discrete opening changes must never be swallowed by the analogue-value throttle.
@@ -129,7 +131,7 @@ class ThermoBuilderPanel extends HTMLElement {
     const d=e.data;
     if(d.type==='ready'||d.type==='studio-ready'){this._childVersion=childFrontendVersion(this._frame,d.version);this._checkFrontendVersion();}
     if(d.type==='studio-ready'){
-      this._studio=true;this._studioModel=null;this._studioRevision=null;this._studioNominalPending=false;this._studioNominalRequest=null;this._studioBindings={};this._studioRegistry=[];this._studioProfile=null;this._studioLoadingProfile=true;this._studioSavePending=false;this._mapping=null;this._kontaktProfil=null;this._layoutRegistry=[];this._last='';this._studioSentAt=0;this._studioGeneration=(this._studioGeneration||0)+1;
+      this._studio=true;this._studioModel=null;this._studioRevision=null;this._studioNominalPending=false;this._studioNominalRequest=null;this._studioBindings={};this._studioRegistry=[];this._studioProfile=null;this._studioLoadingProfile=true;this._studioSavePending=false;this._mapping=null;this._kontaktProfil=null;this._layoutRegistry=[];this._last='';this._studioSentAt=0;this._studioHimmelsort=null;this._studioGeneration=(this._studioGeneration||0)+1;
       if(!this._hass?.user){this._pendingReady=true;return;}
       if(this._hass.user.is_admin!==true){this._send('studio-error',{message:'Administrator-Anmeldung erforderlich.'});return;}
       await this._loadStudio();return;

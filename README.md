@@ -23,7 +23,7 @@ Das fiktive, eingeschossige Beispielhaus zeigt die Arbeitsweise von ThermoBuilde
 | --- | --- |
 | ![Studio Neon, Beispielhaus mit simulierten Temperaturen](docs/beispielhaus/studio-neon.png) | ![Studio Temperaturfarben, fiktives Beispielhaus](docs/beispielhaus/studio-tageslicht.png) |
 
-Weitere echte Studio-Ansichten: [Luftfeuchtigkeit](docs/beispielhaus/studio-feuchte.png) · [Wärmeströme](docs/beispielhaus/studio-waermestroeme.png).
+Weitere echte Studio-Ansichten: [Luftfeuchtigkeit](docs/beispielhaus/studio-feuchte.png) · [Wärmeströme](docs/beispielhaus/studio-waermestroeme.png) · [Sonnen- und Mondbahn](docs/beispielhaus/studio-tageslauf-himmel.png) (simulierter Beispielstandort Greenwich).
 
 *Alle Abbildungen wurden mit dem echten ThermoBuilder-Renderer beziehungsweise im lokalen Studio in einer isolierten Demo-Sitzung erzeugt. Die Studio-Messwerte und Sensorzuordnungen sind simuliert. Das herunterladbare Modell enthält bewusst keine Home-Assistant-Zuordnungen, privaten Grundrisse oder Messdaten.*
 
@@ -88,4 +88,4 @@ Aktuelle Änderungen stehen ausschließlich im [Changelog](CHANGELOG.md), offene
 
 ThermoBuilder benötigt für die lokale Planung keine Registrierung. HA-Zuordnungen werden nur nach ausdrücklicher Auswahl gespeichert; Messwerte ohne gültige Quelle bleiben unbekannt. Projektdateien und HA-Daten sind von Code und Testdaten getrennt.
 
-**Lizenzkonzept (in Vorbereitung):** ThermoBuilder soll privat kostenlos und ohne Konto, Lizenzschlüssel oder Pflichtspende nutzbar bleiben. Ziel ist eine Source-Available-Lizenz für den eigenen Kern mit gesonderter kommerzieller Lizenzmöglichkeit und einer offenen, getrennt lizenzierten Add-on-Schnittstelle. Derzeit ist dieses Konzept noch keine verbindliche Lizenz. Der Quellcode ist öffentlich einsehbar; damit wird noch keine allgemeine Open-Source-Lizenz gewährt. Eine gesonderte rechtliche Lizenzprüfung bleibt vor Stable vorgesehen. Mitgelieferte Bibliotheken behalten ihre jeweiligen Lizenz- und Urheberrechtshinweise; siehe [Three.js](docs/three-vendor.md) und [PDF.js](docs/pdfjs-vendor.md).
+**Lizenzkonzept (in Vorbereitung):** ThermoBuilder soll privat kostenlos und ohne Konto, Lizenzschlüssel oder Pflichtspende nutzbar bleiben. Ziel ist eine Source-Available-Lizenz für den eigenen Kern mit gesonderter kommerzieller Lizenzmöglichkeit und einer offenen, getrennt lizenzierten Add-on-Schnittstelle. Derzeit ist dieses Konzept noch keine verbindliche Lizenz. Der Quellcode ist öffentlich einsehbar; damit wird noch keine allgemeine Open-Source-Lizenz gewährt. Eine gesonderte rechtliche Lizenzprüfung bleibt vor Stable vorgesehen. Mitgelieferte Bibliotheken behalten ihre jeweiligen Lizenz- und Urheberrechtshinweise; siehe [Three.js](docs/three-vendor.md) und [PDF.js](docs/pdfjs-vendor.md) und [SunCalc](docs/suncalc-vendor.md).

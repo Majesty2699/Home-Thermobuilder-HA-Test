@@ -61,6 +61,7 @@ const keys={
  '/studio/temperatur-farbskala.mjs':'studio/temperatur-farbskala.mjs',
  '/studio/temperatur-skala-editor.mjs':'studio/temperatur-skala-editor.mjs',
  '/studio/tageslicht.mjs':'studio/tageslicht.mjs',
+ '/studio/view/shared/himmelsverlauf-anzeige.mjs':'studio/view/shared/himmelsverlauf-anzeige.mjs','/studio/model/shared/himmelsverlauf.mjs':'studio/model/shared/himmelsverlauf.mjs','/studio/vendor/suncalc-2.1.4/index.mjs':'studio/vendor/suncalc-2.1.4/index.mjs',
  '/studio/view/shared/raum-messwertanzeige.mjs':'studio/view/shared/raum-messwertanzeige.mjs',
  '/studio/insights.mjs':'studio/insights.mjs',
  '/scene-3d.mjs':'custom_components/thermobuilder/www/scene-3d.mjs',

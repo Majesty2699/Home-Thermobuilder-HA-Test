@@ -85,7 +85,7 @@ function meta(s){
   return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,thermostatState:attr(s,'thermostat-state'),importIssue:attr(s,'import-issue'),studioOverlay:attr(s,'studio-overlay')==='true',status:attr(s,'device-alert')==='warning'?'warning':attr(s,'device-alert')==='offline'?'invalid':attr(s,'device-alert')==='unbound'?'unbound':attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open'};
 }
 
-export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',heatArrowOverlay=false,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onError=()=>{}}={}){
+export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',heatArrowOverlay=false,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onFocusChange=()=>{},onViewChange=()=>{},onProjectionChange=()=>{},onError=()=>{}}={}){
   if(!container||typeof container.appendChild!=='function')throw new Error('3D container missing');
   // Throw on unsupported WebGL: caller can retain its SVG scene.
   const dashboard=presentation==='dashboard';
@@ -236,7 +236,7 @@ export function createScene3D(container,{style:initialStyle='architectural',pres
     }
     if(!cameraUpdate())return;
     const keepAnim=animateSurfaces(t),praesentationAnimiert=animierePraesentation(t),solarAnimiert=animiereSolarlicht(t);schnittSichtbarkeit(schnittVorbereiten);
-    if(renderer.shadowMap.needsUpdate)shadowPasses++;renderer.render(scene,camera);if(schnittVorbereiten){schnittVorbereiten=false;schnittSichtbarkeit();}framesRendered++;renderLabels();
+    if(renderer.shadowMap.needsUpdate)shadowPasses++;renderer.render(scene,camera);if(schnittVorbereiten){schnittVorbereiten=false;schnittSichtbarkeit();}framesRendered++;renderLabels();onProjectionChange([yaw,pitch,zoom,target.x,target.y,target.z,width,height,baseSpan].join("|"));
     if(changed){changed=false;onViewChange(getView());}
     if(tween||keepAnim||praesentationAnimiert||solarAnimiert)schedule();
     }catch(error){renderFailed=true;reportRenderError(error);}
@@ -296,6 +296,7 @@ let focusInput=null;
   function activateRoom(id){if(id&&focusRoom(id))onRoomSelect(id);else if(!id){resetView();onRoomSelect(null);}}
   function clickRoom(id,e){if(roomActivation!=='double'){activateRoom(id);return;}const now=performance.now(),prior=focusInput;const x=e.clientX??0,y=e.clientY??0;focusInput={id,at:now,x,y};if(prior&&prior.id===id&&now-prior.at<=420&&Math.hypot(x-prior.x,y-prior.y)<=24){focusInput=null;activateRoom(id);}else onRoomPreview(id);}
   function getView(){const panels=Array.from(materialProfiles).filter(([,p])=>p.kind==='panel'),kontextMaterialien=Array.from(materialProfiles).filter(([,p])=>p.kind==='context');return {airflowMaterialColors:[...new Set(Array.from(materialProfiles).filter(([,p])=>p.kind==='airflow').map(([mat])=>'#'+mat.color.getHexString()))],geometryBuildCount:geometrieAufbauten,solarLight:solarZiel?{richtung:solarZiel.richtung,direkt:solarZiel.direkt,ambient:solarZiel.ambient,animiert:!!solarWechsel,aktuelleIntensitaet:sun.intensity,schatten:sun.castShadow}:null,presentationMaterialCount:praesentationMaterialien.size,presentationTransitionActive:praesentationWechsel.length>0,contextMaterialCount:kontextMaterialien.length,opaqueContextMaterialCount:kontextMaterialien.filter(([m])=>m.opacity===1&&!m.transparent&&m.depthWrite).length,panelMaterialCount:panels.length,opaquePanelMaterialCount:panels.filter(([m])=>m.opacity===1&&!m.transparent&&m.depthWrite).length,yaw,pitch,zoom,interacting:pointers.size>0,transitioning:!!tween,pan:[...pan],target:[target.x,target.z,target.y],focused,width,height,style:sceneStyle,framesRendered,labelLayoutPasses,shadowPasses,contextLost,renderFailed,renderedSurfaces:surfaceCount,statusOutlineCount,floorBoundaryEdgeCount,floorSkirtCount,floorStatusEdgeCount,animatedSurfaces:animated.length,heatArrowCount,heatArrowsOverlaid:heatArrowOverlay&&heatArrowCount>0,pixelRatio:renderer.getPixelRatio()};}
+  function projectScreen(p){if(!Array.isArray(p)||p.length!==3||!p.every(finite)||!width||!height)return null;const v=threePoint(p).project(camera);return [(v.x+1)*width/2,(1-v.y)*height/2];}
   function setView(view={}){
     if(disposed)return;const oldYaw=yaw,oldPitch=pitch;
     tween=null;
@@ -456,5 +457,5 @@ let focusInput=null;
     clear();clearHeat();ground.geometry.dispose();ground.material.dispose();stageFloor.geometry.dispose();stageFloor.material.dispose();grid.geometry.dispose();grid.material.dispose();texture?.dispose();neonTexture?.dispose();tageslichtTextur?.dispose();raumPulsMaterial.dispose();renderer.dispose();renderer.forceContextLoss();layer.remove();pointers.clear();
   }
   dimensions();setStyle(['neon','evening','architectural','daylight'].includes(initialStyle)?initialStyle:'architectural');
-  return {canvas,layer,cutawayOpacity,setStyle,setSolarLighting,setSurfaces,setPresentationColors,setRoomLabels,setPreviewRoom,setHeatArrows,focusRoom,resetView,setView,getView,resize,dispose,pick,pickComponent,pickHeatArrow};
+  return {canvas,layer,cutawayOpacity,setStyle,setSolarLighting,setSurfaces,setPresentationColors,setRoomLabels,setPreviewRoom,setHeatArrows,focusRoom,resetView,setView,getView,projectScreen,resize,dispose,pick,pickComponent,pickHeatArrow};
 }

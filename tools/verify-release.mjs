@@ -6,7 +6,7 @@ import {spawnSync,execFileSync,execFile} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import {SHA,developerOnly,privatePath,privateContent,privacyId,readTreeEntries,validateFrozenRuntime,threePrefix,threeVendor,isVendor,publicBrandHashes,publicDemoHashes} from './release-profile.mjs';
+import {SHA,developerOnly,privatePath,privateContent,privacyId,readTreeEntries,validateFrozenRuntime,threePrefix,threeVendor,isVendor,publicBrandHashes,publicDemoHashes,suncalcHashes} from './release-profile.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2), opts={};
 const usage=()=>{console.error('Usage: node tools/verify-release.mjs [--js-only | --python-only] [--candidate <commit> --test-source <developer-commit>]');process.exit(2);};
@@ -116,6 +116,8 @@ try{
    }if(seen.size!==expected.length)throw Error('Three.js: unvollständiges SHA256-Manifest.');
    console.log('Three.js: '+seen.size+' offiziell geprüfte Vendor-Dateien bytegenau verifiziert.');
  }
+ for(const [f,hash] of Object.entries(suncalcHashes)){if(!files.includes(f)||digest(fs.readFileSync(path.join(tmp,f)))!==hash)throw Error('SunCalc vendor SHA-256 mismatch');}
+ console.log('SunCalc: source, HA runtime and license byte-for-byte verified.');
  const privacyIssues=[];
  for(const f of files){
    if(isVendor(f))continue; // verified above against pinned manifest

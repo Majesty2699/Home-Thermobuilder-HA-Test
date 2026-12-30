@@ -1,5 +1,6 @@
 import {gueltigeLichtfarbe} from './messwerte.mjs';
 import {tageslichtModell} from './tageslicht.mjs';
+import {erstelleHimmelsAnzeige} from './view/shared/himmelsverlauf-anzeige.mjs';
 import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs';
 import {outdoorSurfaces} from './outdoor.mjs';
 import {nachbarGeschossFlaechen} from './gebaeudekontext.mjs';
@@ -134,10 +135,12 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     if(items.length>22000&&dynamisch){items.length=0;sichtVarianten.clear();arrows.length=0;sammleFlaechen(undefined,1);for(const {flaeche} of sichtVarianten.values())items.push(flaeche);dynamisch=false;}
     if(current.gebaeudekontext)items.push(...nachbarGeschossFlaechen(current.model,core,current.theme,{gelaenderHoehe:current.railingHeight}));items.push(...outdoorSurfaces(current.model,core,{theme:current.theme,railingHeight:current.railingHeight}));return {items,arrows,metrics,issues,dynamisch};
   }
+  let himmelsAnzeige=null,letzteHimmelsbahn=null,letzteHimmelsProjektion=null;
+  function zeichneHimmel(projektionsKey){if(!current?.himmel||current.theme!=='tageslauf'){himmelsAnzeige?.ausblenden();letzteHimmelsbahn=null;return;}if(!himmelsAnzeige)himmelsAnzeige=erstelleHimmelsAnzeige(host.parentElement,core);if(letzteHimmelsbahn===current.himmel&&letzteHimmelsProjektion===projektionsKey)return;letzteHimmelsbahn=current.himmel;letzteHimmelsProjektion=projektionsKey;const basis=host.parentElement.getBoundingClientRect();const projekt=p=>{if(renderer&&useWebGL&&renderer.projectScreen){const punkt=renderer.projectScreen(p);if(!punkt)return null;const rect=host.getBoundingClientRect();return [punkt[0]+rect.left-basis.left,punkt[1]+rect.top-basis.top];}const vb=svg.getAttribute('viewBox')?.split(' ').map(Number),rect=svg.getBoundingClientRect();if(vb?.length!==4||!vb.every(finite))return null;const k=Math.min(rect.width/vb[2],rect.height/vb[3]),punkt=core.projectIso(current.model,view.yaw,view.pitch,p);return [(punkt[0]-vb[0])*k+rect.left-basis.left+(rect.width-vb[2]*k)/2,(punkt[1]-vb[1])*k+rect.top-basis.top+(rect.height-vb[3]*k)/2];};himmelsAnzeige.zeichnen(current.himmel,current.model,projekt);}
   function applyFallbackBox(){
     if(!sceneViewBox)return;
     const [x,y,w,h]=sceneViewBox,cx=(fallbackCenter?.[0]??x+w/2)+view.pan[0],cy=(fallbackCenter?.[1]??y+h/2)+view.pan[1],z=clamp(view.zoom,.8,8);
-    svg.setAttribute('viewBox',[cx-w/z/2,cy-h/z/2,w/z,h/z].join(' '));
+    svg.setAttribute('viewBox',[cx-w/z/2,cy-h/z/2,w/z,h/z].join(' '));zeichneHimmel([view.yaw,view.pitch,cx,cy,z,svg.clientWidth,svg.clientHeight].join('|'));
   }
   function aktualisiereFallbackFarben(m){
     const weich=current.presentationMode&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -275,7 +278,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
       const factory=rendererFactory||(await import('../scene-3d.mjs')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
-      renderer=factory(host,{presentation:'dashboard',roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,onHeatArrowSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onError:err});
+      renderer=factory(host,{presentation:'dashboard',roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,onHeatArrowSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onViewChange:v=>{view={...view,...v};queueViewDraw();},onProjectionChange:zeichneHimmel,onError:err});
       if(!renderer?.setSurfaces)throw Error('WebGL-Szene nicht verfügbar.');
       renderer.setView({yaw:view.yaw,pitch:view.pitch});draw(fitPending);fitPending=false;
       if(focused)focusRoom(focused);
@@ -286,7 +289,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   }
   void init();
   function dispose(){
-    if(disposed)return;disposed=true;if(cutTimer)clearTimeout(cutTimer);if(fallbackTween)cancelAnimationFrame(fallbackTween);if(fallbackDraw)cancelAnimationFrame(fallbackDraw);for(const off of listeners.splice(0))off();renderer?.dispose();renderer=null;current=null;drag=null;
+    if(disposed)return;disposed=true;if(cutTimer)clearTimeout(cutTimer);if(fallbackTween)cancelAnimationFrame(fallbackTween);if(fallbackDraw)cancelAnimationFrame(fallbackDraw);for(const off of listeners.splice(0))off();himmelsAnzeige?.dispose();renderer?.dispose();renderer=null;current=null;drag=null;
     if(ownsSvg)svg.remove();else svg.textContent='';
   }
   return {update,previewRoom,focusRoom,focusIssue,focusComponent,setPerspective,getPerspective,reset,dispose};
