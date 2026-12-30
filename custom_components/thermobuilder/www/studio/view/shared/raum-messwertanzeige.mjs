@@ -63,10 +63,19 @@ function sensorMetric(row,snapshot,model){
  for(const d of (snapshot.energyConsumers??[]).filter(d=>d.room===id)){if(d.powerEntity)states.push(finite(d.powerW)?'valid':'invalid');if(d.counter)states.push(finite(d.counter.value)?'valid':'invalid');}
  const c=countStatus(states);return {status:c.invalid?'invalid':c.unbound?'unbound':'valid',value:c.valid,text:c.valid+' verfügbar · '+c.invalid+' unbekannt · '+c.unbound+' ohne Sensor',color:c.invalid?colors.invalid:c.unbound?colors.unbound:tones.active};
 }
+// Farbskala und Gebäudefarben nutzen exakt dieselben Anker; keine Messwertdaten werden erfunden.
+const feuchteAnker=Object.freeze([[30,'#e9b86a'],[52.5,'#69dfca'],[75,'#72a5f2']]),co2Anker=Object.freeze([[400,'#67e2c4'],[1000,'#67e2c4'],[1500,'#e9b86a'],[2000,'#ff7b82']]);
+function skalenFarbe(wert,anker){if(!finite(wert))return null;if(wert<=anker[0][0])return anker[0][1];if(wert>=anker.at(-1)[0])return anker.at(-1)[1];const index=anker.findIndex(([grenze])=>wert<=grenze),[lo,farbeLo]=anker[index-1],[hi,farbeHi]=anker[index],f=(wert-lo)/(hi-lo);return '#'+[1,3,5].map(i=>Math.round(parseInt(farbeLo.slice(i,i+2),16)*(1-f)+parseInt(farbeHi.slice(i,i+2),16)*f).toString(16).padStart(2,'0')).join('');}
+const legendaTitel={temperature:'Temperatur',humidity:'Luftfeuchtigkeit',co2:'CO₂',heat:'Wärmeströme · Modell',activity:'Geräteaktivität',energy:'Strom / Verbraucher',lighting:'Beleuchtung',openings:'Fenster / Türen / Rollos',ventilation:'Lüftung',sensors:'Sensorstatus',objects:'Gerätepositionen'};
+export function overlayFarbskala(overlay,skala=standardTemperaturSkala){
+ if(overlay==='temperature'){const anker=[[skala.untereGrenze,skala.kalt],[(skala.untereGrenze+skala.obereGrenze)/2,skala.normal],[skala.obereGrenze,skala.warm]];return {titel:legendaTitel[overlay],einheit:'°C',modus:skala.modus==='verlauf'?'verlauf':'klassen',anker,legende:temperaturLegende(skala)};}
+ if(overlay==='humidity'||overlay==='co2'){const anker=overlay==='humidity'?feuchteAnker:co2Anker,einheit=overlay==='humidity'?'%':'ppm';return {titel:legendaTitel[overlay],einheit,modus:'verlauf',anker,legende:anker.map(([wert,farbe])=>[farbe,fmt(wert,wert%1?1:0)+' '+einheit])};}
+ return {titel:legendaTitel[overlay]??'',modus:'symbole',anker:[],legende:overlayLegends[overlay]??[]};
+}
 export const overlayLegends={
  temperature:[['#68a9ed','< 18 °C'],['#67e2c4','18–24 °C'],['#ff9569','> 24 °C']],
- humidity:[['#e9b86a','< 30 %'],['#69dfca','30–65 %'],['#72a5f2','> 65 %']],
- co2:[['#67e2c4','≤ 1000 ppm'],['#e9b86a','1000–1500 ppm'],['#ff7b82','> 1500 ppm']],
+ humidity:feuchteAnker.map(([wert,farbe])=>[farbe,fmt(wert,wert%1?1:0)+' %']),
+ co2:co2Anker.map(([wert,farbe])=>[farbe,fmt(wert)+' ppm']),
  heat:[['#ff965b','Modellierter Verlust'],['#62bde8','Modellierter Zufluss']],
  activity:[[tones.active,'Aktiv'],[tones.idle,'Inaktiv']],
  energy:[[tones.active,'< 100 W'],[tones.light,'100–500 W'],[tones.warm,'≥ 500 W'],[tones.idle,'0 W / nur kWh']],
@@ -89,8 +98,8 @@ export function studioRoomMetric(row,snapshot={},overlay='heat',model={},skala=s
  if(overlay==='none'||!overlay)return {status:'none',value:null,text:'',color:null};
   let m,unit,d,paint;
   if(overlay==='temperature'){m=reading(l.temps?.[id],r.sensor,s.temps,-50,80);unit=' °C';d=1;paint=wert=>temperaturFarbe(wert,skala);}
-  else if(overlay==='humidity'){m=reading(l.humidity?.[id],r.humiditySensor,s.humidity,0,100);unit=' %';d=1;paint=v=>v<30?'#e9b86a':v>65?'#72a5f2':'#69dfca';}
-  else if(overlay==='co2'){const data=snapshot.co2?.[id];m=reading(typeof data==='object'?data?.value:data,r.co2Sensor??data?.entity??data?.entityId??(Object.hasOwn(snapshot.co2||{},id)?'mapped':null),typeof data==='object'?data:undefined,250,100000);unit=' ppm';d=0;paint=v=>v>1500?'#ff7b82':v>1000?'#e9b86a':'#67e2c4';}
+  else if(overlay==='humidity'){m=reading(l.humidity?.[id],r.humiditySensor,s.humidity,0,100);unit=' %';d=1;paint=v=>skalenFarbe(v,feuchteAnker);}
+  else if(overlay==='co2'){const data=snapshot.co2?.[id];m=reading(typeof data==='object'?data?.value:data,r.co2Sensor??data?.entity??data?.entityId??(Object.hasOwn(snapshot.co2||{},id)?'mapped':null),typeof data==='object'?data:undefined,250,100000);unit=' ppm';d=0;paint=v=>skalenFarbe(v,co2Anker);}
   else return {status:'none',value:null,text:'',color:null};
   return {...m,text:m.status==='valid'?fmt(m.value,d)+unit:m.status==='invalid'?'Sensor ungültig / offline':'Nicht verknüpft',color:m.status==='valid'?paint(m.value):colors[m.status]};
 }

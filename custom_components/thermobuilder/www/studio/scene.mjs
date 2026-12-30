@@ -159,7 +159,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   function renderFallback(){
     if(disposed||useWebGL||!current?.model||!current?.result)return;
     const m=metricMap(),issues=issueHighlights(),scene=core.isoSVG(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),reducedMotion:true,smoothCutaway:true});
-    svg.innerHTML=scene.body;for(const node of svg.querySelectorAll('[data-thermostat-state=offline],[data-thermostat-state=warning]'))node.classList.add('thermostat-unbound');
+    svg.dataset.viewYaw=String(view.yaw);svg.dataset.viewPitch=String(view.pitch);    svg.innerHTML=scene.body;for(const node of svg.querySelectorAll('[data-thermostat-state=offline],[data-thermostat-state=warning]'))node.classList.add('thermostat-unbound');
     sceneViewBox=core.ansichtOrbitBox(current.model,view.yaw,view.pitch);
     if(sceneViewBox.length!==4||!sceneViewBox.every(finite))sceneViewBox=[-400,-300,800,600];
     pulsBodenFallback(current.previewRoom??current.selectedRoom);
@@ -242,6 +242,8 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     if(disposed||!current)return false;const room=current.model.rooms.find(r=>r.id===raumId),component=current.model.components.find(c=>c.id===bauteilId&&c.room===raumId),wall=room&&component&&core.geometry(room).walls.find(w=>w.id===component.wall);
     if(!wall)return false;const normale=core.normal(wall),yaw=Math.atan2(-normale[0],-normale[1])+.35;view={...view,yaw,pitch:.63};if(renderer&&useWebGL){renderer.setView({yaw,pitch:.63});draw(false);}else renderFallback();return focusRoom(raumId);
   }
+  function setPerspective(kamera){if(disposed||!finite(kamera?.yaw)||!finite(kamera?.pitch))return false;view.yaw=kamera.yaw;view.pitch=clamp(kamera.pitch,.04,LIMIT);if(renderer&&useWebGL)renderer.setView({yaw:view.yaw,pitch:view.pitch});if(current)draw(false);return true;}
+  function getPerspective(){const aktiv=renderer&&useWebGL?renderer.getView():view;return {yaw:aktiv.yaw,pitch:aktiv.pitch};}
   function reset(){
     focused=null;if(renderer&&useWebGL){renderer.resetView({animate:true});return;}
     tweenFallback(1,null);
@@ -287,7 +289,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     if(disposed)return;disposed=true;if(cutTimer)clearTimeout(cutTimer);if(fallbackTween)cancelAnimationFrame(fallbackTween);if(fallbackDraw)cancelAnimationFrame(fallbackDraw);for(const off of listeners.splice(0))off();renderer?.dispose();renderer=null;current=null;drag=null;
     if(ownsSvg)svg.remove();else svg.textContent='';
   }
-  return {update,previewRoom,focusRoom,focusIssue,focusComponent,reset,dispose};
+  return {update,previewRoom,focusRoom,focusIssue,focusComponent,setPerspective,getPerspective,reset,dispose};
 }
 
 

@@ -6,7 +6,7 @@ import {spawnSync,execFileSync,execFile} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import {SHA,developerOnly,privatePath,privateContent,privacyId,readTreeEntries,validateFrozenRuntime,threePrefix,threeVendor,isVendor,publicBrandHashes} from './release-profile.mjs';
+import {SHA,developerOnly,privatePath,privateContent,privacyId,readTreeEntries,validateFrozenRuntime,threePrefix,threeVendor,isVendor,publicBrandHashes,publicDemoHashes} from './release-profile.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2), opts={};
 const usage=()=>{console.error('Usage: node tools/verify-release.mjs [--js-only | --python-only] [--candidate <commit> --test-source <developer-commit>]');process.exit(2);};
@@ -121,6 +121,7 @@ try{
    if(isVendor(f))continue; // verified above against pinned manifest
    if(Object.hasOwn(publicBrandHashes,f)){if(digest(fs.readFileSync(path.join(tmp,f)))!==publicBrandHashes[f])throw Error('Previously public brand asset SHA-256 mismatch');continue;}
    const buf=fs.readFileSync(path.join(tmp,f));
+   if(Object.hasOwn(publicDemoHashes,f)){if(digest(buf)!==publicDemoHashes[f])throw Error('Synthetic public demo asset SHA-256 mismatch');if(f.endsWith('.png'))continue; /* Exact pixels and PNG metadata reviewed; JSON still text-scanned. */}
    if(buf.includes(0))throw Error('Unbekannte Binärdatei außerhalb verifizierter Vendor-Dateien (Pfad-ID '+privacyId(f)+')');
    for(const reason of privateContent(f,buf.toString('utf8')))privacyIssues.push({id:privacyId(f),reason});
  }

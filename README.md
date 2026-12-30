@@ -4,9 +4,28 @@
 
 [Bedienung](docs/bedienung.md) · [Home Assistant](docs/ha-installation.md) · [Architektur](docs/architekturstandard.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-![Neutraler Beispielgrundriss und isometrische Vorschau](docs/thermobuilder-vorschau.svg)
+## Beispielhaus Sonnenblick
 
-*Vorschau aus einem neutralen Beispielmodell. Keine echte Wohnung oder Live-Sensordaten.*
+![Beispielhaus Sonnenblick – maßstäblicher Grundriss und 3D-Innenansicht](docs/beispielhaus/thermobuilder-beispielhaus.svg)
+
+Das fiktive, eingeschossige Beispielhaus zeigt die Arbeitsweise von ThermoBuilder: sechs beheizte Räume mit insgesamt 70,90 m², Fenster, Türen, Heizkörper, dezentrale Lüftung und eine Südterrasse. Die Beispielrechnung ergibt eine modellierte Auslegungs-Heizlast von 2,65 kW bei −9,4 °C Außentemperatur. Alle Maße und thermischen Kennwerte sind frei gewählte Beispielannahmen, keine Messdaten oder Normauslegung.
+
+**Ausprobieren:** [Beispielprojekt herunterladen](docs/beispielhaus/Beispielhaus-Sonnenblick.json), im Layout Builder auf „Projekt laden“ klicken und die JSON-Datei auswählen. Das Beispiel benötigt Developer 1.1.60 oder einen kompatiblen neueren Stand (Projektformat 10). Die Geometrie und Wärmedaten sind im Beispiel als geprüft angelegt. Zum Bearbeiten können die jeweiligen Daten im Planer entsperrt werden. Das Modell enthält keine Home-Assistant-Zuordnungen und kann unabhängig von Home Assistant verwendet werden.
+
+| Planung | Visualisierung |
+| --- | --- |
+| [Maßstäblicher Grundriss](docs/beispielhaus/01-grundriss.svg) | [3D-Innenansicht](docs/beispielhaus/02-3d-innenansicht.svg) |
+| [Modellierte Wärmeströme](docs/beispielhaus/03-waermestroeme.svg) | [3D-Neonvorschau](docs/beispielhaus/04-neon.svg) |
+
+**Studio-Ansichten (simulierte Messwerte)**
+
+| Neon | Tageslicht · Temperatur |
+| --- | --- |
+| ![Studio Neon, Beispielhaus mit simulierten Temperaturen](docs/beispielhaus/studio-neon.png) | ![Studio Temperaturfarben, fiktives Beispielhaus](docs/beispielhaus/studio-tageslicht.png) |
+
+Weitere echte Studio-Ansichten: [Luftfeuchtigkeit](docs/beispielhaus/studio-feuchte.png) · [Wärmeströme](docs/beispielhaus/studio-waermestroeme.png).
+
+*Alle Abbildungen wurden mit dem echten ThermoBuilder-Renderer beziehungsweise im lokalen Studio in einer isolierten Demo-Sitzung erzeugt. Die Studio-Messwerte und Sensorzuordnungen sind simuliert. Das herunterladbare Modell enthält bewusst keine Home-Assistant-Zuordnungen, privaten Grundrisse oder Messdaten.*
 
 ## Was kann ThermoBuilder?
 
