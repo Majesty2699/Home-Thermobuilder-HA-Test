@@ -2812,7 +2812,7 @@ class ThermoplanCard extends HTMLElement {
   if(this._native&&!this._model&&this._connected&&hass?.user?.is_admin&&Date.now()-(this._lastLoad||0)>5000)this._loadModel();
   this._refresh();
  }
- _clearModel(){this._startPerspektiveAngewendet=false;this._dispose3D();this._resume3DView=null;this._model=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._focus=null;this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
+ _clearModel(){this._startPerspektiveAngewendet=false;this._dispose3D();this._resume3DView=null;this._model=null;this._waermeCache=null;this._result=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._focus=null;this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
  _startPerspektiveAnwenden(profil){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;try{const p=profil&&Number.isSafeInteger(profil.revision)?Core.validiereStartPerspektive(profil.camera)??Core.startPerspektiveStandard:Core.validiereStartPerspektive(JSON.parse(localStorage.getItem(Core.startPerspektiveSpeicher)));if(p){const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}}catch{}}
  _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.1.66");}
  async _loadModel(){
@@ -2843,6 +2843,15 @@ class ThermoplanCard extends HTMLElement {
   if(force||signature!==this._signature){this._signature=signature;this._previousLive=this._liveData;this._liveData=live;if(!this._thermal)this._collectEvents();this._render();}
  }
  _live(){return this._liveData;}
+ // Core.calc consumes only the model and these measured temperatures. Status,
+ // humidity, targets, timestamps and camera updates cannot alter the heat balance.
+ _waermeErgebnis(){
+  const live=this._live(),schluessel=JSON.stringify({outside:live.outside,temps:live.temps,thermostats:live.thermostats});
+  if(this._waermeCache?.modell!==this._model||this._waermeCache.schluessel!==schluessel){
+   this._waermeCache={modell:this._model,schluessel,ergebnis:Core.calc(this._model,'live',live)};
+  }
+  return this._result=this._waermeCache.ergebnis;
+ }
  _collectEvents(){
   const m=this._model,l=this._liveData,now=Date.now(),next=new Map(),initial=this._events===null,prev=this._events||new Map();
   const add=(id,room,label,kind,state,reason='',source='',pruefgrund=null)=>{if(state==='unbound')return;next.set(id,{room,label,kind,state,reason,source,pruefgrund});};
@@ -2874,7 +2883,7 @@ class ThermoplanCard extends HTMLElement {
   if(!this._model){this._shell=null;this._scene=null;this.shadowRoot.innerHTML='<ha-card><div style="padding:18px"><b>ThermoBuilder</b><p>'+esc(this._error||'Warte auf Home Assistant …')+'</p>'+(this._native?'<button id="refresh-model">Modell neu laden</button>':'')+'</div></ha-card>';const b=this.shadowRoot.getElementById('refresh-model');if(b)b.onclick=()=>this._loadModel();return;}
   if(this._thermal){this._renderThermal();return;}
   if(this._shell!=='object')this._createObjectShell();
-  this._result=Core.calc(this._model,'live',this._live());
+  this._waermeErgebnis();
   this._renderScene(false);this._renderFeed();this._try3D();
  }
  _createObjectShell(){
@@ -2958,7 +2967,7 @@ class ThermoplanCard extends HTMLElement {
   let start=null;const step=t=>{if(start===null)start=t;const u=Math.min(1,(t-start)/340),k=1-Math.pow(1-u,3);set(from.map((v,i)=>v+(target[i]-v)*k));if(u<1)this._raf=requestAnimationFrame(step);else this._raf=null;};this._raf=requestAnimationFrame(step);
  }
  _renderScene(animate){
-  const s=this._scene;if(!s||!this._model)return;const m=this._model,live=this._live(),res=this._result||Core.calc(m,'live',live);
+  const s=this._scene;if(!s||!this._model)return;const m=this._model,live=this._live(),res=this._waermeErgebnis();
   this._renderHeatBalance(res);
   const hinweis=this.shadowRoot.getElementById('heat-note');if(hinweis){hinweis.hidden=!this._heat;hinweis.textContent='Berechnete Wärmeströme: Orange = Verlust, Blau = Zufluss.'+(!Number.isFinite(live.outside)?' Außentemperatur fehlt; Außenwand- und Fensterströme ohne gültige Referenz werden nicht angezeigt.':'');}
   const surfaces=[],arrows=[];const optionen={onSurface:this._renderer?a=>surfaces.push(a):null,onHeatArrow:this._renderer?a=>arrows.push(a):null,dashboard:true,dashboardStyle:this._renderer?'architectural':this._appearance,compactLabels:true,heatDetails:true,labels:false,studioProfileReady:!this._native||this._profileReady,studioNotIntended:this._native?this._notIntended:[],heat:this._heat,arrows:this._heat,live,previousLive:this._previousLive,reducedMotion:typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches,cut:this._cut,outside:!this._cut,yaw:this._yaw,pitch:this._pitch};
@@ -2986,7 +2995,7 @@ if(!scene)scene=Core.isoSVG(m,res,selektion,{...optionen,onSurface:null,onHeatAr
   const more=this.shadowRoot.getElementById('more');more.hidden=this._feed.length<=5;more.textContent=this._showMore?'Weniger anzeigen':'Alle '+this._feed.length+' Meldungen';
  }
  _renderThermal(){
-  this._shell='thermal';const m=this._model,live=this._live(),res=Core.calc(m,'live',live),{fmt,esc}=Core,rr=res.rooms.find(x=>x.r.id===this._room)||res.rooms[0];
+  this._shell='thermal';const m=this._model,live=this._live(),res=this._waermeErgebnis(),{fmt,esc}=Core,rr=res.rooms.find(x=>x.r.id===this._room)||res.rooms[0];
   const val=(x,d,u)=>Number.isFinite(x)?fmt(x,d)+' '+u:'–',metric=(name,x,d,u,icon)=>'<div class="metric"><span><ha-icon icon="'+icon+'"></ha-icon>'+name+'</span><b>'+val(x,d,u)+'</b></div>';
   this.shadowRoot.innerHTML='<style>'+ThermoplanCard.styles+'</style><ha-card class="metrics"><header><span class="title">'+esc(this._config?.title||'Wärmedaten')+'</span>'+(this._native?'<button id="refresh-model" class="icon" title="Modell neu laden" aria-label="Modell neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>':'')+'</header><div class="thermal-body"><label class="room-choice">Raum <select id="room">'+m.rooms.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===rr?.r.id?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label><div class="kpis">'+(m.outsideSensor?metric('Außen',res.outside,1,'°C','mdi:thermometer'):'')+(rr?.r.sensor?metric('Raum-Ist',rr?.T,1,'°C','mdi:home-thermometer-outline'):'')+(rr?.r.thermostat?metric('Thermostat-Ist',rr?.thermostat,1,'°C','mdi:radiator'):'')+(rr?.r.targetSensor||String(rr?.r.thermostat??'').startsWith('climate.')?metric('Soll',live.targets?.[rr?.r.id],1,'°C','mdi:target'):'')+(rr?.r.humiditySensor?metric('Feuchte',live.humidity?.[rr?.r.id],1,'%','mdi:water-percent'):'')+metric('Wärmebedarf',rr?.load,0,'W','mdi:heat-wave')+'</div><p class="small">Wärmebedarf berechnet, nicht gemessen. Fehlende Sensorwerte bleiben leer.</p></div></ha-card>';
   const room=this.shadowRoot.getElementById('room');room.onchange=e=>{this._room=e.target.value;this._renderThermal();};const b=this.shadowRoot.getElementById('refresh-model');if(b)b.onclick=()=>this._loadModel();
