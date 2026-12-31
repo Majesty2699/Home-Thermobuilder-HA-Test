@@ -107,3 +107,6 @@ const unconfirmed=clone(dynamic.model);unconfirmed.components[0].radiatorNominal
  assert.equal(C.radiatorBautiefenMm['22'],102);assert.equal(C.radiatorBautiefenMm['11'],60);
 }
 console.log('PASS Type 10 exact reference and manual fallback.');
+
+// An impossible heating temperature combination is unknown rather than a positive output or numeric zero.
+{const r={type:'radiator',qn:1000,n:1.3};assert.equal(C.radiatorPower(r,45,55,20),null);assert.equal(C.radiatorPower(r,55,19,20),null);assert.equal(C.radiatorPower(r,20,20,20),0);let m=C.initial();m.flow=45;m.return=55;const x=C.calc(m,'design');assert.equal(x.rooms[0].power,null);assert(Number.isFinite(x.rooms[0].load));}

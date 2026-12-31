@@ -1087,7 +1087,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   for(const c of model.components.filter(c=>c.room===r.id&&!g.walls.some(w=>w.id===c.wall)))warnings.push(types[c.type]?.label+': Wandzuordnung prüfen');
   if(!isSpecial(r))for(const [id,name,u,legacy] of [['ceil','Decke',r.ceilU,r.ceilT],['floor','Boden',r.floorU,r.floorT]]){const zuordnung=r[id+'Ref'],aussenluft=zuordnung==='outside'&&model.version>=11,zone=aussenluft?undefined:zuordnung,ref=aussenluft?outside:zone?refTemps[zone]:legacy,p=r[id+'Patches'];let invalid=false;try{checkPatchList(p,g,r);}catch(e){invalid=true;warnings.push(e.message);}if(aussenluft&&!finite(ref))warnings.push(name+' · Außenluft: Temperatur fehlt');if(zone&&!finite(ref))warnings.push('Referenzbereich '+(thermalZone(model,zone)?.name??zone)+': Temperatur fehlt');details.push(...thermalDetails({id,name:aussenluft?name+' · Außenluft':name,area:g.area,u,ref,refZone:zone||undefined},p,[],T,invalid));}
   if(!isSpecial(r)){details.push(...ventilationDetails(r,g.area*r.h,T,outside,design));if(!design&&actual&&r.ventilation)warnings.push('Lüftung: angenommene Betriebswerte, kein gemessener Luftstrom');}
-  let total=details.every(a=>Number.isFinite(a.q))?details.reduce((s,a)=>s+a.q,0):null;let radiators=model.components.filter(c=>c.room===r.id&&c.type==='radiator'),power=finite(T)?radiators.reduce((s,c)=>s+radiatorPower(c,model.flow,model.return,T),0):null;for(const c of radiators){if(!heizkoerperReferenzPasst(c))warnings.push('Heizkörperreferenz weicht von Bauart oder Maßen ab: QN neu übernehmen oder korrigieren.');if(c.fanCurve?.enabled&&!c.fanCurve.source.trim())warnings.push('Zusätzliche Lüfterleistung unbestätigt: Quelle fehlt.');}
+  let total=details.every(a=>Number.isFinite(a.q))?details.reduce((s,a)=>s+a.q,0):null;let radiators=model.components.filter(c=>c.room===r.id&&c.type==='radiator'),radiatorPowers=radiators.map(c=>radiatorPower(c,model.flow,model.return,T)),power=finite(T)&&radiatorPowers.every(Number.isFinite)?radiatorPowers.reduce((s,q)=>s+q,0):null;if(radiators.length&&power===null&&finite(T))warnings.push('Heizkörperleistung nicht berechenbar: Vorlauf/Rücklauf im Heizbetrieb prüfen.');for(const c of radiators){if(!heizkoerperReferenzPasst(c))warnings.push('Heizkörperreferenz weicht von Bauart oder Maßen ab: QN neu übernehmen oder korrigieren.');if(c.fanCurve?.enabled&&!c.fanCurve.source.trim())warnings.push('Zusätzliche Lüfterleistung unbestätigt: Quelle fehlt.');}
   out.push({r,g,T,details,total,load:isSpecial(r)||total===null?null:Math.max(0,total),power:isSpecial(r)?null:power,thermostat:actual&&!isSpecial(r)?live.thermostats?.[r.id]:null,warnings:[...new Set(warnings)]});
  }if(model.geometryOnly===true&&model.version<10){for(const row of out){row.total=row.load=row.power=null;row.details=row.details.map(d=>({...d,u:null,q:null,ref:null}));row.warnings.unshift('Nur Geometrie: thermische Eingaben fehlen / sind nicht freigegeben.');row.heatBalance=raumWaermebilanz(row);}return {rooms:out,outside,referenceTemps:Object.fromEntries(Object.keys(refTemps).map(k=>[k,null])),total:null,netTotal:null};}
  if(model.version>=10){
@@ -1157,7 +1157,10 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function radiatorPower(c,flow,ret,T,includeFan=true){
    const qn=c.qn??0,n=c.n??1;if(![flow,ret,T,qn,n].every(Number.isFinite))return null;
-   const over=Math.max(0,((flow+ret)/2-T)/50);
+   if(flow<ret)return null;
+   if(flow===T&&ret===T)return 0;
+   if(ret<=T)return null;
+   const over=((flow+ret)/2-T)/50;
    const passive=qn*Math.pow(over,n),f=c.fanCurve;
    return passive+(includeFan&&f?.enabled===true?f.extraQN*Math.pow(over,f.n):0);
  }

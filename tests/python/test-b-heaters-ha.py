@@ -84,3 +84,20 @@ manual={**type10,"height":.4,"qn":450,"n":1.325}
 del manual["radiatorReference"]
 mod.validate_heating(manual)
 print("PASS Type 10 reference and manual nominal values")
+
+# Impossible heating temperatures must not produce arithmetic positive output.
+assert mod.radiator_power(dict(type="radiator",qn=1000,n=1.3),45,55,20) is None
+assert mod.radiator_power(dict(type="radiator",qn=1000,n=1.3),55,19,20) is None
+assert mod.radiator_power(dict(type="radiator",qn=1000,n=1.3),20,20,20)==0
+
+import json
+example=json.loads((pathlib.Path(__file__).resolve().parents[2]/'docs/beispielhaus/Beispielhaus-Sonnenblick.json').read_text(encoding='utf-8'))
+rad_room=next(c['room'] for c in example['components'] if c['type']=='radiator')
+room=next(r for r in example['rooms'] if r['id']==rad_room)
+temps={r['id']:r['temp'] for r in example['rooms']}
+valid=mod.calculate(example,temps,{},3)[rad_room]
+example['flow'],example['return']=45,55
+invalid=mod.calculate(example,temps,{},3)[rad_room]
+assert invalid['radiator_power_w'] is None
+assert valid['design_w']==invalid['design_w'] and valid['load']==invalid['load']
+print('PASS invalid emitter temperatures leave actual building heat balance unchanged')

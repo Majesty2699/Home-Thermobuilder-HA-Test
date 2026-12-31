@@ -65,6 +65,7 @@ const rated={...imported,qn:1000,n:1.3},reading=value=>({status:'valid',value}),
 const est=estimateRadiatorOutput(rated,normal,20);assert.ok(Math.abs(est.estimatedW-510.734)<.01);assert.equal(est.waterW,null);assert.equal(est.flowLh,null);
 const ratedNorm=estimateRadiatorOutput(rated,{supply:reading(75),return:reading(65)},20);assert.ok(Math.abs(ratedNorm.estimatedW-1000)<1e-8);
 const same=estimateRadiatorOutput(rated,{supply:reading(50),return:reading(50),flowRate:reading(60)},20);assert.equal(same.deltaLogK,30);assert.equal(same.waterW,0);
+assert.equal(estimateRadiatorOutput(rated,{supply:reading(20),return:reading(20)},20).estimatedW,0);
 const water=estimateRadiatorOutput(rated,{...normal,flowRate:reading(60)},20);assert.ok(Math.abs(water.waterW-697.8)<1e-8);
 assert.equal(estimateRadiatorOutput(rated,{...normal,flowRate:reading(0)},20).estimatedW,null);assert.equal(estimateRadiatorOutput(rated,{...normal,flowRate:reading(0)},20).waterW,0);
 assert.equal(estimateRadiatorOutput(rated,{...normal,flowRate:reading(60)},null).estimatedW,null);assert.ok(Math.abs(estimateRadiatorOutput(rated,{...normal,flowRate:reading(60)},null).waterW-697.8)<1e-8);

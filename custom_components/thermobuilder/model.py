@@ -302,7 +302,10 @@ def validate_heating(c):
 def radiator_power(c,flow,ret,temp,include_fan=True):
     qn,n=c.get("qn",0),c.get("n",1)
     if not finite(flow,ret,temp,qn,n):return None
-    d=max(0,((flow+ret)/2-temp)/50)
+    if flow<ret:return None
+    if flow==temp and ret==temp:return 0
+    if ret<=temp:return None
+    d=((flow+ret)/2-temp)/50
     f=c.get("fanCurve",{})
     return qn*d**n+(f["extraQN"]*d**f["n"] if include_fan and f.get("enabled") is True else 0)
 
@@ -1096,7 +1099,8 @@ def calculate(m,temps,thermostats,outside):
     result={}
     for rid,r in rooms.items():
         current,details=one(r,temps,outside,current_refs);design,_=one(r,setpoints,m["outside"],design_refs,design=True)
-        rad_power=sum(radiator_power(c,m["flow"],m["return"],temps[rid]) for c in m["components"] if c["type"]=="radiator" and c["room"]==rid) if not special(r) and finite(temps.get(rid)) else None
+        rad_values=[radiator_power(c,m["flow"],m["return"],temps[rid]) for c in m["components"] if c["type"]=="radiator" and c["room"]==rid] if not special(r) and finite(temps.get(rid)) else None
+        rad_power=sum(rad_values) if rad_values is not None and all(finite(q) for q in rad_values) else None
         result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"design_net_w":round(design,2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":{k:round(v,2) if v is not None else None for k,v in details.items()}}
     if m.get("geometryOnly") is True and m["version"]<10:
         for row in result.values():

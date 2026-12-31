@@ -14,6 +14,7 @@ export function estimateRadiatorOutput(component,readings,roomTempC){
  if(flowLh!==null){out.waterW=1.163*flowLh*spread;out.waterReason='Momentane, wasserseitige Wärmeleistung (Näherung für Wasser).';}
  else out.waterReason='Kein gültiger gemessener Volumenstrom.';
  if(!finite(roomTempC)||roomTempC< -80||roomTempC>80){out.estimateReason='Gemessene Raumtemperatur fehlt.';return out;}
+ if(supply===roomTempC&&ret===roomTempC){out.estimatedW=0;out.deltaLogK=0;out.estimateReason='Keine Übertemperatur gegenüber dem Raum; modellierte Heizleistung 0 W.';return out;}
  if(ret<=roomTempC){out.estimateReason='Rücklauf liegt nicht über der gemessenen Raumtemperatur.';return out;}
  const qn=component?.qn,n=component?.n;
  if(component?.type!=='radiator'||!finite(qn)||qn<=0||qn>100000||!finite(n)||n<.1||n>5){out.estimateReason='Gültige Nennleistung QN oder Exponent n fehlt.';return out;}
