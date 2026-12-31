@@ -161,8 +161,10 @@ def validate_underlay(u):
             raise ValueError("Invalid underlay calibration")
 
 def validate(m):
-    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10,11,12) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
+    if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10,11,12,13) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
+    if (m["version"]>=13)!=(fenster_wert_methode(m)!="legacy"):
+        raise ValueError("Explicit window calculation method requires project format 13")
     if "northAzimuthDegrees" in m and (type(m["northAzimuthDegrees"]) not in (int,float) or not math.isfinite(m["northAzimuthDegrees"]) or not 0 <= m["northAzimuthDegrees"] < 360):
         raise ValueError("Invalid north orientation")
     if "underlay" in m:validate_underlay(m["underlay"])
@@ -551,6 +553,27 @@ def validate_opening_thermal(c):
             raise ValueError("Invalid shutter resistance")
 
 
+def fenster_wert_methode(m):
+    if "windowThermalMode" not in m:return "legacy"
+    modus=m["windowThermalMode"]
+    if modus not in ("pauschal","detail"):raise ValueError("Invalid window calculation method")
+    return modus
+
+
+def bauteil_uwert(m,c):
+    return uw(c,fenster_wert_methode(m))
+
+
+def gleicher_oeffnungs_u(m,a,b):
+    x,y=bauteil_uwert(m,a),bauteil_uwert(m,b)
+    return (x is None and y is None) or (finite(x,y) and abs(x-y)<.0005)
+
+
+def fenster_wert_signatur(m,c):
+    modus=fenster_wert_methode(m)
+    return {"windowThermalMode":modus} if modus!="legacy" and c["type"] in ("window","balcony") else {}
+
+
 def fenster_waermestatus(c, modus):
     """Explicit selection; a partial or missing detail value is never a scalar fallback."""
     if modus not in ("pauschal", "detail"):
@@ -663,7 +686,7 @@ def section_openings(m,r,w,s,geometry_only=False):
         if hi-lo<=.0005 or z1-z0<=.0005:continue
         a=dict(c,lo=lo,hi=hi,z0=z0,z1=z1,area=(hi-lo)*(z1-z0))
         duplicate=next((b for b in out if all(abs(a[k]-b[k])<.0005 for k in ("lo","hi","z0","z1"))),None)
-        if duplicate and duplicate["room"]!=a["room"] and duplicate["type"]==a["type"] and (geometry_only or abs(uw(duplicate)-uw(a))<.0005):continue
+        if duplicate and duplicate["room"]!=a["room"] and duplicate["type"]==a["type"] and (geometry_only or gleicher_oeffnungs_u(m,duplicate,a)):continue
         if any(min(a["hi"],b["hi"])-max(a["lo"],b["lo"])>.0005 and min(a["z1"],b["z1"])-max(a["z0"],b["z0"])>.0005 for b in out):conflict=True
         out.append(a)
     return out,conflict
@@ -755,7 +778,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
         objekt_keys='id type wall offset width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings thermostatMount radiatorKind distanceConstraints groupId groupLocked groupDetached groupWidthConstraint'
         thermo_keys='id u ug uf psi uConstruction shutterThermal qn n radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'
         def objekt(c):return dict(pick(c,objekt_keys),panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in c['panes']] if 'panes' in c else None)
-        def thermo(c):return dict(pick(c,thermo_keys),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None)
+        def thermo(c):return dict(pick(c,thermo_keys),**fenster_wert_signatur(m,c),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None)
         gegen_objekte={};gegen_thermo={};kontakt_daten={}
         for w in walls:
             for abschnitt in wall_sections(r,w,rooms,geos):
@@ -797,7 +820,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
                     out.append(base)
             else:
                 op,_=section_openings(m,r,w,q)
-                out.append([q['lo'],q['hi'],q['z0'],q['z1'],q.get('u'),c['walls'].get(q['wall']['id'],{}).get('u') if c else None,c.get('temp') if c else None,ordered([[x['id'],x['area'],uw(x)] for x in op])])
+                out.append([q['lo'],q['hi'],q['z0'],q['z1'],q.get('u'),c['walls'].get(q['wall']['id'],{}).get('u') if c else None,c.get('temp') if c else None,ordered([[x['id'],x['area'],bauteil_uwert(m,x),*fenster_wert_signatur(m,x).values()] for x in op])])
         boundaries.append([w['id'],out])
     if scope=='geometryOnly':return {'room':pick(r,'points rects h kind confirmed'),'walls':keyed(r['walls'],'thickness'),'boundaries':boundaries}
     if scope in ('geometry','objects'):
@@ -805,7 +828,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
     reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
     zones={x['id']:x for x in m.get('thermalZones',[])}
     references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
-    return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
+    return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),**fenster_wert_signatur(m,c),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
 
 
 # Explicit creation of a review lock must satisfy the same deterministic gates
@@ -988,6 +1011,10 @@ def room_thermal_issues(m,r,geos=None,rooms=None):
         try:
             # Positive area-weighted Uw alone can conceal a zero placeholder
             # in one pane, infill panel, or aluminium frame.
+            modus=fenster_wert_methode(m)
+            if modus!="legacy" and c["type"] in ("window","balcony"):
+                if not fenster_waermestatus(c,modus)["freigabefaehig"]:add('opening-u-missing',c['id'])
+                return
             missing=not positive(uw(c));frame_area=0
             if 'panes' in c:
                 frame_area=c['width']*c['height']-sum(p['width']*p['height'] for p in c['panes'])
@@ -1099,7 +1126,7 @@ def calculate(m,temps,thermostats,outside):
                 bad=bad or net<0
                 patches=r["walls"].get(w["id"],{}).get("patches",[])
                 heat_parts(w["id"],net,props["u"],ref,zone,patches,[(c["offset"],c["sill"],c["width"],c["height"]) for c in cs],bad)
-                for c in cs:details[c["id"]]=heat(c["width"]*c["height"],uw(c),ref,zone,bad)
+                for c in cs:details[c["id"]]=heat(c["width"]*c["height"],bauteil_uwert(m,c),ref,zone,bad)
             else:
                 for i,s in enumerate(sections):
                     openings,conflict=section_openings(m,r,w,s)
@@ -1113,7 +1140,7 @@ def calculate(m,temps,thermostats,outside):
                     target_zone=zone if not contact else None
                     suffix="@"+str(i) if len(sections)>1 else ""
                     details[w["id"]+suffix]=heat(max(0,net),u,target,target_zone,invalid)
-                    for c in openings:details[c["id"]+suffix+"@"+w["id"]]=heat(c["area"],uw(c),target,target_zone,invalid)
+                    for c in openings:details[c["id"]+suffix+"@"+w["id"]]=heat(c["area"],bauteil_uwert(m,c),target,target_zone,invalid)
         if not special(r):
             for key in ("ceil","floor"):
                 zuordnung=r.get(key+"Ref") or None
