@@ -40,6 +40,23 @@ try{
  await run('document.getElementById("rad-fan-enabled").click();true');assert.equal((await get()).fanCurve.extraQN,150);
  await run('document.querySelector("[data-radiator-section=\'Hydraulischer Abgleich\']").open=true;true');assert.ok(await sicht('rad-valve-catalog'));assert.equal(await run('!!document.querySelector("#rad-eclipse,#rad-oventrop-aq")'),false);
  await feld('rad-valve-mode','flow');assert.ok(await sicht('rad-eclipse'));assert.ok(await sicht('rad-oventrop-aq'));assert.equal(await run('!!document.getElementById("rad-valve-catalog")'),false);
+ // Regression: normal panel catalogue must explain incompatible dimensions before an attempted write.
+ await ansicht('objekte');await feld('cheight','0.57');await ansicht('thermo');
+ const unpassend=await get();
+ assert.equal(await run('document.getElementById("rad-apply-catalog").disabled'),true);
+ assert.match(await run('document.getElementById("rad-catalog-feedback").textContent'),/570 mm.*300, 400, 500, 550, 600, 900, 950 mm/);
+ await run('document.getElementById("rad-apply-catalog").click();true');assert.deepEqual(await get(),unpassend);
+ await ansicht('objekte');await feld('cheight','0.6');await feld('cwidth','0.35');await ansicht('thermo');
+ assert.equal(await run('document.getElementById("rad-apply-catalog").disabled'),true);
+ assert.match(await run('document.getElementById("rad-catalog-feedback").textContent'),/350 mm.*400–3000 mm/);
+ await ansicht('objekte');await feld('cwidth','1');await ansicht('thermo');
+ assert.equal(await run('document.getElementById("rad-apply-catalog").disabled'),false);
+ assert.match(await run('document.getElementById("rad-catalog-feedback").textContent'),/Passende Referenz.*QN/);
+ const plattenVorher=await get();await run('document.getElementById("rad-apply-catalog").click();true');
+ const plattenNachher=await get();assert.equal(plattenNachher.qn,1709);assert.equal(plattenNachher.n,1.336);
+ assert.match(await run('document.getElementById("rad-catalog-feedback").textContent'),/Nennwerte übernommen/);
+ for(const key of ['height','width','sill','visualDepth','visualWallOffset','offset','radiatorKind'])assert.equal(plattenNachher[key],plattenVorher[key]);
+ console.log('PASS real panel catalog: unsupported height and length, no invalid write, exact valid reference with visible confirmation.');
  await ansicht('objekte');await feld('rad-kind','bath');await ansicht('thermo');assert.ok(await sicht('rad-bath-catalog'));assert.equal(await run('!!document.getElementById("rad-apply-catalog")'),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);
  await ansicht('objekte');await feld('rad-kind','22');await ansicht('thermo');assert.ok(await sicht('rad-apply-catalog'));assert.equal(await run('!!document.getElementById("rad-bath-catalog")'),false);
  // Existing bathroom radiator: draft survives a redraw, wrong size does not silently overwrite.

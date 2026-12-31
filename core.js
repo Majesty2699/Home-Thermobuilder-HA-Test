@@ -1138,9 +1138,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function radiatorReference(c,type){
    if(c.type!=='radiator')throw Error('Nur für Heizkörper.');
    if(Object.hasOwn(badheizkoerperKatalog,type))return badheizkoerperReferenz(c,type);
-   const h=Math.round(c.height*1000),v=radiatorCatalog[type]?.[h];
-   if(type==='10'&&(!v||Math.abs(c.height*1000-h)>.001||!heatingNumber(c.width,.4,h===900?2:3)))throw Error('Typ 10: Herstellerreferenz für 500/550/600 mm Höhe und 0,40–3,00 m Länge; bei 900 mm Höhe bis 2,00 m. Andere Maße: Nennwerte manuell eintragen.');
-   if(!v||Math.abs(c.height*1000-h)>.001||!heatingNumber(c.width,.4,3))throw Error('Keine Referenz für diese Höhe/Länge. Unterstützte Höhen der gewählten Reihe und 0,40–3,00 m Länge verwenden oder QN manuell eintragen.');
+   const reihe=Object.hasOwn(radiatorCatalog,type)?radiatorCatalog[type]:null;
+   if(!reihe)throw Error('Leistungsreferenz auswählen oder QN und n manuell eingeben.');
+   const bauart=c.radiatorKind;
+   if(bauart&&bauart!=='custom'&&bauart!==type&&!(bauart==='21'&&type==='21S'))throw Error('Leistungsreferenz passt nicht zur Bauart '+bauart+'. Bauart unter Objekte prüfen.');
+   const h=Math.round(c.height*1000),v=reihe[h],maxLaenge=type==='10'&&h===900?2:3;
+   if(!v||Math.abs(c.height*1000-h)>.001)throw Error('Keine Katalogdaten für die vorhandene Höhe '+(c.height*1000).toLocaleString('de-DE',{maximumFractionDigits:2})+' mm. Verfügbare Höhen: '+Object.keys(reihe).join(', ')+' mm. QN und n manuell eingeben.');
+   if(!heatingNumber(c.width,.4,maxLaenge))throw Error('Keine Katalogdaten für die vorhandene Länge '+(c.width*1000).toLocaleString('de-DE',{maximumFractionDigits:2})+' mm. Zulässig: 400–'+maxLaenge*1000+' mm. QN und n manuell eingeben.');
    return {type,height:c.height,length:c.width,qn:round(v[0]*c.width,2),n:v[1]};
  }
  function applyRadiatorReference(c,type){const ref=radiatorReference(c,type);c.qn=ref.qn;c.n=ref.n;const referenz={type:ref.type,height:ref.height,length:ref.length};if(ref.depth!==undefined){c.badheizkoerperReferenz=referenz;delete c.radiatorReference;}else{c.radiatorReference=referenz;delete c.badheizkoerperReferenz;}c.radiatorNominalConfirmed=true;}

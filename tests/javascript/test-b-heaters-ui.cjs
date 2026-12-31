@@ -18,7 +18,7 @@ const el=id=>elements.get(id),read=()=>JSON.parse(stored['thermoplan-project-v1'
 const findRad=()=>el('plan').children.find(e=>e.dataset.comp==='demo-radiator');
 let target=findRad();el('plan').emit('pointerdown',{target});el('plan').emit('pointerup',{target:el('plan')});
 assert.ok(!el('inspector').innerHTML.includes('Badheizkörper-Referenz'));
-el('rad-kind').value='22';el('rad-kind').emit('change');assert.ok(el('inspector').innerHTML.includes('Heizkörper-Referenz · Typ 22'));assert.ok(!el('inspector').innerHTML.includes('id="rad-bath-catalog"'));el('rad-apply-catalog').click();
+el('rad-kind').value='22';el('rad-kind').emit('change');assert.ok(el('inspector').innerHTML.includes('Heizkörper-Referenz · Typ 22'));assert.ok(!el('inspector').innerHTML.includes('id="rad-bath-catalog"'));el('rad-catalog').value='22';el('rad-catalog').emit('change');el('rad-apply-catalog').click();
 const readRad=()=>read().components.find(c=>c.id==='demo-radiator');
 assert.equal(readRad().qn,1709);assert.equal(readRad().n,1.336);
 el('rad-fan-enabled').checked=true;el('rad-fan-enabled').emit('change');
