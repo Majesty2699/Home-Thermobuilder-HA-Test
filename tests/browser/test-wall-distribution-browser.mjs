@@ -41,6 +41,8 @@ try{
  const mixed=await run('(()=>{const m=Core.initial(),r=m.rooms[0];m.version=12;delete r.rects;r.points=[[0,0],[4,0],[4,3],[0,3]];const n=Core.freshRoom("Neutraler Nachbar",0,-2.2,1.3,2);n.id="neutral-contact";n.confirmed=true;n.review={geometry:true,objects:false,thermal:false};m.rooms.push(n);for(const q of m.rooms)for(const w of Core.geometry(q).walls)q.walls[w.id]={u:1.2,boundary:"outside",neighborT:20,thickness:.2};m.components=[{id:"mixed-window",room:r.id,wall:"p0",type:"window",offset:2,width:1,height:1,sill:1,u:1.1,confirmed:true}];localStorage.setItem("thermoplan-project-v1",JSON.stringify(m));return m;})()');
  await send('Page.reload');for(let i=0;i<80;i++){try{if(await run('!!document.querySelector("#plan [data-comp=mixed-window]")'))break;}catch{}await pause(100);}
  await run('document.querySelector("#plan [data-comp=mixed-window]").dispatchEvent(new MouseEvent("click",{bubbles:true}));document.getElementById("backwall").click();document.querySelector("[data-layout-workspace=thermo]").click();true');
+ assert.equal(await run('document.getElementById("kontakt-teilung").checkVisibility()'),false,"Kontaktteilung ist eine Geometrieaktion, nicht Thermo");
+ await run('document.querySelector("[data-layout-workspace=grundriss]").click()');
  assert.ok(await run('document.getElementById("kontakt-teilung").checkVisibility()'));assert.match(await run('document.getElementById("kontakt-teilung").parentElement.innerText'),/1,30 m.*Neutraler Nachbar/s);assert.match(await run('document.getElementById("kontakt-teilung").parentElement.innerText'),/2,70 m.*Restwand/s);
  assert.deepEqual(await read(),mixed);
  await run('document.getElementById("kontakt-rest-grenze").value="neighbor";document.getElementById("kontakt-teilung").click();true');
