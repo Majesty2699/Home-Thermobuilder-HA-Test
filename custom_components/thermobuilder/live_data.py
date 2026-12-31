@@ -5,7 +5,7 @@ import re
 ENTITY = re.compile(r"^(sensor|climate)\.[a-z0-9_]+$")
 OUTSIDE_ENTITY = re.compile(r"^(sensor|climate|weather)\.[a-z0-9_]+$")
 
-def measurement(hass, entity, kind="temperature", attribute="current_temperature"):
+def measurement(hass, entity, kind="temperature", attribute="current_temperature", source=None):
     def result(status, reason, value=None):
         return {"status": status, "reason": reason, "value": value}
     if not entity:
@@ -21,7 +21,9 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
     weather=kind=="outsideTemperature" and entity.startswith("weather.")
     temperatur=kind in ("temperature","outsideTemperature")
     attrs=state.attributes
-    raw=attrs.get("temperature") if weather else attrs.get(attribute) if climate and temperatur else state.state
+    units = {"%"} if kind == "humidity" else {"°C", "C", "celsius", "°F", "F", "fahrenheit"}
+    explicit = kind != "outsideTemperature" and isinstance(source, dict) and set(source) == {"entitaet", "attribut", "einheit"} and source["entitaet"] == entity and isinstance(source["attribut"], str) and re.fullmatch(r"[a-zA-Z0-9_]{1,64}", source["attribut"]) and source["attribut"] not in {"__proto__", "constructor", "prototype"} and isinstance(source["einheit"], str) and source["einheit"] in units
+    raw=attrs.get(source["attribut"]) if explicit else attrs.get("temperature") if weather else attrs.get(attribute) if climate and temperatur else state.state
     if isinstance(raw,bool) or (isinstance(raw,str) and not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?",raw.strip(),re.I)):
         return result("invalid","Messwert fehlt oder ist keine Zahl")
     try:
@@ -33,6 +35,8 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
     unit=attrs.get("temperature_unit") if weather else attrs.get("unit_of_measurement") or (hass.config.units.temperature_unit if climate else None)
     if temperatur and climate:
         unit=attrs.get("temperature_unit") if attrs.get("temperature_unit") is not None else attrs.get("unit_of_measurement") if attrs.get("unit_of_measurement") is not None else hass.config.units.temperature_unit
+    if explicit:
+        unit=source['einheit']
     if temperatur:
         if unit in ("°F","F","fahrenheit"):
             n=(n-32)*5/9
@@ -44,16 +48,21 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
         return result("invalid","Luftfeuchte außerhalb 0…100 % oder falsche Einheit")
     return result("valid","Verfügbar",n)
 
-def gather(hass, model):
+def gather(hass, model, bindings=None):
+    sources = (bindings or {}).get('measurementSources', {})
+    if not isinstance(sources, dict):
+        sources = {}
     temps, thermostats, targets, humidity, statuses = {},{},{},{},{}
     for r in model["rooms"]:
         rid = r["id"]
         therm=r.get("thermostat") or ""
+        def source(field):
+            return sources.get(f"room|{rid}|{field}")
         reading = {
-            "temps": measurement(hass,r.get("sensor")),
-            "thermostats": measurement(hass,therm),
-            "targets": measurement(hass,r.get("targetSensor") or (therm if therm.startswith("climate.") else ""),attribute="temperature"),
-            "humidity": measurement(hass,r.get("humiditySensor"),kind="humidity"),
+            "temps": measurement(hass,r.get("sensor"),source=source("sensor")),
+            "thermostats": measurement(hass,therm,source=source("thermostat")),
+            "targets": measurement(hass,r.get("targetSensor") or (therm if therm.startswith("climate.") else ""),attribute="temperature",source=source("targetSensor") if r.get("targetSensor") else None),
+            "humidity": measurement(hass,r.get("humiditySensor"),kind="humidity",source=source("humiditySensor")),
         }
         statuses[rid]=reading
         for key,d in (("temps",temps),("thermostats",thermostats),("targets",targets),("humidity",humidity)):

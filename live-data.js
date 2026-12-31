@@ -3,8 +3,8 @@ const LiveData=(()=>{
  const domains={temperature:['sensor','climate'],outsideTemperature:['sensor','climate','weather'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
  const validEntity=(id,k)=>['temperature','outsideTemperature','humidity'].includes(k)?AussenTemperaturQuelle.entitaetGueltig(id,k):typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
  const invalid=(reason,pruefgrund='daten')=>({status:'invalid',reason,value:null,pruefgrund}),unbound=()=>({status:'unbound',reason:'Nicht verknüpft',value:null}),valid=(value,at)=>({status:'valid',reason:'Verfügbar',value,at});
- function read(hass,id,kind,attribute){
-   if(['temperature','outsideTemperature','humidity'].includes(kind)){const datensatz=hass?.states?.[id],lesung=AussenTemperaturQuelle.lesen(id,datensatz,hass?.config?.unit_system?.temperature,{art:kind,attribut:attribute||'current_temperature',verbunden:hass?.connected!==false&&hass?.connection?.connected!==false});const zeit=Date.parse(datensatz?.last_updated||datensatz?.last_changed||'');return lesung.status==='valid'?valid(lesung.value,Number.isFinite(zeit)?zeit:undefined):lesung;}
+ function read(hass,id,kind,attribute,quelle=null){
+   if(['temperature','outsideTemperature','humidity'].includes(kind)){const datensatz=hass?.states?.[id],lesung=AussenTemperaturQuelle.lesen(id,datensatz,hass?.config?.unit_system?.temperature,{art:kind,attribut:attribute||'current_temperature',quelle,verbunden:hass?.connected!==false&&hass?.connection?.connected!==false});const zeit=Date.parse(datensatz?.last_updated||datensatz?.last_changed||'');return lesung.status==='valid'?valid(lesung.value,Number.isFinite(zeit)?zeit:undefined):lesung;}
    if(!id)return unbound();
    if(!validEntity(id,kind))return invalid('Unpassender Entitätstyp');
    if(hass?.connected===false||hass?.connection?.connected===false)return invalid('HA-Verbindung unterbrochen','verbindung');
@@ -28,7 +28,8 @@ const LiveData=(()=>{
    const out=read(hass,m?.outsideSensor,'outsideTemperature');data.outside=out.value;data.status.outside=out;
    for(const r of (Array.isArray(m?.rooms)?m.rooms.slice(0,200):[])){
      if(!keyOk(r?.id))continue;
-     const readings={temps:read(hass,r.sensor,'temperature'),thermostats:read(hass,r.thermostat,'temperature'),targets:r.targetSensor?read(hass,r.targetSensor,'temperature','temperature'):r.thermostat?.startsWith?.('climate.')?read(hass,r.thermostat,'temperature','temperature'):unbound(),humidity:read(hass,r.humiditySensor,'humidity')};
+     const quelle=feld=>kontaktProfil?.measurementSources?.['room|'+r.id+'|'+feld];
+     const readings={temps:read(hass,r.sensor,'temperature',undefined,quelle('sensor')),thermostats:read(hass,r.thermostat,'temperature',undefined,quelle('thermostat')),targets:r.targetSensor?read(hass,r.targetSensor,'temperature','temperature',quelle('targetSensor')):r.thermostat?.startsWith?.('climate.')?read(hass,r.thermostat,'temperature','temperature'):unbound(),humidity:read(hass,r.humiditySensor,'humidity',undefined,quelle('humiditySensor'))};
      for(const [k,field] of [['temps','sensor'],['thermostats','thermostat'],['targets','targetSensor'],['humidity','humiditySensor']])if(readings[k].status==='unbound'&&optional('room|'+r.id+'|'+field))readings[k]={...readings[k],reason:'Nicht vorgesehen',deviceAlert:'not-intended'};
      data.status.rooms[r.id]=readings;
      for(const [k,v] of Object.entries(readings)){data[k][r.id]=v.value;if(v.at!==undefined)data.sampleTimes[k][r.id]=v.at;}
@@ -37,7 +38,7 @@ const LiveData=(()=>{
      if(!keyOk(c?.id))continue;
      if(['window','balcony','door'].includes(c.type)){if(kontaktProfil===null){data.components[c.id]={status:'pending',reason:'Sensorprofil wird geladen'};continue;}const kontaktLesen=(entity,field)=>{const v=read(hass,entity,'contact'),record=kontaktProfil?.contactPolarities?.['component|'+c.id+'|'+field];return v.status==='valid'&&record?.entitaet===entity&&record.invertiert===true?{...v,value:!v.value}:v;};const q=kontaktLesen(c.contactSensor,'contactSensor');const leaves=Object.fromEntries((c.panes??[]).filter(p=>p.leaf&&keyOk(p.leaf.id)).map(p=>{const v=kontaktLesen(p.leaf.contactSensor,'leaf:'+p.leaf.id);return [p.leaf.id,{status:v.status,open:v.status==='valid'?v.value:null,...(v.pruefgrund?{pruefgrund:v.pruefgrund,reason:v.reason}:{})}];}));data.components[c.id]={status:q.status,reason:q.reason,...(q.pruefgrund?{pruefgrund:q.pruefgrund}:{}),open:q.status==='valid'?q.value:undefined,...(Object.keys(leaves).length?{leaves}:{})};}
      else if(c.type==='ventilation'){
-       const run=read(hass,c.ventStatus,'running'),dir=c.ventDirectionSensor?read(hass,c.ventDirectionSensor,'direction'):valid(['supply','exhaust'].includes(c.ventDirection)?c.ventDirection:null),temp=read(hass,c.ventTempSensor,'temperature');
+       const run=read(hass,c.ventStatus,'running'),dir=c.ventDirectionSensor?read(hass,c.ventDirectionSensor,'direction'):valid(['supply','exhaust'].includes(c.ventDirection)?c.ventDirection:null),temp=read(hass,c.ventTempSensor,'temperature',undefined,kontaktProfil?.measurementSources?.['component|'+c.id+'|ventTempSensor']);
        const lufttemperatur=temp.status==='valid'&&temp.value< -50?invalid('Lufttemperatur außerhalb −50…80 °C'):temp;
        data.components[c.id]={status:run.status,reason:run.status==='valid'?'Betrieb verfügbar':run.reason,...(run.pruefgrund?{pruefgrund:run.pruefgrund}:{}),running:run.status==='valid'?run.value:undefined,direction:dir.status==='valid'?dir.value:null,directionStatus:dir.status,temperature:lufttemperatur.value,tempStatus:lufttemperatur.status};
      }

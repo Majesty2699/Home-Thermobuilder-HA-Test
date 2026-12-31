@@ -98,5 +98,94 @@
     },
     "status": "invalid",
     "value": null
+  },
+  {
+    "name": "ausdruecklich-attribut-statt-state",
+    "field": "sensor",
+    "valueField": "temps",
+    "entity": "sensor.neutral_temperature",
+    "state": "99",
+    "attributes": {
+      "unit_of_measurement": "C",
+      "surface_temperature": 68
+    },
+    "quelle": {
+      "entitaet": "sensor.neutral_temperature",
+      "attribut": "surface_temperature",
+      "einheit": "fahrenheit"
+    },
+    "status": "valid",
+    "value": 20
+  },
+  {
+    "name": "zugeordnetes-attribut-fehlt",
+    "field": "sensor",
+    "valueField": "temps",
+    "entity": "sensor.neutral_temperature",
+    "state": "21",
+    "attributes": {
+      "unit_of_measurement": "C"
+    },
+    "quelle": {
+      "entitaet": "sensor.neutral_temperature",
+      "attribut": "surface_temperature",
+      "einheit": "fahrenheit"
+    },
+    "status": "invalid",
+    "value": null
+  },
+  {
+    "name": "veraltete-entity-zuordnung",
+    "field": "sensor",
+    "valueField": "temps",
+    "entity": "sensor.neutral_temperature",
+    "state": "21",
+    "attributes": {
+      "unit_of_measurement": "C",
+      "surface_temperature": 68
+    },
+    "quelle": {
+      "entitaet": "sensor.out",
+      "attribut": "surface_temperature",
+      "einheit": "fahrenheit"
+    },
+    "status": "valid",
+    "value": 21
+  },
+  {
+    "name": "ausdruecklich-feuchte-attribut",
+    "field": "humiditySensor",
+    "valueField": "humidity",
+    "entity": "sensor.hum",
+    "state": "88",
+    "attributes": {
+      "unit_of_measurement": "%",
+      "relative_humidity": 42
+    },
+    "quelle": {
+      "entitaet": "sensor.hum",
+      "attribut": "relative_humidity",
+      "einheit": "%"
+    },
+    "status": "valid",
+    "value": 42
+  },
+  {
+    "name": "ausdruecklich-soll-attribut",
+    "field": "targetSensor",
+    "valueField": "targets",
+    "entity": "climate.rad",
+    "state": "heat",
+    "attributes": {
+      "temperature": 22,
+      "target_temp_low": 68
+    },
+    "quelle": {
+      "entitaet": "climate.rad",
+      "attribut": "target_temp_low",
+      "einheit": "fahrenheit"
+    },
+    "status": "valid",
+    "value": 20
   }
 ]

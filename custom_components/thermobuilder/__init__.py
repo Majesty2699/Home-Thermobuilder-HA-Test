@@ -57,7 +57,12 @@ class Runtime:
         if self.model is None:
             return {}
         model = self.model
-        temps, thermostat, targets, humidity, statuses, outside = gather(self.hass, model)
+        profile = self.studio_profiles.get(project_scope(model))
+        try:
+            bindings = validate_bindings(profile["bindings"], model, strict_locations=False) if profile else None
+        except (ValueError, TypeError, KeyError):
+            bindings = None
+        temps, thermostat, targets, humidity, statuses, outside = gather(self.hass, model, bindings)
         result = await self.hass.async_add_executor_job(calculate, model, temps, thermostat, outside["value"])
         for rid, state in result.items():
             if rid in statuses:
