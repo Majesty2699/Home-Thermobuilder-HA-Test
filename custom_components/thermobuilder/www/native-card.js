@@ -666,9 +666,11 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  /** Distinguish frame/glass inputs, a complete physical Uw, and a known scalar.
   * A positive partial sum is never a fully reviewed window coefficient. */
- function fensterThermoStatus(c){
+ function fensterThermoStatus(c,modus="legacy"){
+  if(!["legacy","pauschal","detail"].includes(modus))throw Error("Unbekannte Fenster-Wertmethode.");
   const positiv=v=>Number.isFinite(v)&&v>0,rand=v=>Number.isFinite(v)&&v>=0,fehlend=[],pauschal=positiv(c.u)?c.u:null;
   if(!['window','balcony'].includes(c.type))return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null,detail:null};
+  if(modus==='pauschal')return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend:pauschal===null?['Uw']:[],freigabefaehig:pauschal!==null,detail:null};
   let detail=null;try{detail=windowBreakdown(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');}
   if(detail){
    if(detail.Af>1e-8&&!positiv(c.uf))fehlend.push('Uf');
@@ -677,6 +679,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   }
   if(!c.panes){if(!positiv(c.glassW)||c.glassW>c.width)fehlend.push('Glasbreite');if(!positiv(c.glassH)||c.glassH>c.height)fehlend.push('Glashöhe');}
   if(!positiv(c.ug))fehlend.push('Ug');if(!positiv(c.uf))fehlend.push('Uf');if(!rand(c.psi))fehlend.push('Ψ Glasrand');
+  if(modus==='detail')return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};
   return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null&&!c.panes,detail:null};
  }
  function setWindowPanes(c,panes){
@@ -760,7 +763,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function enableShutterThermal(c){if(!Number.isFinite(c.u)||c.u<=0||1/c.u<.17-1e-9)throw Error('Pauschal-U passt nicht zum Widerstandsmodell mit Rsi 0,13 und Rse 0,04; Herstellerwert beibehalten oder einen passenden Startwert wählen.');return setShutterThermal(c,{rMaterial:Math.max(0,1/c.u-.17),rsi:.13,rse:.04});}
  function disableShutterThermal(c){if(c.shutterThermal){c.u=shutterBreakdown(c).U;delete c.shutterThermal;}return c;}
- function uw(c){const b=windowBreakdown(c);return b?b.U??0:shutterBreakdown(c)?.U??c.u;}
+ function uw(c,modus="legacy"){if(modus!=="legacy"&&["window","balcony"].includes(c.type))return fensterThermoStatus(c,modus).uw;const b=windowBreakdown(c);return b?b.U??0:shutterBreakdown(c)?.U??c.u;}
  // Logical thermal reference zones are not geometrical rooms. Each room surface
  // assigned to a zone contributes its (net, optionally split) area*U to the balance.
  const thermalZoneTypes={attic:'Dachboden',cellar:'Keller',stairwell:'Treppenhaus',other:'Sonstiger unbeheizter Bereich'};

@@ -1,0 +1,5 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx=vm.createContext({});vm.runInContext(fs.readFileSync('core.js','utf8')+';this.C=Core;',ctx);const C=ctx.C;
+const cases=JSON.parse(fs.readFileSync('tests/referenzfaelle/fensterwert-methode.fixture','utf8'));
+for(const f of cases){const before=JSON.stringify(f.component);for(const modus of ['pauschal','detail']){const status=C.fensterThermoStatus(f.component,modus),wert=C.uw(f.component,modus),expected=f[modus];if(expected===null){assert.equal(status.uw,null,f.name);assert.equal(wert,null,f.name);assert.equal(status.freigabefaehig,false,f.name);}else{assert.ok(Math.abs(status.uw-expected)<1e-10,f.name);assert.ok(Math.abs(wert-expected)<1e-10,f.name);assert.equal(status.freigabefaehig,true,f.name);assert.equal(status.quelle,modus,f.name);}assert.equal(JSON.stringify(f.component),before);}}
+assert.throws(()=>C.fensterThermoStatus(cases[0].component,'unknown'),/Fenster-Wertmethode/);console.log('PASS explicit scalar/detail selection, no fallback on missing data, preserved independent values, no mutation.');

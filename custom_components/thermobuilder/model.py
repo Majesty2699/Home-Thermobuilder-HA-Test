@@ -551,7 +551,39 @@ def validate_opening_thermal(c):
             raise ValueError("Invalid shutter resistance")
 
 
-def uw(c):
+def fenster_waermestatus(c, modus):
+    """Explicit selection; a partial or missing detail value is never a scalar fallback."""
+    if modus not in ("pauschal", "detail"):
+        raise ValueError("Invalid window calculation method")
+    positiv=lambda v: finite(v) and v>0
+    if modus=="pauschal" or c["type"] not in ("window","balcony"):
+        wert=c.get("u")
+        return {"quelle":"pauschal" if positiv(wert) else "offen","uw":wert if positiv(wert) else None,"freigabefaehig":positiv(wert)}
+    try:
+        A=c["width"]*c["height"]
+        if not positiv(A):raise ValueError("Invalid window area")
+        if "panes" in c:
+            validate_opening_thermal(c)
+            Af=A-sum(p["width"]*p["height"] for p in c["panes"])
+            gueltig=Af<=1e-8 or positiv(c.get("uf"))
+            for p in c["panes"]:
+                if p.get("kind")=="panel":gueltig=gueltig and positiv(p.get("up"))
+                else:
+                    psi=p.get("psi",c.get("psi"))
+                    gueltig=gueltig and positiv(p.get("ug",c.get("ug"))) and finite(psi) and psi>=0
+        else:
+            gw,gh,ug,uf,psi=(c.get(k) for k in ("glassW","glassH","ug","uf","psi"))
+            gueltig=finite(gw,gh,ug,uf,psi) and 0<gw<=c["width"] and 0<gh<=c["height"] and ug>0 and psi>=0 and (A-gw*gh<=1e-8 or uf>0)
+        wert=uw(c) if gueltig else None
+        fertig=positiv(wert)
+    except (ValueError,TypeError,KeyError,ZeroDivisionError):
+        fertig=False;wert=None
+    return {"quelle":"detail" if fertig else "detail-offen","uw":wert if fertig else None,"freigabefaehig":fertig}
+
+
+def uw(c, modus="legacy"):
+    if modus!="legacy" and c["type"] in ("window","balcony"):
+        return fenster_waermestatus(c,modus)["uw"]
     A=c["width"]*c["height"]
     if "panes" in c:
         validate_opening_thermal(c)

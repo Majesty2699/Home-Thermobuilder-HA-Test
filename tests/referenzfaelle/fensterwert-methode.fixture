@@ -1,0 +1,10 @@
+[
+ {"name":"complete single glass","component":{"type":"window","width":2,"height":2,"u":1.5,"glassW":1.8,"glassH":1.8,"ug":2.9,"uf":7,"psi":0.02},"pauschal":1.5,"detail":3.715},
+ {"name":"missing measured glass","component":{"type":"window","width":2,"height":2,"u":1.5,"ug":2.9,"uf":7,"psi":0.02},"pauschal":1.5,"detail":null},
+ {"name":"zero pane placeholder","component":{"type":"window","width":2,"height":2,"u":1.5,"uf":4,"ug":2,"psi":0.03,"panes":[{"left":0.1,"bottom":0.1,"width":1.8,"height":1.8,"ug":0}]},"pauschal":1.5,"detail":null},
+ {"name":"missing scalar with complete detail","component":{"type":"balcony","width":2,"height":2,"u":0,"glassW":1.8,"glassH":1.8,"ug":2.9,"uf":7,"psi":0.02},"pauschal":null,"detail":3.715},
+ {"name":"opaque panel with frame","component":{"type":"window","width":2,"height":2,"u":2,"uf":2,"panes":[{"kind":"panel","left":0.5,"bottom":0.5,"width":1,"height":1,"up":1.2,"panelPsi":0.05}]},"pauschal":2,"detail":1.85},
+ {"name":"full area pane without frame","component":{"type":"window","width":2,"height":2,"u":3,"panes":[{"left":0,"bottom":0,"width":2,"height":2,"ug":2,"psi":0}]},"pauschal":3,"detail":2},
+ {"name":"missing positive frame value","component":{"type":"window","width":2,"height":2,"u":1.8,"uf":0,"ug":2,"psi":0,"panes":[{"left":0.1,"bottom":0.1,"width":1.8,"height":1.8}]},"pauschal":1.8,"detail":null},
+ {"name":"missing glass edge psi","component":{"type":"window","width":2,"height":2,"u":1.8,"uf":2,"ug":2,"panes":[{"left":0.1,"bottom":0.1,"width":1.8,"height":1.8}]},"pauschal":1.8,"detail":null}
+]
