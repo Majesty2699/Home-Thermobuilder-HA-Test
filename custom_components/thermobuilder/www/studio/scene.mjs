@@ -5,7 +5,7 @@ import {erstelleHimmelsAnzeige} from './view/shared/himmelsverlauf-anzeige.mjs?v
 import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs?v=1.1.67';
 import {outdoorSurfaces} from './outdoor.mjs?v=1.1.67';
 import {nachbarGeschossFlaechen,gebaeudeUmgebungFlaechen} from './gebaeudekontext.mjs?v=1.1.67';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue} from './model.mjs?v=1.1.67';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue,offeneImportPruefpunkte,importPruefstatus} from './model.mjs?v=1.1.67';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -36,14 +36,14 @@ const importColors={warning:meldungsStile.import.farbe,error:meldungsStile.impor
 /** Import problems are historical validation findings, distinct from sensor overlays. */
 export function importIssueHighlights(model,core,selectedId=null){
  const grouped=new Map();
- for(const issue of model.geometryImportIssues??[]){
+ for(const issue of offeneImportPruefpunkte(model,core)){
   const target=resolveImportIssue(model,issue,core);if(!target||!Object.hasOwn(importColors,issue.severity))continue;
   const key=[target.kind,target.room,target.component??target.wall??''].join('|'),prev=grouped.get(key),selected=issue.id===selectedId;
-  if(!prev)grouped.set(key,{...target,id:issue.id,severity:issue.severity,message:issue.message,count:1,selected});
+  if(!prev)grouped.set(key,{...target,id:issue.id,severity:issue.severity,message:importPruefstatus(model,issue,core).meldung,count:1,selected});
   else{
    prev.count++;
    if(issue.severity==='error')prev.severity='error';
-   if(selected){prev.id=issue.id;prev.message=issue.message;prev.selected=true;}
+   if(selected){prev.id=issue.id;prev.message=importPruefstatus(model,issue,core).meldung;prev.selected=true;}
   }
  }
  return [...grouped.values()].sort((a,b)=>Number(b.selected)-Number(a.selected)||Number(b.severity==='error')-Number(a.severity==='error')).map(x=>({...x,color:importColors[x.severity]}));

@@ -143,3 +143,13 @@ test('wall issues resolve exact existing walls, reject unsafe, oversized or malf
  assert.throws(()=>validateImportIssues({...model,geometryImportIssues:Array(201).fill(issue)}),/Importproblem/);
  assert.doesNotThrow(()=>validateImportIssues({...model,geometryImportIssues:undefined}));
 });
+import {importPruefstatus,offeneImportPruefpunkte,describeImportIssue} from '../studio/model.mjs';
+test('current confirmed radiator mounting resolves only the exact historical missing-height issue',()=>{
+ const {model}=read(fixture(floor({furniture:[radiator('unknown',{mount_y:null})]})));
+ const c=model.components.find(x=>x.type==='radiator'),issue=model.geometryImportIssues.find(x=>x.component===c.id&&x.message.includes('Montagehöhe fehlt'));
+ assert.equal(importPruefstatus(model,issue,Core).offen,true);assert.match(describeImportIssue(model,issue,Core).action,/Miss/);
+ c.sill=.2;assert.equal(importPruefstatus(model,issue,Core).offen,true);assert.match(describeImportIssue(model,issue,Core).message,/eingetragen/);assert.match(describeImportIssue(model,issue,Core).action,/bestätig/i);
+ c.confirmed=true;const original=JSON.stringify(issue);assert.equal(importPruefstatus(model,issue,Core).offen,false);assert.ok(!offeneImportPruefpunkte(model,Core).some(x=>x.id===issue.id));assert.ok(!importIssueHighlights(model,Core).some(x=>x.id===issue.id));assert.equal(JSON.stringify(issue),original,'archive remains intact');
+ c.sill=0;assert.equal(importPruefstatus(model,issue,Core).offen,false,'explicitly confirmed floor mounting can be valid');c.sill=99;assert.equal(importPruefstatus(model,issue,Core).offen,true,'invalid dimension cannot resolve a warning');
+ c.sill=.2;c.confirmed=false;assert.equal(importPruefstatus(model,issue,Core).offen,true,'later edit reopens');assert.equal(importPruefstatus(model,{...issue,message:'Montagehöhe prüfen'},Core).offen,true,'unrecognized warning never auto-resolves');
+});

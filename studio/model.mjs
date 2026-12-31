@@ -56,6 +56,25 @@ export function resolveImportIssue(model,issue,core){
  return {kind:'room',room:room.id,position:[...p,Math.min(room.h,.25)],stale:!!(issue.wall||issue.component)};
 }
 
+/** Derive known import findings from the current object's validated measurements.
+ * Original report and explicit reviewer history are never changed here. Unknown findings stay open.
+ */
+export function importPruefstatus(modell,issue,core){
+ const meldung=String(issue?.message??''),standard={offen:issue?.severity!=='info',meldung,aktion:null};
+ if(issue?.severity!=='warning')return standard;
+ const treffer=/^Heizkörper \(Objekt (\d+)\): Montagehöhe fehlt; Bodenposition dargestellt \(0 m, unbestätigt\)\.$/.exec(meldung);
+ if(!treffer||issue.component!=='neon-radiator-'+treffer[1])return standard;
+ const bauteil=modell.components.find(c=>c.id===issue.component&&c.room===issue.room&&c.type==='radiator'),raum=modell.rooms.find(r=>r.id===issue.room);
+ if(!bauteil||!raum)return standard;
+ const wand=core.geometry(raum).walls.find(w=>w.id===bauteil.wall),gueltig=wand&&[bauteil.sill,bauteil.height,bauteil.width,bauteil.offset,raum.h].every(Number.isFinite)&&bauteil.sill>=0&&bauteil.height>0&&bauteil.width>0&&bauteil.offset>=-1e-8&&bauteil.sill+bauteil.height<=raum.h+1e-8&&bauteil.offset+bauteil.width<=wand.len+1e-8;
+ if(!gueltig)return {...standard,meldung:'Montagehöhe oder Objektmaße aktuell ungültig.',aktion:'Prüfe die tatsächliche Montagehöhe, Höhe und Wandposition im Editor.'};
+ const cm=core.fmt(bauteil.sill*100,1)+' cm';
+ if(bauteil.confirmed===true)return {offen:false,meldung:'Montagehöhe '+cm+' eingetragen und Objektmaße bestätigt.',aktion:'Aktuell erledigt; ursprünglicher Importhinweis bleibt im Archiv.'};
+ if(bauteil.sill>0)return {offen:true,meldung:'Montagehöhe '+cm+' eingetragen; Bestätigung der Objektmaße fehlt.',aktion:'Prüfe die Montagehöhe und bestätige Position und Maße beim Objekt.'};
+ return standard;
+}
+export function offeneImportPruefpunkte(modell,core){return (modell?.geometryImportIssues??[]).filter(issue=>importPruefstatus(modell,issue,core).offen);}
+
 /** Readable, current context for historical import findings. Never invent missing objects or dimensions. */
 export function describeImportIssue(model,issue,core){
  const target=resolveImportIssue(model,issue,core),r=target&&model.rooms.find(x=>x.id===target.room),c=target?.component&&model.components.find(x=>x.id===target.component),w=r&&target?.wall&&core.geometry(r).walls.find(x=>x.id===target.wall),m=v=>Number.isFinite(v)?core.fmt(v,2)+' m':'nicht angegeben';
@@ -65,7 +84,7 @@ export function describeImportIssue(model,issue,core){
  if(c){dimensions='Aktuell: Breite '+m(c.width)+', Höhe '+m(c.height)+', Unterkante '+m(c.sill)+', Abstand ab Wandanfang '+m(c.offset)+(w?', Wandlänge '+m(w.len):'')+'.';if(Number.isFinite(c.sourceWidth))dimensions+=' Importbreite: '+m(c.sourceWidth)+'.';}
  else if(w)dimensions='Lichte Wandlänge '+m(w.len)+', Raumhöhe '+m(r.h)+'.';
  else if(r)dimensions='Raumhöhe '+m(r.h)+'.';
- const msg=String(issue?.message||'');
+ const befund=importPruefstatus(model,issue,core),msg=befund.meldung;
  if(/nicht übernommen/i.test(msg))action=target?'Objekt fehlt im Modell. Öffne den Raum bzw. die Wand, vergleiche die Originalplanung und füge es nur bei bestätigten Maßen hinzu.':'Objekt fehlt. Vergleiche den Importbericht mit der Originalplanung; kein Bauteil kann markiert werden.';
  else if(target?.stale)action='Der ursprüngliche Bauteilbezug fehlt. Vergleiche die Originalplanung und den angezeigten Raum.';
  else if(/Glaswand|Wandkante|Öffnung reicht/i.test(msg))action='Prüfe die lichte Wandlänge, die Öffnungsbreite und beide seitlichen Abstände. Korrigiere im Editor nur mit bestätigten Maßen.';
@@ -73,7 +92,7 @@ export function describeImportIssue(model,issue,core){
  else if(/Wandstärke/i.test(msg))action='Miss die Wandstärke und bestätige den Wert in den Wandeigenschaften.';
  else if(/Raumhöhe|Wandhöhe/i.test(msg))action='Vergleiche die Höhe der Wand bzw. des Raums mit dem Original.';
  else if(issue?.severity==='info')action='Hinweis zur Importabdeckung; es ist keine Bauteilkorrektur erforderlich, sofern diese Angaben bewusst fehlen.';
- return {target,label,kind,dimensions,action,message:msg};
+ return {target,label,kind,dimensions,action:befund.aktion??action,message:msg,offen:befund.offen};
 }
 
 /** Only window/balcony members on the same wall and with aligned heads may share one blind. */

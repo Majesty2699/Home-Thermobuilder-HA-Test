@@ -185,13 +185,15 @@ try{
  assert.ok(await run('document.querySelector("#overlay option[value=heat]").disabled'));
  assert.equal(await run('document.querySelector("#import-report").hidden'),false);
  assert.equal(await run('document.querySelector("#toggle-import-issues").hidden'),false);
- assert.ok(await run('document.querySelector("#overlay-legend").textContent.includes("Import: Konflikt")'));
+ assert.equal(await run('document.querySelector("#toggle-import-issues").getAttribute("aria-pressed")'),'false','normal view starts without historical planning markers');assert.equal(await run('!!document.querySelector("#scene-host [data-studio-marker^=import-issue-],#scene-fallback [data-import-issue-marker]")'),false);
+ assert.equal(await run('document.querySelector("#overlay-legend").textContent.includes("Import: Konflikt")'),false);
  await run('document.querySelector("#import-report").click();true');assert.ok(await run('document.querySelector("#import-notes").children.length>0'));
  assert.equal(await run('document.querySelector(".import-issue[data-severity=warning] .import-go").textContent'),'Bauteil zeigen');
  assert.equal(await run('document.querySelector(".import-issue[data-severity=error] .import-go").textContent'),'Raum zeigen');
  await run('document.querySelector(".import-issue[data-severity=warning] .import-go").click();true');await pause(450);
  assert.equal(await run('document.querySelector("#import-dialog").open'),false);assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'room');
  assert.equal(await run('document.querySelector("#import-highlight").dataset.severity'),'warning');
+ assert.ok(await run('document.querySelector("#overlay-legend").textContent.includes("Import: Konflikt")'),'explicit review still shows the legend');
  assert.match(await run('document.querySelector("#import-highlight-text").textContent'),/Breite.*Höhe.*Abstand.*Wandlänge/);
  assert.equal(await run('document.querySelector("#import-review").hidden'),false);
  await run('document.querySelector("#clear-import-focus").click();document.querySelector("#import-review").open=true;document.querySelector("#import-review-list button").click();true');
