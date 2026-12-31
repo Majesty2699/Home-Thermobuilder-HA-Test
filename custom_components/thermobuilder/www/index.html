@@ -43,6 +43,15 @@ title: Wärmedaten</pre><div class="tools"><button id="hajs" class="primary">HA-
 9. Luftfeuchtigkeitsfarben über drei frei definierbare Prozent-Grenzen und Farben, Paletten, Vorschau und Wiederherstellen einstellen; Legende und beide Studio-Renderer nutzen dieselbe Skala.
 10. CO₂-Farben mit vier separat einstellbaren ppm-Farbpunkten dauerhaft speichern; Temperatur-, Feuchte-, Startkamera- und Thermostatverweis-Präferenzen bleiben unabhängig, fehlende Sensorwerte bleiben unbekannt.
 
+
+### Zusätzlich: fünf Code-/Architekturoptimierungen
+
+1. Einheitlicher Außentemperatur-Lesevertrag für alle Ansichten und den Recorder; Python-Parität durch zwölf gemeinsame neutrale Fälle.
+2. Heizkörper-Fachdaten und Sensorrollen vom Inspector abgekoppelt; HA-Bridge und Raumzuordnung greifen direkt auf das gemeinsame Datenmodell zu.
+3. Je Datenaufnahme jeden HA-Entitätsdatensatz nur einmal auflösen; realer Regressionstest von vier auf einen Zugriff, keine veralteten Werte.
+4. Außenbereichsvalidierung und Importservice ohne GUI-/Renderer-Abhängigkeit, bestehende Geometrie und Schnittstellen unverändert.
+5. Einheitliche lesende Heizkörperansicht für Objektkonfiguration, Sensorrollen, belegte Messwerte und gemeinsame Heizleistungsberechnung; Studio und Verlauf nutzen denselben Vertrag.
+
 ## 1.1.64 - Developer / Wandkontakte, kontextabhängige Eigenschaften und Gebäudefassade, 30.12.2026
 
 1. Fenster- und Balkontüranschlüsse in 3D mit einheitlicher Montageebene, stabiler Zarge und geschlossener Sturzunterseite darstellen. Unterschiedliche Wandstärken und Öffnungszustände geprüft.
