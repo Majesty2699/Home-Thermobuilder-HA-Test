@@ -213,6 +213,28 @@ async def main():
     await mod.ws_ansicht_save(hass,conn,{"id":8,"model_revision":7,"profile_revision":4,"camera":kamera})
     assert conn.error is None and rt.revision==7
     print("PASS independent camera, temperature scale and internal thermostat reference, validation, revision conflict, persistence")
+    # Humidity and CO2 have separate strict validators and retain all other private preferences.
+    alte_ansicht=mod.ansichtsprofil(rt.ansichtsprofile,rt.model).copy()
+    feuchte={"anker":[[20,"#000000"],[55,"#FFFFFF"],[80,"#0000FF"]]}
+    co2={"anker":[[400,"#00FF00"],[900,"#00FF00"],[1300,"#FFFF00"],[2200,"#FF0000"]]}
+    for feld,skala in (("humidityScale",feuchte),("co2Scale",co2)):
+        revision=mod.ansichtsprofil(rt.ansichtsprofile,rt.model)["revision"]
+        auftrag={"id":8,"model_revision":7,"profile_revision":revision,feld:skala}
+        await mod.ws_ansicht_save(hass,conn,auftrag)
+        assert conn.error is None and conn.result["revision"]==revision+1
+        assert conn.result[feld]=={"anker":[[wert,farbe.lower()] for wert,farbe in skala["anker"]]}
+        assert conn.result["camera"]==alte_ansicht["camera"] and conn.result["temperatureScale"]==alte_ansicht["temperatureScale"] and conn.result["thermostatLinks"]==alte_ansicht["thermostatLinks"]
+        schreiben=Store.writes
+        await mod.ws_ansicht_save(hass,conn,auftrag)
+        assert conn.error=="conflict" and Store.writes==schreiben
+        for falsch in ({"anker":skala["anker"][::-1]},{"anker":[]},{"anker":[[True,"#abcdef"]]+skala["anker"][1:]},{"anker":[[-1,"#abcdef"]]+skala["anker"][1:]}):
+            await mod.ws_ansicht_save(hass,conn,{**auftrag,"profile_revision":revision+1,feld:falsch})
+            assert conn.error=="invalid_view" and Store.writes==schreiben
+    gespeichert=mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"])
+    assert mod.ansichtsprofil(gespeichert,rt.model)["humidityScale"]["anker"][1]==[55,"#ffffff"]
+    assert mod.ansichtsprofil(gespeichert,rt.model)["co2Scale"]["anker"][-1]==[2200,"#ff0000"]
+    assert rt.revision==7
+    print("PASS independent humidity and CO2 view profiles, reload, revision conflicts, strict bounds, unchanged camera and model")
     # Use a valid thermal model for actual revision-safe metadata editing and profile migration.
     async def executor(fn, *args):
         return fn(*args)

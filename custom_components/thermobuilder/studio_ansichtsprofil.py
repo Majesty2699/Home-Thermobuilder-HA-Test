@@ -56,7 +56,31 @@ def validiere_thermostatlinks(roh, modell=None):
         ergebnis[raum] = validiere_thermostatpfad(pfad)
     return ergebnis
 
-ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "thermostatLinks": validiere_thermostatlinks}
+def validiere_messwertskala(roh, untere_grenze, obere_grenze, anzahl):
+    if not isinstance(roh, dict) or set(roh) != {"anker"} or not isinstance(roh["anker"], list) or len(roh["anker"]) != anzahl:
+        raise ValueError("Ungültige Farbskala")
+    vorher = -math.inf
+    anker = []
+    for punkt in roh["anker"]:
+        if not isinstance(punkt, list) or len(punkt) != 2:
+            raise ValueError("Ungültiger Farbpunkt")
+        wert, farbe = punkt
+        if type(wert) not in (int, float) or not math.isfinite(wert) or not untere_grenze <= wert <= obere_grenze or wert <= vorher or not isinstance(farbe, str) or not re.fullmatch(r"#[a-fA-F0-9]{6}", farbe):
+            raise ValueError("Aufsteigende Grenzen und gültige Farben erforderlich")
+        vorher = wert
+        anker.append([wert, farbe.lower()])
+    return {"anker": anker}
+
+
+def validiere_feuchteskala(roh):
+    return validiere_messwertskala(roh, 0, 100, 3)
+
+
+def validiere_co2_skala(roh):
+    return validiere_messwertskala(roh, 250, 100000, 4)
+
+
+ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "thermostatLinks": validiere_thermostatlinks}
 
 
 def lade_ansichtsprofile(roh):

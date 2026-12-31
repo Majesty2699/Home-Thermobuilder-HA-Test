@@ -225,3 +225,13 @@ body{display:flex;flex-direction:column;overflow:hidden}
 .raum-ereignisse p{font-size:11px;color:#bfd0de;margin:8px 0 0}.raum-thermostat-link{width:100%;margin-top:9px;font-size:11px;text-align:left}
 #raum-thermostat-einstellung label{display:grid;gap:4px}#raum-thermostat-pfad{width:100%;min-width:0}
 @media(max-width:700px){.stage-card .raum-ereignisse{position:static;width:auto;max-height:180px;margin:6px 0;padding:8px;box-shadow:none}}
+
+/* Shared humidity/CO2 editor uses the same responsive, compact visual language. */
+#messskala-dialog{width:min(490px,calc(100vw - 24px));max-width:calc(100vw - 24px);padding:0}
+#messskala-dialog .dialog-body{min-width:0;width:100%;padding:clamp(12px,4vw,20px)}
+#messskala-felder{display:grid;gap:8px}#messskala-felder .binding-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+#messskala-felder label{display:grid;gap:3px;min-width:0}
+#messskala-felder input{width:100%;min-width:0}
+#messskala-dialog .dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+
+@media(min-width:701px){#scene-wrap .raum-ereignisse{top:48px;max-height:calc(100% - 60px)}#stage-card:has(#overlay-legend:not([hidden])) #scene-wrap .raum-ereignisse{top:130px;max-height:calc(100% - 142px)}}

@@ -172,6 +172,8 @@ async def ws_get(hass, connection, msg):
                                   probatio.Required("profile_revision"): int,
                                   probatio.Optional("camera"): dict,
                                   probatio.Optional("temperatureScale"): dict,
+                                  probatio.Optional("humidityScale"): dict,
+                                  probatio.Optional("co2Scale"): dict,
                                   probatio.Optional("thermostatLinks"): dict})
 @websocket_api.async_response
 async def ws_ansicht_save(hass, connection, msg):

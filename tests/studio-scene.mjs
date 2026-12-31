@@ -65,6 +65,8 @@ const keys={
  '/studio/view/shared/raum-messwertanzeige.mjs':'studio/view/shared/raum-messwertanzeige.mjs',
  '/studio/view/shared/szenen-eingaben.mjs':'studio/view/shared/szenen-eingaben.mjs',
  '/studio/model/shared/ansichtsprofil.mjs':'studio/model/shared/ansichtsprofil.mjs',
+ '/studio/model/shared/messwert-farbskala.mjs':'studio/model/shared/messwert-farbskala.mjs',
+ '/studio/view/shared/messwert-skala-editor.mjs':'studio/view/shared/messwert-skala-editor.mjs',
  '/studio/view/shared/raum-info.mjs':'studio/view/shared/raum-info.mjs',
  '/studio/insights.mjs':'studio/insights.mjs',
  '/scene-3d.mjs':'custom_components/thermobuilder/www/scene-3d.mjs',

@@ -1,4 +1,5 @@
 /** Independent private view preferences, never planning data. */
+import {validiereMesswertSkala} from './messwert-farbskala.mjs?v=1.1.64';
 import {validiereTemperaturSkala} from '../../temperatur-farbskala.mjs?v=1.1.64';
 
 export function validiereThermostatpfad(pfad){
@@ -16,6 +17,7 @@ export function validiereThermostatlinks(roh,modell){
 export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='camera'){const kamera=core.validiereStartPerspektive(wert);if(!kamera)throw Error('Ungültige Startperspektive');return kamera;}
  if(feld==='temperatureScale')return validiereTemperaturSkala(wert);
+ if(feld==='humidityScale'||feld==='co2Scale')return validiereMesswertSkala(feld==='humidityScale'?'humidity':'co2',wert);
  if(feld==='thermostatLinks')return validiereThermostatlinks(wert,modell);
  throw Error('Unbekannte Ansichtseinstellung');
 }
