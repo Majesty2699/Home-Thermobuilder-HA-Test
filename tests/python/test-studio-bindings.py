@@ -171,3 +171,34 @@ for invalid in [{**custom_roles[0],"entity":"binary_sensor.demo_window"}, {**cus
     else:
         raise AssertionError(invalid)
 print("PASS free numeric measurement scope, strict profile schema and stale owner pruning")
+
+
+# Removing a room is a read projection, not deletion of its private profile.
+raeume = {"name":"Neutral", "rooms":[{"id":"a","h":2.5,"rects":[[0,0,3,3]]},{"id":"b","h":2.5,"rects":[[4,0,3,3]]}],
+          "components":[{"id":"rad-b","type":"radiator","room":"b"}]}
+beide = mod.validate_bindings({"co2":{"a":"sensor.co2_a","b":"sensor.co2_b"},
+    "devices":[{"entity":"binary_sensor.a","room":"a","kind":"window"},{"entity":"binary_sensor.b","room":"b","kind":"window"}],
+    "consumers":[{"id":"b-load","room":"b","power":"sensor.load_b"}],
+    "markers":[{"id":"b-marker","room":"b","kind":"consumer","positionCm":[100,100,100],"consumer":"b-load"}],
+    "radiators":{"rad-b":{"temperature":"sensor.rad_b"}},
+    "roomSources":{"b":{"areaId":"area-b","labelIds":[]}},
+    "expectedSensors":["room|b|sensor"],"expectationMode":"optional"},raeume)
+original = copy.deepcopy(beide)
+klein = {**raeume,"rooms":raeume["rooms"][:1],"components":[]}
+projektion = mod.validate_bindings(beide,klein,strict_locations=False)
+assert projektion["co2"] == {"a":"sensor.co2_a"} and len(projektion["devices"])==1
+assert projektion["markers"] == [] and projektion["consumers"] == [] and projektion["radiators"] == {}
+assert projektion["roomSources"] == {} and projektion["expectedSensors"] == [] and beide == original
+try:mod.validate_bindings(beide,klein)
+except ValueError:pass
+else:raise AssertionError("Unknown room accepted for write")
+neu = mod.validate_bindings({**projektion,"energy":{"houseW":"sensor.w"}},klein)
+archiv = mod.erhalte_unverfuegbare_zuordnungen(beide,projektion,neu,klein)
+assert mod.validate_bindings(archiv,klein,strict_locations=False)==neu
+assert mod.validate_bindings(archiv,raeume)=={**beide,"energy":{"houseW":"sensor.w"}}
+assert beide==original
+# If a source is explicitly assigned elsewhere, the detached old device is not resurrected.
+neu = mod.validate_bindings({**projektion,"devices":[{"entity":"binary_sensor.b","room":"a","kind":"window"}]},klein)
+archiv=mod.erhalte_unverfuegbare_zuordnungen(beide,projektion,neu,klein)
+assert mod.validate_bindings(archiv,raeume)["devices"] == neu["devices"]
+print("PASS room deletion projects all active roles; dormant private bindings survive unrelated saves and undo; explicit reassignment wins.")

@@ -23,7 +23,7 @@ from .model import validate, calculate, assert_room_review_locks, assert_new_roo
 from .live_data import gather
 from .resource_maintenance import ResourceMaintenance
 from .versionshinweis import Versionspruefung
-from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata
+from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata, erhalte_unverfuegbare_zuordnungen
 
 from .studio_ansichtsprofil import ansicht_scope, ansichtsprofil, lade_ansichtsprofile, ANSICHTSFELDER, validiere_thermostatlinks
 
@@ -377,12 +377,24 @@ async def ws_studio_save(hass, connection, msg):
         except (ValueError, TypeError, KeyError) as error:
             connection.send_error(msg["id"], "invalid_bindings", str(error))
             return
-        if previous is not None and previous["bindings"] == bindings:
-            connection.send_result(msg["id"], {"model_revision": runtime.revision,
-                                                "profile_revision": current_revision, "bindings": bindings, "unchanged": True})
-            return
+        gespeichert = bindings
+        if previous is not None:
+            try:
+                sichtbar = validate_bindings(previous["bindings"], runtime.model, strict_locations=False)
+            except (ValueError, TypeError, KeyError):
+                sichtbar = None
+            if sichtbar == bindings:
+                connection.send_result(msg["id"], {"model_revision": runtime.revision,
+                                                    "profile_revision": current_revision, "bindings": bindings, "unchanged": True})
+                return
+            if sichtbar is not None:
+                try:
+                    gespeichert = erhalte_unverfuegbare_zuordnungen(previous["bindings"], sichtbar, bindings, runtime.model)
+                except (ValueError, TypeError, KeyError) as error:
+                    connection.send_error(msg["id"], "invalid_bindings", str(error))
+                    return
         revision = current_revision + 1
-        updated = {**runtime.studio_profiles, scope: {"revision": revision, "bindings": bindings}}
+        updated = {**runtime.studio_profiles, scope: {"revision": revision, "bindings": gespeichert}}
         await runtime.studio_store.async_save({"profiles": updated})
         runtime.studio_profiles = updated
         connection.send_result(msg["id"], {"model_revision": runtime.revision,

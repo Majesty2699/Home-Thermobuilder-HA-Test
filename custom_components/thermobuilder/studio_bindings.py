@@ -89,15 +89,21 @@ def validate_bindings(raw, model, *, strict_locations=True):
             raise ValueError("Ungültiger Gerätename")
         return value.strip()
     def room(value):
-        if not isinstance(value, str) or value not in rooms or not ROOM_ID.fullmatch(value) or value in DISALLOWED:
-            raise ValueError("Zuordnung zu unbekanntem Raum")
+        if not isinstance(value, str) or not ROOM_ID.fullmatch(value) or value in DISALLOWED:
+            raise ValueError("Ungültige Raum-ID")
+        if value not in rooms:
+            if strict_locations:
+                raise ValueError("Zuordnung zu unbekanntem Raum")
+            return None
         return value
     def mapping(key, allowed, domain="sensor"):
         obj = raw.get(key, {})
-        if not isinstance(obj, dict) or set(obj) - allowed:
+        if not isinstance(obj, dict) or (key != "co2" and set(obj) - allowed) or len(obj) > 82:
             raise ValueError("Ungültige Sensorzuordnung")
         result = {}
         for k, v in obj.items():
+            if key == "co2" and room(k) is None:
+                continue
             value = entity(v, domain)
             if value:
                 result[k] = value
@@ -138,7 +144,7 @@ def validate_bindings(raw, model, *, strict_locations=True):
             output["customMeasurements"].append({"id": role_id, "scope": scope, "object": owner, "label": name.strip(), "entity": source, "attribute": attribute, "unit": unit.strip()})
     if "roomSources" in raw:
         room_sources = raw["roomSources"]
-        if not isinstance(room_sources, dict) or len(room_sources) > len(rooms) + 32:
+        if not isinstance(room_sources, dict) or len(room_sources) > (len(rooms) + 32 if strict_locations else 82):
             raise ValueError("Ungültige Raumquellen")
         output["roomSources"] = {}
         def registry_id(value):
@@ -193,6 +199,9 @@ def validate_bindings(raw, model, *, strict_locations=True):
             raise ValueError("Ungültige Gerätezuordnung")
         if not d.get("entity"):
             continue
+        rid = room(d.get("room"))
+        if rid is None:
+            continue
         kind = d.get("kind")
         if not isinstance(kind, str) or kind not in DEVICE_DOMAINS:
             raise ValueError("Ungültige Geräteart")
@@ -200,12 +209,15 @@ def validate_bindings(raw, model, *, strict_locations=True):
         if eid in seen:
             raise ValueError("Gerät ist bereits zugeordnet")
         seen.add(eid)
-        output["devices"].append({"entity": eid, "room": room(d.get("room")), "kind": kind,
+        output["devices"].append({"entity": eid, "room": rid, "kind": kind,
                                   "label": label(d.get("label"), eid)})
     ids, meters = set(), set()
     for d in rows("consumers", 40):
         if not isinstance(d, dict) or set(d) - {"id", "room", "label", "power", "counter"}:
             raise ValueError("Ungültiger Verbraucher")
+        rid = room(d.get("room"))
+        if rid is None:
+            continue
         did = d.get("id")
         if not isinstance(did, str) or not ROOM_ID.fullmatch(did) or did in DISALLOWED or did in ids:
             raise ValueError("Ungültige oder doppelte Verbraucher-ID")
@@ -218,7 +230,7 @@ def validate_bindings(raw, model, *, strict_locations=True):
                 if meter in meters:
                     raise ValueError("Verbrauchssensor ist bereits zugeordnet")
                 meters.add(meter)
-        output["consumers"].append({"id": did, "room": room(d.get("room")), "label": label(d.get("label"), "Verbraucher"),
+        output["consumers"].append({"id": did, "room": rid, "label": label(d.get("label"), "Verbraucher"),
                                     "power": power or "", "counter": counter or ""})
     marker_ids = set()
     marker_entities = set()
@@ -230,11 +242,13 @@ def validate_bindings(raw, model, *, strict_locations=True):
     for d in rows("markers", 80):
         if not isinstance(d, dict) or set(d) - {"id", "room", "kind", "label", "positionCm", "entity", "consumer", "coverOpenings"}:
             raise ValueError("Ungültiges Geräteobjekt")
+        rid = room(d.get("room"))
+        if rid is None:
+            continue
         mid, kind = d.get("id"), d.get("kind")
         if not isinstance(mid, str) or not ROOM_ID.fullmatch(mid) or mid in DISALLOWED or mid in marker_ids or not isinstance(kind, str) or kind not in MARKER_KINDS:
             raise ValueError("Ungültige oder doppelte Objekt-ID oder Geräteart")
         marker_ids.add(mid)
-        rid = room(d.get("room"))
         r = next(r for r in model["rooms"] if r["id"] == rid)
         cm = d.get("positionCm")
         if not marker_position(r, cm) and strict_locations:
@@ -367,6 +381,74 @@ def validate_bindings(raw, model, *, strict_locations=True):
             raise ValueError("Sensorfunktion nicht im gespeicherten Grundriss")
         output[feld] = sorted(set(values).intersection(allowed_slots))
     return output
+
+def erhalte_unverfuegbare_zuordnungen(vorher, sichtbar, neu, modell):
+    """Keep detached records for geometry undo; an explicit reassignment wins.
+
+    Inputs are the stored profile, its read projection and the validated new
+    active profile. No hidden record may become active as a side effect of a save.
+    """
+    ergebnis = dict(neu)
+    for feld in ("co2", "roomSources", "radiators"):
+        alt = vorher.get(feld, {})
+        verborgen = {key: value for key, value in alt.items()
+                     if key not in sichtbar.get(feld, {}) and key not in neu.get(feld, {})}
+        if verborgen:
+            ergebnis[feld] = {**verborgen, **neu.get(feld, {})}
+    for feld in ("devices", "consumers", "markers", "customMeasurements"):
+        schluessel = "entity" if feld == "devices" else "id"
+        alt = vorher.get(feld, [])
+        sichtbar_ids = {row[schluessel] for row in sichtbar.get(feld, [])}
+        aktive = list(neu.get(feld, []))
+        ids = {row[schluessel] for row in aktive}
+        for row in alt:
+            if row[schluessel] in sichtbar_ids or row[schluessel] in ids:
+                continue
+            # Explicit new sensor/placement assignment supersedes a detached one.
+            if feld in ("devices", "markers") and row.get("entity"):
+                if any(other.get("entity") == row["entity"] and
+                       (other.get("room") != row.get("room") or feld == "markers" and other in neu.get("markers", []))
+                       for other in neu.get("devices", []) + neu.get("markers", [])):
+                    continue
+            if feld == "consumers" and any(row.get(k) and row[k] in (other.get("power"), other.get("counter"))
+                                             for other in neu.get(feld, []) for k in ("power", "counter")):
+                continue
+            if feld == "markers" and (row.get("consumer") and any(other.get("consumer") == row["consumer"] for other in neu.get("markers", []))
+                                       or set(row.get("coverOpenings", [])).intersection(i for other in neu.get("markers", []) for i in other.get("coverOpenings", []))):
+                continue
+            if feld == "markers" and row.get("consumer") and not any(other.get("id") == row["consumer"] and other.get("room") == row.get("room") for other in ergebnis.get("consumers", [])):
+                continue
+            aktive.append(row)
+            ids.add(row[schluessel])
+        if len(aktive) != len(neu.get(feld, [])):
+            ergebnis[feld] = aktive
+    raeume = {r["id"] for r in modell.get("rooms", [])}
+    bauteile = {c["id"] for c in modell.get("components", [])}
+    marker = {d["id"] for d in neu.get("markers", [])}
+    def fehlt(slot):
+        teile = slot.split("|", 2)
+        if len(teile) != 3:
+            return False
+        gruppe, eigentuemer, _ = teile
+        return (gruppe in ("room", "profile") and eigentuemer not in raeume or
+                gruppe in ("component", "radiator") and eigentuemer not in bauteile or
+                gruppe == "marker" and eigentuemer not in marker)
+    for feld in ("measurementSources", "contactPolarities"):
+        verborgen = {key: value for key, value in vorher.get(feld, {}).items()
+                     if fehlt(key) and key not in sichtbar.get(feld, {}) and key not in neu.get(feld, {})}
+        if verborgen:
+            ergebnis[feld] = {**verborgen, **neu.get(feld, {})}
+    if vorher.get("expectationMode") == neu.get("expectationMode"):
+        for feld in ("notIntended", "expectedSensors"):
+            verborgen = set(vorher.get(feld, [])).difference(sichtbar.get(feld, []))
+            if verborgen:
+                ergebnis[feld] = sorted(verborgen.union(neu.get(feld, [])))
+    projektion = validate_bindings(ergebnis, modell, strict_locations=False)
+    if {key: value for key, value in projektion.items() if key in neu or value} != neu:
+        # A stale record must not silently become an active measurement source.
+        raise ValueError("Verborgene Zuordnung widerspricht der neuen Auswahl; bitte Zuordnung prüfen")
+    return ergebnis
+
 
 def patch_model_metadata(model, patch):
     if not isinstance(patch, dict) or set(patch) != {'op', 'value'}:
