@@ -2288,8 +2288,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    }
   }return schaetzungen;
  }
- function heatFlowArrows(model,result,selection={},options={}){
-  const focus=options.focus,exterior=options.outside===true,visible=result.rooms.filter(({r})=>!focus?.room||r.id===focus.room||exterior&&!focus.wall),ids=new Set(visible.map(a=>a.r.id)),out=[];
+ function heatFlowArrows(model,result,selection={},options={},kontext=renderKontext(model)){
+  const focus=options.focus,exterior=options.outside===true,visible=result.rooms.filter(({r})=>!focus?.room||r.id===focus.room||exterior&&!focus.wall),sichtbareRaeume=new Map(visible.map(a=>[a.r.id,a])),out=[],oeffnungsGrenzen=new Map();
   for(const {r,g,details} of visible)for(const d of details){
    const schaetzung=options.waermestromSchaetzungen?.get(d),q=schaetzung?.q??d.q;
    // Zero heat transfer has no physical direction. Keep small genuine fluxes;
@@ -2300,16 +2300,18 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    const contact=d.section?.contact;
    // Shared surfaces appear on both room balances. Show ONE arrow from the
    // chosen viewpoint: selected room first, then heated side, then owner.
-   if(contact&&ids.has(contact.r.id)&&!focus?.wall){
-    const peer=visible.find(row=>row.r.id===contact.r.id);const preferred=peer?.thermalReview&&!peer.thermalReview.released?r.id:selection.room===r.id?r.id:selection.room===contact.r.id?contact.r.id:isSpecial(r)&&!isSpecial(contact.r)?contact.r.id:!isSpecial(r)&&isSpecial(contact.r)?r.id:d.section.owner?r.id:contact.r.id;
+   if(contact&&sichtbareRaeume.has(contact.r.id)&&!focus?.wall){
+    const peer=sichtbareRaeume.get(contact.r.id);const preferred=peer?.thermalReview&&!peer.thermalReview.released?r.id:selection.room===r.id?r.id:selection.room===contact.r.id?contact.r.id:isSpecial(r)&&!isSpecial(contact.r)?contact.r.id:!isSpecial(r)&&isSpecial(contact.r)?r.id:d.section.owner?r.id:contact.r.id;
     if(preferred!==r.id)continue;
    }
    let anchor,normal3,th=0;
    if(w){
-    const sec=d.section??{lo:w.lo,hi:w.hi,z0:0,z1:r.h},limits=[sec.lo-w.lo,sec.z0,sec.hi-w.lo,sec.z1],openings=d.section?sectionOpenings(model,r,w,sec).openings.map(o=>[o.lo-w.lo,o.z0,o.hi-w.lo,o.z1]):model.components.filter(o=>o.room===r.id&&o.wall===w.id&&heatOpening(o)).map(o=>[o.offset,o.sill,o.offset+o.width,o.sill+o.height]);
+    const sec=d.section??{lo:w.lo,hi:w.hi,z0:0,z1:r.h},limits=[sec.lo-w.lo,sec.z0,sec.hi-w.lo,sec.z1],schluessel=d.section??w;
+    if(!oeffnungsGrenzen.has(schluessel))oeffnungsGrenzen.set(schluessel,d.section?sectionOpenings(model,r,w,sec,false,kontext).openings.map(o=>[o.lo-w.lo,o.z0,o.hi-w.lo,o.z1]):kontext.bauteile(r,w).filter(heatOpening).map(o=>[o.offset,o.sill,o.offset+o.width,o.sill+o.height]));
+    const openings=oeffnungsGrenzen.get(schluessel);
     let at;
     if(c){
-     const owner=c.room===r.id?r:contact?.r,source=owner&&geometry(owner).walls.find(a=>a.id===c.wall);if(!source)continue;
+     const owner=c.room===r.id?r:contact?.r,source=owner&&kontext.geometrie(owner).walls.find(a=>a.id===c.wall);if(!source)continue;
      const x0=Math.max(limits[0],source.lo+c.offset-w.lo),x1=Math.min(limits[2],source.lo+c.offset+c.width-w.lo),z0=Math.max(limits[1],c.sill),z1=Math.min(limits[3],c.sill+c.height);
      if(x1<=x0||z1<=z0)continue;at=[(x0+x1)/2,(z0+z1)/2];
     }else{
@@ -2318,7 +2320,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
      if(bounds[2]<=bounds[0]||bounds[3]<=bounds[1])continue;
      at=heatArrowCell(bounds,holes);if(!at)continue;
     }
-    const p=position(w,at[0]),n=normal(w);anchor=[...p,at[1]];normal3=[...n,0];th=contact?contact.gap:wallProps(model,r,w).thickness;
+    const p=position(w,at[0]),n=normal(w);anchor=[...p,at[1]];normal3=[...n,0];th=contact?contact.gap:kontext.eigenschaften(r,w).thickness;
    }else{
     const p=heatArrowSurfaceAnchor(r,g,d,kind);if(!p)continue;anchor=[...p,kind==='ceil'?r.h:0];normal3=[0,0,kind==='ceil'?1:-1];
    }
@@ -2358,9 +2360,9 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(varianten.size>22000)return null;
   return {surfaces:[...varianten.values()].map(({s,norm,mask})=>mask===15?s:{...s,cutaway:[norm?.[0]??0,norm?.[1]??0,mask&7,mask&8?1:0]}),arrows};
  }
- function heatFlowOverlay(model,result,selection,options,project=null){
+ function heatFlowOverlay(model,result,selection,options,project=null,kontext){
   if(options.arrows!==true)return '';
-  const is3=!!project,scale=is3?90:1,items=heatFlowArrows(model,result,selection,options);if(options.onHeatArrow)for(const a of items)options.onHeatArrow(a);let svg='';
+  const is3=!!project,scale=is3?90:1,items=heatFlowArrows(model,result,selection,options,kontext);if(options.onHeatArrow)for(const a of items)options.onHeatArrow(a);let svg='';
   const f=p=>project?project(p):[p[0],p[1],p[2]],attr=(a,p,q)=>'data-heat-arrow="'+a.kind+'" '+(a.quelle==='norm-ersatz'?'data-heat-source="norm-ersatz" ':'')+'data-heat-room="'+esc(a.room)+'" data-heat-detail="'+esc(a.detail)+'" data-heat-q="'+a.q+'" data-heat-from="'+a.from.map(x=>round(x,3)).join(',')+'" data-heat-to="'+a.to.map(x=>round(x,3)).join(',')+'" '+(a.wall?'data-heat-wall="'+esc(a.wall)+'" ':'')+(a.component?'data-heat-component="'+esc(a.component)+'" ':'')+'data-screen-from="'+p.slice(0,2).map(x=>round(x,3)).join(',')+'" data-screen-to="'+q.slice(0,2).map(x=>round(x,3)).join(',')+'"';
   for(const a of items){
    const p=f(a.from),q=f(a.to),x=q[0]-p[0],y=q[1]-p[1],len=Math.hypot(x,y),mid=[(p[0]+q[0])/2,(p[1]+q[1])/2],color=a.quelle==='norm-ersatz'?'#f1bb3f':a.q>0?'#d87529':'#2583c4',stroke=a.width*scale,halo='#fbfdfe',label=(a.kind==='ceil'?'Decke ':a.kind==='floor'?'Boden ':a.kind==='opening'?(is3?'':'Öffnung '):'')+a.qLabel;
@@ -2659,7 +2661,7 @@ function isoSVG(model,result,selection={},options={}){const nurFlaechen=options.
  schnittDeckkraft=1;
  if(focus?.wall||exterior||isSpecial(r)||options.roomLabels===false)continue;const heizlabel=heizlastLabel(r.id,load,options),[x,y]=roomLabelAnchor(r,g),p=project([x,y,.15]);if(options.compactLabels){const width=Math.max(52,Math.min(160,r.name.length*7+18));labels.push(`<g pointer-events="none" text-anchor="middle" transform="translate(${p[0]},${p[1]})"><rect x="${-width/2}" y="-12" width="${width}" height="24" rx="8" fill="#263e48" fill-opacity=".87"/><text y="4" font-size="11" font-weight="600" fill="#fff">${esc(r.name)}</text></g>`);continue;}labels.push(`<g pointer-events="none" text-anchor="middle" transform="translate(${p[0]},${p[1]})"><rect x="-89" y="-24" width="178" height="48" rx="8" fill="#0e2432" fill-opacity=".88"/><text y="-8" font-size="12" font-weight="700" fill="#e9f2f6">${esc(r.name)}</text><text y="9" font-size="12" fill="#b9dfed">${fmt(T)} °C · <tspan${heizlabel.attrs}${heizlabel.ersatz?' fill="#ffd36a"':''}>${esc(heizlabel.text)}${heizlabel.title}</tspan></text></g>`);
  }
- if(nurFlaechen){if(options.arrows===true&&typeof options.onHeatArrow==='function')for(const pfeil of heatFlowArrows(model,result,selection,options))options.onHeatArrow(pfeil);return {viewBox:null,body:''};}
+ if(nurFlaechen){if(options.arrows===true&&typeof options.onHeatArrow==='function')for(const pfeil of heatFlowArrows(model,result,selection,options,kontext))options.onHeatArrow(pfeil);return {viewBox:null,body:''};}
  all.sort((a,b)=>a.d-b.d);
   // Render indoor radiators above the painter-sorted scene with exact projected
   // masks for every opaque wall face actually in front of them. A near wall
@@ -2674,7 +2676,7 @@ function isoSVG(model,result,selection={},options={}){const nurFlaechen=options.
     defs.push('<mask id="'+id+'" maskUnits="userSpaceOnUse" x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'"><rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="white"/>'+occluded.map(p=>'<polygon points="'+pts(p)+'" fill="black"/>').join('')+'</mask>');rad.html=rad.html.replace('<polygon ','<polygon mask="url(#'+id+')" ');}
    // The live ventilation label is a spatial annotation, not an always-visible HUD. Hide it when its anchor lies behind an opaque face.
  for(const a of spatialLabels){const [x,y,z]=a.p,probe=[[x-1,y-1,z],[x+1,y-1,z],[x+1,y+1,z],[x-1,y+1,z]];if(!walls.some(w=>occlusionIso(probe,w.pp).length>2))labels.push(a.html);}
- const allpts=all.flatMap(a=>a.pp),minx=allpts.length?Math.min(...allpts.map(x=>x[0]))-45:-300,maxx=allpts.length?Math.max(...allpts.map(x=>x[0]))+45:300,miny=allpts.length?Math.min(...allpts.map(x=>x[1]))-45:-200,maxy=allpts.length?Math.max(...allpts.map(x=>x[1]))+65:200;return {viewBox:[minx,miny,maxx-minx,maxy-miny].join(' '),body:(defs.length?'<defs>'+defs.join('')+'</defs>':'')+[...all.filter(a=>a.baseFloor),...all.filter(a=>!a.baseFloor&&!a.opening&&!a.radiator),...masked].map(a=>a.html).join('')+labels.join('')+heatFlowOverlay(model,result,selection,options,project)};}
+ const allpts=all.flatMap(a=>a.pp),minx=allpts.length?Math.min(...allpts.map(x=>x[0]))-45:-300,maxx=allpts.length?Math.max(...allpts.map(x=>x[0]))+45:300,miny=allpts.length?Math.min(...allpts.map(x=>x[1]))-45:-200,maxy=allpts.length?Math.max(...allpts.map(x=>x[1]))+65:200;return {viewBox:[minx,miny,maxx-minx,maxy-miny].join(' '),body:(defs.length?'<defs>'+defs.join('')+'</defs>':'')+[...all.filter(a=>a.baseFloor),...all.filter(a=>!a.baseFloor&&!a.opening&&!a.radiator),...masked].map(a=>a.html).join('')+labels.join('')+heatFlowOverlay(model,result,selection,options,project,kontext)};}
  return {berechnungsKontext,startPerspektiveStandard,startPerspektiveSpeicher,validiereStartPerspektive,startPerspektiveKamera,startPerspektiveAusKamera,aussenbereichTypen,pruefeAussenbereich,validiereAussenbereiche,erstelleAussenbereich,aussenbereichBearbeiten,badheizkoerperKatalog,badheizkoerperKatalogQuelle,pruefeNordausrichtung,oppositeDoorTargets,transferDoorOwnership,sharedWallOpeningEntries,distributeSharedOpenings,standardWallGroupIds,standardWallGroup,wanddickenOffenId,wanddickenAktiv,wallGroupFaces,wandGrenzVorschlag,classifyWallDefault,wallDefaultPlan,configureWallDefaults,applyWallDefault,thermalExportReady,roomReleaseIssues,roomHeatReleaseIssues,raumFreigabeStatus,usesObjectReview,roomGeometryIssues,roomObjectIssues,raumObjektSammelpruefung,bestaetigeRaumObjekte,assertRoomReviewLocks,roomReviewShape,assertNewRoomReviews,validateRoomReview,roomThermalIssues,UNDERLAY_MAX,UNDERLAY_SIDE,jpegDimensions,validateUnderlay,underlayWorld,underlayPixel,underlayBounds,calibrateUnderlay,validateComponentLive,componentLiveState,heatOpening,shutterVariants,exteriorShutter,setShutterVariant,shutterVisualDepth,airColor,radiatorCatalog,radiatorCatalogSource,radiatorTyp10Quelle,radiatorTyp10BautiefeQuelle,radiatorBautiefenMm,radiatorBauarten,setRadiatorKind,radiatorReference,applyRadiatorReference,heizkoerperReferenzPasst,uebernehmeBadheizkoerperBautiefe,radiatorPower,validateHeating,parseValveCurve,valveMatch,valveCatalog,catalogValve,valveCatalogMatch,valveCatalogPressure,eclipseValve,eclipseValveSource,oventropAqVentil,oventropAqQuelle,hydraulicDesign,heatCurve,heiztemperaturAusRaumlast,requiredProjectVersion,upgradeProjectVersion,thermalZoneTypes,thermalZone,thermalZoneUses,assertThermalAreas,assertThermalAreaEdits,patchCoverage,wallAngle,wallMeasurements,setWallConstraint,setComponentConstraint,assertGeometryLock,geometrySignature,assertConstraints,checkWallMove,constrainedWallMove,resizeWall,round,gridRound,normal,tangent,axisNormal,wallOffset,roomsOverlap,translateRoom,roomPlacementValid,roomConnections,snapRoom,attachRoomAtWall,applyRoomConnection,validPoints,editPolygon,polygonWinkelMagnet,wandsegmentEntfernenVorschau,polygonize,applyGeometry,appendRoomPart,carveZone,zoneFillTargets,removeZone,snapZonePlacement,createPhysicalGap,setWallProperty,wallGroup,wallGroupMembers,assertWallGroups,addWallGroup,assignWallGroup,updateWallGroup,removeWallGroup,clamp,fmt,esc,uid,types,sides,colors,zoneTypes,zoneKind,isSpecial,zoneLabel,freshRoom,freshZone,specialOverlap,initial,geometry,roomLabelAnchor,roomLabelLayout,position,wallProps,wallContacts,alignedWalls,wandFluchtBestaetigt,wallSections,sameRoomAlignment,fluchtendeWandabschnitte,vereineFluchtendeTeilwaende,normalisiereNeueWandfluchten,wandKontaktSchnittpunkte,wandkontaktTeilungVorschau,wandkontaktAbgleichKonflikte,wandkontaktAbgleichVorschau,normalisiereNeueWandkontakte,rastenderWandTrennpunkt,snapWall,openingGroup,centerComponents,wallDistributionGroups,distributeWallComponents,windowGroupSpan,resizeWindowGroup,setGroupWidthConstraint,movementGroup,assertGroupMetadata,linkComponents,setGroupLocked,unlinkComponent,cleanGroup,enableAutoGroup,assertComponentEdits,assertJunctionEdits,wallJunctions,radiatorFootprint,thermostatMountDefault,setThermostatMount,validateThermostatMount,thermostatGeometry,radiatorCollision,radiatorOffsetIntervals,assertRadiatorEdits,offsetMembers,windowGeometry,windowOperations,setWindowWings,windowVisualPanes,adoptWingPanes,mirrorDoor,doorMountInfo,setDoorMount,setWindowFrame,setWindowGlass,setWindowGlassEqual,windowBreakdown,fensterThermoStatus,opaquePane,validatePaneLeaves,usesIndependentLeaves,leafState,paneLeafPose,setPaneLeaf,hasPaneLeaves,setWindowPaneMaterial,validateOpeningThermal,setWindowPanes,enableWindowPanes,disableWindowPanes,splitWindowPane,windowAutoBar,windowMullions,moveWindowMullion,editPaneDimension,resizeWindowPanes,shutterBreakdown,setShutterThermal,enableShutterThermal,disableShutterThermal,fitShutterAbove,uw,calc,modelBounds,raumWaermebilanz,raumHeizlastAnzeige,waermebilanzText,waermestromDetailText,automatischeSchnittFlaechen,closestWall,addComponent,componentGaps,adjacentDimensions,snapOffset,moveWall:constrainedWallMove,planSVG,isoSVG,isoFlaechen,isoWaermepfeileSVG,waermestromSchaetzungen,heatFlowArrows,projectIso,ansichtOrbitBox,isoPitch,roomPitch,occlusionIso,validateVentilation,ventilationDetails};
 })();
 
