@@ -57,6 +57,12 @@ Die Startdateien und der lokale Updater prüfen ausschließlich ihren zugehörig
 
 ## Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
+[![Im Home-Assistant-Marketplace öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Majesty2699&repository=Home-Thermobuilder-HA-Test&category=integration)
+
+Alternativ: In Home Assistant **Einstellungen → Marketplace → Aus Link hinzufügen** wählen und `https://github.com/Majesty2699/Home-Thermobuilder-HA-Test` eintragen. Dazu einmalig GitHub mit dem Marketplace verbinden. [Offizielle Anleitung](https://www.home-assistant.io/integrations/marketplace#custom-repositories).
+<!-- ha-marketplace:exclude-end -->
+
 Die native Integration befindet sich in `custom_components/thermobuilder/`. Sie wird experimentell als HA-Teststand veröffentlicht; noch keine allgemeine Stable-Freigabe. Die Installation ist aus dem bestehenden [HA-Test-Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) möglich.
 
 - Installation, Dashboardkarte und Einrichtung: [HA-Installationsanleitung](docs/ha-installation.md).
@@ -78,7 +84,7 @@ Die Struktur wird schrittweise nach dem [Architekturstandard](docs/architekturst
 
 ## Releases und Mitarbeit
 
-- **Developer:** geprüfte Entwicklungspakete (ab 1.1.55 jeweils zehn eigenständige Punkte).
+- **Developer:** geprüfte Entwicklungspakete; in der aktuellen Stabilisierungsphase 15 eigenständige Struktur-, System- oder Fehlerkorrekturen je Patch.
 - **Beta:** eingefrorener, vollständig getesteter Developer-Stand.
 - **Stable:** ausdrücklich freigegebener Beta-Snapshot; kein ungeprüfter Dev-Code.
 
@@ -90,4 +96,6 @@ Aktuelle Änderungen stehen ausschließlich im [Changelog](CHANGELOG.md), offene
 
 ThermoBuilder benötigt für die lokale Planung keine Registrierung. HA-Zuordnungen werden nur nach ausdrücklicher Auswahl gespeichert; Messwerte ohne gültige Quelle bleiben unbekannt. Projektdateien und HA-Daten sind von Code und Testdaten getrennt.
 
-**Lizenzkonzept (in Vorbereitung):** ThermoBuilder soll privat kostenlos und ohne Konto, Lizenzschlüssel oder Pflichtspende nutzbar bleiben. Ziel ist eine Source-Available-Lizenz für den eigenen Kern mit gesonderter kommerzieller Lizenzmöglichkeit und einer offenen, getrennt lizenzierten Add-on-Schnittstelle. Derzeit ist dieses Konzept noch keine verbindliche Lizenz. Der Quellcode ist öffentlich einsehbar; damit wird noch keine allgemeine Open-Source-Lizenz gewährt. Eine gesonderte rechtliche Lizenzprüfung bleibt vor Stable vorgesehen. Mitgelieferte Bibliotheken behalten ihre jeweiligen Lizenz- und Urheberrechtshinweise; siehe [Three.js](docs/three-vendor.md) und [PDF.js](docs/pdfjs-vendor.md) und [SunCalc](docs/suncalc-vendor.md).
+**Open Source: [GNU General Public License, Version 3 (GPL-3.0-only)](LICENSE).** ThermoBuilder ist kostenlos nutzbar, auch gewerblich. Der eigene Kern darf unter den GPL-Bedingungen genutzt, verändert und weitergegeben werden. Wer eine geänderte Kernversion weitergibt, muss den entsprechenden Quelltext unter den GPL-Bedingungen zugänglich machen. Eigene unabhängige Inhalte bleiben davon unberührt. Die mitgelieferten Bibliotheken und Schriften behalten ihre [jeweiligen Original-Lizenzen und Quellen](THIRD_PARTY_NOTICES.md). Siehe [Lizenz- und Copyright-Hinweise](COPYRIGHT.md).
+
+**Freiwillige Unterstützung:** Eine finanzielle Unterstützung ist willkommen, aber weder für die Installation noch für Funktionen erforderlich. Ein offizieller Unterstützungslink wird hier ergänzt, sobald ein verifizierter Zahlungsweg eingerichtet ist. Auch Fehlerberichte, Dokumentationsverbesserungen und Codebeiträge helfen dem Projekt.

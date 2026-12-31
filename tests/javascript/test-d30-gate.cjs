@@ -11,6 +11,7 @@ try{
  git('config','core.autocrlf','false');
  const suncalcFiles=['studio/vendor/suncalc-2.1.4/index.mjs','studio/vendor/suncalc-2.1.4/LICENSE','custom_components/thermobuilder/www/studio/vendor/suncalc-2.1.4/index.mjs','custom_components/thermobuilder/www/studio/vendor/suncalc-2.1.4/LICENSE'];
  for(const f of suncalcFiles){const dest=path.join(tmp,f);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(root,f),dest);}
+ const licenseFiles=['LICENSE','custom_components/thermobuilder/LICENSE'];for(const f of licenseFiles){const dest=path.join(tmp,f);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(root,f),dest);}
  const fontSource='custom_components/thermobuilder/third_party_sources/liberation-fonts-1.07.4.orig.tar.gz',fontDest=path.join(tmp,fontSource);fs.mkdirSync(path.dirname(fontDest),{recursive:true});fs.copyFileSync(path.join(root,fontSource),fontDest);
  const demoScreenshot='docs/beispielhaus/studio-tageslauf-himmel.png';fs.mkdirSync(path.dirname(path.join(tmp,demoScreenshot)),{recursive:true});fs.copyFileSync(path.join(root,demoScreenshot),path.join(tmp,demoScreenshot));
  put('core.js','// neutral');const html='Version 1.0.0';const assets=['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js'];
@@ -24,6 +25,7 @@ try{
  fs.appendFileSync(path.join(tmp,suncalcFiles[0]),'\n// tamper');commit('modified astronomy vendor');gate(false,'SunCalc vendor SHA-256 mismatch');fs.copyFileSync(path.join(root,suncalcFiles[0]),path.join(tmp,suncalcFiles[0]));commit('restore exact astronomy vendor');
  fs.appendFileSync(fontDest,Buffer.from([1]));commit('modified font source');gate(false,'Corresponding third-party source archive missing or SHA-256 mismatch');fs.copyFileSync(path.join(root,fontSource),fontDest);commit('restore exact font source');
  git('rm',fontSource);commit('missing font source');gate(false,'Corresponding third-party source archive missing or SHA-256 mismatch');fs.mkdirSync(path.dirname(fontDest),{recursive:true});fs.copyFileSync(path.join(root,fontSource),fontDest);commit('restore required font source');
+ fs.appendFileSync(path.join(tmp,licenseFiles[1]),'\nnot official');commit('modified license fixture');gate(false,'Required verbatim GPLv3 license file missing or SHA-256 mismatch');fs.copyFileSync(path.join(root,licenseFiles[1]),path.join(tmp,licenseFiles[1]));commit('restore official GPL license');
  fs.appendFileSync(path.join(tmp,demoScreenshot),'neutral');commit('modified demo image');gate(false,'Synthetic public demo asset SHA-256 mismatch');fs.copyFileSync(path.join(root,demoScreenshot),path.join(tmp,demoScreenshot));commit('restore exact demo image');
  const source=git('rev-parse','HEAD');git('update-ref','refs/remotes/origin/developer',source);
  git('switch','-c','candidate');for(const f of git('ls-files').split(/\r?\n/).filter(f=>/^(tools\/)?test-/.test(f)||f==='tools/verify-release.mjs'||f==='tools/release-profile.mjs'))git('rm',f);

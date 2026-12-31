@@ -5,6 +5,7 @@ export const SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 export const vendorPrefix='custom_components/thermobuilder/www/pdfjs/';
 export const threePrefix='custom_components/thermobuilder/www/three/';
 export const threeVendor=Object.freeze({[threePrefix+'LICENSE']:'bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601',[threePrefix+'three.core.min.js']:'61ba0df005b05991361d040d8ff670e1aadfd0ce7aeebd1fdb0725957a8957de',[threePrefix+'three.module.min.js']:'e2b5ee6bccd38fd6d8a2428546b83c5f2426d84b152ef82be8055556e3b40eb6'});
+export const coreLicenseHashes=Object.freeze({'LICENSE':'3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986','custom_components/thermobuilder/LICENSE':'3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986'});
 export const thirdPartySourceHashes=Object.freeze({'custom_components/thermobuilder/third_party_sources/liberation-fonts-1.07.4.orig.tar.gz':'ad98b7498dc2992f7f0868f79b65ce4a720a3acdb63ab3f1f1cb6881117a5406'});
 export const isVendor=f=>f.startsWith(vendorPrefix)||Object.hasOwn(threeVendor,f)||Object.hasOwn(thirdPartySourceHashes,f);
 export const publicBrandHashes=Object.freeze({"custom_components/thermobuilder/brand/icon.png": "d81c620ad96d2ecbfaaf5672846e181643a6498a2c3d125dd42858e0b09ed96c", "custom_components/thermobuilder/brand/icon@2x.png": "601ce226ae585b63dfb8e4634647f5c07a6ed3989a82fd1bfabfc879417919fd"});

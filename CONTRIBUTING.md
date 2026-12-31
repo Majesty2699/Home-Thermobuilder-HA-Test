@@ -22,7 +22,7 @@ Beim Überschneiden mehrerer Aufgaben klären die Verantwortlichen zuerst Schnit
 - Früh einen Draft-PR mit `Closes #123` und Beschreibung der geplanten Änderung öffnen. Auf Konflikte und betroffene Module hinweisen. Kein zweiter PR für dieselbe Funktion ohne Abstimmung.
 - Der PR enthält Motivation, tatsächliche Änderungen, Abnahmekriterien, Tests mit Ergebnissen, Auswirkungen auf Daten/Format/API und ggf. Architekturvergleich. Keine generierten Binärdateien oder fremden Daten ungeprüft hinzufügen.
 - Vor Merge: explizite fachliche Review durch eine andere Person (sobald mehrere Entwickler beteiligt sind); CI erfolgreich; offene Review-Kommentare geklärt. Änderungen an thermischen Formeln, Datenmigration, HA-Schreibzugriffen oder Sicherheitsgrenzen benötigen zusätzlich Freigabe der Projektleitung.
-- Developer bündelt zehn eigenständig geprüfte Verbesserungen. Beta friert einen exakt getesteten Stand ein, Stable wird ausschließlich nach gesonderter Freigabe der Projektleitung veröffentlicht. Versionsnummer/Artefakte müssen zum geprüften Commit passen. Keine eigenmächtige Veröffentlichung.
+- Developer bündelt in der aktuellen Stabilisierungsphase 15 eigenständig geprüfte Struktur-, System- oder Fehlerkorrekturen. Beta friert einen exakt getesteten Stand ein, Stable wird ausschließlich nach gesonderter Freigabe der Projektleitung veröffentlicht. Versionsnummer/Artefakte müssen zum geprüften Commit passen. Keine eigenmächtige Veröffentlichung.
 
 ## Zuständigkeiten und Code
 
@@ -32,7 +32,7 @@ Verbindlich: [Architekturstandard](docs/architekturstandard.md), [Entwicklung](d
 
 ## Beiträge von Dritten
 
-Die endgültigen Lizenz- und Beitragsbedingungen sind noch nicht freigegeben. Dieser Entwicklungsstandard ist keine Lizenz und erteilt keine zusätzlichen Nutzungs- oder Vertriebsrechte. Vor Annahme externer Codebeiträge klärt die Projektleitung Herkunft, erforderliche Rechte, Drittanbieter-Lizenzen und die spätere kommerzielle Nutzung separat. Bis dahin keine ungeklärten fremden Codebeiträge mergen. Fehlerberichte und Vorschläge können ohne privaten Inhalt eingereicht werden.
+Der Projektkern steht unter der [GNU GPL Version 3 (GPL-3.0-only)](LICENSE). Eingereichte eigene Codebeiträge müssen unter dieser Lizenz nachweisbar bereitgestellt werden. Beim Einreichen eines Pull Requests bestätige bitte, dass du die dazu erforderlichen Rechte besitzt und den Beitrag unter dieser Lizenz freigibst. Drittanbieter-Code und -Daten müssen ausdrücklich gekennzeichnet sein, mit nachvollziehbarer Herkunft und GPL-kompatiblen Lizenzbedingungen oder einer nachgewiesenen separaten Lizenz. Ungeklärte Fremdcode-Beiträge werden nicht übernommen. Die Mitarbeit am offiziellen Repository wird koordiniert; die Nutzungs-, Änderungs- und Weitergaberechte der GPL bleiben davon unberührt. Fehlerberichte und Vorschläge können ohne private Inhalte eingereicht werden.
 
 Repository-Schutz, Issue-Vorlagen und Rollen werden vor Öffnung für aktive externe Codebeiträge abgestimmt; keine Änderung an öffentlichen Repository-Einstellungen allein durch dieses Dokument.
 
