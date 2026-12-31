@@ -68,6 +68,15 @@ try{
  console.log('PASS material library, per-wall source and window pane coefficients only under Thermo, unchanged project across view switches and mobile viewport.');
 
 
+ // The room's building heat data may be locked independently of missing emitter ratings.
+ await run(`(()=>{const m=Core.initial(),r=m.rooms[0];r.confirmed=true;for(const w of Core.geometry(r).walls)Core.setWallProperty(m,r,w,'u',1);for(const c of m.components)c.confirmed=true;m.components[1].radiatorNominalConfirmed=false;m.version=12;r.review={geometry:true,objects:true,thermal:false};localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));})()`);
+ await send('Page.reload');for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#plan [data-room]")'))break;}catch{}await pause(100);}
+ await view('thermo');assert.equal(await disabled('module-lock-thermal'),false);await click('#module-lock-thermal');
+ const physical=await run(`(()=>{const m=JSON.parse(localStorage.getItem('thermoplan-project-v1')),row=Core.calc(m,'design').rooms[0];return {heatLocked:m.rooms[0].review.thermal,load:row.load,power:row.power,emitter:row.thermalReview.emitterReady,complete:row.thermalReview.fullyReleased};})()`);
+ assert.equal(physical.heatLocked,true);assert(Number.isFinite(physical.load)&&physical.load>0);assert.equal(physical.power,null);assert.equal(physical.emitter,false);assert.equal(physical.complete,false);
+ await view('pruefung');assert.equal(await run(`document.getElementById('room-review').textContent.includes('Heizkörper-Nenndaten separat offen')`),true);
+ console.log('PASS actual thermal lock and calculated passive heat load with unconfirmed emitter, separate planning warning and unknown radiator power.');
+
  // Verify real SVG layout and CSS in Chromium, including reduced-motion accessibility.
  const estimate=await run(`(()=>{const m=Core.initial(),r=m.rooms[0];r.confirmed=true;for(const w of Core.geometry(r).walls)Core.setWallProperty(m,r,w,'u',1);m.components[0].confirmed=true;m.components[1].radiatorNominalConfirmed=true;m.version=10;r.review={geometry:true,thermal:true};const norm=Core.calc(m,'design'),live=Core.calc(m,'live',{temps:{},outside:3}),heizlastAnzeige=Core.raumHeizlastAnzeige(live,norm,'live');const host=document.createElement('div');host.id='neutral-estimate-test';document.body.append(host);for(const [kind,v] of [['plan',Core.planSVG(m,live,{},{heizlastAnzeige})],['iso',Core.isoSVG(m,live,{},{heizlastAnzeige})]]){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='neutral-estimate-'+kind;svg.setAttribute('viewBox',v.viewBox);svg.innerHTML=v.body;host.append(svg)}return [...host.querySelectorAll('.heat-estimate')].map(e=>({text:e.textContent,animation:getComputedStyle(e).animationName,source:e.dataset.heatValueSource}));})()`);
  assert.equal(estimate.length,2);assert(estimate.every(e=>e.text.startsWith('~')&&e.animation==='heat-estimate-pulse'&&e.source==='norm-ersatz'));

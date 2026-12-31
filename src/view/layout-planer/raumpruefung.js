@@ -33,8 +33,9 @@ function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,mode
 
   const radiators=model.components.filter(c=>c.room===r.id&&c.type==='radiator');
   if(!radiators.length||r.review?.noRadiator){const noRad=document.createElement('label');noRad.className='small';noRad.innerHTML='<input type="checkbox" id="review-no-radiator" '+(r.review?.noRadiator?'checked ':'')+(thermal?'disabled ':'')+'> Kein Heizkörper vorgesehen';row.append(noRad);$('review-no-radiator').onchange=e=>aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,'kein-heizkoerper',e.target.checked),'Heizkörperplanung geändert.');}
+  if(freigabe.released&&!freigabe.emitterReady){const p=document.createElement('p');p.className='small';p.textContent='Wärmebilanz freigegeben. Heizkörper-Nenndaten separat offen; Heizkörperleistung bleibt unbekannt.';row.append(p);}
   const preliminary=normErgebnisLesen().rooms.find(x=>x.r.id===r.id)?.thermalReview?.preliminaryLoad;if((!thermal||!geo||!legacy&&!objects)&&Number.isFinite(preliminary)){const p=document.createElement('p');p.className='small';p.textContent='Vorläufige berechenbare Heizlast: '+fmt(preliminary,0)+' W (nicht freigegeben).';row.append(p);}
-  $('review-geometry').disabled=!geo&&(legacy||geometryIssues.length>0);$('review-thermal').disabled=!thermal&&(legacy||!geo||!objects||issues.length>0);
+  $('review-geometry').disabled=!geo&&(legacy||geometryIssues.length>0);$('review-thermal').disabled=!thermal&&(legacy||!geo||!objects||freigabe.heatIssues.length>0);
   const ausfuehren=(befehl,text)=>aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,befehl),text);
   if(legacy){$('review-migrate').onclick=()=>ausfuehren('pruefung-aktualisieren','Dreistufige Prüfung aktiviert. Objekte und Thermo neu prüfen; in HA zuerst speichern.');}
   else {$('review-objects').disabled=!objects&&(!geo||objectIssues.length>0);$('review-objects').onclick=()=>ausfuehren(objects?'objekte-loesen':'objekte-sperren',objects?'Nur Objektsperre gelöst. In HA vor Änderungen speichern.':'Objekte bestätigt und gesperrt.');}
@@ -54,7 +55,7 @@ function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,mode
   else if(!gesperrt){
    if(feld==='geometry'&&Core.roomGeometryIssues(model,r,false).length)hinweis='Zuerst Wandgeometrie bestätigen und offene Geometrie-Prüfpunkte beheben.';
    if(feld==='objects'&&(!freigabe.geometry||Core.roomObjectIssues(model,r).length))hinweis='Zuerst Geometrie sperren und Objektpositionen bestätigen.';
-   if(feld==='thermal'&&(!freigabe.geometry||!freigabe.objects||Core.roomReleaseIssues(model,r).length))hinweis='Zuerst Geometrie, Objekte und Wärmedaten vollständig prüfen.';
+   if(feld==='thermal'&&(!freigabe.geometry||!freigabe.objects||Core.roomHeatReleaseIssues(model,r).length))hinweis='Zuerst Geometrie, Objekte und Wärmedaten vollständig prüfen.';
   }
   const row=document.createElement('section');row.className='rect';row.id='module-room-lock';row.dataset.layoutOnly=ansicht;
   row.innerHTML='<b>'+esc(r.name)+' · '+titel+'</b><p class="small">'+(gesperrt?'Gesperrt':'Offen')+'</p><button type="button" id="module-lock-'+feld+'"'+(hinweis?' disabled':'')+'>'+titel+(gesperrt?' entsperren':' sperren')+'</button>'+(hinweis?'<p class="small">'+esc(hinweis)+'</p><button type="button" id="module-lock-review">Prüfung öffnen</button>':'');

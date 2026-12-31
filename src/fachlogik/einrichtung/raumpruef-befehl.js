@@ -28,7 +28,7 @@ function raumpruefBefehl(core,modell,raumId,befehl,wert){
    status('thermal',true);raum.review={...freigabe,thermal:false};return;
   case 'thermo-sperren': {
    pruef();status('thermal',false);
-   if(!geometrie||!objekte||core.roomReleaseIssues(modell,raum).length)throw Error('Zuerst Geometrie, Objekte und Wärmedaten vervollständigen.');
+   if(!geometrie||!objekte||core.roomHeatReleaseIssues(modell,raum).length)throw Error('Zuerst Geometrie, Objekte und Wärmedaten vervollständigen.');
    const entwurf=JSON.parse(JSON.stringify(modell)),kandidat=entwurf.rooms.find(r=>r.id===raumId);kandidat.review={...kandidat.review,geometry:true,thermal:true};
    core.upgradeProjectVersion(entwurf);if(!Number.isFinite(core.calc(entwurf,'design').rooms.find(x=>x.r.id===raumId)?.load))throw Error('Raumwärmebilanz ist nicht vollständig berechenbar.');
    raum.review={...freigabe,geometry:true,thermal:true};return;
