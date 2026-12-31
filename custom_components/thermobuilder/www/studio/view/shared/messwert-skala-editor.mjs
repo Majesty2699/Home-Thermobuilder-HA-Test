@@ -1,4 +1,4 @@
-import {messwertSkalenDefinitionen,sichereMesswertSkala,validiereMesswertSkala,messwertSkalenLegende} from '../../model/shared/messwert-farbskala.mjs?v=1.1.64';
+import {messwertSkalenDefinitionen,sichereMesswertSkala,validiereMesswertSkala,messwertSkalenLegende} from '../../model/shared/messwert-farbskala.mjs?v=1.1.65';
 
 /** One editor for separate humidity/CO2 preferences. No model or HA operations here. */
 export function erstelleMesswertSkalaEditor({dialog,knoepfe,lesen,speichern,vorschau}){

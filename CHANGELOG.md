@@ -1,5 +1,18 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.65 - Developer / Entkoppelte Planung, geführte Einrichtung und Studio-Ansichtsprofile, 31.12.2026
+
+1. Globale Uf-/Ug-Vorgaben für Fenster und verglaste Balkontüren in Thermo: individuelle Übernahme, Vorschau einer bestehenden Mehrfachänderung, optionale Feldabweichungen, bestätigte Daten und unvermessene Pauschalwerte geschützt.
+2. Layout-Planer bei reinen Raum-, Wand- und Objektauswahlwechseln ohne erneute vollständige Wärmeberechnung und ohne unnötigen Neubau globaler Eingabegruppen aktualisieren.
+3. Wiederauswählbaren Einrichtungsassistenten mit sechs nachvollziehbaren Schritten von Gebäude und Grundriss über Objekte, Thermo und optionale HA-Zuordnung bis zur tatsächlichen Prüfung anbieten.
+4. Physische 3D-Szeneneingaben je Aufnahme und Modell nur einmal auswerten, Kameraprojektion unabhängig von Rolladen- und Thermostatstatus auflösen; Darstellung und Messdaten nicht verändern.
+5. Heizkörper-Bauart, Bautiefe und Montage ausschließlich als Objektdaten behandeln; QN/n und Leistungsreferenzen separat in Thermo übernehmen, auch bei Badheizkörpern. Abweichende Maße/Bauart zur erneuten fachlichen Prüfung anzeigen.
+6. Temperaturfarben unabhängig von der Startkamera und sonstigen Ansichtspräferenzen dauerhaft im privaten HA-Ansichtsprofil speichern; Speicherbestätigung und Versionskonflikte berücksichtigen.
+7. Kompaktes Raum-Infomenü mit Raumereignissen und aktuellen bestätigten Zuständen links, vorhandenen Messwerten und optionalem, bewusst hinterlegtem internem Better-Thermostat-Dashboard-Link rechts; auf Mobilgeräten Ereignisse unter der Szene.
+8. Grundriss-, Objekt- und Thermosperren einzeln lösen und erneut bestätigen. Gemeinsame Feldzuständigkeit für GUI und Sperren, getrennte Eingabesignaturen im Modell und HA-Backend, fachliche Prüf-Reihenfolge und Schutz echter gemeinsamer Bauteildaten erhalten.
+9. Luftfeuchtigkeitsfarben über drei frei definierbare Prozent-Grenzen und Farben, Paletten, Vorschau und Wiederherstellen einstellen; Legende und beide Studio-Renderer nutzen dieselbe Skala.
+10. CO₂-Farben mit vier separat einstellbaren ppm-Farbpunkten dauerhaft speichern; Temperatur-, Feuchte-, Startkamera- und Thermostatverweis-Präferenzen bleiben unabhängig, fehlende Sensorwerte bleiben unbekannt.
+
 ## 1.1.64 - Developer / Wandkontakte, kontextabhängige Eigenschaften und Gebäudefassade, 30.12.2026
 
 1. Fenster- und Balkontüranschlüsse in 3D mit einheitlicher Montageebene, stabiler Zarge und geschlossener Sturzunterseite darstellen. Unterschiedliche Wandstärken und Öffnungszustände geprüft.
