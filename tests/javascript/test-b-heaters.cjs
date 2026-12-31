@@ -89,3 +89,21 @@ const bathFixture=clone(rad);bathFixture.height=1.222;bathFixture.width=.5;bathF
 const dynamic=JSON.parse(fs.readFileSync('tests/referenzfaelle/heiztemperatur-vor-ruecklauf.fixture','utf8'));
 for(const fall of dynamic.cases){const x=C.heiztemperaturAusRaumlast(dynamic.model,dynamic.result,fall.options);assert.equal(x.status,fall.status);if(fall.flow===null)assert.equal(x.flow,null);else near(x.flow,fall.flow);if(fall.return===null)assert.equal(x.return,null);else near(x.return,fall.return);}
 const unconfirmed=clone(dynamic.model);unconfirmed.components[0].radiatorNominalConfirmed=false;assert.equal(C.heiztemperaturAusRaumlast(unconfirmed,dynamic.result,dynamic.cases[0].options).status,'infeasible');const missing=clone(dynamic.result);missing.rooms[0].load=null;assert.equal(C.heiztemperaturAusRaumlast(dynamic.model,missing,dynamic.cases[0].options).flow,null);const off=clone(dynamic.result);for(const row of off.rooms)row.load=0;assert.equal(C.heiztemperaturAusRaumlast(dynamic.model,off,dynamic.cases[0].options).status,'off');console.log('PASS central inverse radiator power, fixed/derived return and no fictitious supply when incomplete');
+// Type 10: actual Compact nominal values, source-depth geometry, unsupported dimensions and manual fallback.
+{
+ const radiator={...C.initial().components.find(item=>item.type==='radiator'),width:1,height:.6};
+ const gap=C.radiatorFootprint(radiator).near;
+ C.setRadiatorKind(radiator,'10');assert.equal(radiator.radiatorKind,'10');
+ near(radiator.visualDepth,.047);near(C.radiatorFootprint(radiator).near,Math.max(0,gap));
+ for(const [height,qn,n] of [[.5,546,1.3086],[.55,593,1.3001],[.6,639,1.2916],[.9,903,1.2988]]){
+  radiator.height=height;C.applyRadiatorReference(radiator,'10');
+  near(radiator.qn,qn);near(radiator.n,n);C.validateHeating(radiator);
+  assert.equal(C.heizkoerperReferenzPasst(radiator),true);near(C.radiatorPower(radiator,75,65,20),qn);
+ }
+ radiator.width=2.1;assert.throws(()=>C.radiatorReference(radiator,'10'));
+ radiator.height=.4;assert.throws(()=>C.radiatorReference(radiator,'10'));
+ delete radiator.radiatorReference;radiator.qn=450;radiator.n=1.325;C.validateHeating(radiator);
+ assert.equal(C.heizkoerperReferenzPasst(radiator),true);
+ assert.equal(C.radiatorBautiefenMm['22'],102);assert.equal(C.radiatorBautiefenMm['11'],60);
+}
+console.log('PASS Type 10 exact reference and manual fallback.');

@@ -69,6 +69,7 @@ export function renderRadiatorInspector(host,props){
  const sourceLink=props.Core?.radiatorCatalogSource;
  if(props.Core?.badheizkoerperKatalogQuelle){const a=el('a','ri-source','Badheizkörper-Herstellerdaten 2025, S. 40 / 50');a.href=props.Core.badheizkoerperKatalogQuelle;a.dataset.manufacturerSource='true';a.target='_blank';a.rel='noopener noreferrer';nominal.append(a);}
  if(typeof sourceLink==='string'&&sourceLink.startsWith('https://www.purmo.com/')){const a=el('a','ri-source','Hersteller-Katalog (Purmo, 75/65/20)');a.href=sourceLink;a.dataset.manufacturerSource='true';a.target='_blank';a.rel='noopener noreferrer';nominal.append(a);}
+ if(props.Core?.radiatorTyp10Quelle){const a=el('a','ri-source','Typ 10 Compact: Leistungsdaten 2014, S. 12–14');a.href=props.Core.radiatorTyp10Quelle;a.dataset.manufacturerSource='true';a.target='_blank';a.rel='noopener noreferrer';nominal.append(a);}
  const note=el('p','ri-caption',props.geometryOnly?'Nur Geometrie: individuelle Nenndaten ergänzen. Die gesamte Heizlast bleibt bis zur gesonderten Freigabe der thermischen Planung unbekannt.':'QN ist die Nennleistung des Heizkörpers, nicht gemessene Leistung oder Heizlast des Raumes.');nominal.append(note);
  const nominalStatus=el('p','ri-status');nominalStatus.setAttribute('role','status');
  if(editable){

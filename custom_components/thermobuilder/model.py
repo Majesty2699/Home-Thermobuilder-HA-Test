@@ -221,7 +221,7 @@ def validate(m):
         if c["type"] in ("radiator","ventilation") and next(r for r in rooms if r["id"]==c["room"]).get("kind","heated")!="heated":raise ValueError("Radiator or ventilation device in reference zone")
         validate_component_live(c)
         validate_heating(c)
-        if "radiatorKind" in c and (c["type"]!="radiator" or c["radiatorKind"] not in ("11","21","21S","22","33","bath","custom")):raise ValueError("Invalid radiator kind")
+        if "radiatorKind" in c and (c["type"]!="radiator" or c["radiatorKind"] not in ("10","11","21","21S","22","33","bath","custom")):raise ValueError("Invalid radiator kind")
         if "radiatorNominalConfirmed" in c and (c["type"]!="radiator" or type(c["radiatorNominalConfirmed"]) is not bool):raise ValueError("Invalid nominal confirmation")
         seen.add(c["id"])
         for k,lo,hi,default in [("width",.01,100,None),("height",.01,100,None),("offset",-100,100,None),("sill",0,100,None),("u",0,20,0),("qn",0,100000,0),("n",.1,5,1)]:
@@ -276,7 +276,8 @@ def validate_heating(c):
         if c["type"]!="radiator" or not isinstance(m,dict) or set(m)!={"side","level","axis"} or m.get("side") not in ("left","right") or m.get("level") not in ("top","bottom") or m.get("axis") not in ("room","along","vertical"):raise ValueError("Invalid thermostat mounting")
     ref=c.get("radiatorReference")
     if "radiatorReference" in c:
-        if c["type"]!="radiator" or not isinstance(ref,dict) or ref.get("type") not in ("11","21S","22","33") or not finite(ref.get("height"),ref.get("length")) or not .3<=ref["height"]<=.95 or not .4<=ref["length"]<=3:raise ValueError("Invalid radiator reference")
+        if c["type"]!="radiator" or not isinstance(ref,dict) or ref.get("type") not in ("10","11","21S","22","33") or not finite(ref.get("height"),ref.get("length")) or not .3<=ref["height"]<=.95 or not .4<=ref["length"]<=3:raise ValueError("Invalid radiator reference")
+        if ref["type"]=="10" and (not any(abs(ref["height"]-h)<=.000001 for h in (.5,.55,.6,.9)) or ref["height"]>.899999 and ref["length"]>2):raise ValueError("Invalid Type 10 catalog dimensions")
     if "badheizkoerperReferenz" in c:
         ref=c["badheizkoerperReferenz"]
         if c["type"]!="radiator" or "radiatorReference" in c or not isinstance(ref,dict) or not finite(ref.get("height"),ref.get("length")):raise ValueError("Invalid bath radiator reference")

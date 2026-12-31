@@ -69,3 +69,18 @@ assert mod.heiztemperatur_aus_raumlast(unconfirmed,fixture["result"],fixture["ca
 missing=copy.deepcopy(fixture["result"]);missing["rooms"][0]["load"]=None
 assert mod.heiztemperatur_aus_raumlast(fixture["model"],missing,fixture["cases"][0]["options"])["flow"] is None
 print("PASS inverse radiator power from shared JS/Python neutral fixtures, missing and unconfirmed inputs")
+# Type 10 can be saved using verified catalogue sizes or independently entered nominal values.
+type10={"type":"radiator","radiatorKind":"10","height":.6,"width":1,"qn":639,"n":1.2916,
+        "radiatorReference":{"type":"10","height":.6,"length":1}}
+mod.validate_heating(type10)
+assert mod.heizkoerper_referenz_passt(type10)
+assert math.isclose(mod.radiator_power(type10,75,65,20),639)
+for height,length in ((.4,1),(.9,2.1)):
+    invalid={**type10,"radiatorReference":{"type":"10","height":height,"length":length}}
+    try: mod.validate_heating(invalid)
+    except ValueError: pass
+    else: raise AssertionError(invalid)
+manual={**type10,"height":.4,"qn":450,"n":1.325}
+del manual["radiatorReference"]
+mod.validate_heating(manual)
+print("PASS Type 10 reference and manual nominal values")

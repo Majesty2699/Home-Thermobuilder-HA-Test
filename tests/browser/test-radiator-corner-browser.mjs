@@ -29,6 +29,9 @@ try{
  const sicht=(id)=>run('(()=>{const e=document.getElementById('+JSON.stringify(id)+');return !!e&&e.checkVisibility({checkVisibilityCSS:true});})()');
  const feld=(id,v)=>run('(()=>{const e=document.getElementById('+JSON.stringify(id)+');e.value='+JSON.stringify(v)+';e.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');
  const ansicht=v=>run('document.querySelector("[data-layout-workspace='+v+']").click();true');
+ await ansicht('objekte');await feld('rad-kind','10');assert.equal((await get()).radiatorKind,'10');assert.equal((await get()).visualDepth,.047);assert.equal(await run('document.querySelector("#rad-depth").value'),'0.047');assert.equal(await run('document.querySelector(":is(a[data-manufacturer-source][href*=p_tec_khk_1-2024])").getAttribute("href")'),C.radiatorTyp10BautiefeQuelle);
+ await ansicht('thermo');assert.ok(await sicht('rad-catalog'));assert.equal(await run('document.getElementById("rad-catalog").value'),'10');assert.equal(await run('document.querySelector("a[data-manufacturer-source][href*=P_Minitechnik]").getAttribute("href")'),C.radiatorTyp10Quelle);await run('document.getElementById("rad-apply-catalog").click();true');assert.equal((await get()).qn,639);assert.equal((await get()).n,1.2916);assert.equal((await get()).radiatorReference.type,'10');
+ await ansicht('objekte');await feld('rad-kind','22');
  const beforeWorkspace=await get();
  await ansicht('objekte');assert.ok(await sicht('rad-kind'));assert.ok(await sicht('rad-depth'));assert.equal(await sicht('cqn'),false);
  await ansicht('thermo');assert.ok(await sicht('cqn'));assert.equal(await sicht('rad-depth'),false);assert.equal(await run('!!document.querySelector("#rad-bath-catalog")'),false);assert.ok(await sicht("rad-catalog"));assert.equal(await sicht("rad-kind"),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);assert.deepEqual(await get(),beforeWorkspace);
