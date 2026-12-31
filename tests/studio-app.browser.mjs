@@ -19,6 +19,16 @@ try{
  await send('Runtime.enable');await send('Page.navigate',{url:origin+'/studio/'});
  for(let i=0;i<80&&!await run('!!document.querySelector("#scene-host canvas")&&document.querySelectorAll("#room-strip button").length===5');i++)await pause(150);
  assert.match(await run('document.querySelector("#source-badge").textContent'),/DEMO/);
+ // Use the actual Studio export action and a local, disposable test download.
+ const exportDir=path.join(profile,'export-test');await fs.mkdir(exportDir);
+ await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:exportDir});
+ const expectedProjectName=await run('document.querySelector("#project-name").textContent');
+ const erwarteterDateiname=(await import('../studio/model/shared/projekt-dateiname.mjs')).projektDateiname(expectedProjectName);
+ await run('document.querySelector("#project-options").open=true;document.querySelector("#export-model").click();true');
+ let exported='';for(let i=0;i<60&&!exported;i++){try{exported=await fs.readFile(path.join(exportDir,erwarteterDateiname),'utf8');}catch{await pause(100);}}
+ assert.ok(exported,'Studio project download with project name');assert.equal(JSON.parse(exported).name,expectedProjectName);
+ await run('document.querySelector("#project-options").open=false;true');
+
  assert.equal(await run('document.querySelectorAll("#room-strip button").length'),5,await run('document.querySelector("#status").textContent'));
  assert.ok(await run('!!document.querySelector("#scene-host canvas")||!!document.querySelector("#scene-fallback polygon")'));
  assert.match(await run('document.querySelector("#design-kpi").textContent'),/W/);

@@ -5435,6 +5435,13 @@ const ProjectStorage=(()=>{
  }
  return {create,DEFAULT_KEY};
 })();
+ /* Gemeinsame, plattformverträgliche Dateinamen für Projekt-JSON-Exporte. */
+function projektDateiname(projektname, entwurf=false) {
+ const bereinigt=typeof projektname==='string'?projektname.normalize('NFC').replace(/[<>:"/\\|?*\p{Cc}\p{Cf}]/gu,'_').trim().replace(/\s+/gu,'_').replace(/_+/g,'_').replace(/^[._]+|[._]+$/g,''):'';
+ const dateiname=Array.from(bereinigt).slice(0,45).join('').replace(/[._]+$/g,'')||'Ohne_Name';
+ return 'ThermoPlan_Projekt_'+dateiname+(entwurf?'_Entwurf':'')+'.json';
+}
+
  /* Per-tab handoff. No localStorage, server, HA, or automatic overwrite of a plan. */
 const StudioTransfer=(()=>{
  const PREVIEW='thermobuilder-studio-preview-v1',INDEX='thermobuilder-studio-draft-index-v1',PREFIX='thermobuilder-studio-draft-v1:',MAX=1600000,MAX_DRAFTS=4;
@@ -6707,7 +6714,7 @@ function switchSide(){if(drag||touchGesture){$('side-view').value=cameraSide;ret
  const download=(name,data,type)=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);};
  // D27: checkpoint list is rendered on demand, separate from geometry and HA persistence.
  function managerMessage(t){const el=$('project-manager-info');if(el)el.textContent=t;status(t);}
- function exportCurrent(){download('ThermoPlan_Projekt.json',JSON.stringify(model,null,2),'application/json');}
+ function exportCurrent(){download(projektDateiname(model.name),JSON.stringify(model,null,2),'application/json');}
  function backupBeforeSwitch(next,label){
   if(snapshot()===JSON.stringify(next))return true;
   try{projectStore.backup(snapshot(),label);journalError='';updateStorageWarning();return true;}

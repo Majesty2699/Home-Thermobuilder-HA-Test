@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {projektDateiname} from '../../studio/model/shared/projekt-dateiname.mjs';
+assert.equal(projektDateiname('Muster Nord'), 'ThermoPlan_Projekt_Muster_Nord.json');
+assert.equal(projektDateiname('Muster Süd',true), 'ThermoPlan_Projekt_Muster_Süd_Entwurf.json');
+assert.equal(projektDateiname('  /..\\<>:"|?*  '),'ThermoPlan_Projekt_Ohne_Name.json');
+assert.equal(projektDateiname('A/B:C'),'ThermoPlan_Projekt_A_B_C.json');
+assert.equal(projektDateiname(''),'ThermoPlan_Projekt_Ohne_Name.json');
+assert.equal(projektDateiname(undefined),'ThermoPlan_Projekt_Ohne_Name.json');
+assert.equal(projektDateiname('Mu\u0308nchen'),'ThermoPlan_Projekt_München.json');
+assert.equal(projektDateiname('A\u202eB\u0000C'),'ThermoPlan_Projekt_A_B_C.json');
+assert.ok(Buffer.byteLength(projektDateiname('😀'.repeat(100),true))<255);
+console.log('PASS Projektdateiname: Projektname, Entwurf, Unicode, Sonderzeichen, Fallback, Laenge.');

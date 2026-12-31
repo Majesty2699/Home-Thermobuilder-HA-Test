@@ -22,6 +22,7 @@
  /* LIVE_TRENDS */
  /* REPORT_TOOLS */
  /* PROJECT_STORAGE */
+ /* PROJEKT_DATEINAME */
  /* STUDIO_TRANSFER */
  /* LAYOUT_ARBEITSANSICHTEN */
  /* WANDKONTAKT_ANZEIGE */
@@ -1012,7 +1013,7 @@ function switchSide(){if(drag||touchGesture){$('side-view').value=cameraSide;ret
  const download=(name,data,type)=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);};
  // D27: checkpoint list is rendered on demand, separate from geometry and HA persistence.
  function managerMessage(t){const el=$('project-manager-info');if(el)el.textContent=t;status(t);}
- function exportCurrent(){download('ThermoPlan_Projekt.json',JSON.stringify(model,null,2),'application/json');}
+ function exportCurrent(){download(projektDateiname(model.name),JSON.stringify(model,null,2),'application/json');}
  function backupBeforeSwitch(next,label){
   if(snapshot()===JSON.stringify(next))return true;
   try{projectStore.backup(snapshot(),label);journalError='';updateStorageWarning();return true;}

@@ -27,6 +27,8 @@ function boot(stored={},haMode=false){const elements=new Map(),downloads=[],haMe
 }
 (async()=>{
  let t=boot();const original=t.seed();assert.equal(t.el('storage-warning').hidden,true);
+ const a={...original,name:'Muster A'},b={...original,name:'Muster B'};
+ for(const projekt of [a,b]){let exportUI=boot({[K]:JSON.stringify(projekt)});exportUI.el('save').click();const datei=exportUI.downloads.at(-1);assert.equal(datei.name,'ThermoPlan_Projekt_'+projekt.name.replace(' ','_')+'.json');assert.deepEqual(JSON.parse(datei.data),exportUI.read());exportUI.el('project-manager-open').click();exportUI.el('project-current-export').click();assert.equal(exportUI.downloads.at(-1).name,datei.name);let haExport=boot({},true);haExport.receive({type:'model',model:projekt,revision:1});haExport.el('save').click();assert.equal(haExport.downloads.at(-1).name,datei.name);assert.equal(JSON.parse(haExport.downloads.at(-1).data).name,projekt.name);assert.ok(!haExport.haMessages.some(x=>x.d.type==='save'));}
  t.el('project-manager-open').click();assert.ok(t.el('project-manager-dialog').open);
  t.el('project-checkpoint-name').value='Vor <Umbau>';t.el('project-checkpoint-save').click();
  const saved=t.getRows().find(a=>a.kind==='manual');assert.ok(saved);assert.ok(t.el('project-checkpoints').innerHTML.includes('Vor &lt;Umbau&gt;'));assert.ok(!t.el('project-checkpoints').innerHTML.includes('Vor <Umbau>'));
