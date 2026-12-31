@@ -106,11 +106,22 @@ test('available live views depend on configured roles, scopes and not on offline
  assert(verfuegbareMessansichten(modell,profil,'b').has('co2'));assert(!verfuegbareMessansichten(modell,profil,'a').has('co2'));assert(verfuegbareMessansichten(modell,profil,'b').has('sensors'));assert(!verfuegbareMessansichten(modell,profil,'b').has('openings'));assert(!verfuegbareMessansichten(modell,profil).has('heatingEnergy'));
  profil.radiators.rad.return='sensor.other';assert(verfuegbareMessansichten(modell,profil,'a').has('heatingEnergy'));modell.components[0].contactSensor='binary_sensor.window';assert(verfuegbareMessansichten(modell,profil,'b').has('openings'));delete profil.co2.b;assert(!verfuegbareMessansichten(modell,profil).has('co2'));
 });
-import {raumObjektUebersicht} from '../studio/model/shared/objekt-sensorrollen.mjs';
+import {raumObjektUebersicht,raumZuordnungsAufnahme,slotKey} from '../studio/model/shared/objekt-sensorrollen.mjs';
 test('room and each object share one inventory with exact roles and status counts',()=>{
  let gelesen=0,wert='sensor.assigned';const raum={id:'r',name:'Raum',get sensor(){gelesen++;return wert;}};
  const model={rooms:[raum],components:[{id:'rad',room:'r',type:'radiator'},{id:'w',room:'r',type:'window',contactSensor:'binary_sensor.window'},{id:'plate',room:'r',type:'plate'}]},profil={expectationMode:'optional',expectedSensors:['radiator|rad|supply'],markers:[{id:'meter',room:'r',kind:'consumer',label:'Strom'}]};
  const erwartet=roomAssignmentStatus(model,profil,'r'),einzeln=Object.fromEntries(['r','rad','w','plate','meter'].map(id=>[id,roomAssignmentStatus(model,profil,'r',id)]));assert.equal(gelesen,6);gelesen=0;
  const aufnahme=raumObjektUebersicht(model,profil,'r',typ=>typ);assert.equal(gelesen,1);assert.deepEqual(aufnahme.summary,erwartet);assert.deepEqual(aufnahme.objects.map(([id])=>id),['r','rad','w','plate','meter']);for(const [id] of aufnahme.objects){assert.deepEqual(aufnahme.countsNachObjekt.get(id),einzeln[id]);assert.equal(aufnahme.rollenNachObjekt.get(id).every(rolle=>rolle.object===id),true);}
  wert='';const neu=raumObjektUebersicht(model,profil,'r',typ=>typ);assert.equal(neu.summary.assigned,erwartet.assigned-1);assert.equal(aufnahme.summary.assigned,erwartet.assigned);
+});
+
+test('all-room sensor role snapshot indexes component and marker ownership once',()=>{
+ let bauteilReads=0,markerReads=0;const rooms=Array.from({length:12},(_,i)=>({id:'r'+i,name:'Neutral '+i,sensor:'sensor.neutral_'+i}));
+ const components=rooms.flatMap(r=>Array.from({length:5},(_,i)=>({id:r.id+'-c'+i,type:'window',get room(){bauteilReads++;return r.id;},contactSensor:'binary_sensor.neutral_'+r.id+'_'+i})));
+ const markers=rooms.flatMap(r=>Array.from({length:2},(_,i)=>({id:r.id+'-m'+i,kind:'sensor',get room(){markerReads++;return r.id;},entity:'sensor.neutral_'+r.id+'_'+i})));
+ const model={rooms,components},profil={markers,expectationMode:'optional'};
+ const einzeln=new Map(rooms.flatMap(r=>roomSlots(model,profil,r.id)).map(slot=>[slotKey(slot),slot]));assert.equal(bauteilReads,720);assert.equal(markerReads,288);bauteilReads=markerReads=0;
+ const aufnahme=raumZuordnungsAufnahme(model,profil);assert.deepEqual(aufnahme,einzeln);assert.equal(bauteilReads,60);assert.equal(markerReads,24);
+ components[0].contactSensor='';const neu=raumZuordnungsAufnahme(model,profil);assert.equal(neu.get('component|r0-c0|contactSensor').current,'');assert.notEqual(aufnahme.get('component|r0-c0|contactSensor').current,'');
+ console.log('Canonical role ownership reads: components 720 -> 60, markers 288 -> 24; all roles equal.');
 });

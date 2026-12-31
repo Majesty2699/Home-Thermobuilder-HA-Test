@@ -1,4 +1,4 @@
-import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen} from './model/shared/objekt-sensorrollen.mjs?v=1.1.67';
+import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.1.67';
 export {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten} from './model/shared/objekt-sensorrollen.mjs?v=1.1.67';
 import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs?v=1.1.67';
 import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.1.67';
@@ -62,7 +62,7 @@ export function applyRoomBindingBatch(model,patch,LiveData){
 export function matchingArea(room,areas){const matches=areas.filter(a=>clean(a.name)===clean(room?.name));return matches.length===1?matches[0].id:'';}
 
 export function sensorVorgabenOptional(profil={}){const neu=structuredClone(profil);neu.expectationMode='optional';neu.expectedSensors=[];delete neu.notIntended;return neu;}
-export function effektiveNichtVorgesehen(modell,profil){return [...new Set((modell?.rooms??[]).flatMap(raum=>roomSlots(modell,profil,raum.id).filter(slot=>slot.notIntended).map(slotKey)))].sort();}
+export function effektiveNichtVorgesehen(modell,profil){return [...raumZuordnungsAufnahme(modell,profil)].filter(([,slot])=>slot.notIntended).map(([key])=>key).sort();}
 const vorschlagErlaubt=(profil,slot)=>!slot.notIntended||profil?.expectationMode==='optional';
 
 export function normalizeSlotExpectation(model,bindings,rid,key,notIntended){
