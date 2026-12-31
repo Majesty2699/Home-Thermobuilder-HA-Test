@@ -13,6 +13,7 @@ const FensterwertVorgaben=(()=>{
   return bauteil;
  }
  function vorschau(modell,werte,core,{bestehende=false,glasEinzelwerte=false,bauteilId=null}={}){
+  if(core.fensterWertMethode(modell)==='pauschal')throw Error('Uf und Ug sind bei pauschalem Uw inaktiv.');
   const vorgabe=validiere(werte),treffer=[],gesperrt=[],pauschal=[],offen=[],abweichendeGlasfelder=[];
   if(bestehende||bauteilId!==null)for(const c of modell.components){
    if(!fenster(c)||bauteilId!==null&&c.id!==bauteilId)continue;
@@ -24,7 +25,7 @@ const FensterwertVorgaben=(()=>{
    const wand=core.geometry(raum).walls.find(w=>w.id===c.wall);
    if(wand&&core.wallContacts(modell,raum,wand).some(kontakt=>kontakt.r.review?.thermal===true&&Math.min(wand.lo+c.offset+c.width,kontakt.hi??wand.hi)-Math.max(wand.lo+c.offset,kontakt.lo??wand.lo)>.0005)){gesperrt.push(c.id);continue;}
    treffer.push(c.id);
-   const status=core.fensterThermoStatus(kandidat);if(status.quelle==='pauschal')pauschal.push(c.id);else if(!status.freigabefaehig)offen.push(c.id);
+   const status=core.fensterThermoStatus(kandidat,core.fensterWertMethode(modell));if(status.quelle==='pauschal')pauschal.push(c.id);else if(!status.freigabefaehig)offen.push(c.id);
    if(!glasEinzelwerte)for(const feld of c.panes??[])if(feld.kind!=='panel'&&Object.hasOwn(feld,'ug'))abweichendeGlasfelder.push(c.id);
   }
   return {vorgabe,treffer,gesperrt,pauschal,offen,abweichendeGlasfelder};
@@ -36,5 +37,29 @@ const FensterwertVorgaben=(()=>{
   core.assertGeometryLock(neu,modell);core.assertRoomReviewLocks(neu,modell);
   Object.assign(modell,neu);return plan;
  }
- return Object.freeze({validiere,vorschau,anwenden});
+ function methodenKandidat(modell,modus,core){
+  if(!['pauschal','detail'].includes(modus))throw Error('Bitte eine Fenster-Wertmethode wählen.');
+  const kandidat=kopie(modell);kandidat.windowThermalMode=modus;core.upgradeProjectVersion(kandidat);core.validiereFensterWertMethode(kandidat);return kandidat;
+ }
+ function methodenVorschau(modell,modus,core){
+  const kandidat=methodenKandidat(modell,modus,core),betroffen=[],gesperrt=[],offen=[];
+  if(core.fensterWertMethode(modell)===modus)return {modus,betroffen,gesperrt,offen,unveraendert:true};
+  for(let i=0;i<modell.rooms.length;i++){
+   const raum=modell.rooms[i],scope=core.usesObjectReview(raum)?'thermal':'thermalLegacy';
+   if(JSON.stringify(core.roomReviewShape(modell,raum,scope))!==JSON.stringify(core.roomReviewShape(kandidat,kandidat.rooms[i],scope))){
+    const eintrag={id:raum.id,name:raum.name};betroffen.push(eintrag);if(raum.review?.thermal===true)gesperrt.push(eintrag);
+   }
+  }
+  for(const c of modell.components)if(fenster(c)&&!core.fensterThermoStatus(c,modus).freigabefaehig)offen.push(c.id);
+  return {modus,betroffen,gesperrt,offen,unveraendert:false};
+ }
+ function methodeAnwenden(modell,modus,core){
+  const plan=methodenVorschau(modell,modus,core);
+  if(plan.unveraendert)return plan;
+  if(plan.gesperrt.length)throw Error('Thermofreigabe zuerst lösen: '+plan.gesperrt.map(r=>r.name).join(', ')+'.');
+  const kandidat=methodenKandidat(modell,modus,core);
+  core.assertGeometryLock(kandidat,modell);core.assertRoomReviewLocks(kandidat,modell);
+  Object.assign(modell,kandidat);return plan;
+ }
+ return Object.freeze({validiere,vorschau,anwenden,methodenVorschau,methodeAnwenden});
 })();

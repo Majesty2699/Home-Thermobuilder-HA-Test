@@ -25,3 +25,16 @@ sameScalar.rooms.forEach(r=>r.review.thermal=true);const rows=C.calc(sameScalar)
 assert.throws(()=>C.assertRoomReviewLocks(diffDetail,sameScalar),/Wärmedaten/);
 const bothMissing=choose(shared,'detail');bothMissing.components.forEach(c=>delete c.psi);for(const r of bothMissing.rooms){const issues=C.roomThermalIssues(bothMissing,r);assert.ok(issues.some(x=>x.code==='opening-u-missing'));assert.ok(!issues.some(x=>x.code==='wall-conflict'));}
 console.log('PASS mirrored windows deduplicate by active U, unknown stays unknown, differing detail coefficients block thermally only.');
+const V=Function(fs.readFileSync('src/fachlogik/waerme/fensterwert-vorgaben.js','utf8')+';return FensterwertVorgaben')();
+const previewModel=copy(shared),prior=copy(previewModel);
+previewModel.rooms[1].review.thermal=true;
+const lockedBefore=copy(previewModel),plan=V.methodenVorschau(previewModel,'pauschal',C);
+assert.equal(plan.betroffen.length,2);assert.equal(plan.gesperrt.length,1);assert.deepEqual(previewModel,lockedBefore);
+assert.throws(()=>V.methodeAnwenden(previewModel,'pauschal',C),/Thermofreigabe zuerst lösen/);assert.deepEqual(previewModel,lockedBefore);
+previewModel.rooms[1].review.thermal=false;
+V.methodeAnwenden(previewModel,'pauschal',C);assert.equal(previewModel.version,13);assert.deepEqual(previewModel.components,prior.components);
+assert.equal(V.methodenVorschau(previewModel,'pauschal',C).unveraendert,true);
+assert.throws(()=>V.anwenden(previewModel,{uf:4,ug:2},C),/inaktiv/);assert.deepEqual(previewModel.components,prior.components);
+const missing=copy(base),missingBefore=copy(missing);assert.equal(V.methodenVorschau(missing,'detail',C).offen.length,1);assert.deepEqual(missing,missingBefore);
+const untouched=C.freshRoom('Neutraler Nebenraum',40,40,4,3);untouched.id='neutral-unrelated';untouched.review={geometry:true,objects:true,thermal:true};const standalone=copy(m);standalone.rooms.push(untouched);V.methodeAnwenden(standalone,'detail',C);assert.deepEqual(standalone.rooms[1],untouched);
+console.log('PASS method preview is read-only, locked rooms block, unrelated locks and both coefficient sets retained.');

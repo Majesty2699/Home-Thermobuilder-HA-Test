@@ -57,4 +57,25 @@ try{
  await click('[data-layout-workspace=objekte]');await click('#plan [data-comp=demo-window]');await click('#pane-enable');const multi=await aktuellesFenster();assert.equal(multi.panes.length,1);for(const feld of ['ug','uf','psi'])assert.equal(Object.hasOwn(multi,feld),false);await click('[data-layout-workspace=thermo]');assert.equal(await run('document.querySelector("#cuf").value'),'');assert.match(await run('document.querySelector("#window-thermal-status").textContent'),/Ψ Glasfeld/);assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/nicht berechenbar/);console.log('PASS real multipane geometry creation never supplies fictitious thermal coefficients.');
 
 
+ // Global method selection is a distinct, explicit format change; preview and cancelled migration write nothing.
+ const modeBefore=await read();
+ await run('document.getElementById("layout-thermo-global").open=true;true');
+ await selectRaw('fenster-methode','pauschal');await clickRaw('#fenster-methode-vorschau');
+ assert.match(await run('document.getElementById("fenster-methode-ergebnis").textContent'),/Fenster ohne vollständigen aktiven U-Wert/);
+ assert.deepEqual(await read(),modeBefore);
+ await clickRaw('#fenster-methode-anwenden');assert.equal(await run('document.querySelector("#format-migration-dialog").open'),true);assert.deepEqual(await read(),modeBefore);
+ await clickRaw('#format-migration-cancel');assert.deepEqual(await read(),modeBefore);
+ await selectRaw('fenster-methode','pauschal');await clickRaw('#fenster-methode-vorschau');await clickRaw('#fenster-methode-anwenden');await approveMigration();
+ const scalarMode=await read();assert.equal(scalarMode.version,13);assert.equal(scalarMode.windowThermalMode,'pauschal');assert.deepEqual(scalarMode.components,modeBefore.components);
+ assert.equal(await run('!!document.querySelector("#fenster-vorgabe-uf")'),false);
+ await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#fenster-methode")'))break;await pause(100);}
+ assert.equal(await run('document.querySelector("#fenster-methode").value'),'pauschal');
+ await click('[data-layout-workspace=thermo]');await run('document.getElementById("layout-thermo-global").open=true;true');
+ await selectRaw('fenster-methode','detail');await clickRaw('#fenster-methode-vorschau');await clickRaw('#fenster-methode-anwenden');
+ assert.equal((await read()).windowThermalMode,'detail');assert.deepEqual((await read()).components,modeBefore.components);
+ assert.equal(await run('!!document.querySelector("#fenster-vorgabe-uf")'),true);
+ await clickRaw('#undo');assert.equal((await read()).windowThermalMode,'pauschal');assert.deepEqual((await read()).components,modeBefore.components);
+ console.log('PASS real global method choice: read-only preview, cancel, explicit migration, persistence, switch and undo.');
+
+
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const dest=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(dest)===base&&path.basename(dest).startsWith('thermobuilder-windowdefaults-'))await fs.rm(dest,{recursive:true,force:true});}catch{}}

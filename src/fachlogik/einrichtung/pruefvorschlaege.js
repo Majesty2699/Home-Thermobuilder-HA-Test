@@ -32,7 +32,7 @@ const PruefVorschlaege=(()=>{
       if(x&&x.seiten.every(([rid])=>offen(raeume.get(rid))))add({schluessel:'wand:'+x.raum+':'+x.wand,art:'wand',raumId:x.raum,zielId:x.wand,gruppe:x.gruppe,u:x.u,seiten:x.seiten,text:'Globale Wanddicken-Vorlage · '+x.mm+' mm · U '+core.fmt(x.u,3)+' W/(m²K). Betroffene Räume: '+[...new Set(x.seiten.map(([rid])=>raeume.get(rid)?.name))].join(', ')+'. Material und Wandart vor Übernahme prüfen.'});
      }catch{}
     }
-    if(problem.code==='opening-u-missing'&&c&&['window','balcony'].includes(c.type)&&fenstervorgaben&&modell.windowThermalDefaults){
+    if(problem.code==='opening-u-missing'&&c&&['window','balcony'].includes(c.type)&&fenstervorgaben&&modell.windowThermalDefaults&&core.fensterWertMethode(modell)!=='pauschal'){
      try{
       const werte=fenstervorgaben.validiere(modell.windowThermalDefaults),plan=fenstervorgaben.vorschau(modell,werte,core,{bauteilId:c.id});
       if(!plan.treffer.includes(c.id)||plan.offen.includes(c.id)||plan.pauschal.includes(c.id))continue;
