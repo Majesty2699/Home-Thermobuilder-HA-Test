@@ -1,6 +1,6 @@
 /** Ein gemeinsamer fachlicher Vertrag für die ausdrücklich zugeordnete
  * Temperatur- und Feuchte-Messrollen. Keine Ersatzquelle, HA-Aufrufe oder GUI. */
-const AussenTemperaturQuelle=(()=>{
+const ThermischeMessquelle=(()=>{
  const entitaetGueltig=(entitaet,art='outsideTemperature')=>typeof entitaet==='string'&&entitaet.length<=255&&/^(sensor|climate|weather)\.[a-z0-9_]+$/.test(entitaet)&&!entitaet.startsWith('sensor.thermobuilder_')&&(art==='outsideTemperature'||art==='temperature'&&!entitaet.startsWith('weather.')||art==='humidity'&&entitaet.startsWith('sensor.'));
  const ergebnis=(status,reason,value=null,pruefgrund)=>({status,reason,value,...(pruefgrund?{pruefgrund}:{})});
  function lesen(entitaet,datensatz,temperaturEinheit,{verbunden=true,art='outsideTemperature',attribut='current_temperature',quelle=null}={}){
@@ -27,4 +27,4 @@ const AussenTemperaturQuelle=(()=>{
  }
  return Object.freeze({lesen,entitaetGueltig});
 })();
-export {AussenTemperaturQuelle};
+export {ThermischeMessquelle};

@@ -2553,7 +2553,7 @@ function isoSVG(model,result,selection={},options={}){const nurFlaechen=options.
 
 /** Ein gemeinsamer fachlicher Vertrag für die ausdrücklich zugeordnete
  * Temperatur- und Feuchte-Messrollen. Keine Ersatzquelle, HA-Aufrufe oder GUI. */
-const AussenTemperaturQuelle=(()=>{
+const ThermischeMessquelle=(()=>{
  const entitaetGueltig=(entitaet,art='outsideTemperature')=>typeof entitaet==='string'&&entitaet.length<=255&&/^(sensor|climate|weather)\.[a-z0-9_]+$/.test(entitaet)&&!entitaet.startsWith('sensor.thermobuilder_')&&(art==='outsideTemperature'||art==='temperature'&&!entitaet.startsWith('weather.')||art==='humidity'&&entitaet.startsWith('sensor.'));
  const ergebnis=(status,reason,value=null,pruefgrund)=>({status,reason,value,...(pruefgrund?{pruefgrund}:{})});
  function lesen(entitaet,datensatz,temperaturEinheit,{verbunden=true,art='outsideTemperature',attribut='current_temperature',quelle=null}={}){
@@ -2584,10 +2584,10 @@ const AussenTemperaturQuelle=(()=>{
 /* C20: shared read-only, whitelisted HA readings. No HA services or storage. */
 const LiveData=(()=>{
  const domains={temperature:['sensor','climate'],outsideTemperature:['sensor','climate','weather'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
- const validEntity=(id,k)=>['temperature','outsideTemperature','humidity'].includes(k)?AussenTemperaturQuelle.entitaetGueltig(id,k):typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
+ const validEntity=(id,k)=>['temperature','outsideTemperature','humidity'].includes(k)?ThermischeMessquelle.entitaetGueltig(id,k):typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
  const invalid=(reason,pruefgrund='daten')=>({status:'invalid',reason,value:null,pruefgrund}),unbound=()=>({status:'unbound',reason:'Nicht verknüpft',value:null}),valid=(value,at)=>({status:'valid',reason:'Verfügbar',value,at});
  function read(hass,id,kind,attribute,quelle=null){
-   if(['temperature','outsideTemperature','humidity'].includes(kind)){const datensatz=hass?.states?.[id],lesung=AussenTemperaturQuelle.lesen(id,datensatz,hass?.config?.unit_system?.temperature,{art:kind,attribut:attribute||'current_temperature',quelle,verbunden:hass?.connected!==false&&hass?.connection?.connected!==false});const zeit=Date.parse(datensatz?.last_updated||datensatz?.last_changed||'');return lesung.status==='valid'?valid(lesung.value,Number.isFinite(zeit)?zeit:undefined):lesung;}
+   if(['temperature','outsideTemperature','humidity'].includes(kind)){const datensatz=hass?.states?.[id],lesung=ThermischeMessquelle.lesen(id,datensatz,hass?.config?.unit_system?.temperature,{art:kind,attribut:attribute||'current_temperature',quelle,verbunden:hass?.connected!==false&&hass?.connection?.connected!==false});const zeit=Date.parse(datensatz?.last_updated||datensatz?.last_changed||'');return lesung.status==='valid'?valid(lesung.value,Number.isFinite(zeit)?zeit:undefined):lesung;}
    if(!id)return unbound();
    if(!validEntity(id,kind))return invalid('Unpassender Entitätstyp');
    if(hass?.connected===false||hass?.connection?.connected===false)return invalid('HA-Verbindung unterbrochen','verbindung');

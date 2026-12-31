@@ -51,7 +51,7 @@ const keys={
  '/materials.js':'materials.js',
  '/studio/scene.mjs':'studio/scene.mjs',
  '/studio/messwerte.mjs':'studio/messwerte.mjs',
- '/studio/model/shared/messwerte.mjs':'studio/model/shared/messwerte.mjs','/studio/model/shared/aussentemperatur-quelle.mjs':'studio/model/shared/aussentemperatur-quelle.mjs',
+ '/studio/model/shared/messwerte.mjs':'studio/model/shared/messwerte.mjs','/studio/model/shared/thermische-messquelle.mjs':'studio/model/shared/thermische-messquelle.mjs',
  '/studio/model/shared/energie-zaehlerrollen.mjs':'studio/model/shared/energie-zaehlerrollen.mjs',
  '/studio/model/shared/energie-statistik.mjs':'studio/model/shared/energie-statistik.mjs','/studio/model/shared/heizkoerper-leistung.mjs':'studio/model/shared/heizkoerper-leistung.mjs','/studio/model/shared/heizenergie-verlauf.mjs':'studio/model/shared/heizenergie-verlauf.mjs','/studio/model/shared/geraete-messwerte.mjs':'studio/model/shared/geraete-messwerte.mjs',
  '/studio/model.mjs':'studio/model.mjs',
