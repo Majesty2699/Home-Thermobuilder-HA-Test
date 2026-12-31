@@ -4,13 +4,15 @@
 
 [Bedienung](docs/bedienung.md) · [Home Assistant](docs/ha-installation.md) · [Architektur](docs/architekturstandard.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
+> **Aktuell verfügbar: [Beta 1.2.0](https://github.com/Majesty2699/Smarthome-Thermobuilder/releases/tag/1.2.0)** – öffentliche Testversion. Eine Stable-Version wurde noch nicht freigegeben.
+
 ## Beispielhaus Sonnenblick
 
 ![Beispielhaus Sonnenblick – maßstäblicher Grundriss und 3D-Innenansicht](docs/beispielhaus/thermobuilder-beispielhaus.svg)
 
 Das fiktive, eingeschossige Beispielhaus zeigt die Arbeitsweise von ThermoBuilder: sechs beheizte Räume mit insgesamt 70,90 m², Fenster, Türen, Heizkörper, dezentrale Lüftung und eine Südterrasse. Die Beispielrechnung ergibt eine modellierte Auslegungs-Heizlast von 2,65 kW bei −9,4 °C Außentemperatur. Alle Maße und thermischen Kennwerte sind frei gewählte Beispielannahmen, keine Messdaten oder Normauslegung.
 
-**Ausprobieren:** [Beispielprojekt herunterladen](docs/beispielhaus/Beispielhaus-Sonnenblick.json), im Layout Builder auf „Projekt laden“ klicken und die JSON-Datei auswählen. Das Beispiel benötigt Developer 1.1.60 oder einen kompatiblen neueren Stand (Projektformat 10). Die Geometrie und Wärmedaten sind im Beispiel als geprüft angelegt. Zum Bearbeiten können die jeweiligen Daten im Planer entsperrt werden. Das Modell enthält keine Home-Assistant-Zuordnungen und kann unabhängig von Home Assistant verwendet werden.
+**Ausprobieren:** [Beispielprojekt herunterladen](docs/beispielhaus/Beispielhaus-Sonnenblick.json), im Layout Builder auf „Projekt laden“ klicken und die JSON-Datei auswählen. Das Beispiel benötigt einen Stand mit Unterstützung von Projektformat 10. Die Geometrie und Wärmedaten sind im Beispiel als geprüft angelegt. Zum Bearbeiten können die jeweiligen Daten im Planer entsperrt werden. Das Modell enthält keine Home-Assistant-Zuordnungen und kann unabhängig von Home Assistant verwendet werden.
 
 **Schritt für Schritt lernen:** [Einrichtungsübung im Projektformat 12](docs/beispielhaus/Beispielhaus-Sonnenblick-Uebung.json) mit absichtlich offenen Freigaben und [Anleitung für den Einrichtungsassistenten](docs/einrichtung-schritt-fuer-schritt.md).
 
@@ -58,12 +60,12 @@ Die Startdateien und der lokale Updater prüfen ausschließlich ihren zugehörig
 ## Home Assistant
 
 <!-- ha-marketplace:exclude-start -->
-[![Im Home-Assistant-Marketplace öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Majesty2699&repository=Home-Thermobuilder-HA-Test&category=integration)
+[![Im Home-Assistant-Marketplace öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Majesty2699&repository=Smarthome-Thermobuilder&category=integration)
 
-Alternativ: In Home Assistant **Einstellungen → Marketplace → Aus Link hinzufügen** wählen und `https://github.com/Majesty2699/Home-Thermobuilder-HA-Test` eintragen. Dazu einmalig GitHub mit dem Marketplace verbinden. [Offizielle Anleitung](https://www.home-assistant.io/integrations/marketplace#custom-repositories).
+Alternativ: In Home Assistant **Einstellungen → Marketplace → Aus Link hinzufügen** wählen und `https://github.com/Majesty2699/Smarthome-Thermobuilder` eintragen. Dazu einmalig GitHub mit dem Marketplace verbinden. [Offizielle Anleitung](https://www.home-assistant.io/integrations/marketplace#custom-repositories).
 <!-- ha-marketplace:exclude-end -->
 
-Die native Integration befindet sich in `custom_components/thermobuilder/`. Sie wird experimentell als HA-Teststand veröffentlicht; noch keine allgemeine Stable-Freigabe. Die Installation ist aus dem bestehenden [HA-Test-Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) möglich.
+Die native Integration befindet sich in `custom_components/thermobuilder/`. Sie wird experimentell als HA-Teststand veröffentlicht; noch keine allgemeine Stable-Freigabe. Die Installation ist aus dem bestehenden [HA-Test-Repository](https://github.com/Majesty2699/Smarthome-Thermobuilder) möglich.
 
 - Installation, Dashboardkarte und Einrichtung: [HA-Installationsanleitung](docs/ha-installation.md).
 - Marketplace-Updates und Frontend-Neuladen: [HA-Marketplace](docs/ha-marketplace.md).
@@ -88,9 +90,9 @@ Die Struktur wird schrittweise nach dem [Architekturstandard](docs/architekturst
 - **Beta:** eingefrorener, vollständig getesteter Developer-Stand.
 - **Stable:** ausdrücklich freigegebener Beta-Snapshot; kein ungeprüfter Dev-Code.
 
-Das öffentliche HA-Repository ist das alleinige Hauptrepo. `developer` enthält aktive Entwicklung, Quellen und neutrale Tests. `main` enthält freigegebene Beta-/Stable-Stände ohne Entwickler-Tests. Dev und Beta werden als GitHub Pre-Release veröffentlicht, Stable als reguläres Release. Versionsschema X.Y.Z: X Stable-Generation, Y Beta-Zyklus, Z laufende Developer-Ausgabe; nächste Beta erhöht Y und setzt Z auf 0, nächste Stable erhöht X und setzt Y/Z auf 0. Home Assistant unterscheidet Stable von Vorabversionen (Beta und Dev). Ein eigener Update-Kanal-Wähler für die gezielte Anzeige des passenden Releases ist geplant. Numerische Bestandsreleases bleiben unverändert; die Version im HA-Manifest stimmt mit dem jeweiligen Release-Tag überein. Eine Stable-Freigabe des lokalen Planers ist nicht automatisch eine Stable-Freigabe der HA-Integration.
+Das öffentliche HA-Repository ist das alleinige Hauptrepo. `developer` enthält aktive Entwicklung, Quellen und neutrale Tests. `beta` enthält freigegebene Beta-Stände; `main` enthält den Stable-Stand ohne Entwickler-Tests. Solange Stable nicht freigegeben ist, bleibt der Programmstand auf Main unverändert. Dev und Beta werden als GitHub Pre-Release veröffentlicht, Stable als reguläres Release. Versionsschema X.Y.Z: X Stable-Generation, Y Beta-Zyklus, Z laufende Developer-Ausgabe; nächste Beta erhöht Y und setzt Z auf 0, nächste Stable erhöht X und setzt Y/Z auf 0. Home Assistant unterscheidet Stable von Vorabversionen (Beta und Dev). Ein eigener Update-Kanal-Wähler für die gezielte Anzeige des passenden Releases ist geplant. Numerische Bestandsreleases bleiben unverändert; die Version im HA-Manifest stimmt mit dem jeweiligen Release-Tag überein. Eine Stable-Freigabe des lokalen Planers ist nicht automatisch eine Stable-Freigabe der HA-Integration.
 
-Aktuelle Änderungen stehen ausschließlich im [Changelog](CHANGELOG.md), offene Aufgaben in der [Roadmap](ROADMAP.md). Ein Fehlerbericht sollte die Version, reproduzierbare Schritte und erwartetes Verhalten enthalten – bitte ohne echte Sensor-IDs, Wohnungspläne oder Zugangsdaten.
+Vor jeder Beta-/Stable-Freigabe gilt die [Release-Checkliste](docs/release-checkliste.md). Konkrete Änderungen stehen im [Changelog](CHANGELOG.md), offene Aufgaben in der [Roadmap](ROADMAP.md). Ein Fehlerbericht sollte die Version, reproduzierbare Schritte und erwartetes Verhalten enthalten – bitte ohne echte Sensor-IDs, Wohnungspläne oder Zugangsdaten.
 
 ## Datenschutz und Lizenz
 

@@ -1,10 +1,10 @@
 # Qualitätssicherung und sichere Kanal-Freigaben (D30)
 
-Vor jeder Freigabe den exakt identifizierten, sauber eingecheckten Kandidaten testen (kein persönlicher Projektstand, keine realen HA-Geräte).
+Vor jeder Freigabe den exakt identifizierten, sauber eingecheckten Kandidaten testen (kein persönlicher Projektstand, keine realen HA-Geräte). Die [verbindliche Beta- und Stable-Release-Checkliste](release-checkliste.md) vollständig mit Belegen abarbeiten – einschließlich Prüfung nach der tatsächlichen Veröffentlichung.
 
 ## Developer
 
-Das öffentliche HA-Repository ist der alleinige Entwicklungs- und Distributionsort; alter privater Verlauf bleibt archiviert. Developer X.Y.Z mit Z > 0 wird nach exakt bestandener CI als Pre-Release getaggt. `main` wird erst mit der ausdrücklich freigegebenen Beta X.(Y+1).0 aktualisiert, danach Stable (X+1).0.0 erst nach separater Abnahme. Keine Developer-Tests auf dem ausgelieferten Main-Stand. Release-Tags und bereits veröffentlichte Main-Historie bleiben unverändert.
+Das öffentliche HA-Repository ist der alleinige Entwicklungs- und Distributionsort; alter privater Verlauf bleibt archiviert. Developer X.Y.Z mit Z > 0 wird nach exakt bestandener CI als Pre-Release getaggt. `beta` wird erst mit der ausdrücklich freigegebenen Beta X.(Y+1).0 aktualisiert; `main` enthält Stable (X+1).0.0 erst nach separater Freigabe. Ausschließlich ausdrücklich freigegebene README-Korrekturen dürfen unabhängig von Stable auf Main erscheinen. Keine Developer-Tests auf dem ausgelieferten Main-Stand. Release-Tags und bereits veröffentlichte Main-Historie bleiben unverändert.
 
 Alle Testdateien, Testwerkzeuge und der Quality-Workflow liegen ausschließlich auf developer. Alte historische Commits/Tags bleiben unverändert. Beta-/Stable-Benutzer benötigen weder Testdateien noch Testwerkzeuge.
 
