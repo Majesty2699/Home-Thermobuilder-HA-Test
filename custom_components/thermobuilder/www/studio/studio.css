@@ -212,3 +212,16 @@ body{display:flex;flex-direction:column;overflow:hidden}
 
 /* Review notices occupy a separate row above the scene. The floating settings and legend remain anchored to the viewport itself. */
 .scene-stack>.import-review-feedback,.scene-stack>.import-highlight{margin:0;min-width:0;max-width:100%;flex:0 0 auto;overflow-wrap:anywhere}.scene-stack>.import-review-feedback[hidden],.scene-stack>.import-highlight[hidden]{display:none}
+
+/* Compact room events i.e. no overlay for the house overview. */
+.raum-ereignisse[hidden],.raum-thermostat-link[hidden],#raum-thermostat-einstellung[hidden]{display:none!important}
+.raum-ereignisse{position:absolute;top:12px;left:12px;z-index:4;width:min(245px,40%);max-height:calc(100% - 24px);overflow:auto;padding:10px 12px;color:#e8f5fb;border:1px solid #65afc766;border-radius:12px;background:rgba(10,25,40,.84);box-shadow:0 6px 20px #0004}
+.raum-ereignisse header{display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:8px}.raum-ereignisse header small,.raum-ereignis time{color:#b4cad8;font-size:10px}
+.raum-ereignis{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:7px;align-items:center;padding-top:8px;font-size:11px;overflow-wrap:anywhere}
+.raum-ereignis-symbol{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:#284557;color:#c7e9f4;font-weight:700}
+.raum-ereignis-symbol[data-art="Störung"]{color:#ff9797;background:#612d37}
+.raum-ereignis-symbol[data-art="Öffnung"],.raum-ereignis-symbol[data-art="Hinweis"]{color:#ffd383;background:#624c2f}
+.raum-ereignis-symbol[data-art="Wieder verfügbar"]{color:#9ff0cb;background:#285242}
+.raum-ereignisse p{font-size:11px;color:#bfd0de;margin:8px 0 0}.raum-thermostat-link{width:100%;margin-top:9px;font-size:11px;text-align:left}
+#raum-thermostat-einstellung label{display:grid;gap:4px}#raum-thermostat-pfad{width:100%;min-width:0}
+@media(max-width:700px){.stage-card .raum-ereignisse{position:static;width:auto;max-height:180px;margin:6px 0;padding:8px;box-shadow:none}}

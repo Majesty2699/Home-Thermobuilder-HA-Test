@@ -68,7 +68,7 @@ class ThermoBuilderPanel extends HTMLElement {
     const generation=this._studioGeneration;
     try{const data=await this._hass.callWS({type:'thermobuilder/get_model'});
       if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
-      this._studioModel=data.model;this._studioRevision=data.revision;this._send('studio-model',{model:data.model,revision:data.revision,view_profile:data.view_profile});this._sendStudioHimmelsort();this._studioCatalog();
+      this._studioModel=data.model;this._studioRevision=data.revision;this._studioViewProfile=data.view_profile;this._send('studio-model',{model:data.model,revision:data.revision,view_profile:data.view_profile});this._sendStudioHimmelsort();this._studioCatalog();
       this._studioProfile=null;
       if(data.model){
         try{const profile=await this._hass.callWS({type:'thermobuilder/get_studio_bindings'});
@@ -144,11 +144,16 @@ class ThermoBuilderPanel extends HTMLElement {
     if(this._studio){
       if(this._hass?.user?.is_admin!==true)return;
       if(d.type==='studio-refresh-catalog'){await this._studioCatalog();return;}
+      if(d.type==='studio-open-thermostat-link'){
+        const raum=d.room,links=this._studioViewProfile?.thermostatLinks;
+        if(!this._studioModel?.rooms.some(r=>r.id===raum)||!links||!Object.hasOwn(links,raum))return;
+        try{const {validiereThermostatpfad}=await import(asset('./studio/model/shared/ansichtsprofil.mjs'));if(this._studioViewProfile?.thermostatLinks!==links||this._hass?.user?.is_admin!==true||!this._studio)return;window.location.assign(validiereThermostatpfad(links[raum]));}catch(error){this._send('studio-error',{message:'Thermostat-Link ungültig. Bitte neu hinterlegen.'});}return;
+      }
       if(d.type==='studio-save-view'){
         const requestId=d.requestId;if(typeof requestId!=='string'||requestId.length>100||!this._studioModel||d.model_revision!==this._studioRevision||this._studioAnsichtPending||this._studioSavePending||this._studioNominalPending){this._send('studio-view-error',{requestId,message:'Projekt nicht aktuell oder Speicherung läuft.'});return;}
         this._studioAnsichtPending=true;const generation=this._studioGeneration,user=this._hass.user.id;
         const aktuell=()=>this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true&&this._hass.user.id===user;
-        try{const saved=await this._hass.callWS({type:'thermobuilder/save_view_profile',model_revision:d.model_revision,profile_revision:d.profile_revision,camera:d.camera});if(!aktuell())return;if(saved?.model_revision!==this._studioRevision||!Number.isSafeInteger(saved.revision)||saved.revision!==d.profile_revision+(saved.unchanged===true?0:1)||!saved.camera)throw Error('Speicherbestätigung unklar. Studio neu laden.');this._send('studio-view-saved',{requestId,...saved});}
+        try{const felder=['camera','temperatureScale','thermostatLinks'].filter(feld=>Object.hasOwn(d,feld));if(felder.length!==1)throw Error('Genau eine Ansichtseinstellung speichern.');const feld=felder[0];const saved=await this._hass.callWS({type:'thermobuilder/save_view_profile',model_revision:d.model_revision,profile_revision:d.profile_revision,[feld]:d[feld]});if(!aktuell())return;if(saved?.model_revision!==this._studioRevision||!Number.isSafeInteger(saved.revision)||saved.revision!==d.profile_revision+(saved.unchanged===true?0:1)||!Object.hasOwn(saved,feld))throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioViewProfile=saved;this._send('studio-view-saved',{requestId,...saved});}
         catch(error){if(aktuell())this._send('studio-view-error',{requestId,message:String(error.message||error)});}finally{if(aktuell())this._studioAnsichtPending=false;}return;
       }
       if(d.type==='studio-model-meta'){

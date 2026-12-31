@@ -90,7 +90,7 @@ async def unload(entry, platforms):
     calls.append(("unload", entry.entry_id))
     return not fail_unload
 
-module("probatio", Required=lambda key: key)
+module("probatio", Required=lambda key: key, Optional=lambda key: key)
 module("homeassistant.components.frontend", add_extra_js_url=add_extra,
        remove_extra_js_url=remove_extra, async_remove_panel=remove_panel)
 module("homeassistant.components.panel_custom", async_register_panel=register_panel)
@@ -185,6 +185,34 @@ async def main():
     assert conn.result["view_profile"] == {"revision": 1, "camera": kamera}
     assert mod.ansichtsprofil(rt.ansichtsprofile, {"name":"Fixture", "rooms":[{"id":"other"}]})["camera"] is None
     print("PASS private project camera, explicit write, conflicts, validation and unchanged model")
+    # Independent view preferences share one revision, never overwrite camera or model.
+    farben = {"untereGrenze":16,"obereGrenze":25,"kalt":"#AABBCC","normal":"#abcdef","warm":"#FF9900","modus":"verlauf"}
+    temperatur_payload = {"id":8,"model_revision":7,"profile_revision":1,"temperatureScale":farben}
+    await mod.ws_ansicht_save(hass,conn,temperatur_payload)
+    assert conn.error is None and conn.result["revision"]==2
+    assert conn.result["camera"]==kamera and conn.result["temperatureScale"]["kalt"]=="#aabbcc"
+    writes_before=Store.writes
+    await mod.ws_ansicht_save(hass,conn,temperatur_payload)
+    assert conn.error=="conflict" and Store.writes==writes_before
+    await mod.ws_ansicht_save(hass,conn,{**temperatur_payload,"profile_revision":2,"temperatureScale":{**farben,"untereGrenze":26}})
+    assert conn.error=="invalid_view" and Store.writes==writes_before
+    await mod.ws_ansicht_save(hass,conn,{**temperatur_payload,"profile_revision":2,"camera":kamera})
+    assert conn.error=="invalid_view" and Store.writes==writes_before
+    for pfade in ({"one":"//external.example/path"},{"one":"javascript:alert(1)"},{"one":"/developer-tools/state"},{"foreign":"/lovelace/room"}):
+        await mod.ws_ansicht_save(hass,conn,{"id":8,"model_revision":7,"profile_revision":2,"thermostatLinks":pfade})
+        assert conn.error=="invalid_view" and Store.writes==writes_before
+    await mod.ws_ansicht_save(hass,conn,{"id":8,"model_revision":7,"profile_revision":2,"thermostatLinks":{"one":"/lovelace/room"}})
+    assert conn.error is None and conn.result["revision"]==3
+    assert conn.result["camera"]==kamera and conn.result["temperatureScale"]["warm"]=="#ff9900"
+    assert conn.result["thermostatLinks"]=={"one":"/lovelace/room"}
+    gespeichert=mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"])
+    assert mod.ansichtsprofil(gespeichert,rt.model)=={key:conn.result[key] for key in ("revision","camera","temperatureScale","thermostatLinks")}
+    await mod.ws_ansicht_save(hass,conn,{"id":8,"model_revision":7,"profile_revision":3,"camera":{"modus":"plan","winkel":55,"neigung":42}})
+    assert conn.error is None and conn.result["revision"]==4 and conn.result["thermostatLinks"]=={"one":"/lovelace/room"}
+    assert conn.result["temperatureScale"]["kalt"]=="#aabbcc"
+    await mod.ws_ansicht_save(hass,conn,{"id":8,"model_revision":7,"profile_revision":4,"camera":kamera})
+    assert conn.error is None and rt.revision==7
+    print("PASS independent camera, temperature scale and internal thermostat reference, validation, revision conflict, persistence")
     # Use a valid thermal model for actual revision-safe metadata editing and profile migration.
     async def executor(fn, *args):
         return fn(*args)

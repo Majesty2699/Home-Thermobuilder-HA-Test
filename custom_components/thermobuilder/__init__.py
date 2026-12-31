@@ -24,7 +24,7 @@ from .live_data import gather
 from .resource_maintenance import ResourceMaintenance
 from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata
 
-from .studio_ansichtsprofil import ansicht_scope, ansichtsprofil, lade_ansichtsprofile, validiere_startperspektive
+from .studio_ansichtsprofil import ansicht_scope, ansichtsprofil, lade_ansichtsprofile, ANSICHTSFELDER, validiere_thermostatlinks
 
 DOMAIN = "thermobuilder"
 STATIC_URL = "/thermobuilder-assets"
@@ -170,7 +170,9 @@ async def ws_get(hass, connection, msg):
 @websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/save_view_profile",
                                   probatio.Required("model_revision"): int,
                                   probatio.Required("profile_revision"): int,
-                                  probatio.Required("camera"): dict})
+                                  probatio.Optional("camera"): dict,
+                                  probatio.Optional("temperatureScale"): dict,
+                                  probatio.Optional("thermostatLinks"): dict})
 @websocket_api.async_response
 async def ws_ansicht_save(hass, connection, msg):
     runtime = get_runtime(hass)
@@ -189,15 +191,20 @@ async def ws_ansicht_save(hass, connection, msg):
         if scope not in runtime.ansichtsprofile and len(runtime.ansichtsprofile) >= MAX_PROFILES:
             connection.send_error(msg["id"], "profile_limit", "Ansichtsprofilgrenze erreicht.")
             return
-        try:
-            kamera = validiere_startperspektive(msg["camera"])
-        except (ValueError, TypeError, OverflowError) as error:
-            connection.send_error(msg["id"], "invalid_camera", str(error))
+        felder = [feld for feld in ANSICHTSFELDER if feld in msg]
+        if len(felder) != 1:
+            connection.send_error(msg["id"], "invalid_view", "Genau eine Ansichtseinstellung speichern.")
             return
-        if vorher["camera"] == kamera:
+        feld = felder[0]
+        try:
+            wert = validiere_thermostatlinks(msg[feld], runtime.model) if feld == "thermostatLinks" else ANSICHTSFELDER[feld](msg[feld])
+        except (ValueError, TypeError, OverflowError) as error:
+            connection.send_error(msg["id"], "invalid_camera" if feld == "camera" else "invalid_view", str(error))
+            return
+        if vorher.get(feld) == wert:
             connection.send_result(msg["id"], {"model_revision": runtime.revision, **vorher, "unchanged": True})
             return
-        profil = {"revision": vorher["revision"] + 1, "camera": kamera}
+        profil = {**vorher, "revision": vorher["revision"] + 1, feld: wert}
         aktualisiert = {**runtime.ansichtsprofile, scope: profil}
         try:
             await runtime.ansicht_store.async_save({"profiles": aktualisiert})

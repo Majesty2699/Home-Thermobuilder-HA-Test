@@ -22,6 +22,43 @@ def validiere_startperspektive(roh):
     return {"modus": modus, "winkel": winkel, "neigung": neigung}
 
 
+def validiere_temperaturskala(roh):
+    pflicht = {"untereGrenze", "obereGrenze", "kalt", "normal", "warm"}
+    if not isinstance(roh, dict) or set(roh) not in (pflicht, pflicht | {"modus"}):
+        raise ValueError("Ungültige Temperaturfarbskala")
+    unten, oben = roh["untereGrenze"], roh["obereGrenze"]
+    if any(type(wert) not in (int, float) or not math.isfinite(wert) for wert in (unten, oben)) or not -50 <= unten < oben <= 80 or roh.get("modus", "klassen") not in ("klassen", "verlauf"):
+        raise ValueError("Ungültige Temperaturgrenzen")
+    farben = {}
+    for key in ("kalt", "normal", "warm"):
+        wert = roh[key]
+        if not isinstance(wert, str) or not re.fullmatch(r"#[a-fA-F0-9]{6}", wert):
+            raise ValueError("Ungültige Temperaturfarbe")
+        farben[key] = wert.lower()
+    return {"untereGrenze": unten, "obereGrenze": oben, **farben, **({"modus": "verlauf"} if roh.get("modus") == "verlauf" else {})}
+
+def validiere_thermostatpfad(pfad):
+    # Explicit dashboard view only, no domains, URL parameters or other HA endpoints.
+    if not isinstance(pfad, str) or len(pfad) > 180 or not re.fullmatch(r"/(?:lovelace|[a-z0-9]+(?:-[a-z0-9]+)+)/[a-zA-Z0-9_-]+", pfad):
+        raise ValueError("Internen HA-Dashboardpfad mit Ansicht eingeben, z. B. /lovelace/raum")
+    if pfad.startswith(("/api/", "/auth/", "/config/", "/developer-tools/", "/hassio/", "/history/", "/logbook/", "/energy/")):
+        raise ValueError("Kein Dashboardpfad")
+    return pfad
+
+def validiere_thermostatlinks(roh, modell=None):
+    if not isinstance(roh, dict) or len(roh) > 250:
+        raise ValueError("Ungültige Raumverweise")
+    raeume = {r["id"] for r in modell["rooms"]} if modell else None
+    ergebnis = {}
+    for raum, pfad in roh.items():
+        if not isinstance(raum, str) or not 1 <= len(raum) <= 100 or raeume is not None and raum not in raeume:
+            raise ValueError("Unbekannter Raum für Thermostatverweis")
+        ergebnis[raum] = validiere_thermostatpfad(pfad)
+    return ergebnis
+
+ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "thermostatLinks": validiere_thermostatlinks}
+
+
 def lade_ansichtsprofile(roh):
     profile = roh.get("profiles") if isinstance(roh, dict) else None
     if not isinstance(profile, dict):
@@ -32,11 +69,15 @@ def lade_ansichtsprofile(roh):
             break
         if not isinstance(scope, str) or not re.fullmatch(r"[a-f0-9]{64}", scope) or not isinstance(eintrag, dict) or type(eintrag.get("revision")) is not int or not 0 < eintrag["revision"] < 2**53:
             continue
-        try:
-            perspektive = validiere_startperspektive(eintrag.get("camera"))
-        except (ValueError, TypeError, OverflowError):
-            continue
-        ergebnis[scope] = {"revision": eintrag["revision"], "camera": perspektive}
+        profil = {"revision": eintrag["revision"], "camera": None}
+        for feld, validiere in ANSICHTSFELDER.items():
+            if feld not in eintrag or eintrag[feld] is None:
+                continue
+            try:
+                profil[feld] = validiere(eintrag[feld])
+            except (ValueError, TypeError, OverflowError):
+                continue
+        ergebnis[scope] = profil
     return ergebnis
 
 

@@ -64,6 +64,8 @@ const keys={
  '/studio/view/shared/himmelsverlauf-anzeige.mjs':'studio/view/shared/himmelsverlauf-anzeige.mjs','/studio/model/shared/himmelsverlauf.mjs':'studio/model/shared/himmelsverlauf.mjs','/studio/vendor/suncalc-2.1.4/index.mjs':'studio/vendor/suncalc-2.1.4/index.mjs',
  '/studio/view/shared/raum-messwertanzeige.mjs':'studio/view/shared/raum-messwertanzeige.mjs',
  '/studio/view/shared/szenen-eingaben.mjs':'studio/view/shared/szenen-eingaben.mjs',
+ '/studio/model/shared/ansichtsprofil.mjs':'studio/model/shared/ansichtsprofil.mjs',
+ '/studio/view/shared/raum-info.mjs':'studio/view/shared/raum-info.mjs',
  '/studio/insights.mjs':'studio/insights.mjs',
  '/scene-3d.mjs':'custom_components/thermobuilder/www/scene-3d.mjs',
  '/three/three.module.min.js':'custom_components/thermobuilder/www/three/three.module.min.js',

@@ -1,0 +1,29 @@
+/** Independent private view preferences, never planning data. */
+import {validiereTemperaturSkala} from '../../temperatur-farbskala.mjs?v=1.1.64';
+
+export function validiereThermostatpfad(pfad){
+ if(typeof pfad!=='string'||pfad.length>180||!/^\/(?:lovelace|[a-z0-9]+(?:-[a-z0-9]+)+)\/[a-zA-Z0-9_-]+$/.test(pfad)||/^\/(?:api|auth|config|developer-tools|hassio|history|logbook|energy)\//.test(pfad))throw Error('Internen HA-Dashboardpfad mit Ansicht eingeben, z. B. /lovelace/raum');
+ return pfad;
+}
+export function validiereThermostatlinks(roh,modell){
+ if(!roh||typeof roh!=='object'||Array.isArray(roh)||Object.keys(roh).length>250)throw Error('Ungültige Raumverweise');
+ const raeume=modell?new Set(modell.rooms.map(raum=>raum.id)):null;
+ return Object.fromEntries(Object.entries(roh).map(([raum,pfad])=>{
+  if(!raum.length||raum.length>100||raeume&&!raeume.has(raum))throw Error('Unbekannter Raum für Thermostatverweis');
+  return [raum,validiereThermostatpfad(pfad)];
+ }));
+}
+export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
+ if(feld==='camera'){const kamera=core.validiereStartPerspektive(wert);if(!kamera)throw Error('Ungültige Startperspektive');return kamera;}
+ if(feld==='temperatureScale')return validiereTemperaturSkala(wert);
+ if(feld==='thermostatLinks')return validiereThermostatlinks(wert,modell);
+ throw Error('Unbekannte Ansichtseinstellung');
+}
+export function ansichtsAckGueltig(antwort,erwartet,{core,modell,revision}){
+ if(antwort?.model_revision!==revision||antwort.requestId!==erwartet.requestId||!Number.isSafeInteger(antwort.revision)||antwort.revision!==erwartet.profilRevision+(antwort.unchanged===true?0:1))return false;
+ try{
+  const wert=ansichtsfeldValidieren(erwartet.feld,antwort[erwartet.feld],{core,modell});
+  const canonical=obj=>JSON.stringify(Object.entries(obj).sort(([a],[b])=>a.localeCompare(b)));
+  return canonical(wert)===canonical(erwartet.wert);
+ }catch{return false;}
+}

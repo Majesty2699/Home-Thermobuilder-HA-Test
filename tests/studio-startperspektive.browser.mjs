@@ -17,8 +17,8 @@ ${native?"const card=document.createElement('thermobuilder-live-card');card.setC
 </script>`;
 const server=http.createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://127.0.0.1');
- if(u.pathname==='/fixture-view'){res.setHeader('content-type','application/json');if(req.method==='GET')return res.end(JSON.stringify(profil));if(req.method!=='POST'){res.writeHead(405);return res.end();}let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('oversize');}const q=JSON.parse(body);if(q.model_revision!==1||q.profile_revision!==profil.revision){res.writeHead(409);return res.end('{}');}profil={revision:profil.revision+1,camera:q.camera};schreibvorgaenge++;return res.end(JSON.stringify({model_revision:1,...profil}));}
- if(u.pathname==='/'||u.pathname==='/native'){res.setHeader('content-type','text/html; charset=utf-8');return res.end(page(u.pathname==='/native'));}
+ if(u.pathname==='/fixture-view'){res.setHeader('content-type','application/json');if(req.method==='GET')return res.end(JSON.stringify(profil));if(req.method!=='POST'){res.writeHead(405);return res.end();}let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('oversize');}const q=JSON.parse(body);if(q.model_revision!==1||q.profile_revision!==profil.revision){res.writeHead(409);return res.end('{}');}const felder=['camera','temperatureScale','thermostatLinks'].filter(feld=>Object.hasOwn(q,feld));if(felder.length!==1){res.writeHead(400);return res.end('{}');}profil={...profil,revision:profil.revision+1,[felder[0]]:q[felder[0]]};schreibvorgaenge++;return res.end(JSON.stringify({model_revision:1,...profil}));}
+ if(u.pathname==='/'||u.pathname==='/native'||u.pathname==='/lovelace/room'){res.setHeader('content-type','text/html; charset=utf-8');return res.end(page(u.pathname==='/native'));}
  const rel=u.pathname.slice('/thermobuilder-assets/'.length);if(!u.pathname.startsWith('/thermobuilder-assets/')||!/^[-a-zA-Z0-9_/.]+\.(?:html|css|m?js)$/.test(rel)||rel.split('/').includes('..')){res.writeHead(404);return res.end();}
  const f=path.resolve(root,rel);if(!f.startsWith(root+path.sep)){res.writeHead(404);return res.end();}res.setHeader('content-type',rel.endsWith('.html')?'text/html; charset=utf-8':rel.endsWith('.css')?'text/css; charset=utf-8':'application/javascript; charset=utf-8');res.end(await fs.readFile(f));
  }catch(e){res.writeHead(500);res.end(String(e));}});
@@ -56,6 +56,19 @@ try{
  await b.send('Page.navigate',{url:origin+'/native'});await b.until('window.card?._startPerspektiveAngewendet===true&&!!card.shadowRoot.querySelector("svg")');
  const native=await b.run('({yaw:card._yaw,pitch:card._pitch})');assert.ok(Math.abs(native.yaw-ziel.yaw)<1e-8);assert.ok(Math.abs(native.pitch-ziel.pitch)<1e-8);
  assert.equal(schreibvorgaenge,1);assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+ // The same server profile preserves the camera while saving colors and room links.
+ await a.run('(()=>{const d=frameDoc();d.querySelector("#view-options").open=true;d.querySelector("#temperatur-skala-oeffnen").click();const feld=d.querySelector("[data-skala=untereGrenze]");feld.value="16";feld.dispatchEvent(new d.defaultView.Event("input"));d.querySelector("#temperatur-skala-speichern").click();return true;})()');
+ await a.until('frameDoc().querySelector("#status").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,2);assert.equal(profil.temperatureScale.untereGrenze,16);assert.equal(profil.camera.winkel,35);
+ await a.send('Page.reload');await a.ready();
+ await a.run('(()=>{const d=frameDoc();d.querySelector("#view-options").open=true;d.querySelector("#temperatur-skala-oeffnen").click();return true;})()');
+ assert.equal(await a.run('frameDoc().querySelector("[data-skala=untereGrenze]").value'),"16");
+ await a.run('frameDoc().querySelector("#temperatur-skala-abbrechen").click();frameDoc().querySelectorAll("#room-strip button")[1].click();frameDoc().querySelector("#details-close").click();true');
+ assert.equal(await a.run('frameDoc().querySelector("#raum-ereignisse").hidden'),false);assert.equal(await a.run('frameDoc().querySelector("#raum-thermostat-link").hidden'),true);
+ await a.run('(()=>{const d=frameDoc();d.querySelector("#view-options").open=true;d.querySelector("#raum-thermostat-einstellung").open=true;d.querySelector("#raum-thermostat-pfad").value="/lovelace/room";d.querySelector("#raum-thermostat-speichern").click();return true;})()');
+ await a.until('!frameDoc().querySelector("#raum-thermostat-link").hidden');assert.equal(schreibvorgaenge,3);assert.equal(profil.thermostatLinks.demo,"/lovelace/room");assert.equal(profil.temperatureScale.untereGrenze,16);assert.equal(profil.camera.winkel,35);
+ await a.send('Page.reload');await a.ready();await a.run('frameDoc().querySelectorAll("#room-strip button")[1].click();frameDoc().querySelector("#details-close").click();true');assert.equal(await a.run('frameDoc().querySelector("#raum-thermostat-link").hidden'),false);
+ await a.run('frameDoc().querySelector("#raum-thermostat-link").click();true');await a.until('location.pathname==="/lovelace/room"');
+ console.log('PASS shared color profile survives reload; room link uses trusted parent navigation; no duplicate model writes');
  console.log('PASS explicit camera acknowledgement, stale-device conflict, real mobile reload, room navigation and separate native card common angle, no local migration or extra writes');
 }finally{
  for(const b of browser){b.ws?.close();b.child.kill();}server.close();await pause(500);
