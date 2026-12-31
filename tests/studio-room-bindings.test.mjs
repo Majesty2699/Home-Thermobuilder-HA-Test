@@ -116,9 +116,9 @@ test('room and each object share one inventory with exact roles and status count
 });
 
 test('all-room sensor role snapshot indexes component and marker ownership once',()=>{
- let bauteilReads=0,markerReads=0;const rooms=Array.from({length:12},(_,i)=>({id:'r'+i,name:'Neutral '+i,sensor:'sensor.neutral_'+i}));
- const components=rooms.flatMap(r=>Array.from({length:5},(_,i)=>({id:r.id+'-c'+i,type:'window',get room(){bauteilReads++;return r.id;},contactSensor:'binary_sensor.neutral_'+r.id+'_'+i})));
- const markers=rooms.flatMap(r=>Array.from({length:2},(_,i)=>({id:r.id+'-m'+i,kind:'sensor',get room(){markerReads++;return r.id;},entity:'sensor.neutral_'+r.id+'_'+i})));
+ let bauteilReads=0,markerReads=0;const rooms=Array.from({length:12},(_,i)=>({id:'r'+i,name:'Neutral '+i,sensor:'sensor.a'+'_'+i}));
+ const components=rooms.flatMap(r=>Array.from({length:5},(_,i)=>({id:r.id+'-c'+i,type:'window',get room(){bauteilReads++;return r.id;},contactSensor:'binary_sensor.demo_window'+'_'+r.id+'_'+i})));
+ const markers=rooms.flatMap(r=>Array.from({length:2},(_,i)=>({id:r.id+'-m'+i,kind:'sensor',get room(){markerReads++;return r.id;},entity:'sensor.a'+'_'+r.id+'_'+i})));
  const model={rooms,components},profil={markers,expectationMode:'optional'};
  const einzeln=new Map(rooms.flatMap(r=>roomSlots(model,profil,r.id)).map(slot=>[slotKey(slot),slot]));assert.equal(bauteilReads,720);assert.equal(markerReads,288);bauteilReads=markerReads=0;
  const aufnahme=raumZuordnungsAufnahme(model,profil);assert.deepEqual(aufnahme,einzeln);assert.equal(bauteilReads,60);assert.equal(markerReads,24);
@@ -127,9 +127,9 @@ test('all-room sensor role snapshot indexes component and marker ownership once'
 });
 
 test('dashboard and scene configuration capabilities share one role projection per render',()=>{
- let reads=0;const rooms=Array.from({length:8},(_,i)=>({id:'r'+i,name:'Neutral '+i,get sensor(){reads++;return i%2?'sensor.neutral_'+i:''},humiditySensor:i===0?'sensor.humidity':''}));
- const model={rooms,components:[{id:'win',room:'r1',type:'window',contactSensor:'binary_sensor.neutral'},{id:'rad',room:'r3',type:'radiator',qn:1000,n:1.3}],outsideSensor:'weather.neutral'};
- const profil={expectationMode:'optional',co2:{r2:'sensor.co2'},weather:'weather.neutral',radiators:{rad:{supply:'sensor.supply',return:'sensor.return'}},markers:[{id:'m',room:'r4',kind:'light',entity:'light.neutral'}],consumers:[{id:'consumer',room:'r5',power:'sensor.watts'}],expectedSensors:['room|r6|humiditySensor']};
+ let reads=0;const rooms=Array.from({length:8},(_,i)=>({id:'r'+i,name:'Neutral '+i,get sensor(){reads++;return i%2?'sensor.a'+'_'+i:''},humiditySensor:i===0?'sensor.humidity':''}));
+ const model={rooms,components:[{id:'win',room:'r1',type:'window',contactSensor:'binary_sensor.demo_window'},{id:'rad',room:'r3',type:'radiator',qn:1000,n:1.3}],outsideSensor:'weather.neutral'};
+ const profil={expectationMode:'optional',co2:{r2:'sensor.co2'},weather:'weather.neutral',radiators:{rad:{supply:'sensor.temp',return:'sensor.other'}},markers:[{id:'m',room:'r4',kind:'light',entity:'light.light'}],consumers:[{id:'consumer',room:'r5',power:'sensor.house'}],expectedSensors:['room|r6|humiditySensor']};
  const mehrfach=[verfuegbareMessansichten(model,profil),...rooms.map(r=>verfuegbareMessansichten(model,profil,r.id))];const vorher=reads;reads=0;const projection=messansichtUebersicht(model,profil);assert.equal(vorher,9*reads);assert.deepEqual([projection.fuerRaum(),...rooms.map(r=>projection.fuerRaum(r.id))],mehrfach);assert.equal(reads,17);
  assert.deepEqual(projection.nichtVorgesehen,effektiveNichtVorgesehen(model,profil));assert.ok(projection.fuerRaum('r3').has('heatingEnergy'));assert.ok(projection.fuerRaum('r6').has('sensors'));assert.ok(!projection.fuerRaum('r6').has('humidity'));assert.ok(projection.fuerRaum().has('outside'));assert.ok(!projection.fuerRaum('r3').has('outside'));
  delete profil.co2.r2;assert.ok(!messansichtUebersicht(model,profil).fuerRaum('r2').has('co2'));assert.ok(projection.fuerRaum('r2').has('co2'));
