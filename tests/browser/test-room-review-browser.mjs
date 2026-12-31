@@ -95,5 +95,13 @@ try{
  assert.deepEqual(await run(`Array.from(document.querySelectorAll('#neutral-estimate-test .heat-estimate')).map(e=>getComputedStyle(e).animationName)`),['none','none']);
  await run(`document.getElementById('neutral-estimate-test').remove()`);
  console.log('PASS real mobile Chromium: both visible estimate label types, yellow pulse CSS and reduced-motion static rendering.');
+ // Full-height glazing with negative roundoff residue must not block an actual room release.
+ const facade=JSON.parse(await fs.readFile('tests/referenzfaelle/vollfenster-rundung.fixture','utf8'));
+ await send('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+ await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(facade))+');true');
+ await send('Page.reload');for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#plan [data-room]")'))break;}catch{}await pause(100);}
+ await view('pruefung');const beforeFacade=await read();assert.equal(await disabled('review-thermal'),false);await click('#review-thermal');const afterFacade=structuredClone(beforeFacade);afterFacade.rooms[0].review.thermal=true;assert.deepEqual(await read(),afterFacade);assert.match(await run('document.querySelector("#geometry-only-warning").textContent'),/1\/1/);
+ console.log('PASS real Layout Builder: full facade glazing releases without geometry mutation.');
+
 
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-room-review-"))await fs.rm(target,{recursive:true,force:true});}catch{}}

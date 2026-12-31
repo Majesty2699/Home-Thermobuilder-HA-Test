@@ -1072,7 +1072,9 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++){let a=cs[i],b=cs[j];if(Math.min(a.offset+a.width,b.offset+b.width)-Math.max(a.offset,b.offset)>.001&&Math.min(a.sill+a.height,b.sill+b.height)-Math.max(a.sill,b.sill)>.001){bad=true;warnings.push('Öffnungen überlappen sich');}}
    const sections=wallSections(model,r,w,kontext),shared=sections.some(s=>s.contact);if(sections.some(s=>s.contact&&s.contact.gap<.001&&(thickness(r,w)!==null||thickness(s.contact.r,s.contact.w)!==null)))warnings.push('Gemeinsame Wand: lichte Flächen berühren sich; Wandstärke im Plan nur symbolisch. Abstand anhand der Wandstärke einrichten.');
    if(!shared){
-    let gross=w.len*r.h,net=gross-cs.reduce((sum,c)=>sum+c.width*c.height,0);if(net<0){bad=true;warnings.push('Öffnungsfläche größer als Wand');}
+    let gross=w.len*r.h,net=gross-cs.reduce((sum,c)=>sum+c.width*c.height,0);
+    // Nur numerische Null normalisieren; wirkliche Flächenüberschreitungen bleiben Fehler.
+    if(net<0&&net>=-1e-8)net=0;if(net<0){bad=true;warnings.push('Öffnungsfläche größer als Wand');}
     const p=r.walls[w.id]?.patches;let invalid=bad;try{checkPatchList(p,g,r,w);}catch(e){invalid=true;warnings.push(e.message);}details.push(...thermalDetails({id:w.id,name:'Wand '+sides[w.side],area:net,u:pr.u,ref:to,w,refZone},p,cs.map(c=>[c.offset,c.sill,c.width,c.height]),T,invalid));
     for(const c of cs){let A=c.width*c.height,U=uw(c),q=!bad&&finite(A,U,T,to)?A*U*(T-to):null;details.push({id:c.id,name:types[c.type].label,area:A,u:U,ref:to,q,w,c,refZone});}
    }else for(const [i,s] of sections.entries()){

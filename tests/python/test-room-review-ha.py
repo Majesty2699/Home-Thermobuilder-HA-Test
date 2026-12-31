@@ -111,5 +111,12 @@ async def main():
     co.last_update_success=False;sensor._handle_coordinator_update();sensor._handle_coordinator_update();assert sensor.writes==3
     co.last_update_success=True;sensor._handle_coordinator_update();assert sensor.writes==4
     print('PASS 100 unrelated updates: 0 repeated entity writes; attribute, load, offline and recovery each published once.')
+    # Full wall opening with sub-1e-8 m² negative floating point residue.
+    facade=json.loads((pathlib.Path(__file__).resolve().parents[2]/"tests/referenzfaelle/vollfenster-rundung.fixture").read_text(encoding="utf-8"))
+    facade_rt=runtime(facade); released=copy.deepcopy(facade);released["rooms"][0]["review"]["thermal"]=True
+    assert await save(facade_rt,released)=='ok' and facade_rt.model["rooms"][0]["review"]["thermal"] is True
+    oversized=copy.deepcopy(facade);oversized["components"][0]["width"]+=.0001; oversized_rt=runtime(oversized);blocked=copy.deepcopy(oversized);blocked["rooms"][0]["review"]["thermal"]=True
+    assert await save(oversized_rt,blocked)=='room_review_invalid' and oversized_rt.model==oversized
+    print("PASS exact facade opening HA save: actual thermal lock persists; real overage rejected.")
     print('PASS actual ws_save/patch_model_metadata handlers with synthetic runtime: valid/invalid initial locks, explicit unlock separately, stale/concurrent revisions, no lost sensor binding, rejected changes not stored.')
 asyncio.run(main())

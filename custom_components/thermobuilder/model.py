@@ -1062,6 +1062,8 @@ def calculate(m,temps,thermostats,outside):
             sections=wall_sections(r,w,rooms,geos,inside)
             if not any(s.get("contact") for s in sections):
                 net=w["length"]*r["h"]-sum(c["width"]*c["height"] for c in cs)
+                # Identische numerische Nulltoleranz wie Core.calc; echte Überschreitung bleibt ungültig.
+                if -1e-8<=net<0:net=0.0
                 bad=bad or net<0
                 patches=r["walls"].get(w["id"],{}).get("patches",[])
                 heat_parts(w["id"],net,props["u"],ref,zone,patches,[(c["offset"],c["sill"],c["width"],c["height"]) for c in cs],bad)
