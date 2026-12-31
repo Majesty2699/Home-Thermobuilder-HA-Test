@@ -38,8 +38,8 @@ function offenePlanungsangaben(fachmodell, modell, raum) {
   }
   if(bauteil.type==='door'){
    if(!bauteil.doorMount||bauteil.doorMount==='legacy')hinweis(id,'door-mount','objekte','Türzarge: bisherige Darstellung / Einbauebene nicht festgelegt');
-   if(!bauteil.hinge)hinweis(id,'mirror-door-hinge','objekte','Türanschlag: Vorgabedarstellung überprüfen');
-   if(!bauteil.openDirection)hinweis(id,'mirror-door-direction','objekte','Türöffnungsrichtung: Vorgabedarstellung überprüfen');
+   if(!bauteil.hinge)hinweis(id,'contact-hinge','objekte','Türanschlag: Vorgabedarstellung überprüfen');
+   if(!bauteil.openDirection)hinweis(id,'contact-direction','objekte','Türöffnungsrichtung: Vorgabedarstellung überprüfen');
   }
   if(bauteil.type==='shutter'){
    if(!bauteil.shutterVariant)hinweis(id,'shutter-variant','objekte','Rollladenkasten: Bestand / Bauart nicht näher angegeben');

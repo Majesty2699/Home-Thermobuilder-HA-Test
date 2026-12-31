@@ -11,3 +11,5 @@ test('edit-glass',['objekte','thermo','ha'],[]);test('kontakt-teilung',['grundri
 assert.deepEqual(layoutFeldZustaendigkeit('',{compid:'neutral'}),{ansichten:['objekte','ha'],sperren:[]});
 assert.deepEqual(layoutFeldZustaendigkeit('',{mergeWall:'p1'}),{ansichten:['grundriss'],sperren:['grundriss']});
 console.log('PASS single ownership catalogue: geometry, objects, thermal, review, shared navigation, unblocked sensor fields, explicit mixed conversions.');
+
+test('contact-hinge',['objekte'],['objekte']);test('contact-direction',['objekte'],['objekte']);test('contact-sensor',['ha'],[]);
