@@ -476,14 +476,19 @@ $('drafts-open').onclick=guard(()=>{showDrafts();$('drafts-dialog').showModal();
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>navigate(b.dataset.view);
 // A touch tap is tied to the button on which it began, not the element now
 // beneath the finger if an asynchronous layout/renderer update shifts the UI.
+let raumTouchKlickBis=0;
+// A synthetic click may hit a completely different element after navigation.
+// Consume only that touch-generated click; a new pointer-down clears the guard.
+document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')raumTouchKlickBis=0;},true);
+document.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<raumTouchKlickBis&&(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents===true||e.pointerType===undefined)){raumTouchKlickBis=0;e.preventDefault();e.stopImmediatePropagation();}},true);
 function bindeRaumNavigation(knopf,aktion){
- let kontakt=null,unterdrueckeBis=0;
+ let kontakt=null;
  knopf.onpointerdown=e=>{if(e.pointerType!=='touch'||e.isPrimary===false)return;kontakt={id:e.pointerId,x:e.clientX,y:e.clientY,bewegt:false};try{knopf.setPointerCapture(e.pointerId);}catch{}};
  knopf.onpointermove=e=>{if(kontakt?.id===e.pointerId&&Math.hypot(e.clientX-kontakt.x,e.clientY-kontakt.y)>12)kontakt.bewegt=true;};
  knopf.onpointercancel=e=>{if(kontakt?.id===e.pointerId)kontakt=null;};
  knopf.onlostpointercapture=e=>{if(kontakt?.id===e.pointerId)kontakt=null;};
- knopf.onpointerup=e=>{if(kontakt?.id!==e.pointerId)return;const gueltig=!kontakt.bewegt&&Math.hypot(e.clientX-kontakt.x,e.clientY-kontakt.y)<=12;kontakt=null;unterdrueckeBis=performance.now()+750;if(gueltig&&!knopf.disabled)aktion();};
- knopf.onclick=e=>{if(e.detail!==0&&performance.now()<unterdrueckeBis&&(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents===true||e.pointerType===undefined))return;aktion();};
+ knopf.onpointerup=e=>{if(kontakt?.id!==e.pointerId)return;const gueltig=!kontakt.bewegt&&Math.hypot(e.clientX-kontakt.x,e.clientY-kontakt.y)<=12;kontakt=null;raumTouchKlickBis=performance.now()+750;if(gueltig&&!knopf.disabled)aktion();};
+ knopf.onclick=()=>aktion();
 }
 bindeRaumNavigation($('back-home'),()=>navigate('overview'));bindeRaumNavigation($('back-room'),()=>navigate('overview'));
 // Startperspektive nur auf ausdrückliche Auswahl bzw. Modellstart anwenden. Live-Renderings verändern sie nicht.
