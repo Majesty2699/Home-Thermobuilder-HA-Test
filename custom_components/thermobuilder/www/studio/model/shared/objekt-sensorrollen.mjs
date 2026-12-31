@@ -32,3 +32,18 @@ export function gueltigeKontaktPolaritaeten(modell,bindungen,slots=raumZuordnung
  for(const [key,eintrag] of Object.entries(bindungen?.contactPolarities??{})){const slot=slots.get(key);if(!istKontaktRolle(slot)||!slot?.current||!slot.current.startsWith('binary_sensor.')||!eintrag||Object.keys(eintrag).length!==2||eintrag.entitaet!==slot.current||eintrag.invertiert!==true)continue;ausgabe[key]={entitaet:slot.current,invertiert:true};}
  return ausgabe;
 }
+const leereRollenzaehler=()=>({assigned:0,notIntended:0,missing:0,total:0});
+function zaehleRolle(zaehler,rolle){
+ zaehler.total++;if(rolle.current)zaehler.assigned++;if(rolle.notIntended)zaehler.notIntended++;if(!rolle.current&&!rolle.notIntended)zaehler.missing++;
+}
+export function rollenZaehlen(rollen){const zaehler=leereRollenzaehler();for(const rolle of rollen)zaehleRolle(zaehler,rolle);return zaehler;}
+/** An exact read-only room inventory for both detail and global assignment views. */
+export function raumObjektUebersicht(modell,profil,raumId,typBezeichnung=typ=>typ){
+ const all=roomSlots(modell,profil,raumId),namen=new Map(all.map(rolle=>[rolle.object,rolle.objectName]));
+ for(const bauteil of modell?.components??[])if(bauteil.room===raumId&&!namen.has(bauteil.id))namen.set(bauteil.id,bauteil.name||typBezeichnung(bauteil.type)||bauteil.type);
+ for(const marker of profil?.markers??[])if(marker.room===raumId&&!namen.has(marker.id))namen.set(marker.id,marker.label||marker.kind);
+ const rollenNachObjekt=new Map(),countsNachObjekt=new Map(),summary=leereRollenzaehler();
+ for(const id of namen.keys()){rollenNachObjekt.set(id,[]);countsNachObjekt.set(id,leereRollenzaehler());}
+ for(const rolle of all){rollenNachObjekt.get(rolle.object).push(rolle);zaehleRolle(countsNachObjekt.get(rolle.object),rolle);zaehleRolle(summary,rolle);}
+ return {all,objects:[...namen],rollenNachObjekt,countsNachObjekt,summary};
+}

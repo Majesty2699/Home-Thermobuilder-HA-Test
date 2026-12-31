@@ -1,4 +1,4 @@
-import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten} from './model/shared/objekt-sensorrollen.mjs?v=1.1.67';
+import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen} from './model/shared/objekt-sensorrollen.mjs?v=1.1.67';
 export {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten} from './model/shared/objekt-sensorrollen.mjs?v=1.1.67';
 import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs?v=1.1.67';
 import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.1.67';
@@ -137,7 +137,7 @@ export function entityAssignments(model,bindings,entityId){
 }
 export function roomAssignmentStatus(model,bindings,roomId,objectId=null){
  const slots=roomSlots(model,bindings,roomId).filter(slot=>objectId===null||slot.object===objectId);
- return {assigned:slots.filter(slot=>!!slot.current).length,notIntended:slots.filter(slot=>slot.notIntended).length,missing:slots.filter(slot=>!slot.current&&!slot.notIntended).length,total:slots.length};
+ return rollenZaehlen(slots);
 }
 export function normalizeRoomExpectations(model,bindings,roomId,notIntended){
  if(typeof notIntended!=='boolean'||!model.rooms.some(room=>room.id===roomId))throw Error('Ungültiger Raum.');
