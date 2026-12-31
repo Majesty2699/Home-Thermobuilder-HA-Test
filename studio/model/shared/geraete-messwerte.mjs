@@ -1,3 +1,4 @@
+import {KontaktMessquelle} from './kontakt-messquelle.mjs';
 /* Gemeinsame, rein fachliche Projektion von Geräte-, Kontakt-, Licht- und Zeitplanwerten.
  * Kein DOM, HA-Aufruf, Speicherzugriff oder Modelländerung. */
 import {messzahl,lichtfarbeAusRgb} from './messwerte.mjs';
@@ -10,7 +11,7 @@ export const klimaAktivitaeten=new Set(['off','heating','cooling','idle','drying
 export const diskreteGeraete=new Set(['light','cover','fan','switch','climate']);
 const zulaessigeZustaende={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],schedule:['on','off'],automation:['on','off'],window:['on','off'],door:['on','off'],contact:['on','off'],binary_sensor:['on','off']};
 export function verfuegbarerDatensatz(datensatz){return datensatz&&typeof datensatz.state==='string'&&!['unknown','unavailable','offline',''].includes(datensatz.state);}
-export function kontaktOffen(datensatz,invertiert=false){return verfuegbarerDatensatz(datensatz)&&['on','off'].includes(datensatz.state)?(datensatz.state==='on')!==invertiert:null;}
+export function kontaktOffen(datensatz,invertiert=false){return KontaktMessquelle.offen(datensatz?.state,invertiert);}
 export const stateLabel=(kind,value,activity)=>{
  if(value==null||['unknown','unavailable','offline'].includes(String(value)))return 'Nicht verfügbar';
  if(kind==='climate'&&activity){const x={heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',off:'Aus',drying:'Entfeuchtet',fan:'Lüftet',preheating:'Vorheizen',defrosting:'Abtauen'};return x[activity]??String(activity);}

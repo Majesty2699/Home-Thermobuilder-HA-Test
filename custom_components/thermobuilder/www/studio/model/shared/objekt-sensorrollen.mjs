@@ -1,3 +1,4 @@
+import {KontaktMessquelle} from './kontakt-messquelle.mjs?v=1.1.67';
 import {messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.1.67';
 import {radiatorBindingFields} from '../heizung/heizkoerper-daten.mjs?v=1.1.67';
 /* Kanonische, lesende Objekt-/Sensorrollen. Keine GUI, Empfehlungen oder Schreibbefehle. */
@@ -29,7 +30,7 @@ export function gueltigeMessquellen(model,bindings,slots=raumZuordnungsAufnahme(
 export const istKontaktRolle=slot=>['window','door','marker:window','marker:door'].includes(slot?.kind);
 export function gueltigeKontaktPolaritaeten(modell,bindungen,slots=raumZuordnungsAufnahme(modell,bindungen)){
  const ausgabe={};
- for(const [key,eintrag] of Object.entries(bindungen?.contactPolarities??{})){const slot=slots.get(key);if(!istKontaktRolle(slot)||!slot?.current||!slot.current.startsWith('binary_sensor.')||!eintrag||Object.keys(eintrag).length!==2||eintrag.entitaet!==slot.current||eintrag.invertiert!==true)continue;ausgabe[key]={entitaet:slot.current,invertiert:true};}
+ for(const [key,eintrag] of Object.entries(bindungen?.contactPolarities??{})){const slot=slots.get(key);if(!istKontaktRolle(slot)||!KontaktMessquelle.polaritaetGueltig(eintrag,slot.current))continue;ausgabe[key]={entitaet:slot.current,invertiert:true};}
  return ausgabe;
 }
 const leereRollenzaehler=()=>({assigned:0,notIntended:0,missing:0,total:0});

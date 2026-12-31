@@ -6,7 +6,8 @@ const get=async f=>{const quelle=new TextDecoder('utf-8',{fatal:true}).decode(aw
 const [core,ui,card,template,templates,materials,liveRoh,trends,reports,projectStorage]=await Promise.all(['core.js','ui.js','ha-card.js','index-template.html','templates.js','materials.js','live-data.js','live-trends.js','reports.js','project-storage.js'].map(get));
 const aussenTemperaturQuelle=await get('studio/model/shared/thermische-messquelle.mjs');
 const classicExport='export {ThermischeMessquelle};';if(!aussenTemperaturQuelle.trimEnd().endsWith(classicExport))throw Error('Aussentemperaturquelle: klassischer Export fehlt.');
-const live=aussenTemperaturQuelle.trimEnd().slice(0,-classicExport.length)+'\n'+liveRoh;
+const kontaktMessquelle=await get('studio/model/shared/kontakt-messquelle.mjs'),kontaktExport='export {KontaktMessquelle};';if(!kontaktMessquelle.trimEnd().endsWith(kontaktExport))throw Error('Kontaktmessquelle: klassischer Export fehlt.');
+const live=aussenTemperaturQuelle.trimEnd().slice(0,-classicExport.length)+'\n'+kontaktMessquelle.trimEnd().slice(0,-kontaktExport.length)+'\n'+liveRoh;
 const transfer=await get('studio/transfer.js');
 const layoutArbeitsansichten=await get('src/view/layout-planer/arbeitsansichten.js');
 const wandkontaktAnzeige=await get('src/view/layout-planer/wandkontakt-anzeige.js');

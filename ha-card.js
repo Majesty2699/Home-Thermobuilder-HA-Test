@@ -53,7 +53,7 @@ class ThermoplanCard extends HTMLElement {
  }
  _refresh(force=false){
   if(!this._model){this._render();return;}
-  const {mapping,entitaeten}=this._modellKontext(),diag=this._warnungsRegeln?.geraeteDiagnosen(this._warnungsRegistry,this._hass?.states,entitaeten)??{},live=LiveData.collect(this._hass,mapping,this._native?(this._profileReady?this._kontaktProfil:null):{},diag),signature=JSON.stringify(live);
+  const {mapping,entitaeten}=this._modellKontext(),diag=this._warnungsRegeln?.geraeteDiagnosen(this._warnungsRegistry,this._hass?.states,entitaeten)??{},live=LiveData.collect(this._hass,mapping,this._native?(this._profileReady?this._kontaktProfil:null):{},diag,entitaeten),signature=JSON.stringify(live);
   if(force||signature!==this._signature){this._signature=signature;this._previousLive=this._liveData;this._liveData=live;if(!this._thermal)this._collectEvents();this._render(force);}
  }
  _live(){return this._liveData;}
