@@ -42,3 +42,15 @@ for c in both_missing['components']:del c['psi']
 for r in both_missing['rooms']:
     issues=mod.room_thermal_issues(both_missing,r);assert any(x['code']=='opening-u-missing' for x in issues);assert not any(x['code']=='wall-conflict' for x in issues)
 print('PASS mirrored opening active U, no silent fallback, conflict solely thermal and no double heat.')
+panel_model=choose(m,'pauschal')
+panel=panel_model['components'][0]
+panel['panes']=[dict(left=.1,bottom=.1,width=2.4,height=2.3,kind='panel')]
+mod.validate(panel_model)
+assert mod.bauteil_uwert(panel_model,panel)==1.3
+old=copy.deepcopy(panel_model);old['version']=12;del old['windowThermalMode'];rejects(lambda:mod.validate(old))
+pd=choose(panel_model,'detail');pc=pd['components'][0]
+assert mod.bauteil_uwert(pd,pc) is None
+pc['panes'][0]['up']=2;mod.validate(pd);assert mod.bauteil_uwert(pd,pc) is None
+pc['panes'][0]['panelPsi']=0;mod.validate(pd);assert mod.bauteil_uwert(pd,pc)>0
+assert pc['u']==1.3
+print('PASS format13 incomplete opaque geometry, scalar independent, detail requires both explicitly entered values, old format rejects.')

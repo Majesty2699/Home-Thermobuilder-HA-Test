@@ -83,8 +83,12 @@ try{
  await send('Page.reload');for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#plan [data-room]")'))break;}catch{}await pause(100);}
  const vorVorschlag=await read();await view('pruefung');assert.deepEqual(await read(),vorVorschlag);
  assert.match(await run('document.querySelector("[data-pruefvorschlag]").parentElement.textContent'),/1.709|1709|1\.709,0/);
- await click('[data-pruefvorschlag="0"]');const nachVorschlag=await read(),erwartetVorschlag=structuredClone(vorVorschlag),zielRad=erwartetVorschlag.components.find(c=>c.type==='radiator');
- Object.assign(zielRad,{qn:1709,n:1.336,radiatorReference:{type:'22',height:.6,length:1},radiatorNominalConfirmed:true});assert.deepEqual(nachVorschlag,erwartetVorschlag);assert.equal(nachVorschlag.rooms[0].review.thermal,false);
+ await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+ const tap=await run(`(async()=>{const e=document.querySelector('[data-pruefvorschlag="0"]');e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,viewport:{offsetTop:visualViewport.offsetTop,offsetLeft:visualViewport.offsetLeft,pageTop:visualViewport.pageTop,scale:visualViewport.scale,height:visualViewport.height},hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e}})()`);
+ assert.equal(tap.hit,true);
+ await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:(tap.x-tap.viewport.offsetLeft)*tap.viewport.scale,y:(tap.y-tap.viewport.offsetTop)*tap.viewport.scale}]});await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await pause(100);await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+ const nachVorschlag=await read(),erwartetVorschlag=structuredClone(vorVorschlag),zielRad=erwartetVorschlag.components.find(c=>c.type==='radiator');
+ Object.assign(zielRad,{qn:1709,n:1.336,radiatorReference:{type:'22',height:.6,length:1},radiatorNominalConfirmed:true});assert.deepEqual(nachVorschlag,erwartetVorschlag,await run('document.querySelector("#status").textContent'));assert.equal(nachVorschlag.rooms[0].review.thermal,false);
  assert.equal(await run('document.querySelectorAll("[data-pruefvorschlag]").length'),0);
  console.log('PASS actual review: building-wide catalog proposal read-only until explicit acceptance, no other values or locks modified.');
  // Verify both explicit motion modes, independent of OS-level accessibility settings on the CI runner.

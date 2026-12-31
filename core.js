@@ -20,7 +20,7 @@ const Core=(()=>{
  function requiredProjectVersion(m){
   const has=(o,keys)=>o&&keys.some(k=>Object.hasOwn(o,k));
   const rooms=m.rooms??[],components=m.components??[];
-  if(Object.hasOwn(m,'windowThermalMode'))return 13;
+  if(Object.hasOwn(m,'windowThermalMode')||components.some(c=>Array.isArray(c.panes)&&c.panes.some(p=>p?.kind==='panel'&&(!Object.hasOwn(p,'up')||!Object.hasOwn(p,'panelPsi')))))return 13;
   if(rooms.some(r=>r.review&&Object.hasOwn(r.review,'objects')))return 12;
   // Format 11 adds an explicit dynamic outside boundary for horizontal surfaces.
   if(rooms.some(r=>r.ceilRef==='outside'||r.floorRef==='outside'))return 11;
@@ -627,12 +627,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function indivisibleContact(c){return !!c.windowWings||((c.panes?.length??0)>1)||!!c.panes?.some(opaquePane);}
  // A valid aggregate contact is not proof of any individual sash position.
  function kontaktFluegelAnzeige(bauteil,offen){return offen?(indivisibleContact(bauteil)?'unknown':'open'):'closed';}
- function setWindowPaneMaterial(c,index,kind,up,panelPsi){
+ function setWindowPaneMaterial(c,index,kind,up,panelPsi,modus='legacy'){
   const panes=c.panes?.map(p=>({...p})),p=panes?.[index];
   if(!p||!['glass','panel'].includes(kind))throw Error('Ungültiges Fensterfeld.');
   if(kind==='panel'){
-   if(!Number.isFinite(up)||up<0||up>20||!Number.isFinite(panelPsi)||panelPsi<0||panelPsi>5)throw Error('Für jede opake Platte Up und Randwert Ψp ausdrücklich eingeben.');
-   Object.assign(p,{kind:'panel',up,panelPsi});delete p.ug;delete p.psi;
+   if(modus==='pauschal'&&up===undefined&&panelPsi===undefined){p.kind='panel';delete p.up;delete p.panelPsi;}
+   else{if(!Number.isFinite(up)||up<0||up>20||!Number.isFinite(panelPsi)||panelPsi<0||panelPsi>5)throw Error('Für jede opake Platte Up und Randwert Ψp ausdrücklich eingeben.');Object.assign(p,{kind:'panel',up,panelPsi});}
+   delete p.ug;delete p.psi;
   }else{delete p.kind;delete p.up;delete p.panelPsi;}
   return setWindowPanes(c,panes);
  }
@@ -644,7 +645,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24||[['ug',20],['uf',20],['psi',5]].some(([feld,high])=>Object.hasOwn(c,feld)&&(!Number.isFinite(c[feld])||c[feld]<0||c[feld]>high)))throw Error('Ungültige Mehrscheiben-Fensterdaten.');
   for(const [i,p] of c.panes.entries()){
    if(!p||![p.left,p.bottom,p.width,p.height].every(Number.isFinite)||p.left<0||p.bottom<0||p.width<.01-1e-8||p.height<.01-1e-8||p.left+p.width>c.width+1e-8||p.bottom+p.height>c.height+1e-8||p.ug!==undefined&&(!Number.isFinite(p.ug)||p.ug<0||p.ug>20)||p.psi!==undefined&&(!Number.isFinite(p.psi)||p.psi<0||p.psi>5))throw Error('Glasfläche '+(i+1)+' muss vollständig im Fenster liegen (mind. 1 cm).');
-   if(opaquePane(p)){if(!Number.isFinite(p.up)||p.up<0||p.up>20||!Number.isFinite(p.panelPsi)||p.panelPsi<0||p.panelPsi>5||Object.hasOwn(p,'ug')||Object.hasOwn(p,'psi'))throw Error('Opake Platte benötigt eigene Up- und Ψp-Werte, keine Glaswerte.');}
+   if(opaquePane(p)){if((Object.hasOwn(p,'up')&&(!Number.isFinite(p.up)||p.up<0||p.up>20))||(Object.hasOwn(p,'panelPsi')&&(!Number.isFinite(p.panelPsi)||p.panelPsi<0||p.panelPsi>5))||Object.hasOwn(p,'ug')||Object.hasOwn(p,'psi'))throw Error('Opake Platte benötigt eigene Up- und Ψp-Werte, keine Glaswerte.');}
    else if(Object.hasOwn(p,'kind')||Object.hasOwn(p,'up')||Object.hasOwn(p,'panelPsi'))throw Error('Ungültiges Feldmaterial.');
    for(const a of c.panes.slice(0,i)){
     const x=Math.min(p.left+p.width,a.left+a.width)-Math.max(p.left,a.left),z=Math.min(p.bottom+p.height,a.bottom+a.height)-Math.max(p.bottom,a.bottom);
@@ -682,7 +683,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   let detail=null;try{detail=windowBreakdown(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');}
   if(detail){
    if(detail.Af>1e-8&&!positiv(c.uf))fehlend.push('Uf');
-   for(const [index,pane] of detail.panes.entries())if(opaquePane(pane)){if(!positiv(pane.up))fehlend.push('Up Platte '+(index+1));}else{if(!positiv(pane.ug))fehlend.push('Ug Glasfeld '+(index+1));if(!rand(pane.psi))fehlend.push('Ψ Glasfeld '+(index+1));}
+   for(const [index,pane] of detail.panes.entries())if(opaquePane(pane)){if(!positiv(pane.up))fehlend.push('Up Platte '+(index+1));if(!rand(pane.panelPsi))fehlend.push('Ψ Platte '+(index+1));}else{if(!positiv(pane.ug))fehlend.push('Ug Glasfeld '+(index+1));if(!rand(pane.psi))fehlend.push('Ψ Glasfeld '+(index+1));}
    const vollstaendig=!fehlend.length&&positiv(detail.U);return {quelle:vollstaendig?'detail':'detail-offen',uw:vollstaendig?detail.U:null,fehlend,freigabefaehig:vollstaendig,detail};
   }
   if(!c.panes){if(!positiv(c.glassW)||c.glassW>c.width)fehlend.push('Glasbreite');if(!positiv(c.glassH)||c.glassH>c.height)fehlend.push('Glashöhe');}
@@ -696,8 +697,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function enableWindowPanes(c){
   if(c.panes)return c;const f=windowGeometry(c);return setWindowPanes(c,[{left:f.left,bottom:f.bottom,width:f.gw,height:f.gh}]);
  }
- function disableWindowPanes(c){
-  if(!c.panes)return c;if(hasPaneLeaves(c))throw Error('Bewegliche Flügel zuerst ausdrücklich aufheben.');const b=fensterThermoStatus(c);if(b.quelle==='detail')c.u=b.uw;else if(!Number.isFinite(c.u)||c.u<0)c.u=0;for(const k of ['panes','glassW','glassH','glassLeft','glassBottom'])delete c[k];return c;
+ function disableWindowPanes(c,modus='legacy'){
+  if(!c.panes)return c;if(hasPaneLeaves(c))throw Error('Bewegliche Flügel zuerst ausdrücklich aufheben.');if(modus==='legacy'){const b=fensterThermoStatus(c);if(b.quelle==='detail')c.u=b.uw;else if(!Number.isFinite(c.u)||c.u<0)c.u=0;}for(const k of ['panes','glassW','glassH','glassLeft','glassBottom'])delete c[k];return c;
  }
  function splitWindowPane(c,index,axis,bar=.06){
   const panes=c.panes?.map(p=>({...p})),p=panes?.[index];if(!p||!['x','z'].includes(axis)||!Number.isFinite(bar)||bar<.001)throw Error('Ungültige Teilung / Pfostenbreite.');
@@ -1327,7 +1328,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function modelBounds(model,kontext=null){let bb=[...model.rooms.map(r=>(kontext?kontext.geometrie(r):geometry(r)).bbox),...(model.outdoorAreas??[]).map(flaeche=>geometry({points:flaeche.points}).bbox)];if(!bb.length)return [0,0,8,6];for(const c of model.components.filter(exteriorShutter)){const r=model.rooms.find(r=>r.id===c.room),w=r&&(kontext?kontext.geometrie(r):geometry(r)).walls.find(w=>w.id===c.wall);if(!w)continue;const d=(kontext?.eigenschaften?kontext.eigenschaften(r,w):wallProps(model,r,w,kontext)).thickness+shutterVisualDepth(c),n=normal(w),a=position(w,c.offset).map((v,i)=>v+n[i]*d),b=position(w,c.offset+c.width).map((v,i)=>v+n[i]*d);bb.push([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]);}return [Math.min(...bb.map(x=>x[0]))-.5,Math.min(...bb.map(x=>x[1]))-.5,Math.max(...bb.map(x=>x[2]))+.5,Math.max(...bb.map(x=>x[3]))+.5];}
  function wallOffset(w,x,y){return clamp(dot(sub([x,y],w.a),tangent(w)),0,w.len);}
  function closestWall(model,x,y,roomId=null){let best=null;for(const r of model.rooms){if(roomId&&r.id!==roomId)continue;for(const w of geometry(r).walls){const offset=wallOffset(w,x,y),p=position(w,offset),dist=mag(sub([x,y],p));if(!best||dist<best.dist)best={r,w,offset,dist};}}return best;}
- function addComponent(model,type,r,w,offset){const t=types[type];if(!t||!r||!w)return null;if(['radiator','ventilation'].includes(type)&&isSpecial(r))throw Error('Keine Heizkörper oder Lüftungsgeräte in einer Referenzzone.');const c={id:uid(),room:r.id,wall:w.id,type,width:Math.min(t.width,w.len),height:Math.min(t.height,r.h),sill:Math.min(t.sill,Math.max(0,r.h-t.height)),offset:0,u:t.u??0,qn:t.qn??1000,n:t.n??1.3,confirmed:false};c.offset=round(clamp(offset-c.width/2,0,w.len-c.width));const range=junctionRange(model,w,c,[c],0,w.len-c.width,c.offset,false);if(!range)throw Error(type==='radiator'?'Kein kollisionsfreier Heizkörperbereich an dieser Wand.':'Kein freier Öffnungsbereich zwischen den Wandanschlüssen.');const low=range.radiator?Math.ceil((range.lo-1e-8)*1000)/1000:range.lo,high=range.radiator?Math.floor((range.hi+1e-8)*1000)/1000:range.hi;if(low>high+1e-8)throw Error('Kein gültiger Abstand innerhalb der Wand.');c.offset=round(clamp(c.offset,low,high));if(['window','balcony'].includes(type)&&model.windowThermalDefaults)Object.assign(c,model.windowThermalDefaults);if(type==='ventilation'){const previous=JSON.parse(JSON.stringify(model)),limit=w.len-c.width,obs=model.components.filter(x=>x.room===r.id&&x.wall===w.id&&x.type!=='radiator'&&Math.min(x.sill+x.height,c.sill+c.height)-Math.max(x.sill,c.sill)>.001),wanted=c.offset,available=[wanted,0,limit,...obs.flatMap(x=>[x.offset-c.width,x.offset+x.width])].filter(x=>x>=-1e-8&&x<=limit+1e-8).map(x=>clamp(x,0,limit)).filter(x=>!obs.some(o=>Math.min(x+c.width,o.offset+o.width)-Math.max(x,o.offset)>.0005)).sort((x,y)=>Math.abs(x-wanted)-Math.abs(y-wanted));if(!available.length)throw Error('Kein freier Platz für Lüftungsgerät an dieser Wand.');c.offset=available[0];model.components.push(c);try{assertComponentEdits(model,previous,[c.id]);}catch(e){model.components.pop();throw e;}upgradeProjectVersion(model);return c;}model.components.push(c);return c;}
+ function addComponent(model,type,r,w,offset){const t=types[type];if(!t||!r||!w)return null;if(['radiator','ventilation'].includes(type)&&isSpecial(r))throw Error('Keine Heizkörper oder Lüftungsgeräte in einer Referenzzone.');const c={id:uid(),room:r.id,wall:w.id,type,width:Math.min(t.width,w.len),height:Math.min(t.height,r.h),sill:Math.min(t.sill,Math.max(0,r.h-t.height)),offset:0,u:t.u??0,qn:t.qn??1000,n:t.n??1.3,confirmed:false};c.offset=round(clamp(offset-c.width/2,0,w.len-c.width));const range=junctionRange(model,w,c,[c],0,w.len-c.width,c.offset,false);if(!range)throw Error(type==='radiator'?'Kein kollisionsfreier Heizkörperbereich an dieser Wand.':'Kein freier Öffnungsbereich zwischen den Wandanschlüssen.');const low=range.radiator?Math.ceil((range.lo-1e-8)*1000)/1000:range.lo,high=range.radiator?Math.floor((range.hi+1e-8)*1000)/1000:range.hi;if(low>high+1e-8)throw Error('Kein gültiger Abstand innerhalb der Wand.');c.offset=round(clamp(c.offset,low,high));if(['window','balcony'].includes(type)){const methode=fensterWertMethode(model);if(methode!=='legacy')c.u=0;if(methode!=='pauschal'&&model.windowThermalDefaults)Object.assign(c,model.windowThermalDefaults);}if(type==='ventilation'){const previous=JSON.parse(JSON.stringify(model)),limit=w.len-c.width,obs=model.components.filter(x=>x.room===r.id&&x.wall===w.id&&x.type!=='radiator'&&Math.min(x.sill+x.height,c.sill+c.height)-Math.max(x.sill,c.sill)>.001),wanted=c.offset,available=[wanted,0,limit,...obs.flatMap(x=>[x.offset-c.width,x.offset+x.width])].filter(x=>x>=-1e-8&&x<=limit+1e-8).map(x=>clamp(x,0,limit)).filter(x=>!obs.some(o=>Math.min(x+c.width,o.offset+o.width)-Math.max(x,o.offset)>.0005)).sort((x,y)=>Math.abs(x-wanted)-Math.abs(y-wanted));if(!available.length)throw Error('Kein freier Platz für Lüftungsgerät an dieser Wand.');c.offset=available[0];model.components.push(c);try{assertComponentEdits(model,previous,[c.id]);}catch(e){model.components.pop();throw e;}upgradeProjectVersion(model);return c;}model.components.push(c);return c;}
  // The heat table is authoritative: a fully glazed wall has zero residual
  // wall area but the opening still carries its own U*A*dT. Summarize only
  // actual, nonzero areas; preserve unknown and signed gains independently.

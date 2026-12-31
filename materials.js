@@ -116,6 +116,7 @@ const MaterialTools=(()=>{
   return {layers:clean,ri,re,r,u:rounded(u),parts,thickness};
  }
  function detailedWindow(c){return !!c&&(Array.isArray(c.panes)&&c.panes.length>0||[c.glassW,c.glassH].every(v=>ok(v,.000001,100)));}
+ function detailMethode(target,core){const modus=core.fensterWertMethode(target.model??{});return target.kind==='window'&&(modus==='detail'||modus==='legacy'&&detailedWindow(target.c));}
  function fromPreset(kind,id){
   const p=[...presets(kind),...officialPresets(kind),...officialPresets(kind,"2027"),...constructionPresets(kind)].find(p=>p.id===id);
   if(!p)throw Error('Bitte eine Baualtersklasse wählen.');
@@ -142,8 +143,8 @@ const MaterialTools=(()=>{
  }
  function active(record,target,core){
   if(!record)return false;
-  if(record.method==='glazing')return ['ug','uf','psi'].every(k=>target.c?.[k]===record[k]);
-  if(target.kind==='window'&&detailedWindow(target.c))return false;
+  if(record.method==='glazing')return detailMethode(target,core)&&['ug','uf','psi'].every(k=>target.c?.[k]===record[k]);
+  if(detailMethode(target,core))return false;
   return Math.abs(value(target,core)-record.u)<.000001;
  }
  function value(target,core){
@@ -160,13 +161,13 @@ const MaterialTools=(()=>{
   const clean=safeRecord(record);
   if(!clean||clean.kind!==target.kind)throw Error('Ungültige Konstruktion.');
   if(clean.method==='glazing'){
-   if(!detailedWindow(target.c))throw Error('Zuerst Glas-/Rahmenmaße erfassen oder einen pauschalen Uw-Schätzwert verwenden.');
+   if(!detailMethode(target,core))throw Error('Glas-/Rahmenkennwerte sind in der aktiven Methode nicht verfügbar.');
    // Explicit individual panes' parameters stay intact; only global default coefficients change.
    for(const k of ['ug','uf','psi'])target.c[k]=clean[k];
    target.c.uConstruction=clone(clean);return;
   }
   if(target.kind==='shutter'&&target.c.shutterThermal)throw Error('Zuerst den Rolladenkasten auf pauschalen U-Wert umstellen.');
-  if(target.kind==='window'&&detailedWindow(target.c))throw Error('Bei detaillierten Glas-/Rahmenmaßen bitte Glas-/Rahmenkennwerte anpassen; ein pauschaler Uw würde ignoriert.');
+  if(detailMethode(target,core))throw Error('Bei aktivem Detailmodell bitte Glas-/Rahmenkennwerte anpassen; ein pauschaler Uw würde ignoriert.');
   if(target.kind==='wall'){
    const queue=[{r:target.r,w:target.w}],seen=new Set(),faces=[];
    while(queue.length){const a=queue.shift(),id=a.r.id+'|'+a.w.id;if(seen.has(id))continue;seen.add(id);faces.push(a);queue.push(...core.wallContacts(target.model,a.r,a.w).map(c=>({r:c.r,w:c.w})));}
@@ -194,8 +195,8 @@ const MaterialTools=(()=>{
   const esc=core.esc,fmt=(v,n=3)=>Number.isFinite(v)?core.fmt(v,n):'–';
   const key='material-'+kind,box=root.ownerDocument.createElement('details');
   box.id=key;box.className='rect';box.dataset.layoutOnly='thermo';box.open=!!stored;
-  const supportsAge=presets(kind).length>0,supportsOfficial=officialPresets(kind).length>0,detail=kind==='window'&&detailedWindow(target.c);
-  const modes=[...(supportsAge?[['age','Baualtersklasse (IWU)']]:[]),...(supportsOfficial?[['official','Amtlicher Bestand (2020)'],['official2027','Amtlicher Bestand (ab 2027)']]:[]),...(constructionPresets(kind).length?[['construction','Konkrete Bestandsaufbauten (IWU 2003)']]:[]),...(kind==='window'?[['glazing','Glas/Rahmen/Randverbund (Beispiel)']]:[['layers','Eigener Schichtaufbau']])];
+  const supportsAge=presets(kind).length>0,supportsOfficial=officialPresets(kind).length>0,detail=detailMethode(target,core),fensterModus=kind==='window'?core.fensterWertMethode(target.model):'legacy';
+  const modes=[...(supportsAge?[['age','Baualtersklasse (IWU)']]:[]),...(supportsOfficial?[['official','Amtlicher Bestand (2020)'],['official2027','Amtlicher Bestand (ab 2027)']]:[]),...(constructionPresets(kind).length?[['construction','Konkrete Bestandsaufbauten (IWU 2003)']]:[]),...(kind==='window'?[['glazing','Glas/Rahmen/Randverbund (Beispiel)']]:[['layers','Eigener Schichtaufbau']])].filter(([m])=>fensterModus==='legacy'||fensterModus==='pauschal'&&m!=='glazing'||fensterModus==='detail'&&m==='glazing');
   let method=stored?.id?.startsWith('iwu2003-')?'construction':stored?.id?.startsWith('banz2027-')?'official2027':stored?.id?.startsWith('banz2020-')?'official':stored?.method??(detail?'glazing':modes[0][0]);
   if(!modes.some(m=>m[0]===method))method=modes[0][0];
   const outside=kind==='wall'?core.wallProps(target.model,target.r,target.w).boundary==='outside':kind==='ceil'||kind==='floor'?target.r[kind+'Ref']==='outside':true;
@@ -234,8 +235,8 @@ const MaterialTools=(()=>{
      preview.innerHTML='Rsi + Σ(d/λ) + Rse = '+fmt(a.r)+' m²K/W<br><b>U = '+fmt(a.u,4)+' W/(m²K)</b> · Schichten gesamt '+fmt(a.thickness,2)+' cm.<br>R je Schicht: '+a.parts.map(v=>fmt(v)).join(' + ')+' m²K/W.'+(kind==='wall'?' Wandstärke im Grundriss bleibt unverändert.':'');
     }else if(rec.method==='age')preview.innerHTML='<b>U = '+fmt(rec.u)+' W/(m²K)</b> ('+(rec.id.startsWith('iwu2003-')?'IWU Hochhaus-Beispiel, nicht gemessen':rec.id.startsWith('banz2027-')?'Amtlicher Pauschalwert ab 2027, nicht gemessen':rec.id.startsWith('banz2020-')?'Amtlicher Pauschalwert 2020, nicht gemessen':'IWU-Modellwert, nicht gemessen')+').';
     else {
-     const next={...target.c,ug:rec.ug,uf:rec.uf,psi:rec.psi};
-     preview.innerHTML='Ug '+fmt(rec.ug)+' · Uf '+fmt(rec.uf)+' W/(m²K) · Ψ '+fmt(rec.psi)+' W/(mK).<br><b>Uw ≈ '+fmt(core.uw(next))+' W/(m²K)</b> auf Basis der bestehenden Glas-/Rahmenmaße; individuell gesetzte Glasparameter bleiben erhalten.';
+     const next={...target.c,ug:rec.ug,uf:rec.uf,psi:rec.psi},uw=core.bauteilUwert(target.model,next);
+     preview.innerHTML='Ug '+fmt(rec.ug)+' · Uf '+fmt(rec.uf)+' W/(m²K) · Ψ '+fmt(rec.psi)+' W/(mK).<br><b>Uw ≈ '+(Number.isFinite(uw)?fmt(uw)+' W/(m²K)':'noch nicht berechenbar')+'</b> auf Basis der bestehenden Glas-/Rahmenmaße; individuell gesetzte Glasparameter bleiben erhalten.';
     }
    }catch(e){button.disabled=true;const p=(method==='age'||method==='official'||method==='official2027'||method==='construction')&&detail?[...presets(kind),...officialPresets(kind),...officialPresets(kind,"2027"),...constructionPresets(kind)].find(p=>p.id===selected):null;preview.textContent=(p?'Vergleich Uw '+fmt(p.u)+' W/(m²K) · ':'')+e.message;}
   }

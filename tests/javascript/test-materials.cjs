@@ -59,3 +59,12 @@ assert.throws(()=>M.fromPreset('floor','iwu2003-hhf-roof-15-6'),/Baualtersklasse
 assert.equal(M.assemblyTemplates('ceil').length,3);assert.equal(M.assemblyTemplates('floor').length,3);
 for(const kind of ['ceil','floor'])for(const template of M.assemblyTemplates(kind)){const film=M.surfaces[kind];assert(M.fromLayers(kind,template.layers,...film).u>0);}
 console.log('PASS specific IWU 2003 roof assemblies, independent age values and editable floor/ceiling layer templates.');
+const methodModel=clone(model),windowObj=methodModel.components[0],target={kind:'window',model:methodModel,r:methodModel.rooms[0],c:windowObj};
+methodModel.version=13;methodModel.windowThermalMode='pauschal';
+assert.equal(M.active(M.recordFor(target),target,C),false);
+assert.throws(()=>M.apply(target,params,C),/aktiven Methode/);
+const detailValues=[windowObj.ug,windowObj.uf,windowObj.psi];M.apply(target,M.fromPreset('window','ez-0'),C);near(windowObj.u,2.7);assert.deepEqual([windowObj.ug,windowObj.uf,windowObj.psi],detailValues);assert.equal(M.active(M.recordFor(target),target,C),true);
+methodModel.windowThermalMode='detail';assert.equal(M.active(M.recordFor(target),target,C),false);
+assert.throws(()=>M.apply(target,M.fromPreset('window','ez-4'),C),/pauschaler Uw/);
+delete windowObj.glassW;delete windowObj.glassH;M.apply(target,params,C);assert.equal(C.bauteilUwert(methodModel,windowObj),null);near(windowObj.u,2.7);assert.equal(windowObj.glassW,undefined);assert.equal(windowObj.glassH,undefined);
+console.log('PASS library respects explicit active window method; independent numeric values, unknown geometry and inactive source retained until explicit replacement.');

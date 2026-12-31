@@ -231,6 +231,8 @@ def validate(m):
         for k,hi in [("glassW",100),("glassH",100),("glassLeft",100),("glassBottom",100),("ug",20),("uf",20),("psi",5)]:
             if k in c:num(c,k,0,hi)
         validate_opening_thermal(c)
+        if m["version"]<13 and any(p.get("kind")=="panel" and ("up" not in p or "panelPsi" not in p) for p in c.get("panes",[])):
+            raise ValueError("Incomplete panel coefficients require project format 13")
         validate_pane_leaves(c)
         if m["version"]<9 and uses_independent_leaves({"components":[c]}):
             raise ValueError("Independent facade leaves require model format 9")
@@ -535,7 +537,7 @@ def validate_opening_thermal(c):
                 if k in p and (not finite(p[k]) or not 0<=p[k]<=high):
                     raise ValueError("Invalid pane conductance")
             if p.get("kind")=="panel":
-                if not finite(p.get("up"),p.get("panelPsi")) or not 0<=p["up"]<=20 or not 0<=p["panelPsi"]<=5 or "ug" in p or "psi" in p:
+                if any(k in p and (not finite(p[k]) or not 0<=p[k]<=maximum) for k,maximum in (("up",20),("panelPsi",5))) or "ug" in p or "psi" in p:
                     raise ValueError("Opaque panel requires explicit Up and panel edge value")
             elif any(k in p for k in ("kind","up","panelPsi")):
                 raise ValueError("Invalid pane material")
@@ -590,7 +592,7 @@ def fenster_waermestatus(c, modus):
             Af=A-sum(p["width"]*p["height"] for p in c["panes"])
             gueltig=Af<=1e-8 or positiv(c.get("uf"))
             for p in c["panes"]:
-                if p.get("kind")=="panel":gueltig=gueltig and positiv(p.get("up"))
+                if p.get("kind")=="panel":gueltig=gueltig and positiv(p.get("up")) and finite(p.get("panelPsi")) and p["panelPsi"]>=0
                 else:
                     psi=p.get("psi",c.get("psi"))
                     gueltig=gueltig and positiv(p.get("ug",c.get("ug"))) and finite(psi) and psi>=0
@@ -615,7 +617,7 @@ def uw(c, modus="legacy"):
         ag=sum(p["width"]*p["height"] for p in glass_panes)
         ap=sum(p["width"]*p["height"] for p in panels)
         af=max(0,A-ag-ap)
-        if (af>1e-8 and not finite(c.get("uf"))) or any(not finite(p.get("ug",c.get("ug")),p.get("psi",c.get("psi"))) for p in glass_panes):
+        if (af>1e-8 and not finite(c.get("uf"))) or any(not finite(p.get("ug",c.get("ug")),p.get("psi",c.get("psi"))) for p in glass_panes) or any(not finite(p.get("up"),p.get("panelPsi")) for p in panels):
             return 0
         glass=sum(p["width"]*p["height"]*p.get("ug",c.get("ug")) for p in glass_panes)
         opaque=sum(p["width"]*p["height"]*p["up"] for p in panels)

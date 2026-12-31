@@ -77,5 +77,39 @@ try{
  await clickRaw('#undo');assert.equal((await read()).windowThermalMode,'pauschal');assert.deepEqual((await read()).components,modeBefore.components);
  console.log('PASS real global method choice: read-only preview, cancel, explicit migration, persistence, switch and undo.');
 
+ // The global mode controls inspector editing, not only the calculation or the global form.
+ await click('[data-layout-workspace=thermo]');await click('#plan [data-comp=demo-window]');
+ assert.equal(await run('!!document.querySelector("#cu")&&!document.querySelector("#cu").disabled'),true);
+ assert.equal(await run('Array.from(document.querySelectorAll("#material-window [data-mat-method] option")).some(e=>e.value==="glazing")'),false);
+ assert.equal(await run('document.querySelectorAll("#cuf,#cug,#cpsi,[id^=pane-][id$=-psi],[id^=pane-][id$=-up],[id^=pane-][id$=-panelPsi],[id^=pane-][id$=-ug]").length'),0);
+ await select('cu','2.3');assert.equal((await aktuellesFenster()).u,2.3);
+ await click('[data-layout-workspace=objekte]');
+ assert.equal(await run('!!document.querySelector("#pane-to-panel-0")'),true);
+ await click('#pane-to-panel-0');const panel=await aktuellesFenster();assert.equal(panel.panes[0].kind,'panel');assert.equal(panel.panes[0].up,undefined);assert.equal(panel.panes[0].panelPsi,undefined);assert.equal(panel.u,2.3);
+ await click('[data-layout-workspace=thermo]');await run('document.getElementById("layout-thermo-global").open=true;true');
+ await selectRaw('fenster-methode','detail');await clickRaw('#fenster-methode-vorschau');await clickRaw('#fenster-methode-anwenden');
+ assert.equal((await read()).windowThermalMode,'detail');await click('#plan [data-comp=demo-window]');
+ assert.equal(await run('!!document.querySelector("#cu")'),false);
+ assert.deepEqual(await run('Array.from(document.querySelectorAll("#material-window [data-mat-method] option")).map(e=>e.value)'),['glazing']);
+ assert.match(await run('document.querySelector("#window-thermal-status").textContent'),/Up Platte 1.*Ψ Platte 1/);
+ assert.equal(await run('document.querySelector("#pane-0-up").value'),'');assert.equal(await run('document.querySelector("#pane-0-panelPsi").value'),'');
+ await select('cuf','4');await select('pane-0-up','2');assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/nicht berechenbar/);
+ await select('pane-0-panelPsi','0');assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/Berechneter U-Wert/);
+ assert.equal((await aktuellesFenster()).u,2.3);
+ console.log('PASS scalar-only inspector, unknown opaque detail data, detailed inspector blocks until explicit coefficients, scalar stored independently.');
+
+ // Lock-check happens during preview, not by silently unlocking a thermal room or changing an unrelated room.
+ const locked=JSON.parse(await fs.readFile('tests/referenzfaelle/fensterwert-gemeinsame-wand.fixture','utf8'));locked.version=13;locked.windowThermalMode='pauschal';locked.rooms.forEach(r=>r.review.thermal=true);
+ await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(locked))+');true');await send('Page.reload',{ignoreCache:true});
+ for(let i=0;i<60;i++){if(await run('!!document.querySelector("#fenster-methode")'))break;await pause(100);}
+ await click('[data-layout-workspace=thermo]');await run('document.getElementById("layout-thermo-global").open=true;true');
+ await selectRaw('fenster-methode','detail');await clickRaw('#fenster-methode-vorschau');
+ assert.match(await run('document.querySelector("#fenster-methode-ergebnis").textContent'),/Thermofreigabe zuerst lösen/);
+ assert.equal(await run('document.querySelector("#fenster-methode-anwenden").disabled'),true);
+ assert.deepEqual(await read(),locked);
+ console.log('PASS actual global mode preview blocks affected thermal room locks, without mutation.');
+
+
+
 
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const dest=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(dest)===base&&path.basename(dest).startsWith('thermobuilder-windowdefaults-'))await fs.rm(dest,{recursive:true,force:true});}catch{}}

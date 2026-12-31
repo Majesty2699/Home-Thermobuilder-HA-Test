@@ -33,9 +33,8 @@ function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,mode
   row.append(planungspruefung);
   for(const button of planungspruefung.querySelectorAll('[data-planning-id]'))button.onclick=()=>{
    const id=button.dataset.planningId,feld=button.dataset.planningField,ansicht=button.dataset.planningView;
-   ansichtSetzen(ansicht);
-   if(model.components.some(c=>c.id===id))bauteilWaehlen(id);else if(geometry(r).walls.some(w=>w.id===id))wandWaehlen(r.id,id);else raumWaehlen(r.id);
-   const target=$(feld)??(feld==='cu'?root.querySelector('[data-effective-u]'):null);if(target){for(let box=target.closest('details');box;box=box.parentElement?.closest('details'))box.open=true;target.scrollIntoView?.({block:'center'});}
+   const bauteil=model.components.find(c=>c.id===id),wand=!bauteil&&geometry(r).walls.find(w=>w.id===id);
+   pruefpunktOeffnen({ansicht,feld,raumId:bauteil?.room??r.id,bauteilId:bauteil?.id,wandId:wand?.id});
   };
   for(const button of row.querySelectorAll('[data-review-target]'))button.onclick=()=>pruefpunktOeffnen(einrichtungsstand.pruefziel(model,Core,r,{id:button.dataset.reviewTarget,code:button.dataset.reviewCode??''}));
 

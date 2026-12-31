@@ -27,7 +27,7 @@ function offenePlanungsangaben(fachmodell, modell, raum) {
   if(bauteil.confirmed!==true)hinweis(id,'cconfirmed','objekte','Position und Maße nicht bestätigt');
   if(!geometrie.walls.some(w=>w.id===bauteil.wall))hinweis(id,'cwall','objekte','Wandzuordnung fehlt oder ist ungültig');
   if(!raum.review?.thermal&&fachmodell.heatOpening(bauteil)){
-   const status=['window','balcony'].includes(bauteil.type)?fachmodell.fensterThermoStatus(bauteil):null,u=status?status.uw:fachmodell.uw(bauteil);
+   const status=['window','balcony'].includes(bauteil.type)?fachmodell.fensterThermoStatus(bauteil,fachmodell.fensterWertMethode(modell)):null,u=status?status.uw:fachmodell.bauteilUwert(modell,bauteil);
    if(!(Number.isFinite(u)&&u>0))hinweis(id,'cu','thermo','U-Wert fehlt / nicht berechenbar'+(status?.fehlend.length?': '+status.fehlend.join(', '):'.'));
    else hinweis(id,'cu','thermo','U-Wert '+fachmodell.fmt(u,3)+' W/(m²K) vorhanden · thermische Freigabe offen.');
   }

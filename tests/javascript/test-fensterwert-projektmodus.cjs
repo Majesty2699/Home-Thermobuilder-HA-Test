@@ -38,3 +38,12 @@ assert.throws(()=>V.anwenden(previewModel,{uf:4,ug:2},C),/inaktiv/);assert.deepE
 const missing=copy(base),missingBefore=copy(missing);assert.equal(V.methodenVorschau(missing,'detail',C).offen.length,1);assert.deepEqual(missing,missingBefore);
 const untouched=C.freshRoom('Neutraler Nebenraum',40,40,4,3);untouched.id='neutral-unrelated';untouched.review={geometry:true,objects:true,thermal:true};const standalone=copy(m);standalone.rooms.push(untouched);V.methodeAnwenden(standalone,'detail',C);assert.deepEqual(standalone.rooms[1],untouched);
 console.log('PASS method preview is read-only, locked rooms block, unrelated locks and both coefficient sets retained.');
+const panelModel=choose(m,'pauschal'),panel=panelModel.components[0];C.enableWindowPanes(panel);C.setWindowPaneMaterial(panel,0,'panel',undefined,undefined,'pauschal');
+assert.ok(!Object.hasOwn(panel.panes[0],'up')&&!Object.hasOwn(panel.panes[0],'panelPsi'));assert.equal(C.bauteilUwert(panelModel,panel),1.3);
+const legacyPanel=copy(panelModel);delete legacyPanel.windowThermalMode;legacyPanel.version=12;assert.equal(C.requiredProjectVersion(legacyPanel),13);
+const panelDetail=choose(panelModel,'detail'),panelBauteil=panelDetail.components[0];assert.equal(C.bauteilUwert(panelDetail,panelBauteil),null);
+assert.deepEqual(C.fensterThermoStatus(panelBauteil,'detail').fehlend,['Up Platte 1','Ψ Platte 1']);panelBauteil.panes[0].up=2;
+assert.equal(C.bauteilUwert(panelDetail,panelBauteil),null);panelBauteil.panes[0].panelPsi=0;assert.ok(C.bauteilUwert(panelDetail,panelBauteil)>0);
+C.disableWindowPanes(panelBauteil,'detail');assert.equal(panelBauteil.u,1.3);
+for(const modus of ['pauschal','detail']){const projekt=choose(m,modus),raum=C.freshRoom('Neutraler Anbau',25,25,4,3);projekt.rooms.push(raum);projekt.windowThermalDefaults={uf:4,ug:2};const neu=C.addComponent(projekt,'window',raum,C.geometry(raum).walls[0],2);assert.equal(neu.u,0);assert.equal(neu.uf,modus==='detail'?4:undefined);}
+console.log('PASS scalar-mode opaque geometry with genuinely unknown detail coefficients, explicit zero edge and independent scalar retained; new windows never invent Uw.');
