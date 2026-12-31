@@ -226,7 +226,7 @@ test('one canonical object-role projection per HA live snapshot, current sources
 test('same exact contact source contract in classic, Studio live and recorder',async()=>{
  const {readFile}=await import('node:fs/promises'),vm=await import('node:vm'),ctx=vm.createContext({});vm.runInContext(await readFile('custom_components/thermobuilder/www/studio/live-data.js','utf8')+';this.classic=LiveData',ctx);
  const id='binary_sensor.demo_window',key='component|neutral|contactSensor',model={rooms:[{id:'one'}],components:[{id:'neutral',room:'one',type:'window',contactSensor:id}]},at=Date.UTC(2026,0,1,12),good={entitaet:id,invertiert:true};
- for(const [zustand,polaritaet,erwartet] of [['on',null,true],['off',good,true],['on',good,false],['off',{...good,unexpected:'neutral'},false],['off',{...good,entitaet:'binary_sensor.other'},false],['off',{...good,invertiert:'true'},false],['unavailable',good,null],['unknown',null,null]]){
+ for(const [zustand,polaritaet,erwartet] of [['on',null,true],['off',good,true],['on',good,false],['off',{...good,unexpected:'neutral'},false],['off',{...good,entitaet:'binary_sensor.demo_contact'},false],['off',{...good,invertiert:'true'},false],['unavailable',good,null],['unknown',null,null]]){
   const profile={contactPolarities:polaritaet?{[key]:polaritaet}:{}},state={state:zustand,attributes:{}};const input={...hass,states:{[id]:state}};
   const classic=ctx.classic.collect(input,ctx.classic.mapping(model),profile).components.neutral,live=collectHASnapshot(input,model,profile).live.components.neutral;
   const archive=await requestHAHistory({...input,callWS:async()=>({[id]:[{s:zustand,a:{},lu:at/1000}]})},model,profile,{start:at,end:at,now:at});
