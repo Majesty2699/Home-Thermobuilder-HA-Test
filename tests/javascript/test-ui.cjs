@@ -120,6 +120,18 @@ const beforeFit=el('iso').attrs.viewBox;el('fit').click();assert.equal(el('iso')
 const tick=t=>{const queued=[...frames.values()];frames.clear();for(const f of queued)f(t);};tick(0);tick(170);assert.notEqual(el('iso').attrs.viewBox,beforeFit);tick(340);assert.equal(frames.size,0);
 const smoothOverview=getCam();treePart.click();tick(500);tick(840);
 const elevation=getCam();treeRoom.click();assert.equal(+el('pitch').value,elevation[1]);tick(1000);tick(1170);assert.ok(+el('pitch').value>elevation[1]&&+el('pitch').value<smoothOverview[1]);tick(1340);near(getCam(),smoothOverview);
+// Thirty geometry events before one display frame: keep all constraints, paint once.
+vm.runInContext('this.planZeichnungen=0;this.planOriginal=Core.planSVG;Core.planSVG=(...args)=>{planZeichnungen++;return planOriginal(...args);};',ctx);
+const bewegungVorher=stored['thermoplan-project-v1'];el('snap').checked=false;
+const bewegungsZiel=()=>el('plan').children.find(e=>e.dataset.room==='demo'&&e.dataset.wall==='e0'&&!e.dataset.comp);
+el('plan').emit('pointerdown',{target:bewegungsZiel(),clientX:450,clientY:100});ctx.planZeichnungen=0;
+for(let abstand=5;abstand<=34;abstand++)el('plan').emit('pointermove',{clientX:450+abstand,clientY:100});
+assert.equal(ctx.planZeichnungen,0,'no geometry redraw before frame');assert.equal(frames.size,1,'one scheduled preview');assert.equal(stored['thermoplan-project-v1'],bewegungVorher,'no persistence during drag');
+tick(1400);assert.equal(ctx.planZeichnungen,1,'all 30 previews coalesced');assert.match(el('plan').innerHTML,/4,84 m/);
+el('plan').emit('pointermove',{clientX:490,clientY:100});assert.equal(frames.size,1);el('plan').emit('pointerup',{clientX:490,clientY:100});assert.equal(frames.size,0,'release cancels stale preview');assert.equal(read().rooms[0].rects[0][2],4.9);assert.equal(ctx.planZeichnungen,2,'commit renders once');el('undo').click();assert.equal(stored['thermoplan-project-v1'],bewegungVorher);
+el('plan').emit('pointerdown',{target:bewegungsZiel(),clientX:450,clientY:100});el('plan').emit('pointermove',{clientX:480,clientY:100});assert.equal(frames.size,1);el('plan').emit('pointercancel',{clientX:480,clientY:100});assert.equal(frames.size,0);assert.equal(stored['thermoplan-project-v1'],bewegungVorher,'cancel discards queued preview without committing');assert.equal(el('plan').children.find(e=>e.dataset.room==='demo'&&e.attrs.class==='room-floor').attrs.width,'4.5');
+vm.runInContext('Core.planSVG=planOriginal;',ctx);el('snap').checked=true;
+console.log('PASS 30 geometry events: one frame redraw, exact release/undo, cancellation clears queued preview.');
 delete ctx.requestAnimationFrame;delete ctx.cancelAnimationFrame;
 console.log('PASS selection focus, glass/frame pulse, smooth fit and final viewBox.');
 

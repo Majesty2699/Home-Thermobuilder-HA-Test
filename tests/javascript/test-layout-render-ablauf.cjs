@@ -15,3 +15,11 @@ assert.equal(planAufrufe,100);assert.equal(isoAufrufe,100);
 assert.deepEqual(zeichnen('both'),[['plan',{stand,art:'plan'}],['iso',{stand,art:'iso'}]]);
 assert.equal(planAufrufe,101);assert.equal(isoAufrufe,101);assert.throws(()=>zeichnen('unknown'));
 console.log('PASS hidden layout views never invoke geometry; restored split view renders both from current state');
+
+vm.runInContext('this.B=erstelleBewegungsRenderAblauf;',ctx);
+const aufgaben=new Map(),ablauf=[];let frameId=0;
+const bewegung=ctx.B({frameAnfordern:callback=>{aufgaben.set(++frameId,callback);return frameId;},frameAbbrechen:id=>aufgaben.delete(id),berechnen:()=>ablauf.push('calc'),raumliste:()=>ablauf.push('baum'),inspektor:()=>ablauf.push('inspektor'),ansichten:()=>ablauf.push('ansichten'),ergebnisse:()=>ablauf.push('ergebnisse')});
+for(let i=0;i<100;i++)bewegung.anfordern({modell:true,baum:i===0,eigenschaften:i===99});
+assert.equal(aufgaben.size,1);assert.deepEqual(ablauf,[]);const [id,callback]=[...aufgaben][0];aufgaben.delete(id);callback();assert.deepEqual(ablauf,['calc','baum','inspektor','ansichten','ergebnisse']);
+bewegung.anfordern();const wartend=[...aufgaben.values()][0];bewegung.verwerfen();assert.equal(aufgaben.size,0);bewegung.anfordern();wartend();assert.equal(ablauf.length,5,'stale callback cannot consume a new gesture');const [neuId,neu]=[...aufgaben][0];aufgaben.delete(neuId);neu();assert.deepEqual(ablauf.slice(5),['ansichten']);
+console.log('PASS 100 render requests merge their requirements in one frame; cancelled callbacks cannot touch newer frames.');

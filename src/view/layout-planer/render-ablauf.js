@@ -15,3 +15,27 @@ function zeichneSichtbareLayoutAnsichten(ansicht,zeichneGrundriss,zeichneDreidim
  if(ansicht!=='plan')ergebnis.push(['iso',zeichneDreidimensional()]);
  return ergebnis;
 }
+
+/** Geometriepruefungen bleiben synchron; nur die teure Vorschau wird gebuendelt.
+ * Pro Frame wird der aktuelle Modellstand einmal berechnet und dargestellt.
+ * Ein Abbruch/Commit verwirft die Vorschau, da er selbst vollstaendig rendert. */
+function erstelleBewegungsRenderAblauf({frameAnfordern,frameAbbrechen,berechnen,raumliste,inspektor,ansichten,ergebnisse}){
+ let vorgemerkt=null,frame=null,serie=0;
+ function ausfuehren(){
+  const arbeit=vorgemerkt;vorgemerkt=null;frame=null;if(!arbeit)return;
+  if(arbeit.berechnen)berechnen();
+  if(arbeit.raumliste)raumliste();
+  if(arbeit.inspektor)inspektor();
+  ansichten();if(arbeit.berechnen)ergebnisse();
+ }
+ function anfordern({modell=false,baum=false,eigenschaften=false}={}){
+  vorgemerkt??={berechnen:false,raumliste:false,inspektor:false};
+  vorgemerkt.berechnen||=modell;vorgemerkt.raumliste||=baum;vorgemerkt.inspektor||=eigenschaften;
+  if(!frameAnfordern){ausfuehren();return;}
+  if(frame!==null)return;
+  const aktuelleSerie=++serie;
+  frame=frameAnfordern(()=>{if(aktuelleSerie===serie)ausfuehren();});
+ }
+ function verwerfen(){++serie;if(frame!==null)frameAbbrechen?.(frame);frame=null;vorgemerkt=null;}
+ return Object.freeze({anfordern,verwerfen});
+}
