@@ -143,7 +143,7 @@ test('wall issues resolve exact existing walls, reject unsafe, oversized or malf
  assert.throws(()=>validateImportIssues({...model,geometryImportIssues:Array(201).fill(issue)}),/Importproblem/);
  assert.doesNotThrow(()=>validateImportIssues({...model,geometryImportIssues:undefined}));
 });
-import {importPruefstatus,offeneImportPruefpunkte,describeImportIssue} from '../studio/model.mjs';
+import {importPruefstatus,offeneImportPruefpunkte,describeImportIssue,importPruefUebersicht} from '../studio/model.mjs';
 test('current confirmed radiator mounting resolves only the exact historical missing-height issue',()=>{
  const {model}=read(fixture(floor({furniture:[radiator('unknown',{mount_y:null})]})));
  const c=model.components.find(x=>x.type==='radiator'),issue=model.geometryImportIssues.find(x=>x.component===c.id&&x.message.includes('Montagehöhe fehlt'));
@@ -152,4 +152,16 @@ test('current confirmed radiator mounting resolves only the exact historical mis
  c.confirmed=true;const original=JSON.stringify(issue);assert.equal(importPruefstatus(model,issue,Core).offen,false);assert.ok(!offeneImportPruefpunkte(model,Core).some(x=>x.id===issue.id));assert.ok(!importIssueHighlights(model,Core).some(x=>x.id===issue.id));assert.equal(JSON.stringify(issue),original,'archive remains intact');
  c.sill=0;assert.equal(importPruefstatus(model,issue,Core).offen,false,'explicitly confirmed floor mounting can be valid');c.sill=99;assert.equal(importPruefstatus(model,issue,Core).offen,true,'invalid dimension cannot resolve a warning');
  c.sill=.2;c.confirmed=false;assert.equal(importPruefstatus(model,issue,Core).offen,true,'later edit reopens');assert.equal(importPruefstatus(model,{...issue,message:'Montagehöhe prüfen'},Core).offen,true,'unrecognized warning never auto-resolves');
+});
+
+test('one import projection serves review lists, descriptions and highlights without repeated geometry or stale results',()=>{
+ const {model}=read(fixture(floor({furniture:[radiator('unknown',{mount_y:null})]})));
+ const c=model.components.find(x=>x.type==='radiator'),issue=model.geometryImportIssues.find(x=>x.component===c.id&&x.message.includes('Montagehöhe fehlt'));
+ const issues=Array.from({length:15},(_,i)=>({...issue,id:'neutral-'+i}));model.geometryImportIssues=issues;c.sill=.18;
+ let calls=0;const zaehler={...Core,geometry:r=>{calls++;return Core.geometry(r);}};const vor=JSON.stringify(model);
+ const einzeln=issues.map(i=>({issue:i,befund:importPruefstatus(model,i,zaehler),target:resolveImportIssue(model,i,zaehler),details:describeImportIssue(model,i,zaehler)}));const vorher=calls;calls=0;
+ const projection=importPruefUebersicht(model,zaehler);assert.deepEqual(projection.alle,einzeln);assert.equal(calls,1);assert.equal(vorher,45);assert.equal(projection.ziele.length,15);
+ const highlights=importIssueHighlights(model,zaehler,issues[1].id,projection);assert.equal(calls,1);assert.equal(highlights.length,1);assert.equal(highlights[0].count,15);assert.equal(highlights[0].id,issues[1].id);assert.equal(JSON.stringify(model),vor);
+ c.confirmed=true;calls=0;assert.equal(importPruefUebersicht(model,zaehler).offene.length,0);assert.equal(calls,1);
+ console.log('Import projection: geometry calls',vorher,'-> 1, same 15 report rows and marker; new reads reflect edits.');
 });

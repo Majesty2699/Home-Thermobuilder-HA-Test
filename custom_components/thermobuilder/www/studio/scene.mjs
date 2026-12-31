@@ -5,7 +5,7 @@ import {erstelleHimmelsAnzeige} from './view/shared/himmelsverlauf-anzeige.mjs?v
 import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs?v=1.1.67';
 import {outdoorSurfaces} from './outdoor.mjs?v=1.1.67';
 import {nachbarGeschossFlaechen,gebaeudeUmgebungFlaechen} from './gebaeudekontext.mjs?v=1.1.67';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue,offeneImportPruefpunkte,importPruefstatus} from './model.mjs?v=1.1.67';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue,importPruefUebersicht} from './model.mjs?v=1.1.67';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -34,16 +34,16 @@ export function coverOverlay(model,snapshot={},previous={}){
 }
 const importColors={warning:meldungsStile.import.farbe,error:meldungsStile.import.farbe};
 /** Import problems are historical validation findings, distinct from sensor overlays. */
-export function importIssueHighlights(model,core,selectedId=null){
+export function importIssueHighlights(model,core,selectedId=null,uebersicht=importPruefUebersicht(model,core)){
  const grouped=new Map();
- for(const issue of offeneImportPruefpunkte(model,core)){
-  const target=resolveImportIssue(model,issue,core);if(!target||!Object.hasOwn(importColors,issue.severity))continue;
+ for(const {issue,target,befund} of uebersicht.ziele){
+  if(!Object.hasOwn(importColors,issue.severity))continue;
   const key=[target.kind,target.room,target.component??target.wall??''].join('|'),prev=grouped.get(key),selected=issue.id===selectedId;
-  if(!prev)grouped.set(key,{...target,id:issue.id,severity:issue.severity,message:importPruefstatus(model,issue,core).meldung,count:1,selected});
+  if(!prev)grouped.set(key,{...target,id:issue.id,severity:issue.severity,message:befund.meldung,count:1,selected});
   else{
    prev.count++;
    if(issue.severity==='error')prev.severity='error';
-   if(selected){prev.id=issue.id;prev.message=importPruefstatus(model,issue,core).meldung;prev.selected=true;}
+   if(selected){prev.id=issue.id;prev.message=befund.meldung;prev.selected=true;}
   }
  }
  return [...grouped.values()].sort((a,b)=>Number(b.selected)-Number(a.selected)||Number(b.severity==='error')-Number(a.severity==='error')).map(x=>({...x,color:importColors[x.severity]}));
@@ -103,7 +103,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     const filter={lighting:['light'],energy:['consumer'],openings:['cover','window','door'],ventilation:['fan'],temperature:['sensor','climate'],humidity:['sensor'],co2:['sensor'],activity:['light','fan','switch','cover','climate'],sensors:Object.keys(markerKinds),objects:Object.keys(markerKinds)}[current.overlay]??[];
     return (current.snapshot?.markers??[]).filter(m=>(filter.includes(m.kind)||m.id===current.selectedMarker||current.alertsEnabled&&(m.status==='unbound'&&!current.notIntended?.includes('marker|'+m.id+'|entity')||current.radiatorLive&&(m.status==='invalid'||m.diagnosen?.length)))&&(!current.selectedRoom||m.room===current.selectedRoom)).flatMap(m=>{const room=current.model.rooms.find(r=>r.id===m.room),pos=markerPosition(room,m.positionCm);if(!pos)return [];const alert=current.alertsEnabled?deviceAlert(m.status!=='unbound',m,current.radiatorLive,current.notIntended?.includes('marker|'+m.id+'|entity'),m.diagnosen):null,tone=alert?alertColor(alert):m.status==='unbound'?colors.unbound:m.status==='valid'?(m.kind==='light'&&m.lightOn===false?'#718da6':'#69e7cb'):colors.invalid,short=alert?alertText(alert):m.status==='valid'?(m.reading??'OK'):m.status==='unbound'?(current.notIntended?.includes('marker|'+m.id+'|entity')?'Nicht vorgesehen':'nicht verknüpft'):'unbekannt';return [{id:m.id,room:m.room,marker:true,selected:m.id===current.selectedMarker,deviceAlert:alert,color:tone,name:short.slice(0,28),title:(m.label??markerKinds[m.kind])+' · '+short+(m.kind==='light'&&m.lightOn===true?(m.lightColor?' · RGB '+gueltigeLichtfarbe(m.lightColor):' · Farbe unbekannt'):''),...(m.kind==='light'&&m.status==='valid'&&m.lightOn===true&&gueltigeLichtfarbe(m.lightColor)?{lightColor:gueltigeLichtfarbe(m.lightColor)}:{}),position:pos}];});
   }
-  function issueHighlights(){return current.showImportIssues===false?[]:importIssueHighlights(current.model,core,current.selectedImportIssue);}
+  function issueHighlights(){return current.importHighlights??=[];}
   function issueLabels(issues=issueHighlights()){
    return issues.filter(x=>!current.selectedRoom||x.room===current.selectedRoom).slice(0,170).map(x=>{
     const prefix=x.severity==='error'?'KONFLIKT':'PRÜFEN',part=x.kind==='room'?'Raum':x.kind==='wall'?'Wand':core.types[current.model.components.find(c=>c.id===x.component)?.type]?.label||'Bauteil';
@@ -279,6 +279,7 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
   function update(data){
     if(disposed||!data?.model||!data?.result)return;
     const prior=current;current={...data,theme:data.theme||'neon',overlay:data.overlay??'heat',snapshot:data.snapshot||{},coverPrior:prior?.model===data.model?prior.snapshot:{},bewegungReduziert:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches};
+    current.importHighlights=current.showImportIssues===false?[]:importIssueHighlights(current.model,core,current.selectedImportIssue,current.importUebersicht);
     const fit=data.fit===true||!prior;fitPending=fitPending||fit;if(fit&&(!prior||prior.model!==data.model)){if(fallbackTween)cancelAnimationFrame(fallbackTween);fallbackTween=0;view.zoom=1;view.pan=[0,0];fallbackCenter=null;focused=null;}
     // The automatic presentation and manual switches share the same persistent
     // colour layer. Do not retain stale geometry for changed selections or inputs.

@@ -40,10 +40,15 @@ export function validateImportIssues(model){
  }
 }
 /** Always resolve against current geometry; no copied/guessed coordinates for rejected objects. */
-export function resolveImportIssue(model,issue,core){
+// A projection is scoped to one synchronous read of the current model. No stale global cache.
+function importKontext(modell,core){
+ const raeume=new Map((modell?.rooms??[]).map(r=>[r.id,r])),bauteile=new Map((modell?.components??[]).map(c=>[c.id,c])),geometrien=new Map();
+ return {raum:id=>raeume.get(id),bauteil:(id,raum)=>{const c=bauteile.get(id);return c?.room===raum?c:undefined;},geometrie:raum=>{if(!geometrien.has(raum.id))geometrien.set(raum.id,core.geometry(raum));return geometrien.get(raum.id);}};
+}
+export function resolveImportIssue(model,issue,core,kontext=importKontext(model,core)){
  if(!issue?.room||issue.severity==='info')return null;
- const room=model.rooms.find(r=>r.id===issue.room);if(!room)return null;
- const g=core.geometry(room),component=issue.component?model.components.find(c=>c.id===issue.component&&c.room===room.id):null;
+ const room=kontext.raum(issue.room);if(!room)return null;
+ const g=kontext.geometrie(room),component=issue.component?kontext.bauteil(issue.component,room.id):null;
  const w=g.walls.find(w=>w.id===(component?.wall??issue.wall));
  if(component&&w&&Number.isFinite(component.offset)&&Number.isFinite(component.width)&&Number.isFinite(component.sill)&&Number.isFinite(component.height)&&component.offset>=-1e-8&&component.offset+component.width<=w.len+1e-8){
    let p=core.position(w,component.offset+component.width/2);
@@ -59,32 +64,37 @@ export function resolveImportIssue(model,issue,core){
 /** Derive known import findings from the current object's validated measurements.
  * Original report and explicit reviewer history are never changed here. Unknown findings stay open.
  */
-export function importPruefstatus(modell,issue,core){
+export function importPruefstatus(modell,issue,core,kontext=importKontext(modell,core)){
  const meldung=String(issue?.message??''),standard={offen:issue?.severity!=='info',meldung,aktion:null};
  if(issue?.severity!=='warning')return standard;
  const treffer=/^Heizkörper \(Objekt (\d+)\): Montagehöhe fehlt; Bodenposition dargestellt \(0 m, unbestätigt\)\.$/.exec(meldung);
  if(!treffer||issue.component!=='neon-radiator-'+treffer[1])return standard;
- const bauteil=modell.components.find(c=>c.id===issue.component&&c.room===issue.room&&c.type==='radiator'),raum=modell.rooms.find(r=>r.id===issue.room);
- if(!bauteil||!raum)return standard;
- const wand=core.geometry(raum).walls.find(w=>w.id===bauteil.wall),gueltig=wand&&[bauteil.sill,bauteil.height,bauteil.width,bauteil.offset,raum.h].every(Number.isFinite)&&bauteil.sill>=0&&bauteil.height>0&&bauteil.width>0&&bauteil.offset>=-1e-8&&bauteil.sill+bauteil.height<=raum.h+1e-8&&bauteil.offset+bauteil.width<=wand.len+1e-8;
+ const bauteil=kontext.bauteil(issue.component,issue.room),raum=kontext.raum(issue.room);
+ if(bauteil?.type!=='radiator'||!raum)return standard;
+ const wand=kontext.geometrie(raum).walls.find(w=>w.id===bauteil.wall),gueltig=wand&&[bauteil.sill,bauteil.height,bauteil.width,bauteil.offset,raum.h].every(Number.isFinite)&&bauteil.sill>=0&&bauteil.height>0&&bauteil.width>0&&bauteil.offset>=-1e-8&&bauteil.sill+bauteil.height<=raum.h+1e-8&&bauteil.offset+bauteil.width<=wand.len+1e-8;
  if(!gueltig)return {...standard,meldung:'Montagehöhe oder Objektmaße aktuell ungültig.',aktion:'Prüfe die tatsächliche Montagehöhe, Höhe und Wandposition im Editor.'};
  const cm=core.fmt(bauteil.sill*100,1)+' cm';
  if(bauteil.confirmed===true)return {offen:false,meldung:'Montagehöhe '+cm+' eingetragen und Objektmaße bestätigt.',aktion:'Aktuell erledigt; ursprünglicher Importhinweis bleibt im Archiv.'};
  if(bauteil.sill>0)return {offen:true,meldung:'Montagehöhe '+cm+' eingetragen; Bestätigung der Objektmaße fehlt.',aktion:'Prüfe die Montagehöhe und bestätige Position und Maße beim Objekt.'};
  return standard;
 }
-export function offeneImportPruefpunkte(modell,core){return (modell?.geometryImportIssues??[]).filter(issue=>importPruefstatus(modell,issue,core).offen);}
+export function offeneImportPruefpunkte(modell,core){const kontext=importKontext(modell,core);return (modell?.geometryImportIssues??[]).filter(issue=>importPruefstatus(modell,issue,core,kontext).offen);}
+export function importPruefUebersicht(modell,core,issues=modell?.geometryImportIssues??[]){
+ const alle=[],offene=[],ziele=[];if(!issues.length)return {alle,offene,ziele};const kontext=importKontext(modell,core);
+ for(const issue of issues){const befund=importPruefstatus(modell,issue,core,kontext),target=befund.offen?resolveImportIssue(modell,issue,core,kontext):null,zeile={issue,befund,target,details:null};if(befund.offen){zeile.details=describeImportIssue(modell,issue,core,kontext,{befund,target});offene.push(zeile);if(target)ziele.push(zeile);}alle.push(zeile);}
+ return {alle,offene,ziele};
+}
 
 /** Readable, current context for historical import findings. Never invent missing objects or dimensions. */
-export function describeImportIssue(model,issue,core){
- const target=resolveImportIssue(model,issue,core),r=target&&model.rooms.find(x=>x.id===target.room),c=target?.component&&model.components.find(x=>x.id===target.component),w=r&&target?.wall&&core.geometry(r).walls.find(x=>x.id===target.wall),m=v=>Number.isFinite(v)?core.fmt(v,2)+' m':'nicht angegeben';
+export function describeImportIssue(model,issue,core,kontext=importKontext(model,core),vorberechnet=null){
+ const target=vorberechnet?vorberechnet.target:resolveImportIssue(model,issue,core,kontext),r=target&&kontext.raum(target.room),c=target?.component&&kontext.bauteil(target.component,target.room),w=r&&target?.wall&&kontext.geometrie(r).walls.find(x=>x.id===target.wall),m=v=>Number.isFinite(v)?core.fmt(v,2)+' m':'nicht angegeben';
  const kind=c?core.types[c.type]?.label||c.type:target?.kind==='wall'?'Wand '+(core.sides[w?.side]||w?.id||''):'Raum';
  const label=r?r.name+' / '+kind:'Allgemeiner Importhinweis';
  let dimensions='',action='Prüfe die Angaben in der Originalplanung.';
  if(c){dimensions='Aktuell: Breite '+m(c.width)+', Höhe '+m(c.height)+', Unterkante '+m(c.sill)+', Abstand ab Wandanfang '+m(c.offset)+(w?', Wandlänge '+m(w.len):'')+'.';if(Number.isFinite(c.sourceWidth))dimensions+=' Importbreite: '+m(c.sourceWidth)+'.';}
  else if(w)dimensions='Lichte Wandlänge '+m(w.len)+', Raumhöhe '+m(r.h)+'.';
  else if(r)dimensions='Raumhöhe '+m(r.h)+'.';
- const befund=importPruefstatus(model,issue,core),msg=befund.meldung;
+ const befund=vorberechnet?.befund??importPruefstatus(model,issue,core,kontext),msg=befund.meldung;
  if(/nicht übernommen/i.test(msg))action=target?'Objekt fehlt im Modell. Öffne den Raum bzw. die Wand, vergleiche die Originalplanung und füge es nur bei bestätigten Maßen hinzu.':'Objekt fehlt. Vergleiche den Importbericht mit der Originalplanung; kein Bauteil kann markiert werden.';
  else if(target?.stale)action='Der ursprüngliche Bauteilbezug fehlt. Vergleiche die Originalplanung und den angezeigten Raum.';
  else if(/Glaswand|Wandkante|Öffnung reicht/i.test(msg))action='Prüfe die lichte Wandlänge, die Öffnungsbreite und beide seitlichen Abstände. Korrigiere im Editor nur mit bestätigten Maßen.';
