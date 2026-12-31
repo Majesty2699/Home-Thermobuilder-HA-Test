@@ -2810,7 +2810,7 @@ class ThermoplanCard extends HTMLElement {
   if(this._native&&!this._model&&this._connected&&hass?.user?.is_admin&&Date.now()-(this._lastLoad||0)>5000)this._loadModel();
   this._refresh();
  }
- _clearModel(){this._startPerspektiveAngewendet=false;this._dispose3D();this._resume3DView=null;this._model=null;this._waermeCache=null;this._result=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._focus=null;this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
+ _clearModel(){this._startPerspektiveAngewendet=false;this._dispose3D();this._resume3DView=null;this._model=null;this._waermeCache=null;this._result=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._focus=null;this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
  _startPerspektiveAnwenden(profil){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;try{const p=profil&&Number.isSafeInteger(profil.revision)?Core.validiereStartPerspektive(profil.camera)??Core.startPerspektiveStandard:Core.validiereStartPerspektive(JSON.parse(localStorage.getItem(Core.startPerspektiveSpeicher)));if(p){const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}}catch{}}
  _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.1.66");}
  async _loadModel(){
@@ -2838,7 +2838,7 @@ class ThermoplanCard extends HTMLElement {
  _refresh(force=false){
   if(!this._model){this._render();return;}
   const mapping=LiveData.mapping(this._model),diag=this._warnungsRegeln?.geraeteDiagnosen(this._warnungsRegistry,this._hass.states,LiveData.mappedIds(mapping))??{},live=LiveData.collect(this._hass,mapping,this._native?(this._profileReady?this._kontaktProfil:null):{},diag),signature=JSON.stringify(live);
-  if(force||signature!==this._signature){this._signature=signature;this._previousLive=this._liveData;this._liveData=live;if(!this._thermal)this._collectEvents();this._render();}
+  if(force||signature!==this._signature){this._signature=signature;this._previousLive=this._liveData;this._liveData=live;if(!this._thermal)this._collectEvents();this._render(force);}
  }
  _live(){return this._liveData;}
  // Core.calc consumes only the model and these measured temperatures. Status,
@@ -2876,13 +2876,22 @@ class ThermoplanCard extends HTMLElement {
   }
   this._feed=this._feed.slice(0,20);this._events=next;
  }
- _render(){
+ _szenenSignatur(live){
+  // Room labels display availability and explicit warnings, not raw humidity,
+  // target values or timestamps. Component states still fully determine motion.
+  const status=Object.fromEntries(Object.entries(live.status?.rooms??{}).map(([id,rollen])=>[id,Object.fromEntries(Object.entries(rollen).map(([rolle,wert])=>[rolle,{status:wert?.status,reason:wert?.reason,pruefgrund:wert?.pruefgrund,deviceAlert:wert?.deviceAlert}]))]));
+  return JSON.stringify({outside:live.outside,temps:live.temps,thermostats:live.thermostats,components:live.components,status,geraeteDiagnosen:live.geraeteDiagnosen,sensorErwartungen:live.sensorErwartungen});
+ }
+ _render(forceScene=false){
   const esc=Core.esc;
   if(!this._model){this._shell=null;this._scene=null;this.shadowRoot.innerHTML='<ha-card><div style="padding:18px"><b>ThermoBuilder</b><p>'+esc(this._error||'Warte auf Home Assistant …')+'</p>'+(this._native?'<button id="refresh-model">Modell neu laden</button>':'')+'</div></ha-card>';const b=this.shadowRoot.getElementById('refresh-model');if(b)b.onclick=()=>this._loadModel();return;}
   if(this._thermal){this._renderThermal();return;}
-  if(this._shell!=='object')this._createObjectShell();
+  if(this._shell!=='object'){this._createObjectShell();forceScene=true;}
   this._waermeErgebnis();
-  this._renderScene(false);this._renderFeed();this._try3D();
+  const szene=this._szenenSignatur(this._live());
+  if(forceScene||this._szenenModell!==this._model||this._szenenDaten!==szene){this._szenenModell=this._model;this._szenenDaten=szene;this._renderScene(false);}
+  else this._previousLive=null;
+  this._renderFeed();this._try3D();
  }
  _createObjectShell(){
   this._shell='object';this.shadowRoot.innerHTML='<style>'+ThermoplanCard.styles+'</style><ha-card class="object"><header><span class="title">'+Core.esc(this._config?.title||'Zuhause')+'</span><div class="actions"><button id="theme" class="icon" title="Ansicht wechseln" aria-label="Ansicht wechseln"><ha-icon icon="mdi:theme-light-dark"></ha-icon></button><button id="heat" class="icon" title="Wärmeströme ein/aus" aria-label="Wärmeströme ein/aus"><ha-icon icon="mdi:heat-wave"></ha-icon></button><button id="side" class="icon" title="Innen-/Außenansicht" aria-label="Innen-/Außenansicht"><ha-icon icon="mdi:home-outline"></ha-icon></button><button id="fit" class="icon" title="Gesamtansicht" aria-label="Gesamtansicht"><ha-icon icon="mdi:fit-to-screen-outline"></ha-icon></button>'+(this._native?'<button id="refresh-model" class="icon" title="Modell neu laden" aria-label="Modell neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>':'')+'</div></header><div class="stage" id="scene-stage"><div id="focus-label" class="focus-label" hidden></div><svg id="draw" aria-label="Interaktive 3D-Wohnung, mit Maus oder Touch drehen und zoomen" role="application" tabindex="0" preserveAspectRatio="xMidYMid meet"></svg><div id="webgl" class="webgl-host" hidden></div><div class="hint"><ha-icon icon="mdi:gesture-swipe"></ha-icon> Ziehen · Zoomen · Raum antippen</div></div><p id="heat-note" class="small" style="margin:8px 16px" hidden></p><details id="heat-balance" style="margin:8px 16px" hidden><summary>Wärmebilanz je Raum</summary><pre id="heat-balance-text" style="white-space:pre-wrap;max-height:40vh;overflow:auto"></pre></details><section class="feed"><div class="feedhead"><b>Aktivität</b><span>Seit Öffnen der Karte</span></div><div id="events" aria-live="polite"></div><button id="more" class="plain" hidden></button></section><dialog id="heat-detail-dialog" aria-label="Berechneter Wärmestrom" style="color:inherit;background:var(--ha-card-background,#17242c);border:1px solid var(--divider-color,#406071);border-radius:12px;max-width:min(90vw,480px)"><b>Berechneter Wärmestrom</b><pre id="heat-detail-text" style="white-space:pre-wrap;max-height:55vh;overflow:auto"></pre><button id="heat-detail-close" type="button">Schließen</button></dialog></ha-card>';
