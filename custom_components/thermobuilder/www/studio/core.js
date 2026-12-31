@@ -795,6 +795,31 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const keyed=(o,keys)=>Object.entries(o??{}).map(([id,v])=>[id,pick(v,keys)]).filter(([,v])=>Object.keys(v).length).sort((a,b)=>a[0].localeCompare(b[0]));
   const ordered=list=>list.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
   const g=geometry(r),components=model.components.filter(c=>c.room===r.id).sort((a,b)=>a.id.localeCompare(b.id));
+  // Format 12: compare owned inputs, not derived geometry/area in another module.
+  // Shared contacts still protect the actual foreign object/reference inputs.
+  if(usesObjectReview(r)&&(scope==='objects'||scope==='thermal')){
+   const objektKeys=['id','type','wall','offset','width','height','sill','confirmed','visualDepth','visualWallOffset','doorMount','hinge','openDirection','shutterVariant','shutterDepth','glassW','glassH','glassLeft','glassBottom','windowWings','thermostatMount','radiatorKind','distanceConstraints','groupId','groupLocked','groupDetached','groupWidthConstraint'];
+   const thermoKeys=['id','u','ug','uf','psi','uConstruction','shutterThermal','qn','n','radiatorNominalConfirmed','radiatorReference','badheizkoerperReferenz','fanCurve','hydraulic'];
+   const objekt=c=>({...pick(c,objektKeys),panes:c.panes?.map(p=>({...pick(p,['left','bottom','width','height','kind']),leaf:p.leaf?pick(p.leaf,['id','role','operation','direction']):null}))??null});
+   const thermo=c=>({...pick(c,thermoKeys),panes:c.panes?.map(p=>pick(p,['kind','ug','psi','up','panelPsi']))??null});
+   const gegenObjekte=new Map(),gegenThermo=new Map(),kontaktDaten=new Map();
+   for(const w of g.walls)for(const abschnitt of wallSections(model,r,w)){
+    const kontakt=abschnitt.contact;if(!kontakt)continue;
+    const gegner=kontakt.r,gegenwand=kontakt.w;
+    const eigenschaften=gegner.walls?.[gegenwand.id]??{};
+    const daten=[gegner.id,gegner.temp??null,pick(eigenschaften,['u','boundary','neighborT','uConstruction','patches','wallGroup','uProvenance','uThicknessLinked','uMaterialGroup'])];
+    kontaktDaten.set(JSON.stringify(daten),daten);
+    for(const c of model.components.filter(c=>c.room===gegner.id&&c.wall===gegenwand.id&&heatOpening(c)&&Math.min(abschnitt.hi,gegenwand.lo+c.offset+c.width)-Math.max(abschnitt.lo,gegenwand.lo+c.offset)>.0005&&Math.min(abschnitt.z1,c.sill+c.height)-Math.max(abschnitt.z0,c.sill)>.0005)){
+     const objektDaten=objekt(c);delete objektDaten.wall;delete objektDaten.offset;
+     // Physical position on the common wall survives a harmless segment-ID remap.
+     objektDaten.position=[gegenwand.lo+c.offset,gegenwand.lo+c.offset+c.width];gegenObjekte.set(c.id,objektDaten);gegenThermo.set(c.id,thermo(c));
+    }
+   }
+   if(scope==='objects')return {components:components.map(objekt),sharedOpenings:ordered([...gegenObjekte.values()])};
+   const referenceIds=[...new Set([r.ceilRef,r.floorRef,...g.walls.map(w=>wallProps(model,r,w).boundary)].filter(Boolean))].sort();
+   const references=referenceIds.map(id=>[id,pick(model.rooms.find(x=>x.id===id)??(model.thermalZones??[]).find(x=>x.id===id)??{},['temp','kind','zoneTempConfirmed','mode'])]);
+   return {references,noRadiator:r.review?.noRadiator===true,designOutside:model.outside,room:pick(r,['temp','air','ventilation','ceilU','ceilT','ceilRef','ceilConstruction','ceilPatches','floorU','floorT','floorRef','floorConstruction','floorPatches']),walls:keyed(r.walls,['u','boundary','neighborT','uConstruction','patches','wallGroup','uProvenance','uThicknessLinked','uMaterialGroup']),sharedContacts:ordered([...kontaktDaten.values()]),sharedOpenings:ordered([...gegenThermo.values()]),components:components.map(thermo)};
+  }
   const boundaries=g.walls.map(w=>[w.id,wallSections(model,r,w).map(q=>{
    const contact=q.contact;
    const objectKeys=['id','type','wall','offset','width','height','sill','confirmed','visualDepth','visualWallOffset','doorMount','hinge','openDirection','shutterVariant','shutterDepth','glassW','glassH','glassLeft','glassBottom','windowWings'];
@@ -805,11 +830,11 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    return scope==='geometry'?[...base,ordered([...physical(r,w),...(contact?physical(contact.r,contact.w):[])])]: [q.lo,q.hi,q.z0,q.z1,q.u??null,contact?.r.walls?.[contact.w.id]?.u??null,contact?.r.temp??null,ordered(sectionOpenings(model,r,w,q).openings.map(c=>[c.id,c.area,uw(c)]))];
   })]);
   if(scope==='geometryOnly')return {room:pick(r,['points','rects','h','kind','confirmed']),walls:keyed(r.walls,['thickness']),boundaries};
-  if(scope==='geometry'||scope==='objects')return {room:pick(r,['points','rects','h','kind','confirmed']),walls:keyed(r.walls,['thickness']),boundaries,components:components.map(c=>({...pick(c,['id','type','wall','offset','width','height','sill','confirmed','visualDepth','visualWallOffset','doorMount','hinge','openDirection','shutterVariant','shutterDepth','glassW','glassH','glassLeft','glassBottom','windowWings',...(scope==='objects'?['thermostatMount','radiatorKind','distanceConstraints']:[])]),panes:c.panes?.map(p=>({...pick(p,['left','bottom','width','height','kind']),leaf:p.leaf?pick(p.leaf,['id','role','operation','direction']):null}))??null}))};
+  if(scope==='geometry'||scope==='objects')return {room:pick(r,['points','rects','h','kind',...(scope==='geometry'?['confirmed']:[])]),walls:keyed(r.walls,['thickness']),boundaries,components:components.map(c=>({...pick(c,['id','type','wall','offset','width','height','sill','confirmed','visualDepth','visualWallOffset','doorMount','hinge','openDirection','shutterVariant','shutterDepth','glassW','glassH','glassLeft','glassBottom','windowWings',...(scope==='objects'?['thermostatMount','radiatorKind','distanceConstraints','groupId','groupLocked','groupDetached','groupWidthConstraint']:[])]),panes:c.panes?.map(p=>({...pick(p,['left','bottom','width','height','kind']),leaf:p.leaf?pick(p.leaf,['id','role','operation','direction']):null}))??null}))};
   const referenceIds=[...new Set([r.ceilRef,r.floorRef,...g.walls.map(w=>wallProps(model,r,w).boundary)].filter(Boolean))].sort(),references=referenceIds.map(id=>[id,pick(model.rooms.find(x=>x.id===id)??(model.thermalZones??[]).find(x=>x.id===id)??{},['temp','kind','zoneTempConfirmed','mode'])]);
   return {references,noRadiator:r.review?.noRadiator===true,designOutside:model.outside,room:pick(r,['temp','air','ventilation','ceilU','ceilT','ceilRef','ceilConstruction','ceilPatches','floorU','floorT','floorRef','floorConstruction','floorPatches']),walls:keyed(r.walls,['u','boundary','neighborT','uConstruction','patches','wallGroup','uProvenance','uThicknessLinked','uMaterialGroup']),boundaries,components:components.map(c=>({...pick(c,['id','u','ug','uf','psi','glassW','glassH','glassLeft','glassBottom','uConstruction','shutterThermal','qn','n','radiatorNominalConfirmed','radiatorReference','badheizkoerperReferenz','fanCurve','hydraulic']),panes:c.panes?.map(p=>pick(p,['kind','ug','psi','up','panelPsi']))??null}))};
  }
- function validateRoomReview(r,version){if(!Object.hasOwn(r,'review'))return true;const v=r.review;if(version<10||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['geometry','objects','thermal','noRadiator'].includes(k))||Object.hasOwn(v,'noRadiator')&&typeof v.noRadiator!=='boolean'||typeof v.geometry!=='boolean'||typeof v.thermal!=='boolean'||v.thermal&&!v.geometry||Object.hasOwn(v,'objects')&&(version<12||typeof v.objects!=='boolean'||v.objects&&!v.geometry||v.thermal&&!v.objects))throw Error('Ungültige Raumfreigabe / Projektformat.');return true;}
+ function validateRoomReview(r,version){if(!Object.hasOwn(r,'review'))return true;const v=r.review;if(version<10||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['geometry','objects','thermal','noRadiator'].includes(k))||Object.hasOwn(v,'noRadiator')&&typeof v.noRadiator!=='boolean'||typeof v.geometry!=='boolean'||typeof v.thermal!=='boolean'||!Object.hasOwn(v,'objects')&&v.thermal&&!v.geometry||Object.hasOwn(v,'objects')&&(version<12||typeof v.objects!=='boolean'))throw Error('Ungültige Raumfreigabe / Projektformat.');return true;}
  const usesObjectReview=r=>!!r.review&&Object.hasOwn(r.review,'objects');
  function roomGeometryIssues(model,r,legacy=false){
   const codes=new Set(['room-geometry-unconfirmed','room-geometry-invalid','shared-wall-symbolic-gap','reference-room',...(legacy?['opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict']:[])]);
@@ -829,7 +854,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // Explicit batch confirmation: only the selected room's own objects. No thermal approvals or import warning acknowledgements.
  function raumObjektSammelpruefung(modell,raum){
   const objekte=modell.components.filter(bauteil=>bauteil.room===raum.id),offen=objekte.filter(bauteil=>bauteil.confirmed!==true),probleme=new Map(),add=(code,id)=>probleme.set(code+'|'+id,{code,id});
-  if(raum.review?.objects||raum.review?.thermal||raum.review?.geometry&&!usesObjectReview(raum))add('object-review-locked',raum.id);
+  if(usesObjectReview(raum)?raum.review.objects:raum.review?.geometry||raum.review?.thermal)add('object-review-locked',raum.id);
   if(!offen.length)return {anzahl:0,ids:[],probleme:[...probleme.values()]};
   for(const problem of roomObjectIssues(modell,raum))if(!problem.code.endsWith('-unconfirmed'))add(problem.code,problem.id);
   const waende=geometry(raum).walls;
@@ -852,7 +877,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   for(const r of next.rooms){const review=r.review??{},previous=old.get(r.id)??{},newGeometry=review.geometry===true&&previous.geometry!==true,newObjects=review.objects===true&&previous.objects!==true,thermal=review.thermal===true&&previous.thermal!==true;
    if(usesObjectReview(r)){
     if(!Object.hasOwn(previous,'objects')&&Object.hasOwn(previous,'geometry')&&(review.objects||review.thermal))throw Error('Alte Raumfreigabe zuerst ausdrücklich auf die neue Objektprüfung umstellen.');
-    if(review.objects&&!review.geometry||review.thermal&&!review.objects)throw Error('Reihenfolge: Geometrie, Objekte, Thermo.');
+    if(newObjects&&!review.geometry||thermal&&(!review.geometry||!review.objects))throw Error('Reihenfolge neuer Freigaben: Geometrie, Objekte, Thermo.');
    }
    if(newGeometry&&roomGeometryIssues(next,r,!usesObjectReview(r)).length)throw Error('Raumgeometrie zuerst vollständig prüfen.');
    if(newObjects&&roomObjectIssues(next,r).length)throw Error('Objektpositionen und Maße zuerst vollständig prüfen.');
@@ -860,17 +885,39 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   }
   if(newThermal.length){const result=calc({...next,version:Math.max(next.version??1,10)},'design');if(newThermal.some(id=>!Number.isFinite(result.rooms.find(row=>row.r.id===id)?.load)))throw Error('Raumwärmebilanz ist nicht vollständig berechenbar.');}
  }
+ // A previously confirmed manual capacity needs a new review after its physical size/type changes.
+ // This invalidates only the confirmation, never QN/n or another lock.
+ function manuelleNennwerteNeuPruefen(vorher,nachher){
+  return vorher?.type==='radiator'&&nachher?.type==='radiator'&&vorher.radiatorNominalConfirmed===true&&!nachher.radiatorReference&&!nachher.badheizkoerperReferenz&&['width','height','radiatorKind'].some(feld=>vorher[feld]!==nachher[feld]);
+ }
  function assertRoomReviewLocks(next,prior){
   const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
-  const signature=(m,r,scope)=>JSON.stringify(canonical(roomReviewShape(m,r,scope)));
+  const signature=x=>JSON.stringify(canonical(x));
+  const neuJeId=new Map(next.components.map(c=>[c.id,c]));
+  const erneutPruefen=new Set();
+  for(const alt of prior.components){
+   const neu=neuJeId.get(alt.id);if(!usesObjectReview(prior.rooms.find(r=>r.id===alt.room)??{})||!manuelleNennwerteNeuPruefen(alt,neu))continue;
+   if(neu.radiatorNominalConfirmed===true)throw Error('Heizkörpermaße oder Bauart geändert: manuelle Nennleistung erneut bestätigen.');
+   erneutPruefen.add(alt.id);
+  }
   for(const old of prior.rooms){
    const r=next.rooms.find(x=>x.id===old.id);
    if(usesObjectReview(old)&&r&&!usesObjectReview(r))throw Error('Die dreistufige Raumprüfung kann nicht auf das alte Prüfverfahren zurückgesetzt werden.');
    if(!old.review?.geometry&&!old.review?.thermal&&!old.review?.objects)continue;
    if(!r||!r.review)throw Error('Gesperrter Raum muss zuerst ausdrücklich freigegeben werden.');
-   for(const stage of ['geometry','objects','thermal']){const scope=stage==='geometry'&&usesObjectReview(old)?'geometryOnly':stage;if(old.review[stage]===true&&signature(prior,old,scope)!==signature(next,r,scope))throw Error('Gesperrte '+(stage==='geometry'?'Raumgeometrie':stage==='objects'?'Objekte':'Wärmedaten')+': '+old.name+'. Zuerst ausdrücklich freigeben.');}
+   for(const stage of ['geometry','objects','thermal']){
+    if(old.review[stage]!==true)continue;
+    const scope=stage==='geometry'&&usesObjectReview(old)?'geometryOnly':stage==='thermal'&&!usesObjectReview(old)?'thermalLegacy':stage;
+    const vorher=roomReviewShape(prior,old,scope),nachher=roomReviewShape(next,r,scope);
+    if(scope==='thermal'){
+     // For a known dependency change, the confirmation may be invalidated (not renewed)
+     // while the actual locked thermal coefficients/nominal inputs stay protected.
+     for(const c of vorher.components??[])if(erneutPruefen.has(c.id)&&c.radiatorNominalConfirmed===true)c.radiatorNominalConfirmed=neuJeId.get(c.id).radiatorNominalConfirmed===false?false:undefined;
+    }
+    if(signature(vorher)!==signature(nachher))throw Error('Gesperrte '+(stage==='geometry'?'Raumgeometrie':stage==='objects'?'Objekte':'Wärmedaten')+': '+old.name+'. Zuerst ausdrücklich freigeben.');
+   }
   }
- assertNewRoomReviews(next,prior);
+  assertNewRoomReviews(next,prior);
  }
  function roomThermalIssues(model,r){
   const issues=new Map(),add=(code,id)=>issues.set(code+'|'+id,{code,id}),positive=v=>Number.isFinite(v)&&v>0;
@@ -972,7 +1019,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(heizkoerper.type!=='radiator'||!Object.hasOwn(radiatorBauarten,typ))throw Error('Ungültiger Heizkörpertyp.');
   const tiefeMm=radiatorBautiefenMm[typ];
   if(tiefeMm!==undefined){const tiefe=tiefeMm/1000,wandabstand=Math.max(0,radiatorFootprint(heizkoerper).near);if(wandabstand+tiefe/2>.6)throw Error('Wandabstand und Tiefe sind zusammen zu groß.');heizkoerper.visualDepth=tiefe;heizkoerper.visualWallOffset=wandabstand+tiefe/2;heizkoerper.confirmed=false;}
-  heizkoerper.radiatorKind=typ;
+  const alterTyp=heizkoerper.radiatorKind;heizkoerper.radiatorKind=typ;
+  if(alterTyp!==typ&&heizkoerper.radiatorNominalConfirmed===true&&!heizkoerper.radiatorReference&&!heizkoerper.badheizkoerperReferenz)heizkoerper.radiatorNominalConfirmed=false;
  }
 
  const radiatorCatalog={

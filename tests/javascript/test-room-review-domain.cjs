@@ -81,7 +81,7 @@ console.log('PASS 7 explicit release tests: nominal data, no-heater confirmation
 {
  const start=ready(),r=start.rooms[0];start.version=12;r.review={geometry:false,objects:false,thermal:false};start.components[1].confirmed=false;
  const models=[start],cases=[];
- function transition(name,prior,next,accepted){let ok=true;try{for(const x of next.rooms)Core.validateRoomReview(x,next.version);Core.assertRoomReviewLocks(next,prior);}catch{ok=false;}assert.equal(ok,accepted,name);cases.push({prior,next,accepted});return next;}
+ function transition(name,prior,next,accepted){let ok=true;try{for(const x of next.rooms)Core.validateRoomReview(x,next.version);Core.assertRoomReviewLocks(next,prior);}catch{ok=false;}assert.equal(ok,accepted,name);cases.push({prior:clone(prior),next:clone(next),accepted});return next;}
  const geo=clone(start);geo.rooms[0].review.geometry=true;transition('geometry before heater confirmation',start,geo,true);
  const early=clone(geo);early.rooms[0].review.thermal=true;transition('thermal before objects',geo,early,false);
  const unconfirmed=clone(geo);unconfirmed.rooms[0].review.objects=true;transition('unconfirmed heater prevents object lock',geo,unconfirmed,false);
@@ -92,7 +92,22 @@ console.log('PASS 7 explicit release tests: nominal data, no-heater confirmation
  const unlock=clone(objects);unlock.rooms[0].review.objects=false;transition('explicit object unlock',objects,unlock,true);transition('change after unlock',unlock,changed,true);
  const thermal=clone(objects);thermal.rooms[0].review.thermal=true;transition('thermal last',objects,thermal,true);assert(Core.calc(thermal,'design').rooms[0].thermalReview.released);
  const sensors=clone(thermal);sensors.rooms[0].sensor='sensor.neutral_temperature';transition('sensor assignment remains editable',thermal,sensors,true);
- const bad=clone(thermal);bad.rooms[0].review.geometry=false;transition('cannot unlock geometry while preserving dependent locks',thermal,bad,false);
+ const geoOffen=clone(thermal);geoOffen.rooms[0].review.geometry=false;transition('only geometry unlock preserves other locks',thermal,geoOffen,true);assert.equal(Core.calc(geoOffen,'design').rooms[0].thermalReview.released,false);
+ const konturOffen=clone(geoOffen);konturOffen.rooms[0].confirmed=false;transition('room confirmation editable without touching object/thermal locks',geoOffen,konturOffen,true);assert.equal(Core.calc(konturOffen,'design').rooms[0].load,null);
+ const raumhoehe=clone(geoOffen);raumhoehe.rooms[0].h+=.1;raumhoehe.rooms[0].confirmed=false;transition('unrelated geometry height editable despite object and thermal locks',geoOffen,raumhoehe,true);
+ assert.equal(Core.calc(raumhoehe,'design').rooms[0].load,null);
+ const isoliertThermo=clone(geoOffen);isoliertThermo.rooms[0].ceilU+=.1;transition('unlocked geometry cannot edit locked thermal U',geoOffen,isoliertThermo,false);
+ const geoWieder=clone(geoOffen);geoWieder.rooms[0].review.geometry=true;transition('reconfirm geometry without clearing unchanged downstream locks',geoOffen,geoWieder,true);assert(Core.calc(geoWieder,'design').rooms[0].thermalReview.released);
+ const objekteOffen=clone(thermal);objekteOffen.rooms[0].review.objects=false;transition('only object unlock preserves thermal and geometry',thermal,objekteOffen,true);assert.equal(Core.calc(objekteOffen,'design').rooms[0].thermalReview.released,false);
+ const position=clone(objekteOffen);position.components[1].offset+=.05;transition('radiator position edit with thermal still locked',objekteOffen,position,true);
+ const fensterposition=clone(objekteOffen);fensterposition.components[0].offset+=.05;transition('window physical position independent of locked thermal input values',objekteOffen,fensterposition,true);
+ const nummer=clone(objekteOffen);nummer.components[1].height+=.05;transition('manual capacity cannot retain stale confirmation after size change',objekteOffen,nummer,false);
+ nummer.components[1].radiatorNominalConfirmed=false;transition('physical change may invalidate but not change locked manual QN',objekteOffen,nummer,true);
+ const falscheLeistung=clone(nummer);falscheLeistung.components[1].qn+=10;transition('physical edit cannot modify locked QN',objekteOffen,falscheLeistung,false);
+ const objektNeu=clone(nummer);objektNeu.rooms[0].review.objects=true;transition('objects reapproved without false thermal release',nummer,objektNeu,true);assert.equal(Core.calc(objektNeu,'design').rooms[0].thermalReview.released,false);assert(Core.roomReleaseIssues(objektNeu,objektNeu.rooms[0]).some(x=>x.code==='radiator-nominal-unconfirmed'));
+ const gruppen=clone(thermal);gruppen.components[0].groupDetached=true;transition('physical grouping metadata protected by object lock',thermal,gruppen,false);
+ const thermoOffen=clone(geoOffen);thermoOffen.rooms[0].review.thermal=false;transition('thermal unlock never relocks geometry',geoOffen,thermoOffen,true);
+ const wrong=clone(geoOffen);wrong.rooms[0].review.objects=false;wrong.rooms[0].review.thermal=false;const reopen=clone(wrong);reopen.rooms[0].review.objects=true;transition('no new object approval while geometry is open',wrong,reopen,false);
  const cascade=clone(thermal);cascade.rooms[0].review={geometry:false,objects:false,thermal:false};transition('geometry unlock clears all',thermal,cascade,true);
  const old=clone(geo);old.version=11;delete old.rooms[0].review.objects;old.rooms[0].review.thermal=true;
  const migrated=clone(old);migrated.version=12;migrated.rooms[0].review.objects=false;migrated.rooms[0].review.thermal=false;transition('explicit migration retains geometry with no implied confirmation',old,migrated,true);
@@ -105,7 +120,7 @@ def test(c):
   m.validate(c['next']);m.assert_room_review_locks(c['next'],c['prior']);m.assert_new_room_reviews(c['next'],c['prior']);return True
  except ValueError:return False
 print(json.dumps([test(c) for c in data]))`],{input:JSON.stringify(cases),encoding:'utf8'});assert.equal(py.status,0,py.stderr);assert.deepEqual(JSON.parse(py.stdout),cases.map(c=>c.accepted));
- console.log('PASS format 12 geometry -> objects -> thermal, unconfirmed radiator blocked, explicit migration, sensor independence, unlock cascade and JS/Python parity.');
+ console.log('PASS format 12 geometry -> objects -> thermal, unconfirmed radiator blocked, explicit migration, sensor independence, independent unlock, no heat until all approvals, legacy compatibility and JS/Python parity.');
 }
 
 // Physical and performance reference are independent: applying a bath reference
