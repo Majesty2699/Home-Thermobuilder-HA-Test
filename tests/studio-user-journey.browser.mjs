@@ -130,7 +130,7 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await hit('[data-tree-comp="demo-window"]');if(!await run('frameDoc().querySelector("[data-property-group=construction]").open'))await hit('[data-property-group="construction"] > summary');
  await choose('select-pane','0');assert.equal(await run('frameDoc().querySelector("#pane-leaf-0-role").value'),'window');assert.equal(await run('frameDoc().querySelector("#pane-leaf-0-operation").value'),'tiltTurnRight');assert.equal(await run('frameDoc().querySelector("#pane-leaf-0-contact").value'),'binary_sensor.window');
  // Additional ordinary edits, kept in the same HA project and explicit revision boundary.
- const reveal=async id=>{const desired=id==='rt'?'thermo':['rsensor','cwidth','cname','centercomp'].includes(id)?'objekte':null;if(desired){
+ const reveal=async id=>{const desired=id==='rt'?'thermo':id==='rsensor'?'ha':['cwidth','cname','centercomp'].includes(id)?'objekte':null;if(desired){
   const selector='[data-layout-workspace='+desired+']';
   const pressed=await run('frameDoc().querySelector('+JSON.stringify(selector)+').getAttribute("aria-pressed")');
   if(pressed!=='true')await hit(selector);
