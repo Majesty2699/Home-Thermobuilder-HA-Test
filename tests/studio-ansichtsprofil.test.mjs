@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {ansichtsAckGueltig,validiereThermostatlinks,validiereThermostatpfad,ansichtsfeldValidieren,sichereHimmelsgroessen,validiereHimmelsgroessen,validiereStudioAnzeige,standardStudioAnzeige,lokaleStudioAnzeige,studioAnzeigeAusQuelle,studioAnzeigeSchluessel,ansichtsFelder} from '../studio/model/shared/ansichtsprofil.mjs';
+import {ansichtsAckGueltig,validiereThermostatlinks,validiereThermostatpfad,ansichtsfeldValidieren,sichereHimmelsgroessen,validiereHimmelsgroessen,validiereStudioAnzeige,sichereStudioAnzeige,standardStudioAnzeige,lokaleStudioAnzeige,studioAnzeigeAusQuelle,studioAnzeigeSchluessel,ansichtsFelder} from '../studio/model/shared/ansichtsprofil.mjs';
 import {raumEreignisse,raumAktuelleHinweise} from '../studio/view/shared/raum-info.mjs';
 const core=Function(fs.readFileSync('core.js','utf8')+';return Core')();
 const modell=core.initial(),raum=modell.rooms[0].id;
@@ -49,3 +49,9 @@ assert.deepEqual(studioAnzeigeAusQuelle(true,{revision:2,studioDisplay:studioAnz
 assert.deepEqual(studioAnzeigeAusQuelle(true,{revision:0},fremderBrowser),standardStudioAnzeige,'project switch without profile resets defaults');
 assert.deepEqual(studioAnzeigeAusQuelle(false,null,speicher),studioAnzeige,'standalone still restores local preferences');
 console.log('PASS HA project-scoped display preferences: empty profile resets and local storage never becomes HA default.');
+
+const {wallOpacity,doorOpacity,...alteAnzeige}=studioAnzeige;
+assert.deepEqual(sichereStudioAnzeige(alteAnzeige),studioAnzeige,'old six fields retained, new defaults added');assert.throws(()=>validiereStudioAnzeige(alteAnzeige),'new saves require explicit opacity fields');
+const deckkraftAnzeige={...studioAnzeige,wallOpacity:10,doorOpacity:80};assert.deepEqual(validiereStudioAnzeige(deckkraftAnzeige),deckkraftAnzeige);
+for(const schlecht of [{...deckkraftAnzeige,wallOpacity:0},{...deckkraftAnzeige,doorOpacity:110},{...deckkraftAnzeige,doorOpacity:35},{...deckkraftAnzeige,wallOpacity:'20'},{...deckkraftAnzeige,wallOpacity:true}])assert.throws(()=>validiereStudioAnzeige(schlecht));
+console.log('PASS independent bounded wall/door opacity and exact legacy migration');

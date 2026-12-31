@@ -252,7 +252,7 @@ async def main():
     assert mod.ansichtsprofil(gespeichert,rt.model)["skyIconSizes"]==groessen and rt.revision==7
     print("PASS independent bounded sky icon sizes, profile reload and conflicts, all other views and model untouched")
     vorher=mod.ansichtsprofil(rt.ansichtsprofile,rt.model).copy()
-    darstellung={"theme":"tageslauf","overlay":"humidity","presentation":False,"skyPaths":False,"importMarkers":True,"railing":"1.2"}
+    darstellung={"theme":"tageslauf","overlay":"humidity","presentation":False,"skyPaths":False,"importMarkers":True,"railing":"1.2","wallOpacity":20,"doorOpacity":80}
     auftrag={"id":9,"model_revision":7,"profile_revision":vorher["revision"],"studioDisplay":darstellung}
     await mod.ws_ansicht_save(hass,conn,auftrag)
     assert conn.error is None and conn.result["studioDisplay"]==darstellung and conn.result["revision"]==vorher["revision"]+1
@@ -260,11 +260,16 @@ async def main():
     schreiben=Store.writes
     await mod.ws_ansicht_save(hass,conn,auftrag)
     assert conn.error=="conflict" and Store.writes==schreiben
-    for falsch in ({**darstellung,"theme":"unknown"},{**darstellung,"presentation":0},{**darstellung,"railing":1.2},{**darstellung,"overlay":"unknown"},{**darstellung,"other":True},{"theme":"neon"}):
+    for falsch in ({**darstellung,"wallOpacity":0},{**darstellung,"doorOpacity":110},{**darstellung,"doorOpacity":35},{**darstellung,"wallOpacity":"20"},{**darstellung,"wallOpacity":True},{k:v for k,v in darstellung.items() if k not in ("wallOpacity","doorOpacity")},{**darstellung,"theme":"unknown"},{**darstellung,"presentation":0},{**darstellung,"railing":1.2},{**darstellung,"overlay":"unknown"},{**darstellung,"other":True},{"theme":"neon"}):
         await mod.ws_ansicht_save(hass,conn,{**auftrag,"profile_revision":vorher["revision"]+1,"studioDisplay":falsch})
         assert conn.error=="invalid_view" and Store.writes==schreiben
     gespeichert=mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"])
     assert mod.ansichtsprofil(gespeichert,rt.model)["studioDisplay"]==darstellung and rt.revision==7
+    alte_darstellung={k:v for k,v in darstellung.items() if k not in ("wallOpacity","doorOpacity")}
+    scope=mod.ansicht_scope(rt.model)
+    alt=mod.lade_ansichtsprofile({"profiles": {scope:{"revision": 1,"studioDisplay":alte_darstellung}}})
+    assert mod.ansichtsprofil(alt,rt.model)["studioDisplay"]=={**alte_darstellung,"wallOpacity":20,"doorOpacity":30}
+
     planer={"heat":True,"arrows":True,"measure":False,"snap":True,"gridMode":"free","gridCm":5,"joinThickness":15,"view":"both","side":"inside","temperatureMode":"live"}
     vorher=mod.ansichtsprofil(rt.ansichtsprofile,rt.model)
     auftrag={"id":10,"model_revision":7,"profile_revision":vorher["revision"],"planerDisplay":planer}

@@ -28,3 +28,12 @@ assert.ok(studioInnen.filter(s=>nurWand(s)&&!s.attrs.includes('data-studio-innen
 assert.ok(studioAussen.filter(nurWand).every(s=>s.opacity===1&&!s.attrs.includes('data-studio-innenwand="true"')));
 assert.ok(normalInnen.filter(nurWand).every(s=>s.opacity===1));
 console.log('PASS Studio-only physical interior contact opacity; exterior faces, thickness, non-Studio rendering intact');
+
+const innenDeckkraft=[],aussenDeckkraft=[],editorDeckkraft=[],geschlosseneDaten=JSON.stringify(m),berechnung=JSON.stringify(C.calc(m));
+for(const [ziel,options] of [[innenDeckkraft,{studioInnenwandDeckkraft:20,studioInnentuerDeckkraft:30,cut:true}],[aussenDeckkraft,{studioInnenwandDeckkraft:20,studioInnentuerDeckkraft:30,outside:true,cut:false}],[editorDeckkraft,{cut:true}]])C.isoSVG(m,C.calc(m),{}, {yaw:0,heat:false,live:closed,...options,onSurface:x=>ziel.push(x)});
+const innenTuer=s=>s.attrs.includes('data-studio-innentuer="true"'),innenWand=s=>s.attrs.includes('data-studio-innenwand="true"');
+for(const id of ['door-a','door-b']){assert.ok(leaf(innenDeckkraft,id).every(s=>innenTuer(s)&&s.opacity===.30));assert.ok(frames(innenDeckkraft,id).every(s=>innenTuer(s)&&s.opacity===.30));assert.equal(leaf(innenDeckkraft,id).length,1);assert.equal(frames(innenDeckkraft,id).length,3);}
+assert.ok(innenDeckkraft.some(innenWand));assert.ok(innenDeckkraft.filter(innenWand).every(s=>s.opacity===.20));assert.ok(innenDeckkraft.filter(s=>nurWand(s)&&!innenWand(s)).every(s=>s.opacity===1));
+assert.ok(!aussenDeckkraft.some(innenTuer));assert.ok(!aussenDeckkraft.some(innenWand));assert.equal(leaf(aussenDeckkraft,'outer-door')[0].opacity,1);assert.ok(!editorDeckkraft.some(innenTuer));assert.ok(!editorDeckkraft.some(innenWand));
+assert.equal(JSON.stringify(m),geschlosseneDaten);assert.equal(JSON.stringify(C.calc(m)),berechnung);
+console.log('PASS independently adjustable internal wall and door leaf/jamb opacity, exterior and editor unchanged, no model or calculation mutation.');

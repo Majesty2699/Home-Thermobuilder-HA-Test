@@ -301,6 +301,16 @@ try{
   assert.ok(await run('Array.from(document.querySelectorAll("#fallback2 [data-auto-outside] [data-studio-wall-opacity]")).every(p=>p.getAttribute("fill-opacity")==="1")'));
  }
  console.log('PASS genuine WebGL/SVG inner wall material translucency in neon/daylight and opaque facade in exterior.');
+ // Changing either opacity must invalidate scene geometry without changing the model or the other setting.
+ for(const thema of ['neon','daylight']){
+  await run('window.transparenzEinstellung={...fixture.doorData,theme:'+JSON.stringify(thema)+',autoExterior:true,interiorMode:"innen",wallOpacity:20,doorOpacity:30};fixture.api.update(transparenzEinstellung);fixture.fallback.update(transparenzEinstellung);true');
+  assert.ok((await run('fixture.actualRenderer.getView().studioWallOpacities')).includes(.2));assert.ok((await run('fixture.actualRenderer.getView().studioDoorOpacities')).includes(.3));
+  assert.ok(await run('Array.from(document.querySelectorAll("#fallback2 [data-auto-inside] [data-studio-innentuer]")).length>0&&Array.from(document.querySelectorAll("#fallback2 [data-auto-inside] [data-studio-innentuer]")).every(p=>Number(p.getAttribute("fill-opacity"))===.3)'));
+  assert.equal(await run('document.querySelectorAll("#fallback2 [data-auto-outside] [data-studio-innentuer]").length'),0);
+  await run('transparenzEinstellung={...transparenzEinstellung,doorOpacity:80};fixture.api.update(transparenzEinstellung);fixture.fallback.update(transparenzEinstellung);true');
+  assert.ok((await run('fixture.actualRenderer.getView().studioDoorOpacities')).includes(.8));assert.ok((await run('fixture.actualRenderer.getView().studioWallOpacities')).includes(.2));
+ }
+ console.log('PASS real SVG/WebGL independent door opacity and wall opacity, scene invalidation, opaque exterior.');
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  await run('(()=>{const model=structuredClone(fixture.doorData.model);model.rooms[0].temp=19;model.rooms[1].temp=24;model.rooms[0].ceilT=24;model.rooms[0].floorT=12;window.warmeAnsicht={...fixture.doorData,model,result:Core.calc(model,"design"),autoExterior:true,interiorMode:"innen",overlay:"heat"};fixture.api.update(warmeAnsicht);fixture.fallback.update(warmeAnsicht);return true;})()');
  const wartePuls=async()=>run('(async()=>{const deadline=performance.now()+4000;while(!fixture.actualRenderer.getView().heatPulseCount&&performance.now()<deadline)await new Promise(r=>requestAnimationFrame(r));return fixture.actualRenderer.getView();})()');

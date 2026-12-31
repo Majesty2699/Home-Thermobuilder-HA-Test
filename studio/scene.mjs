@@ -284,7 +284,7 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
     // The automatic presentation and manual switches share the same persistent
     // colour layer. Do not retain stale geometry for changed selections or inputs.
     current.geometrieMesszustand=geometrieMesszustand();
-    const direktVergleichen=['model','theme','gebaeudekontext','gebaeudeUmgebung','railingHeight','profileReady','selectedRoom','selectedComponent','selectedLeaf','exterior','autoExterior','interiorMode','showImportIssues','selectedImportIssue','bewegungReduziert','geometrieMesszustand'];
+    const direktVergleichen=['model','theme','gebaeudekontext','gebaeudeUmgebung','railingHeight','wallOpacity','doorOpacity','profileReady','selectedRoom','selectedComponent','selectedLeaf','exterior','autoExterior','interiorMode','showImportIssues','selectedImportIssue','bewegungReduziert','geometrieMesszustand'];
     const nurAnzeige=!fit&&prior&&direktVergleichen.every(key=>prior[key]===current[key]);
     if(nurAnzeige&&useWebGL&&letzteSzenenDaten){current.dynamischerSchnitt=prior.dynamischerSchnitt;aktualisiereWebGLAnzeige({...letzteSzenenDaten,metrics:metricMap()});if(letzteHimmelsProjektion!=null)zeichneHimmel(letzteHimmelsProjektion);}
     else if(nurAnzeige&&!useWebGL){const m=metricMap();aktualisiereFallbackFarben(m);aktualisiereFallbackOeffnungen();fallbackPraesentationPfeile();renderFallbackLabels(m,issueHighlights());pulsBodenFallback(current.previewRoom??current.selectedRoom);aktualisiereFallbackHintergrund();applyFallbackBox();}

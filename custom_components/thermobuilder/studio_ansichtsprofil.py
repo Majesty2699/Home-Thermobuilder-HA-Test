@@ -86,10 +86,13 @@ def validiere_himmelsgroessen(roh):
     return {"sonne": roh["sonne"], "mond": roh["mond"]}
 
 
-def validiere_studio_anzeige(roh):
+def validiere_studio_anzeige(roh, *, alt_zulassen=False):
     kategorien = {"theme": ("neon", "evening", "daylight", "tageslauf"), "overlay": ("none", "heat", "temperature", "humidity", "co2", "activity", "energy", "lighting", "openings", "ventilation", "sensors", "objects"), "railing": ("0", "1.0", "1.1", "1.2")}
     schalter = {"presentation", "skyPaths", "importMarkers"}
-    if not isinstance(roh, dict) or set(roh) != set(kategorien) | schalter or any(type(roh[k]) is not str or roh[k] not in werte for k, werte in kategorien.items()) or any(type(roh[k]) is not bool for k in schalter):
+    deckkraft_standard = {"wallOpacity": 20, "doorOpacity": 30}
+    if alt_zulassen and isinstance(roh, dict) and set(roh) == set(kategorien) | schalter:
+        roh = {**roh, **deckkraft_standard}
+    if not isinstance(roh, dict) or set(roh) != set(kategorien) | schalter | set(deckkraft_standard) or any(type(roh[k]) is not str or roh[k] not in werte for k, werte in kategorien.items()) or any(type(roh[k]) is not bool for k in schalter) or any(type(roh[k]) is not int or not 10 <= roh[k] <= 100 or roh[k] % 10 for k in deckkraft_standard):
         raise ValueError("Ungültige Studio-Ansichtseinstellungen")
     return dict(roh)
 
@@ -122,7 +125,7 @@ def lade_ansichtsprofile(roh):
             if feld not in eintrag or eintrag[feld] is None:
                 continue
             try:
-                profil[feld] = validiere(eintrag[feld])
+                profil[feld] = validiere_studio_anzeige(eintrag[feld], alt_zulassen=True) if feld == "studioDisplay" else validiere(eintrag[feld])
             except (ValueError, TypeError, OverflowError):
                 continue
         ergebnis[scope] = profil
