@@ -94,7 +94,17 @@ def validiere_studio_anzeige(roh):
     return dict(roh)
 
 
-ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "skyIconSizes": validiere_himmelsgroessen, "thermostatLinks": validiere_thermostatlinks, "studioDisplay": validiere_studio_anzeige}
+def validiere_planer_anzeige(roh):
+    kategorien = {"gridMode": ("free", "grid"), "view": ("both", "plan", "iso"), "side": ("inside", "outside"), "temperatureMode": ("design", "sim", "live")}
+    schalter = {"heat", "arrows", "measure", "snap"}
+    if not isinstance(roh, dict) or set(roh) != set(kategorien) | schalter | {"gridCm", "joinThickness"} or any(type(roh[k]) is not str or roh[k] not in werte for k, werte in kategorien.items()) or any(type(roh[k]) is not bool for k in schalter):
+        raise ValueError("Ungültige Planer-Ansichtseinstellungen")
+    if type(roh["gridCm"]) is not int or not 1 <= roh["gridCm"] <= 100 or type(roh["joinThickness"]) not in (int, float) or not math.isfinite(roh["joinThickness"]) or not 1 <= roh["joinThickness"] <= 300:
+        raise ValueError("Ungültige Raster- oder Dickenansicht")
+    return dict(roh)
+
+
+ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "skyIconSizes": validiere_himmelsgroessen, "thermostatLinks": validiere_thermostatlinks, "studioDisplay": validiere_studio_anzeige, "planerDisplay": validiere_planer_anzeige}
 
 
 def lade_ansichtsprofile(roh):

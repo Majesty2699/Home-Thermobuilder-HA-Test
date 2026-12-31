@@ -1,3 +1,4 @@
+import {PlanerAnsichtsvertrag} from './planer-ansichtsvertrag.mjs';
 /** Independent private view preferences, never planning data. */
 import {validiereMesswertSkala} from './messwert-farbskala.mjs';
 import {validiereTemperaturSkala} from '../../temperatur-farbskala.mjs';
@@ -32,7 +33,7 @@ export function validiereStudioAnzeige(roh){
 }
 export function sichereStudioAnzeige(roh){try{return validiereStudioAnzeige(roh);}catch{return {...standardStudioAnzeige};}}
 export function lokaleStudioAnzeige(speicher){try{const roh=speicher.getItem(studioAnzeigeSchluessel);if(roh!==null)return sichereStudioAnzeige(JSON.parse(roh));const theme=speicher.getItem('thermobuilder-studio-ansicht-v1');return {...standardStudioAnzeige,theme:studioAnzeigePruefer.theme(theme)?theme:'neon',presentation:speicher.getItem('thermobuilder-praesentation-v1')!=='aus',skyPaths:speicher.getItem('thermobuilder-himmelsbahn-v1')!=='aus'};}catch{return {...standardStudioAnzeige};}}
-export const ansichtsFelder=Object.freeze(['camera','temperatureScale','humidityScale','co2Scale','skyIconSizes','thermostatLinks','studioDisplay']);
+export const ansichtsFelder=Object.freeze(['camera','temperatureScale','humidityScale','co2Scale','skyIconSizes','thermostatLinks','studioDisplay','planerDisplay']);
 export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='camera'){const kamera=core.validiereStartPerspektive(wert);if(!kamera)throw Error('Ungültige Startperspektive');return kamera;}
  if(feld==='temperatureScale')return validiereTemperaturSkala(wert);
@@ -40,6 +41,7 @@ export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='skyIconSizes')return validiereHimmelsgroessen(wert);
  if(feld==='thermostatLinks')return validiereThermostatlinks(wert,modell);
  if(feld==='studioDisplay')return validiereStudioAnzeige(wert);
+ if(feld==='planerDisplay')return PlanerAnsichtsvertrag.validieren(wert);
  throw Error('Unbekannte Ansichtseinstellung');
 }
 export function ansichtsAckGueltig(antwort,erwartet,{core,modell,revision}){

@@ -265,6 +265,18 @@ async def main():
         assert conn.error=="invalid_view" and Store.writes==schreiben
     gespeichert=mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"])
     assert mod.ansichtsprofil(gespeichert,rt.model)["studioDisplay"]==darstellung and rt.revision==7
+    planer={"heat":True,"arrows":True,"measure":False,"snap":True,"gridMode":"free","gridCm":5,"joinThickness":15,"view":"both","side":"inside","temperatureMode":"live"}
+    vorher=mod.ansichtsprofil(rt.ansichtsprofile,rt.model)
+    auftrag={"id":10,"model_revision":7,"profile_revision":vorher["revision"],"planerDisplay":planer}
+    await mod.ws_ansicht_save(hass,conn,auftrag)
+    assert conn.error is None and conn.result["planerDisplay"]==planer and conn.result["revision"]==vorher["revision"]+1
+    assert conn.result["studioDisplay"]==darstellung and rt.revision==7
+    await mod.ws_ansicht_save(hass,conn,auftrag)
+    assert conn.error=="conflict"
+    for falsch in ({**planer,"temperatureMode":"invalid"},{**planer,"geometryLocked":True},{**planer,"gridCm":True}):
+        await mod.ws_ansicht_save(hass,conn,{**auftrag,"profile_revision":vorher["revision"]+1,"planerDisplay":falsch})
+        assert conn.error=="invalid_view"
+    assert mod.ansichtsprofil(mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"]),rt.model)["planerDisplay"]==planer and rt.revision==7
     print("PASS strict Studio explicit display preferences, exact revision and reload without model writes")
     # Use a valid thermal model for actual revision-safe metadata editing and profile migration.
     async def executor(fn, *args):

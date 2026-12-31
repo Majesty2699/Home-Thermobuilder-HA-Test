@@ -17,7 +17,7 @@ const wandbewegungAnwenden=await get('src/fachlogik/grundriss/wandbewegung-anwen
 const wandmaterialVorgaben=await get('src/fachlogik/wandmaterial-vorgaben.js');
 const wanddickenVorgaben=await get('src/fachlogik/waerme/wanddicken-vorgaben.js'),wanddickenEditor=await get('src/view/layout-planer/wanddicken-vorgaben-editor.js');const wandmaterialEditor=await get('src/view/layout-planer/wandmaterial-vorgaben-editor.js');
 const fensterwertVorgaben=await get('src/fachlogik/waerme/fensterwert-vorgaben.js');const fensterwertEditor=await get('src/view/layout-planer/fensterwert-vorgaben-editor.js');
-const layoutRenderAblauf=await get('src/view/layout-planer/render-ablauf.js');const planerAnsichtsprofil=await get('src/view/layout-planer/ansichtsprofil.js');
+const layoutRenderAblauf=await get('src/view/layout-planer/render-ablauf.js');const planerVertrag=await get('studio/model/shared/planer-ansichtsvertrag.mjs'),planerExport='export {PlanerAnsichtsvertrag};';if(!planerVertrag.trimEnd().endsWith(planerExport))throw Error('Planer-Ansichtsvertrag: klassischer Export fehlt.');const planerAnsichtsprofil=planerVertrag.trimEnd().slice(0,-planerExport.length)+'\n'+await get('src/view/layout-planer/ansichtsprofil.js');
 const einrichtungsstand=await get('src/fachlogik/einrichtung/einrichtungsstand.js');const einrichtungsAssistent=await get('src/view/layout-planer/einrichtungsassistent.js');
 const wandversatz=await get('src/fachlogik/grundriss/wandversatz.js');
 const raumpruefBefehl=await get('src/fachlogik/einrichtung/raumpruef-befehl.js');const raumpruefungsAnsicht=await get('src/view/layout-planer/raumpruefung.js');

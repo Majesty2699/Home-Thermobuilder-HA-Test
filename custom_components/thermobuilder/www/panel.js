@@ -234,6 +234,13 @@ class ThermoBuilderPanel extends HTMLElement {
 
     if(d.type==='ready'&&!this._hass?.user){this._pendingReady=true;return;}
     if(this._hass?.user?.is_admin!==true){this._send('error',{message:'Administrator-Anmeldung erforderlich.'});return;}
+    if(d.type==='planer-save-view'){
+      const requestId=d.requestId,generation=this._studioGeneration,user=this._hass.user.id;
+      if(typeof requestId!=='string'||requestId.length>100||!Number.isSafeInteger(d.model_revision)||!Number.isSafeInteger(d.profile_revision)||this._planerAnsichtPending){this._send('planer-view-error',{requestId,message:'Ansichtsprofil nicht aktuell oder Speicherung läuft.'});return;}
+      this._planerAnsichtPending=requestId;const aktuell=()=>!this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true&&this._hass.user.id===user;
+      try{const {ansichtsfeldValidieren}=await import(asset('./studio/model/shared/ansichtsprofil.mjs'));if(!aktuell())return;const wert=ansichtsfeldValidieren('planerDisplay',d.planerDisplay);const saved=await this._hass.callWS({type:'thermobuilder/save_view_profile',model_revision:d.model_revision,profile_revision:d.profile_revision,planerDisplay:wert});if(!aktuell())return;if(saved?.model_revision!==d.model_revision||saved.revision!==d.profile_revision+(saved.unchanged===true?0:1)||!Object.hasOwn(saved,'planerDisplay'))throw Error('Speicherbestätigung unklar. Editor neu laden.');this._send('planer-view-saved',{requestId,...saved});}
+      catch(error){if(aktuell())this._send('planer-view-error',{requestId,message:String(error.message||error)});}finally{if(this._planerAnsichtPending===requestId)this._planerAnsichtPending=null;}return;
+    }
     try{
        if(d.type==='mapping'){if(!d.mapping||typeof d.mapping!=='object')return;this._mapping=d.mapping;this._last='';this._sendValues();this._sendEntities();return;}
        if(d.type==='ready'){this._entitySignature='';await this._load();}
