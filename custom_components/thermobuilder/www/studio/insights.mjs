@@ -2,10 +2,22 @@ import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.68'
 /* Studio read-only event and energy analysis. No external API or persistence. */
 const HOUR=3600000,DAY=24*HOUR,GAP=15*60000;
 const finite=Number.isFinite;
+/** Display only the explicitly assigned thermal measurement; weather illumination is not a substitute. */
+export function aussenMessstatus(modell,momentaufnahme,archiv=false){
+ const messung=momentaufnahme?.live?.status?.outside,wert=momentaufnahme?.live?.outside;
+ const quelle=archiv?null:modell?.outsideSensor||null;
+ const gueltig=finite(wert)&&(!messung?.status||messung.status==='valid');
+ const status=gueltig?'valid':messung?.status==='valid'?'invalid':messung?.status??(quelle||archiv?'unknown':'unbound');
+ const kurz=gueltig?'Messwert':status==='unbound'?'Nicht zugeordnet':status==='unknown'?'Kein Messwert':'Nicht verfügbar';
+ const grund=gueltig?'Globale Thermo-Quelle':messung?.reason||kurz;
+ const hinweis=[grund,quelle?'Quelle: '+quelle:null,archiv?'Archivzeitpunkt':null].filter(Boolean).join(' · ');
+ return {wert:gueltig?wert:null,status,kurz,hinweis,quelle};
+}
 /** Scope-specific model and measured values. No fallback from incomplete data to zero. */
-export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumId=null){
+export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumId=null,archiv=false){
  const raeume=(modell?.rooms??[]).filter(raum=>!raum.kind||raum.kind==='heated');
  const raum=raeume.find(eintrag=>eintrag.id===raumId)??null,live=momentaufnahme?.live??{};
+ const aussenStatus=aussenMessstatus(modell,momentaufnahme,archiv);
  const messwerte=raeume.map(eintrag=>live.temps?.[eintrag.id]).filter(finite);
  const messwert=wert=>finite(wert)?wert:null;
  const raumwert=ergebnis=>ergebnis?.rooms?.find(zeile=>zeile.r?.id===raum?.id)?.load;
@@ -14,7 +26,7 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
   durchschnittTemperatur:messwerte.length?messwerte.reduce((summe,temperatur)=>summe+temperatur,0)/messwerte.length:null,
   temperatur:raum?messwert(live.temps?.[raum.id]):null,soll:raum?messwert(live.targets?.[raum.id]):null,
   feuchte:raum?messwert(live.humidity?.[raum.id]):null,co2:raum?messwert(momentaufnahme?.co2?.[raum.id]):null,
-  aussen:messwert(live.outside),hausleistung:messwert(momentaufnahme?.energy?.houseW),
+  aussen:aussenStatus.wert,aussenStatus,hausleistung:messwert(momentaufnahme?.energy?.houseW),
   auslegung:messwert(raum?raumwert(auslegung):auslegung?.total),
   modellbedarf:momentaufnahme?messwert(raum?raumwert(momentbedarf):momentbedarf?.total):null};
 }

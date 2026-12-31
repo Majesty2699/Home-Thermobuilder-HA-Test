@@ -68,3 +68,11 @@ test('thermal energy separates flow-derived and model estimates with common room
  const alt=structuredClone(f1);delete alt.radiatorSources;assert.equal(heizenergieVerlauf(modell,[f0,alt],at).raeume[0].wasserKWh,null);
  assert.equal(heizenergieVerlauf(modell,[],undefined).raeume[0].wasserW,null);
 });
+
+test('canonical outside status never substitutes the separately assigned weather temperature',async()=>{
+ const {aussenMessstatus,ansichtsdaten}=await import('../studio/insights.mjs');const model={outsideSensor:'sensor.outside',rooms:[]};
+ const frame={live:{outside:null,status:{outside:{status:'invalid',reason:'Offline / unavailable'}}},weather:{temperature:5.4}};
+ const status=aussenMessstatus(model,frame);assert.equal(status.wert,null);assert.equal(status.kurz,'Nicht verfügbar');assert.match(status.hinweis,/sensor\.outside/);assert.match(status.hinweis,/Offline/);assert.equal(ansichtsdaten(model,null,frame,null).aussen,null);
+ assert.equal(aussenMessstatus(model,frame,true).quelle,null);assert.match(aussenMessstatus(model,frame,true).hinweis,/Archivzeitpunkt/);assert.equal(aussenMessstatus(model,{live:{outside:0,status:{outside:{status:'valid'}}}}).wert,0);
+ assert.equal(aussenMessstatus(model,{live:{outside:8,status:{outside:{status:'invalid'}}}}).wert,null);assert.equal(aussenMessstatus(model,null).kurz,'Kein Messwert');
+});
