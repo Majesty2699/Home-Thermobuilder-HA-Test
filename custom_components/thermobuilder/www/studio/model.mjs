@@ -1,3 +1,6 @@
+import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.1.68';
+const {importKontext,importPruefstatus,offeneImportPruefpunkte}=ImportPruefung;
+export {importPruefstatus,offeneImportPruefpunkte};
 import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.1.68';
 /** Physical marker positions are stored as integer centimetres from the room's upper-left bounding origin. */
 export const markerKinds=Object.freeze({light:'Leuchte',sensor:'Messsensor',switch:'Schalter / Steckdose',fan:'Lüfter',cover:'Rollladen / Cover',window:'Fensterkontakt',door:'Türkontakt',climate:'Thermostat',consumer:'Elektroverbraucher'});
@@ -41,10 +44,6 @@ export function validateImportIssues(model){
 }
 /** Always resolve against current geometry; no copied/guessed coordinates for rejected objects. */
 // A projection is scoped to one synchronous read of the current model. No stale global cache.
-function importKontext(modell,core){
- const raeume=new Map((modell?.rooms??[]).map(r=>[r.id,r])),bauteile=new Map((modell?.components??[]).map(c=>[c.id,c])),geometrien=new Map();
- return {raum:id=>raeume.get(id),bauteil:(id,raum)=>{const c=bauteile.get(id);return c?.room===raum?c:undefined;},geometrie:raum=>{if(!geometrien.has(raum.id))geometrien.set(raum.id,core.geometry(raum));return geometrien.get(raum.id);}};
-}
 export function resolveImportIssue(model,issue,core,kontext=importKontext(model,core)){
  if(!issue?.room||issue.severity==='info')return null;
  const room=kontext.raum(issue.room);if(!room)return null;
@@ -64,21 +63,6 @@ export function resolveImportIssue(model,issue,core,kontext=importKontext(model,
 /** Derive known import findings from the current object's validated measurements.
  * Original report and explicit reviewer history are never changed here. Unknown findings stay open.
  */
-export function importPruefstatus(modell,issue,core,kontext=importKontext(modell,core)){
- const meldung=String(issue?.message??''),standard={offen:issue?.severity!=='info',meldung,aktion:null};
- if(issue?.severity!=='warning')return standard;
- const treffer=/^Heizkörper \(Objekt (\d+)\): Montagehöhe fehlt; Bodenposition dargestellt \(0 m, unbestätigt\)\.$/.exec(meldung);
- if(!treffer||issue.component!=='neon-radiator-'+treffer[1])return standard;
- const bauteil=kontext.bauteil(issue.component,issue.room),raum=kontext.raum(issue.room);
- if(bauteil?.type!=='radiator'||!raum)return standard;
- const wand=kontext.geometrie(raum).walls.find(w=>w.id===bauteil.wall),gueltig=wand&&[bauteil.sill,bauteil.height,bauteil.width,bauteil.offset,raum.h].every(Number.isFinite)&&bauteil.sill>=0&&bauteil.height>0&&bauteil.width>0&&bauteil.offset>=-1e-8&&bauteil.sill+bauteil.height<=raum.h+1e-8&&bauteil.offset+bauteil.width<=wand.len+1e-8;
- if(!gueltig)return {...standard,meldung:'Montagehöhe oder Objektmaße aktuell ungültig.',aktion:'Prüfe die tatsächliche Montagehöhe, Höhe und Wandposition im Editor.'};
- const cm=core.fmt(bauteil.sill*100,1)+' cm';
- if(bauteil.confirmed===true)return {offen:false,meldung:'Montagehöhe '+cm+' eingetragen und Objektmaße bestätigt.',aktion:'Aktuell erledigt; ursprünglicher Importhinweis bleibt im Archiv.'};
- if(bauteil.sill>0)return {offen:true,meldung:'Montagehöhe '+cm+' eingetragen; Bestätigung der Objektmaße fehlt.',aktion:'Prüfe die Montagehöhe und bestätige Position und Maße beim Objekt.'};
- return standard;
-}
-export function offeneImportPruefpunkte(modell,core){const kontext=importKontext(modell,core);return (modell?.geometryImportIssues??[]).filter(issue=>importPruefstatus(modell,issue,core,kontext).offen);}
 export function importPruefUebersicht(modell,core,issues=modell?.geometryImportIssues??[]){
  const alle=[],offene=[],ziele=[];if(!issues.length)return {alle,offene,ziele};const kontext=importKontext(modell,core);
  for(const issue of issues){const befund=importPruefstatus(modell,issue,core,kontext),target=befund.offen?resolveImportIssue(modell,issue,core,kontext):null,zeile={issue,befund,target,details:null};if(befund.offen){zeile.details=describeImportIssue(modell,issue,core,kontext,{befund,target});offene.push(zeile);if(target)ziele.push(zeile);}alle.push(zeile);}

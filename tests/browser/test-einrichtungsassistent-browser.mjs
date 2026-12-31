@@ -18,6 +18,17 @@ try{
  const select=async(id,value)=>{await selectRaw(id,value);await approveMigration();};
  const read=()=>run('JSON.parse(localStorage.getItem("thermoplan-project-v1"))');
 
+ const stufen=()=>run('Array.from(document.querySelectorAll("#layout-workspaces [data-layout-workspace]")).map(b=>({id:b.dataset.layoutWorkspace,status:b.dataset.status,pressed:b.getAttribute("aria-pressed"),current:b.getAttribute("aria-current"),text:b.textContent}))');
+ assert.deepEqual((await stufen()).map(x=>x.id),['gebaeude','grundriss','objekte','thermo','ha','pruefung']);
+ assert.equal(await run('document.querySelectorAll("#einrichtungsassistent [data-einrichtung-schritt]").length'),0);
+ assert.equal((await stufen()).filter(x=>x.pressed==='true').length,1);
+ assert.ok((await stufen()).every(x=>['gruen','gelb','rot'].includes(x.status)&&/Abgeschlossen|Offen|Widerspruch/.test(x.text)));
+ await send('Page.bringToFront');await run('document.querySelector("[data-layout-workspace=gebaeude]").focus();true');assert.equal(await run('document.activeElement?.dataset?.layoutWorkspace'),'gebaeude');
+ await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32,nativeVirtualKeyCode:32});await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32,nativeVirtualKeyCode:32});await pause(100);
+ assert.equal((await stufen()).find(x=>x.id==='gebaeude').pressed,'true');
+ assert.equal(await run('document.querySelector("#nord-ausrichtung").getClientRects().length>0'),true);
+ await clickRaw('[data-layout-workspace=grundriss]');assert.equal(await run('document.querySelector("#nord-ausrichtung").getClientRects().length'),0);
+ console.log('PASS six primary buttons only, accessible active/status text, keyboard navigation and building scope.');
  const modell=await run('Core.initial()');await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(modell))+');true');await send('Page.reload',{ignoreCache:true});
  for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp]")'))break;await pause(100);}
  await run('document.getElementById("einrichtung-start").click();true');assert.equal(await run('document.getElementById("einrichtungsassistent").hidden'),false);assert.match(await run('document.getElementById("einrichtung-schritt").textContent'),/Grundriss/);assert.match(await run('document.getElementById("einrichtung-status").textContent'),/0 von 1/);
@@ -34,7 +45,12 @@ try{
  for(let i=0;i<6;i++)await run('document.querySelectorAll("[data-einrichtung-schritt]")['+i+'].click();true');
  await run('document.getElementById("einrichtung-aktion").click();true');assert.equal(await run('document.querySelector("[data-layout-workspace=pruefung]").getAttribute("aria-pressed")'),'true');assert.deepEqual(await read(),modell);
  await run('document.querySelectorAll("[data-einrichtung-schritt]")[4].click();true');assert.equal(await run('document.getElementById("einrichtung-studio").hidden'),false);assert.equal(await run('document.getElementById("einrichtung-pruefpunkt-oeffnen").hidden'),true);assert.match(await run('document.getElementById("einrichtung-vor").textContent'),/Überspringen/);await run('document.getElementById("einrichtung-vor").click();document.getElementById("einrichtung-vor").click();true');assert.equal(await run('document.getElementById("einrichtungsassistent").hidden'),true);assert.deepEqual(await read(),modell);
- await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await run('document.getElementById("einrichtung-start").click();true');assert.ok(await run('(()=>{const e=document.getElementById("einrichtungsassistent");return e.scrollWidth<=e.clientWidth+2;})()'));
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await run('document.getElementById("einrichtung-start").click();true');assert.ok(await run('(()=>{const e=document.getElementById("einrichtungsassistent"),n=document.getElementById("layout-workspaces");return e.scrollWidth<=e.clientWidth+2&&n.scrollWidth<=n.clientWidth+2;})()'));
+ await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+ const touch=await run('(()=>{const e=document.querySelector("[data-layout-workspace=ha]");e.scrollIntoView({block:"center"});const b=e.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2};})()');
+ await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await pause(100);
+ assert.equal((await stufen()).find(x=>x.id==='ha').pressed,'true');assert.deepEqual(await read(),modell);
+ await send('Emulation.setTouchEmulationEnabled',{enabled:false});
  await send('Emulation.setDeviceMetricsOverride',{width:1450,height:950,deviceScaleFactor:1,mobile:false});
  await run('document.querySelectorAll("[data-einrichtung-schritt]")[0].click();true');assert.equal(await run('document.getElementById("einrichtung-neu").hidden'),false);
  await clickRaw('#einrichtung-neu');assert.equal(await run('document.getElementById("project-manager-dialog").open'),true);await run('document.getElementById("project-neu-name").value="Neutral leer";true');
@@ -56,7 +72,15 @@ try{
  await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#plan [data-room]")'))break;}catch{}await pause(100);}
  await clickRaw('#einrichtung-start');assert.match(await run('document.getElementById("einrichtung-schritt").textContent'),/Prüfung/);assert.equal(await run('document.getElementById("einrichtung-pruefpunkt-oeffnen").textContent'),'Zur Freigabe');
  await clickRaw('#einrichtung-pruefpunkt-oeffnen');assert.equal(await run('document.querySelector("[data-layout-workspace=pruefung]").getAttribute("aria-pressed")'),'true');assert.equal(await run('document.getElementById("review-objects").disabled'),false);assert.deepEqual(await read(),freigabeFixture);
+ assert.equal((await stufen()).find(x=>x.id==='grundriss').status,'gruen');assert.equal((await stufen()).find(x=>x.id==='objekte').status,'gelb');assert.equal((await stufen()).find(x=>x.id==='thermo').status,'gelb');
  await clickRaw('#review-objects');assert.equal((await read()).rooms[0].review.objects,true);assert.match(await run('document.getElementById("einrichtung-status").textContent'),/6 von 6/);assert.equal(await run('document.getElementById("einrichtung-pruefpunkt-oeffnen").hidden'),true);
+ assert.ok((await stufen()).every(x=>x.status==='gruen'),'all fully reviewed example stages green including optional standalone HA');
+ const fertig=await read();await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){try{const q=await stufen();if(q.length===6&&q.every(x=>x.status==='gruen'))break;}catch{}await pause(100);}
+ assert.ok((await stufen()).every(x=>x.status==='gruen'),JSON.stringify(await stufen()));assert.deepEqual(await read(),fertig);
+ const conflict=await run(`(()=>{const m=JSON.parse(localStorage.getItem('thermoplan-project-v1'));const c=m.components.find(c=>c.type==='radiator');m.components.push({...c,id:'neutral-collision-test'});localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));return m;})()`);
+ await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){try{if((await stufen()).find(x=>x.id==='objekte')?.status==='rot')break;}catch{}await pause(100);}
+ assert.equal((await stufen()).find(x=>x.id==='objekte').status,'rot');assert.equal((await stufen()).find(x=>x.id==='pruefung').status,'rot');assert.equal((await stufen()).find(x=>x.id==='grundriss').status,'gruen');assert.deepEqual(await read(),conflict);
+ console.log('PASS confirmed physical conflict is red, upstream remains green, colors re-derived after reload.');
  console.log('PASS actual UI guides pending review lock, navigation alone changes no data, explicit confirmation completes exercise.');
  console.log('PASS real UI setup workflow: progress, optional HA, navigation, no model writes, mobile wrapping.');
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const dest=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(dest)===base&&path.basename(dest).startsWith('thermobuilder-einrichtung-'))await fs.rm(dest,{recursive:true,force:true});}catch{}}

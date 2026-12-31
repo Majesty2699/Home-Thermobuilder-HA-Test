@@ -19,7 +19,7 @@ const fake=(id)=>({id,hidden:false,textContent:'',attributes:{},setAttribute(k,v
 const elements=new Map([...['einrichtungsassistent','einrichtung-start','einrichtung-schritt','einrichtung-hilfe','einrichtung-status','einrichtung-pruefpunkt','einrichtung-pruefpunkt-oeffnen','einrichtung-vor','einrichtung-zurueck','einrichtung-studio','einrichtung-aktion','einrichtung-schliessen'].map(id=>[id,fake(id)])]);
 const buttons=E.schritte.map(s=>fake(s.id));elements.get('einrichtungsassistent').hidden=true;elements.get('einrichtungsassistent').querySelectorAll=()=>buttons;
 vm.runInContext(fs.readFileSync('src/view/layout-planer/einrichtungsassistent.js','utf8')+';this.start=erstelleEinrichtungsassistent;',ctx);
-const navigation=[];const assist=ctx.start({document:{getElementById:id=>elements.get(id)},core:C,modellLesen:()=>neutral,ansichtSetzen:v=>navigation.push(v),raumWaehlen:id=>navigation.push(id),pruefpunktOeffnen:p=>navigation.push(p)});
+const navigation=[];let ansicht='grundriss',assist;const set=v=>{ansicht=v;navigation.push(v);assist?.aktualisieren();};assist=ctx.start({document:{getElementById:id=>elements.get(id)},core:C,modellLesen:()=>neutral,ansichtSetzen:set,ansichtLesen:()=>ansicht,raumWaehlen:id=>navigation.push(id),pruefpunktOeffnen:p=>navigation.push(p)});buttons.forEach((b,i)=>b.onclick=()=>set(E.schritte[i].id));
 elements.get('einrichtung-start').onclick();assert.match(elements.get('einrichtung-pruefpunkt').textContent,/Raumkontur/);
 elements.get('einrichtung-pruefpunkt-oeffnen').onclick();assert.equal(navigation.at(-1).raumId,r.id);assert.equal(navigation.at(-1).feld,'rconfirmed');
 buttons[2].onclick();assert.match(elements.get('einrichtung-pruefpunkt').textContent,/Objektposition|Öffnungsposition/);

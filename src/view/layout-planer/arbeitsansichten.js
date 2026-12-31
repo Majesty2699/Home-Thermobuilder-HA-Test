@@ -1,5 +1,5 @@
 /**
- * Vier Arbeitsansichten des Layout-Planers.
+ * Sechs Arbeitsansichten des Layout-Planers.
  * Verantwortlich ausschließlich für die sichtbaren Inspector-Felder und Prüfübersicht.
  * Abhängigkeiten über den Konstruktor: Fachmodell (nur Lesen), aktuelle Auswahl,
  * DOM und Auswahl-Callback. Keine Persistenz, HA-Kommunikation oder Modelländerung.
@@ -62,9 +62,9 @@ function offenePlanungsangaben(fachmodell, modell, raum) {
 function layoutFeldZustaendigkeit(feldId,datenattribute={},basis='grundriss'){
  const bereich=(ansicht,sperre=ansicht)=>({ansichten:[ansicht],sperren:sperre?[sperre]:[]});
  const navigation=(...ansichten)=>({ansichten,sperren:[]});
- if(['backroom','backwall'].includes(feldId))return navigation('grundriss','objekte','thermo','pruefung');
- if(['edit-frame','edit-glass','select-pane'].includes(feldId))return navigation('objekte','thermo');
- if(datenattribute.treeComp!==undefined||datenattribute.compid!==undefined||datenattribute.wid!==undefined)return navigation(datenattribute.wid!==undefined?'grundriss':'objekte');
+ if(['backroom','backwall'].includes(feldId))return navigation('grundriss','objekte','thermo','ha','pruefung');
+ if(['edit-frame','edit-glass','select-pane'].includes(feldId))return navigation('objekte','thermo','ha');
+ if(datenattribute.treeComp!==undefined||datenattribute.compid!==undefined||datenattribute.wid!==undefined)return datenattribute.wid!==undefined?navigation('grundriss','thermo'):navigation('objekte','ha');
  if(/^review-(?:geometry|objects|thermal|migrate)$/.test(feldId))return navigation('pruefung');
  if(feldId==='module-lock-geometry')return navigation('grundriss');
  if(feldId==='module-lock-objects')return navigation('objekte');
@@ -77,7 +77,8 @@ function layoutFeldZustaendigkeit(feldId,datenattribute={},basis='grundriss'){
  if(feldId==='rad-confirm-nominal'||feldId==='zoneTemp')return bereich('thermo');
  // Manual simulated reading and entity assignments are never locked as design inputs.
  if(feldId==='ra')return navigation('thermo');
- if(/^(rsensor|rtherm|rtarget|rhumidity|contact-sensor|vent-status|vent-dir-sensor|vent-direction|vent-temp|pane-leaf-\d+-(?:sensor|contact|save|transfer))$/.test(feldId))return navigation('objekte');
+ if(/^pane-leaf-\d+-save$/.test(feldId))return navigation('objekte','ha');
+ if(/^(rsensor|rtherm|rtarget|rhumidity|contact-sensor|vent-status|vent-dir-sensor|vent-direction|vent-temp|pane-leaf-\d+-(?:sensor|contact|save|transfer))$/.test(feldId))return navigation('ha');
  if(/^(rt|rn|rcu|rct|rfu|rft|ceil-ref|floor-ref|wu|wt|wbound|resetwall|cu|cug|cuf|cpsi|cqn|cn|fenster-vorgabe-einzel|vent-(?:mode|own-actual|d-|a-).*|shutter-(?:enable|disable|r|rsi|rse)|pane-\d+-(?:ug|psi|up|panelPsi)|pane-reset-\d+|tp-.*|wg-.*|mat-.*|wm-.*|rad-(?:catalog|bath-catalog|apply-bath-catalog|apply-catalog|confirm-nominal|nominal|fan|hyd|valve|flow|pressure|dp|kv|curve|apply-valve-catalog|eclipse|oventrop-aq|store-curve).*|hyd-.*|fan-.*|handle-.*)$/.test(feldId))return bereich('thermo');
  // A genuine conversion of geometry into a thermal-detail model touches both sets of data.
  if(/^(window-wings-thermal|pane-enable|pane-disable|pane-add|pane-(?:remove|to-glass|to-panel|x|z)-\d+)$/.test(feldId))return {ansichten:['objekte'],sperren:['objekte','thermo']};
@@ -90,12 +91,14 @@ function layoutFeldZustaendigkeit(feldId,datenattribute={},basis='grundriss'){
  return navigation(basis);
 }
 
-function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, auswahlLesen, bauteilLesen, raumAuswaehlen, htmlMaskieren, pruefungSichtbar=()=>{},modulAktualisieren=()=>{}}) {
+function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, auswahlLesen, bauteilLesen, raumAuswaehlen, htmlMaskieren, pruefungSichtbar=()=>{},modulAktualisieren=()=>{},bewertungLesen=()=>null,hinweisOeffnen=()=>{},ansichtGeaendert=()=>{}}) {
  const $=id=>document.getElementById(id);
  const arbeitsansichten=Object.freeze({
+  gebaeude:{titel:'Gebäude',hinweis:'Projektverwaltung und Nordausrichtung'},
   grundriss:{titel:'Grundriss',hinweis:'Raumkonturen, lichte Maße und Wandanschlüsse'},
-  objekte:{titel:'Objekte',hinweis:'Bauteile, Konstruktion, Position und Sensorzuordnung'},
+  objekte:{titel:'Objekte',hinweis:'Bauteile, Konstruktion und Position'},
   thermo:{titel:'Thermo',hinweis:'U-Werte, Temperaturen, Lüftung und Heizkörperauslegung'},
+  ha:{titel:'Home Assistant',hinweis:'Raum- und Objektsensoren sowie Gerätezuordnungen'},
   pruefung:{titel:'Prüfung & Freigabe',hinweis:'Raumweise Daten prüfen, bestätigen und sperren'}
  });
  let arbeitsansicht='grundriss';
@@ -105,7 +108,8 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  function layoutKategorieUeberschrift(ueberschrift,bisherigeKategorie){
    if(!ueberschrift.matches?.('h3,h4'))return bisherigeKategorie;
    const text=ueberschrift.textContent.toLowerCase();
-   if(/ha-|home assistant|sensor|kontakt|entit|live|bauteile im raum|bauteile an der wand|bauteile an der gegenwand|verbundene bauteile|fensterbauart|glas|rahmen|flügel|türanschlag|einbauebene|einbau des rollladenkastens|thermostatmontage/.test(text))return 'objekte';
+   if(/ha-|home assistant|sensor|entit|live/.test(text))return 'ha';
+   if(/kontakt|bauteile im raum|bauteile an der wand|bauteile an der gegenwand|verbundene bauteile|fensterbauart|glas|rahmen|flügel|türanschlag|einbauebene|einbau des rollladenkastens|thermostatmontage/.test(text))return 'objekte';
    if(/wärme|u-wert|material|heizkörper|ventil|hydraul|lüftung|decke und boden|teilflächen.*u|norm|^ist/.test(text))return 'thermo';
    if(/maß|wand|raumform|kontur|teilflächen|geometrie|polygon|anschluss/.test(text))return 'grundriss';
    return bisherigeKategorie;
@@ -132,7 +136,7 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
      return sicht(element,bedienelemente.some(bedienelement=>layoutKategorien(bedienelement,basis).has(aktiveAnsicht)));
     }
     const eigenschaftsGruppe=element.dataset?.propertyGroup;
-    const gruppenKategorie=eigenschaftsGruppe?({dimensions:bauteilLesen()?'objekte':'grundriss',construction:'objekte',thermal:'thermo',ha:'objekte',connections:'objekte',other:startKategorie}[eigenschaftsGruppe]??basis):basis;
+    const gruppenKategorie=eigenschaftsGruppe?({dimensions:bauteilLesen()?'objekte':'grundriss',construction:'objekte',thermal:'thermo',ha:'ha',connections:'objekte',other:startKategorie}[eigenschaftsGruppe]??basis):basis;
     if(element.matches('p,ul,ol')&&!element.querySelector('input,select,button,textarea'))return sicht(element,aktiveAnsicht===gruppenKategorie);
     const unterelemente=Array.from(element.children).filter(el=>!el.matches('summary'));
     if(!unterelemente.length)return sicht(element,aktiveAnsicht===gruppenKategorie);
@@ -143,7 +147,7 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
       const elementSichtbar=elementSichtbarkeit(unterelement,kategorie);sichtbaresFeld=sichtbaresFeld||elementSichtbar;abschnittSichtbar=abschnittSichtbar||elementSichtbar;
     }
     abschnittAbschliessen();
-    if(eigenschaftsGruppe&&sichtbaresFeld&&['thermo','pruefung'].includes(aktiveAnsicht)&&element.tagName==='DETAILS')element.open=true;
+    if(eigenschaftsGruppe&&sichtbaresFeld&&['thermo','ha','pruefung'].includes(aktiveAnsicht)&&element.tagName==='DETAILS')element.open=true;
     return sicht(element,sichtbaresFeld);
    }
    let kategorie=startKategorie,titel=null,abschnittHatFelder=false;
@@ -157,23 +161,34 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  function pruefUebersichtRendern(){
    const root=$('inspector');if(arbeitsansicht!=='pruefung'||!root?.prepend||typeof document.createElement!=='function')return;
    root.querySelector('#layout-pruefuebersicht')?.remove();
-   const model=modellLesen(),auswahl=auswahlLesen(),rooms=model.rooms.filter(r=>!fachmodell.isSpecial(r)),rows=rooms.map(r=>({r,...fachmodell.raumFreigabeStatus(model,r),angaben:offenePlanungsangaben(fachmodell,model,r)}));
+   const model=modellLesen(),auswahl=auswahlLesen(),rooms=model.rooms.filter(r=>!fachmodell.isSpecial(r)),bewertung=bewertungLesen(),rows=rooms.map(r=>({r,...(bewertung?.raumPruefungen.find(p=>p.raum.id===r.id)?.freigabe??fachmodell.raumFreigabeStatus(model,r)),angaben:offenePlanungsangaben(fachmodell,model,r)}));
    const released=rows.filter(q=>q.released).length,section=document.createElement('section');
    section.id='layout-pruefuebersicht';section.className='rect layout-review-overview';
    section.innerHTML='<b>Prüfstatus Wohnung</b><p class="small">'+released+' / '+rows.length+' beheizte Räume für die Heizlast freigegeben</p>'+(model.northAzimuthDegrees===undefined? '<p class="small">Gebäude: <button type="button" id="layout-pruefung-nord">Nordrichtung nicht festgelegt</button> (Tageslichtansicht).</p>':'')+rows.map(q=>'<button type="button" class="layout-review-room '+(auswahl.room===q.r.id?'active':'')+'" data-layout-review-room="'+htmlMaskieren(q.r.id)+'"><span>'+htmlMaskieren(q.r.name)+'</span><small>'+htmlMaskieren((q.geometry?'Geometrie gesperrt':'Geometrie offen')+' · '+(q.objects===undefined?'Alte Prüfung':q.objects?'Objekte gesperrt':'Objekte offen')+' · '+(q.thermal?'Thermo gesperrt':'Thermo offen')+' · '+q.issues.length+' Heizlast-Prüfpunkte · '+q.angaben.length+' offene Planungsangaben')+'</small></button>').join('');
-   const nord=section.querySelector('#layout-pruefung-nord');if(nord)nord.onclick=()=>{arbeitsansichtSetzen('grundriss');$('nord-ausrichtung')?.scrollIntoView?.({block:'center'});};
+   const nord=section.querySelector('#layout-pruefung-nord');if(nord)nord.onclick=()=>{arbeitsansichtSetzen('gebaeude');$('nord-ausrichtung')?.scrollIntoView?.({block:'center'});};
    for(const b of section.querySelectorAll('[data-layout-review-room]'))b.onclick=()=>raumAuswaehlen(b.dataset.layoutReviewRoom);
    root.prepend(section);
  }
+ function pruefstandAktualisieren(){
+   const tabs=$('layout-workspaces'),bewertung=bewertungLesen();if(!tabs||!bewertung)return;
+   const namen={gruen:'✓ Abgeschlossen',gelb:'! Offen',rot:'✕ Widerspruch'};
+   for(const b of tabs.querySelectorAll('[data-layout-workspace]')){const stufe=b.dataset.layoutWorkspace,info=bewertung.stand[stufe];b.dataset.status=info.status;const text=b.querySelector('[data-layout-status]');if(text)text.textContent=namen[info.status];b.title=info.hinweise.length?info.hinweise.length+' Prüfpunkte: '+info.hinweise[0].text:namen[info.status];}
+   const host=$('layout-stage-hinweise'),data=bewertung.stand[arbeitsansicht],ha=$('layout-ha-pruefstatus');if(ha)ha.textContent=bewertung.stand.ha.status==='gruen'?'Keine offenen HA-Pflichtprüfpunkte.':'Zuordnung oder Verfügbarkeit prüfen. Nicht vorgesehene Sensoren müssen nicht angelegt werden.';if(!host)return;
+   const key=JSON.stringify([arbeitsansicht,data]);if(host.dataset.pruefstand===key)return;host.dataset.pruefstand=key;
+   const hn=data.hinweise.filter(h=>h.code!=='vorstufe-offen'),summary=namen[data.status]+(data.hinweise.length?' · '+data.hinweise.length+' Prüfpunkte':'');
+   host.innerHTML='<details><summary class="layout-stage-'+(data.status==='rot'?'red':data.status==='gelb'?'yellow':'green')+'">'+htmlMaskieren(summary)+'</summary>'+(!hn.length?(data.status==='gruen'?'<p class="small">Keine offenen Pflichtprüfpunkte.</p>':'<p class="small">Vorherigen Schritt abschließen.</p>'):'<ul class="layout-stage-list">'+hn.map((h,i)=>'<li class="layout-stage-'+(h.schwere==='rot'?'red':'yellow')+'">'+(h.schwere==='rot'?'Widerspruch: ':'Offen: ')+htmlMaskieren(h.text)+(h.raumId?' <button type="button" data-layout-hinweis="'+i+'">Öffnen</button>':'')+'</li>').join('')+'</ul>')+'</details>';
+   for(const b of host.querySelectorAll('[data-layout-hinweis]'))b.onclick=()=>hinweisOeffnen(hn[Number(b.dataset.layoutHinweis)]);
+ }
  function arbeitsansichtAktualisieren(){
    const tabs=$('layout-workspaces');if(!tabs||typeof document.createElement!=='function')return;
-   for(const b of tabs.querySelectorAll('[data-layout-workspace]')){const active=b.dataset.layoutWorkspace===arbeitsansicht;b.setAttribute('aria-pressed',String(active));b.classList.toggle('active',active);}
+   for(const b of tabs.querySelectorAll('[data-layout-workspace]')){const active=b.dataset.layoutWorkspace===arbeitsansicht;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-current',active?'step':'false');b.classList.toggle('active',active);}
    if($('layout-workspace-hint'))$('layout-workspace-hint').textContent=arbeitsansichten[arbeitsansicht].hinweis;
    if($('kpis'))$('kpis').dataset.workspace=arbeitsansicht;
    if($('layout-inspector-heading'))$('layout-inspector-heading').textContent=arbeitsansichten[arbeitsansicht].titel+' · Eigenschaften';
-   for(const [id,allowed] of [['layout-palette-area',['grundriss','objekte']],['layout-templates-area',['grundriss']],['layout-geometry-settings',['grundriss']],['layout-thermal-settings',['thermo']],['layout-heat-results',['thermo']],['live-details',['thermo']]])$(id)?.classList.toggle('layout-ausgeblendet',!allowed.includes(arbeitsansicht));
+   for(const [id,allowed] of [['layout-palette-area',['grundriss','objekte']],['layout-templates-area',['grundriss']],['layout-geometry-settings',['grundriss']],['layout-building-settings',['gebaeude']],['layout-ha-settings',['ha']],['draw-toolbar',['grundriss']],['layout-underlay-area',['grundriss']],['layout-thermal-settings',['thermo']],['layout-heat-results',['thermo']],['live-details',['thermo']]])$(id)?.classList.toggle('layout-ausgeblendet',!allowed.includes(arbeitsansicht));
+   for(const [id,allowed] of [['geometry-lock',['grundriss']],['snap',['grundriss','objekte']],['grid-mode',['grundriss','objekte']],['grid-cm',['grundriss','objekte']]])$(id)?.closest?.('label')?.classList.toggle('layout-ausgeblendet',!allowed.includes(arbeitsansicht));
    modulAktualisieren(arbeitsansicht);
-   eigenschaftenFiltern();
+   eigenschaftenFiltern();pruefstandAktualisieren();ansichtGeaendert(arbeitsansicht);
  }
  function arbeitsansichtSetzen(mode){
    if(!Object.hasOwn(arbeitsansichten,mode))return;
@@ -186,5 +201,5 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  if($('layout-workspaces'))for(const b of $('layout-workspaces').querySelectorAll('[data-layout-workspace]'))b.onclick=()=>arbeitsansichtSetzen(b.dataset.layoutWorkspace);
 
 
- return Object.freeze({arbeitsansichtSetzen,pruefUebersichtRendern,aktuelleAnsicht:()=>arbeitsansicht,aktualisieren:arbeitsansichtAktualisieren,beiObjektauswahl(){if(arbeitsansicht==="grundriss")arbeitsansicht="objekte";}});
+ return Object.freeze({arbeitsansichtSetzen,pruefUebersichtRendern,aktuelleAnsicht:()=>arbeitsansicht,aktualisieren:arbeitsansichtAktualisieren,pruefstandAktualisieren,beiObjektauswahl(){if(arbeitsansicht==="grundriss")arbeitsansicht="objekte";}});
 }
