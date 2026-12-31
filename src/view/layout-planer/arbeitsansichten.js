@@ -34,7 +34,7 @@ function offenePlanungsangaben(fachmodell, modell, raum) {
   if(['window','balcony'].includes(bauteil.type)){
    if(!bauteil.windowWings?.length)hinweis(id,'window-wings','objekte','Flügelzahl: Bestand / nicht festgelegt');
    for(const [index,bauart] of (bauteil.windowWings??[]).entries())if(bauart==='unknown')hinweis(id,'window-operation-'+index,'objekte','Flügel '+(index+1)+': Öffnungsart / Anschlag nicht festgelegt');
-   if(!bauteil.panes?.length&&!(bauteil.glassW>0&&bauteil.glassH>0))hinweis(id,'cgw','objekte','Glasabmessungen nicht eingetragen (schematische Darstellung)');
+   if(!bauteil.panes?.length&&!(bauteil.glassW>0&&bauteil.glassH>0))hinweis(id,'window-glasmasse-bestaetigen','objekte','Glasabmessungen nicht eingetragen (schematische Darstellung)');
   }
   if(bauteil.type==='door'){
    if(!bauteil.doorMount||bauteil.doorMount==='legacy')hinweis(id,'door-mount','objekte','Türzarge: bisherige Darstellung / Einbauebene nicht festgelegt');
@@ -81,7 +81,7 @@ function layoutFeldZustaendigkeit(feldId,datenattribute={},basis='grundriss'){
  if(/^(rsensor|rtherm|rtarget|rhumidity|contact-sensor|vent-status|vent-dir-sensor|vent-direction|vent-temp|pane-leaf-\d+-(?:sensor|contact|save|transfer))$/.test(feldId))return navigation('ha');
  if(/^(rt|rn|rcu|rct|rfu|rft|ceil-ref|floor-ref|wu|wt|wbound|resetwall|cu|cug|cuf|cpsi|cqn|cn|fenster-vorgabe-einzel|vent-(?:mode|own-actual|d-|a-).*|shutter-(?:enable|disable|r|rsi|rse)|pane-\d+-(?:ug|psi|up|panelPsi)|pane-reset-\d+|tp-.*|wg-.*|mat-.*|wm-.*|rad-(?:catalog|bath-catalog|apply-bath-catalog|apply-catalog|confirm-nominal|nominal|fan|hyd|valve|flow|pressure|dp|kv|curve|apply-valve-catalog|eclipse|oventrop-aq|store-curve).*|hyd-.*|fan-.*|handle-.*)$/.test(feldId))return bereich('thermo');
  // A genuine conversion of geometry into a thermal-detail model touches both sets of data.
- if(/^(window-wings-thermal|pane-enable|pane-disable|pane-add|pane-(?:remove|to-glass|to-panel|x|z)-\d+)$/.test(feldId))return {ansichten:['objekte'],sperren:['objekte','thermo']};
+ if(/^(window-wings-thermal|window-glasmasse-bestaetigen|pane-enable|pane-disable|pane-add|pane-(?:remove|to-glass|to-panel|x|z)-\d+)$/.test(feldId))return {ansichten:['objekte'],sperren:['objekte','thermo']};
  if(/^(cwall|coffset|cend|cwidth|cheight|csill|centercomp|delcomp|lock-c-.*|group-.*|distribution-.*|opening-spacing-.*|shutter-fit|shutter-variant|shutter-depth|rad-.*|window-.*|pane-.*|cft|cfb|cfl|cfr|cga|cgw|cgh|uniform-frame-area|door-mount|mirror-door-.*|contact-(?:hinge|direction)|quick.*|door-owner.*)$/.test(feldId)||datenattribute.joincomp!==undefined)return bereich('objekte');
  if(feldId==='cname')return navigation('objekte');
  if(feldId==='rname')return navigation('grundriss');

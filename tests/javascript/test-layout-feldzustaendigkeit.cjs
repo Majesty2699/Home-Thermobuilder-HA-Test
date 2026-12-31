@@ -13,3 +13,4 @@ assert.deepEqual(layoutFeldZustaendigkeit('',{mergeWall:'p1'}),{ansichten:['grun
 console.log('PASS single ownership catalogue: geometry, objects, thermal, review, shared navigation, unblocked sensor fields, explicit mixed conversions.');
 
 test('contact-hinge',['objekte'],['objekte']);test('contact-direction',['objekte'],['objekte']);test('contact-sensor',['ha'],[]);
+test('window-glasmasse-bestaetigen',['objekte'],['objekte','thermo']);
