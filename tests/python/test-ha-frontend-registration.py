@@ -251,6 +251,21 @@ async def main():
     gespeichert=mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"])
     assert mod.ansichtsprofil(gespeichert,rt.model)["skyIconSizes"]==groessen and rt.revision==7
     print("PASS independent bounded sky icon sizes, profile reload and conflicts, all other views and model untouched")
+    vorher=mod.ansichtsprofil(rt.ansichtsprofile,rt.model).copy()
+    darstellung={"theme":"tageslauf","overlay":"humidity","presentation":False,"skyPaths":False,"importMarkers":True,"railing":"1.2"}
+    auftrag={"id":9,"model_revision":7,"profile_revision":vorher["revision"],"studioDisplay":darstellung}
+    await mod.ws_ansicht_save(hass,conn,auftrag)
+    assert conn.error is None and conn.result["studioDisplay"]==darstellung and conn.result["revision"]==vorher["revision"]+1
+    assert all(conn.result[key]==wert for key,wert in vorher.items() if key!="revision")
+    schreiben=Store.writes
+    await mod.ws_ansicht_save(hass,conn,auftrag)
+    assert conn.error=="conflict" and Store.writes==schreiben
+    for falsch in ({**darstellung,"theme":"unknown"},{**darstellung,"presentation":0},{**darstellung,"railing":1.2},{**darstellung,"overlay":"unknown"},{**darstellung,"other":True},{"theme":"neon"}):
+        await mod.ws_ansicht_save(hass,conn,{**auftrag,"profile_revision":vorher["revision"]+1,"studioDisplay":falsch})
+        assert conn.error=="invalid_view" and Store.writes==schreiben
+    gespeichert=mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"])
+    assert mod.ansichtsprofil(gespeichert,rt.model)["studioDisplay"]==darstellung and rt.revision==7
+    print("PASS strict Studio explicit display preferences, exact revision and reload without model writes")
     # Use a valid thermal model for actual revision-safe metadata editing and profile migration.
     async def executor(fn, *args):
         return fn(*args)

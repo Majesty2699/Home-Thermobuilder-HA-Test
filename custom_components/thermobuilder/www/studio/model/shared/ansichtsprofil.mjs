@@ -1,6 +1,7 @@
 /** Independent private view preferences, never planning data. */
 import {validiereMesswertSkala} from './messwert-farbskala.mjs?v=1.1.67';
 import {validiereTemperaturSkala} from '../../temperatur-farbskala.mjs?v=1.1.67';
+import {messansichtArten} from './ansicht-zustand.mjs?v=1.1.67';
 
 export function validiereThermostatpfad(pfad){
  if(typeof pfad!=='string'||pfad.length>180||!/^\/(?:lovelace|[a-z0-9]+(?:-[a-z0-9]+)+)\/[a-zA-Z0-9_-]+$/.test(pfad)||/^\/(?:api|auth|config|developer-tools|hassio|history|logbook|energy)\//.test(pfad))throw Error('Internen HA-Dashboardpfad mit Ansicht eingeben, z. B. /lovelace/raum');
@@ -21,12 +22,24 @@ export function validiereHimmelsgroessen(roh){
  return {sonne:roh.sonne,mond:roh.mond};
 }
 export function sichereHimmelsgroessen(roh){try{return validiereHimmelsgroessen(roh);}catch{return standardHimmelsgroessen;}}
+// These are explicit presentation preferences, never derived from transient scenes.
+export const studioAnzeigeSchluessel='thermobuilder-studio-display-v1';
+export const standardStudioAnzeige=Object.freeze({theme:'neon',overlay:'none',presentation:true,skyPaths:true,importMarkers:false,railing:'1.0'});
+const studioAnzeigePruefer={theme:v=>['neon','evening','daylight','tageslauf'].includes(v),overlay:v=>messansichtArten.includes(v),presentation:v=>typeof v==='boolean',skyPaths:v=>typeof v==='boolean',importMarkers:v=>typeof v==='boolean',railing:v=>['0','1.0','1.1','1.2'].includes(v)};
+export function validiereStudioAnzeige(roh){
+ if(!roh||typeof roh!=='object'||Array.isArray(roh)||Object.keys(roh).length!==Object.keys(studioAnzeigePruefer).length||!Object.entries(studioAnzeigePruefer).every(([feld,pruefen])=>Object.hasOwn(roh,feld)&&pruefen(roh[feld])))throw Error('Ungültige Studio-Ansichtseinstellungen');
+ return Object.fromEntries(Object.keys(studioAnzeigePruefer).map(feld=>[feld,roh[feld]]));
+}
+export function sichereStudioAnzeige(roh){try{return validiereStudioAnzeige(roh);}catch{return {...standardStudioAnzeige};}}
+export function lokaleStudioAnzeige(speicher){try{const roh=speicher.getItem(studioAnzeigeSchluessel);if(roh!==null)return sichereStudioAnzeige(JSON.parse(roh));const theme=speicher.getItem('thermobuilder-studio-ansicht-v1');return {...standardStudioAnzeige,theme:studioAnzeigePruefer.theme(theme)?theme:'neon',presentation:speicher.getItem('thermobuilder-praesentation-v1')!=='aus',skyPaths:speicher.getItem('thermobuilder-himmelsbahn-v1')!=='aus'};}catch{return {...standardStudioAnzeige};}}
+export const ansichtsFelder=Object.freeze(['camera','temperatureScale','humidityScale','co2Scale','skyIconSizes','thermostatLinks','studioDisplay']);
 export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='camera'){const kamera=core.validiereStartPerspektive(wert);if(!kamera)throw Error('Ungültige Startperspektive');return kamera;}
  if(feld==='temperatureScale')return validiereTemperaturSkala(wert);
  if(feld==='humidityScale'||feld==='co2Scale')return validiereMesswertSkala(feld==='humidityScale'?'humidity':'co2',wert);
  if(feld==='skyIconSizes')return validiereHimmelsgroessen(wert);
  if(feld==='thermostatLinks')return validiereThermostatlinks(wert,modell);
+ if(feld==='studioDisplay')return validiereStudioAnzeige(wert);
  throw Error('Unbekannte Ansichtseinstellung');
 }
 export function ansichtsAckGueltig(antwort,erwartet,{core,modell,revision}){

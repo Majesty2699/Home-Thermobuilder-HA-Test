@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {ansichtsAckGueltig,validiereThermostatlinks,validiereThermostatpfad,ansichtsfeldValidieren,sichereHimmelsgroessen,validiereHimmelsgroessen} from '../studio/model/shared/ansichtsprofil.mjs';
+import {ansichtsAckGueltig,validiereThermostatlinks,validiereThermostatpfad,ansichtsfeldValidieren,sichereHimmelsgroessen,validiereHimmelsgroessen,validiereStudioAnzeige,standardStudioAnzeige,lokaleStudioAnzeige,studioAnzeigeSchluessel,ansichtsFelder} from '../studio/model/shared/ansichtsprofil.mjs';
 import {raumEreignisse,raumAktuelleHinweise} from '../studio/view/shared/raum-info.mjs';
 const core=Function(fs.readFileSync('core.js','utf8')+';return Core')();
 const modell=core.initial(),raum=modell.rooms[0].id;
@@ -34,3 +34,10 @@ const symbolErwartet={requestId:'neutral',profilRevision:2,feld:'skyIconSizes',w
 assert.ok(ansichtsAckGueltig({...antwort,skyIconSizes:symbole},symbolErwartet,{core,modell,revision:7}));
 assert.equal(ansichtsAckGueltig({...antwort,skyIconSizes:{sonne:50,mond:250}},symbolErwartet,{core,modell,revision:7}),false);
 console.log('PASS independent bounded sky icon sizes, rejection and exact revision ACK');
+
+const studioAnzeige={...standardStudioAnzeige,theme:'tageslauf',overlay:'humidity',presentation:false,skyPaths:false,importMarkers:true,railing:'1.2'};assert.deepEqual(validiereStudioAnzeige(studioAnzeige),studioAnzeige);
+assert.ok(ansichtsFelder.includes('studioDisplay'));
+for(const bad of [{...studioAnzeige,overlay:'foreign'},{...studioAnzeige,presentation:0},{...studioAnzeige,railing:1.2},{...studioAnzeige,temperatureScale:{}},{...studioAnzeige,theme:'other'},{theme:'neon'}])assert.throws(()=>validiereStudioAnzeige(bad));
+const old={'thermobuilder-studio-ansicht-v1':'evening','thermobuilder-praesentation-v1':'aus','thermobuilder-himmelsbahn-v1':'aus'};const speicher={getItem:k=>old[k]??null};assert.deepEqual(lokaleStudioAnzeige(speicher),{...standardStudioAnzeige,theme:'evening',presentation:false,skyPaths:false});old[studioAnzeigeSchluessel]=JSON.stringify(studioAnzeige);assert.deepEqual(lokaleStudioAnzeige(speicher),studioAnzeige);
+const anzeigeErwartet={requestId:'neutral',profilRevision:2,feld:'studioDisplay',wert:studioAnzeige};assert.ok(ansichtsAckGueltig({...antwort,studioDisplay:studioAnzeige},anzeigeErwartet,{core,modell,revision:7}));assert.equal(ansichtsAckGueltig({...antwort,studioDisplay:{...studioAnzeige,overlay:'temperature'}},anzeigeErwartet,{core,modell,revision:7}),false);
+console.log('PASS explicit studio preferences, legacy migration, exact ACK and strict independent field validation');

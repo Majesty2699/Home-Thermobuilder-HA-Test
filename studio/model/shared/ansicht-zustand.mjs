@@ -1,6 +1,7 @@
 /* One deterministic Studio navigation state; no DOM, storage or HA calls. */
 const seiten=new Set(['overview','room','climate','energy','devices','schedule','messages']);
-const messansichten=new Set(['none','heat','temperature','humidity','co2','activity','energy','lighting','openings','ventilation','sensors','objects']);
+export const messansichtArten=Object.freeze(['none','heat','temperature','humidity','co2','activity','energy','lighting','openings','ventilation','sensors','objects']);
+const messansichten=new Set(messansichtArten);
 const aussenansicht=z=>z.interiorMode==='aussen'||z.interiorMode==='auto'&&z.view!=='room';
 const fertig=z=>({...z,exterior:aussenansicht(z)});
 export function erstelleAnsichtszustand(praesentation=true,overlay='none'){

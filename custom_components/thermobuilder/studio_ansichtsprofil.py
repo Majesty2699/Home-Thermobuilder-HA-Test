@@ -86,7 +86,15 @@ def validiere_himmelsgroessen(roh):
     return {"sonne": roh["sonne"], "mond": roh["mond"]}
 
 
-ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "skyIconSizes": validiere_himmelsgroessen, "thermostatLinks": validiere_thermostatlinks}
+def validiere_studio_anzeige(roh):
+    kategorien = {"theme": ("neon", "evening", "daylight", "tageslauf"), "overlay": ("none", "heat", "temperature", "humidity", "co2", "activity", "energy", "lighting", "openings", "ventilation", "sensors", "objects"), "railing": ("0", "1.0", "1.1", "1.2")}
+    schalter = {"presentation", "skyPaths", "importMarkers"}
+    if not isinstance(roh, dict) or set(roh) != set(kategorien) | schalter or any(type(roh[k]) is not str or roh[k] not in werte for k, werte in kategorien.items()) or any(type(roh[k]) is not bool for k in schalter):
+        raise ValueError("Ungültige Studio-Ansichtseinstellungen")
+    return dict(roh)
+
+
+ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "skyIconSizes": validiere_himmelsgroessen, "thermostatLinks": validiere_thermostatlinks, "studioDisplay": validiere_studio_anzeige}
 
 
 def lade_ansichtsprofile(roh):
