@@ -71,6 +71,14 @@ Die Namen src/model, src/view, shared und services sind fest. Eigene Dateien erh
 - Adapter: konkrete Umsetzung von Home Assistant WebSocket/REST und Browser-/Datei-Speicher; die Fachlogik kennt diese nicht.
 - Validierung: Modell-/Datengrenzen und fachliche Plausibilitaet. Gemeinsame deterministische Prueffaelle fuer Browser und HA-Backend, kein Duplizieren derselben Regel in einzelnen Views.
 
+## Objektzentrierte Datenversorgung (ab 31.12.2026)
+
+Jedes Fachobjekt (Heizkörper, Fenster, Tür, Raum, Wand, Lüftung usw.) besitzt genau eine stabile Objekt-ID und genau eine fachliche Konfiguration. Sensorzuordnungen gehören logisch zum Objekt beziehungsweise zu seinen eindeutig benannten Messrollen; individuelle HA-Entitäten werden weder im Code noch in mehreren Ansichten separat hinterlegt.
+
+Beispiel Heizkörper: Das Objekt liefert über einen definierten Lesevertrag Geometrie, Typ, Nennleistung, Exponent, Sensorzuordnungen sowie den aktuell belegten Zustand und die abgeleitete Heizleistung. Messungen führen Einheit, Herkunft, Zeitpunkt und Verfügbarkeit. Unbekannte Werte bleiben unbekannt. Die Anwendung erzeugt den lesenden Datensatz aus kanonischem Modell und einem aktuellen bzw. historischen HA-Snapshot; es gibt keine dauerhaft gespeicherten Kopien der Livewerte im Projekt. Mehrfache Anzeigen nutzen denselben Datensatz und dieselbe Fachberechnung. Änderungen erfolgen ausschließlich über die zuständigen Modulbefehle; Grundriss, Objekte und Thermo behalten ihre getrennten Eingabebereiche und Sperren.
+
+Nicht sämtliche Daten in ein riesiges Objekt oder einen globalen Service verschieben: Modell, Messwertauflösung, Fachberechnung und Anzeige behalten ihre Verantwortung. Der gemeinsame Lesevertrag verbirgt unnötige interne Abhängigkeiten, nicht die Herkunft oder Gültigkeit von Daten. Stichproben und Integrationsprüfungen müssen identische belegte Werte in allen Ansichten am gleichen Datenstand zeigen.
+
 ## Benennung
 
 Sprechende deutsche Funktions-, Variablen- und Klassenbezeichner; PascalCase fuer Klassen, camelCase fuer JS-Variablen/Funktionen, snake_case in Python (z. B. heizkoerperLeistung bzw. heizkoerper_leistung). Variablen mit eindeutiger Einheit, wenn sonst Verwechslungen moeglich sind: vorlauftemperaturC, volumenstromLiterProStunde, wanddickeMeter. Einbuchstabige Variablen bei Fachobjekten vermeiden: raum statt r, wand statt w, heizkoerper statt c. Lokale Schleifenindizes und dokumentierte Formelzeichen (U, n, x, y) sind fachlich begruendete Ausnahmen. Englische API-Konventionen und persistierte Feldnamen sind keine internen Stilvorgaben.
@@ -102,12 +110,12 @@ Migration erfolgt portionsweise mit gleichwertigen Funktions-/Browser-/HA-Tests.
 - Normale Nutzertests und analytische JS/Python-Referenztests bleiben erhalten. Keine Umstellung per globaler Suchen/Ersetzen-Aktion.
 - Neue Dateien pruefen (Datenschutz und Vendor-Pruefsummen), Developer und HA-Test erst nach vollstaendigem lokalem und GitHub Quality Gate.
 
-## Verbindlicher Architekturvergleich für Beta und Stable
-- Bei jeder Beta- und Stable-Freigabe aus dem exakten geprüften Commit eine interaktive Architektur- und Abhängigkeitsansicht (HTML) sowie statische Übersicht (SVG/PNG) und maschinenlesbaren Graphen (JSON) erzeugen.
+## Verbindlicher Architekturvergleich für jeden Release
+- Bei jeder Developer-, Beta- und Stable-Freigabe aus dem exakten geprüften Commit eine interaktive Architektur- und Abhängigkeitsansicht (HTML) sowie statische Übersicht (SVG/PNG) und maschinenlesbaren Graphen (JSON) erzeugen.
 - Vergleich mit dem letzten veröffentlichten Release desselben Kanals; beim ersten Release mit dem eindeutig benannten Ausgangsstand. Knoten und Kanten als neu, entfernt, geändert oder unverändert markieren; verschobene/umbenannte Module nachvollziehbar kennzeichnen, keine geratenen Zusammenhänge.
 - Model/View/Shared/Services/Validierung, Import-/Aufrufabhängigkeiten, wichtige Einstiegspunkte, erzeugte Artefakte und Vendor-Grenzen sichtbar machen; dynamische oder unbekannte Abhängigkeiten ausdrücklich markieren. Graph ist keine vollständige Laufzeitaufrufanalyse.
 - Freigabe mit Versionsnummer, Commit, Vergleichscommit, Zeitpunkt, Graph-Zusammenfassung und Release Notes verknüpfen. Nur neutrales Quellcode-Metadatenmaterial veröffentlichen; keine privaten Projekte, Sensorwerte, HA-Entitäten, Zugangsdaten oder absoluten lokalen Pfade.
-- Automatisierte Freigabeprüfung: erzeugte Artefakte müssen zum exakten Commit und zum Vergleichsstand passen; Knoten-/Kantendelta vollständig, keine kaputten Links, grafische Lesbarkeit und interaktive Filter prüfen. Beta/Stable erst mit vollständigem Architekturpaket promoten; Developer kann mit kleineren Zwischenständen weiterarbeiten.
+- Automatisierte Freigabeprüfung: erzeugte Artefakte müssen zum exakten Commit und zum Vergleichsstand passen; Knoten-/Kantendelta vollständig, keine kaputten Links, grafische Lesbarkeit und interaktive Filter prüfen. Kein Release ohne vollständiges Architekturpaket und dokumentierte Code-Optimierungen. Unveröffentlichte Zwischencommits bleiben möglich.
 
 
 ### Reproduzierbarer Nachweis aus Git
