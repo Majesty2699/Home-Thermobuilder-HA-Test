@@ -1,64 +1,14 @@
-/* Independent, geometry-only outdoor areas. No thermal fields, HA lookups or storage. */
-export const OUTDOOR_LIMIT=100;
+/* Outdoor display only. Domain validation and import have their own entry points. */
+import {validateOutdoorAreas,aussenbereichBezeichnungen} from './model/gebaeude/aussenbereiche.mjs?v=1.1.65';
+export {OUTDOOR_LIMIT,validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.1.65';
+export {importOutdoorAreas} from './services/aussenbereich-import.mjs?v=1.1.65'; // compatibility
 export const outdoorTypes=Object.freeze({
- balcony:Object.freeze({label:'Balkon',fill:'#718997',stroke:'#324d60',neon:'#417b91',neonEdge:'#78cad9'}),
- terrace:Object.freeze({label:'Terrasse',fill:'#ac9274',stroke:'#6f5c48',neon:'#8a7652',neonEdge:'#e5b97c'}),
- garden:Object.freeze({label:'Garten',fill:'#65895d',stroke:'#365a42',neon:'#36735c',neonEdge:'#7ed5ac'}),
- outside:Object.freeze({label:'Außenbereich',fill:'#8c9395',stroke:'#4b5a5e',neon:'#587481',neonEdge:'#9dbbc6'})
+ balcony:Object.freeze({label:aussenbereichBezeichnungen.balcony,fill:'#718997',stroke:'#324d60',neon:'#417b91',neonEdge:'#78cad9'}),
+ terrace:Object.freeze({label:aussenbereichBezeichnungen.terrace,fill:'#ac9274',stroke:'#6f5c48',neon:'#8a7652',neonEdge:'#e5b97c'}),
+ garden:Object.freeze({label:aussenbereichBezeichnungen.garden,fill:'#65895d',stroke:'#365a42',neon:'#36735c',neonEdge:'#7ed5ac'}),
+ outside:Object.freeze({label:aussenbereichBezeichnungen.outside,fill:'#8c9395',stroke:'#4b5a5e',neon:'#587481',neonEdge:'#9dbbc6'})
 });
-const own=(o,k)=>Object.hasOwn(o,k);
-const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
-const point=p=>Array.isArray(p)&&p.length===2&&p.every(v=>finite(v,-1000,1000));
-const samePoint=(a,b)=>a[0]===b[0]&&a[1]===b[1];
-const asPolygon=area=>({id:area.id,points:area.points});
-function checkCore(Core){
- if(!Core||typeof Core.validPoints!=='function'||typeof Core.geometry!=='function'||typeof Core.roomsOverlap!=='function')throw Error('Außenbereich benötigt den ThermoBuilder-Geometriekern.');
-}
-function checkArea(area,Core,n){return Core.pruefeAussenbereich(area,n);}
-/** Shared with the actual Layout editor; no separate validation semantics. */
-export function validateOutdoorAreas(model,Core){checkCore(Core);const bereiche=Core.validiereAussenbereiche(model);return model.outdoorAreas===undefined?[]:bereiche;}
-/** Read only whitelisted meter coordinates and type. Source names/IDs/device metadata/height
- * fields are intentionally not copied. NeoPlan3D height/depth/offset semantics cannot establish
- * a verified elevation or slab thickness; these remain missing, not guessed.
- * Supply already validated ThermoBuilder rooms when available for early overlap reporting.
- */
-export function importOutdoorAreas(rawFloor,Core,{rooms}={}){
- checkCore(Core);
- if(!object(rawFloor))throw Error('NeoPlan3D: ungültige Etage für Außenbereiche.');
- const source=rawFloor.outdoor??[];
- if(!Array.isArray(source)||source.length>OUTDOOR_LIMIT)throw Error('NeoPlan3D: Außenbereichsliste ungültig (maximal '+OUTDOOR_LIMIT+').');
- // The importer can also operate without preconverted rooms, using only valid source contours.
- const cleanPoints=points=>{
-   if(!Array.isArray(points)||points.length<3||points.length>120||!points.every(point))return null;
-   const cleaned=points.filter((p,i)=>!samePoint(p,points[(i+1)%points.length])).map(p=>p.slice());
-   return cleaned.length<=60&&Core.validPoints(cleaned)?cleaned:null;
- };
- const roomPolygons=rooms??(Array.isArray(rawFloor.rooms)?rawFloor.rooms.slice(0,100).flatMap(r=>{
-   const p=cleanPoints(r?.points);return p?[{points:p}]:[];
- }):[]);
- if(!Array.isArray(roomPolygons)||roomPolygons.length>100)throw Error('NeoPlan3D: ungültige Innenraumliste für Außenbereichsprüfung.');
- const areas=[],issues=[],counts={total:source.length,imported:0,skipped:0};
- const report=(severity,message,outdoor)=>issues.push({severity,message,...(outdoor?{outdoor}:{})});
- for(const [i,item] of source.entries()){
-   const nr=i+1,id='outdoor-'+nr,skip=reason=>{report('warning','Außenbereich '+nr+': '+reason+'; nicht übernommen.');counts.skipped++;};
-   if(!object(item)||typeof item.type!=='string'||!own(outdoorTypes,item.type)){skip('unbekannter oder nicht unterstützter Typ');continue;}
-   const points=cleanPoints(item.points);
-   if(!points){skip('fehlende, mehrdeutige oder ungültige Kontur');continue;}
-   const area={id,name:outdoorTypes[item.type].label+' '+nr,type:item.type,points};
-   try{
-     checkArea(area,Core,nr);
-     if(roomPolygons.some(r=>Core.roomsOverlap(r,asPolygon(area)))){skip('überschneidet einen Innenraum');continue;}
-     if(areas.some(r=>Core.roomsOverlap(asPolygon(r),asPolygon(area)))){skip('überschneidet einen bereits übernommenen Außenbereich');continue;}
-   }catch{skip('ungültige Geometrie');continue;}
-   if(points.length!==item.points.length)report('info','Außenbereich '+nr+': identische, direkt aufeinanderfolgende Eckpunkte entfernt; Kontur unverändert.',id);
-   if((item.slope!==undefined&&item.slope!==null&&item.slope!==0)||(item.offset!==undefined&&item.offset!==null&&item.offset!==0)||(item.height!==undefined&&item.height!==null)||(item.depth!==undefined&&item.depth!==null)||item.above===true||own(item,'elevation')||own(item,'thickness'))report('warning','Außenbereich '+nr+': Quellangaben zu Höhe, Versatz oder Neigung sind nicht als verifizierte Höhenlage/Plattendicke übertragbar.',id);
-   report('info','Außenbereich '+nr+': nur Grundrisskontur, Höhenlage und Plattendicke offen. In 3D als Projektion an der Etagenebene, nicht als bauliches Aufmaß.',id);
-   areas.push(area);counts.imported++;
- }
- // No source object references, source names or HA fields leave the importer.
- return {areas,issues,counts};
-}
 const palette=(type,theme)=>{const a=outdoorTypes[type];return theme==='neon'?{fill:a.neon,stroke:a.neonEdge}:{fill:a.fill,stroke:a.stroke};};
 const attrsFor=(a,part)=>'data-outdoor="'+a.id+'" data-outdoor-type="'+a.type+'" data-outdoor-part="'+part+'" data-outdoor-elevation="'+(a.elevation===undefined?'unknown':'known')+'" data-outdoor-thickness="'+(a.thickness===undefined?'unknown':'known')+'"';
 /** Display-only railing runs on exposed balcony edges. A detached contour has

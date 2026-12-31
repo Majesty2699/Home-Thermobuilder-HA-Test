@@ -51,7 +51,7 @@ const keys={
  '/studio/model/shared/energie-statistik.mjs':'studio/model/shared/energie-statistik.mjs','/studio/model/shared/heizkoerper-leistung.mjs':'studio/model/shared/heizkoerper-leistung.mjs','/studio/model/shared/heizenergie-verlauf.mjs':'studio/model/shared/heizenergie-verlauf.mjs','/studio/model/shared/geraete-messwerte.mjs':'studio/model/shared/geraete-messwerte.mjs',
  '/studio/model.mjs':'studio/model.mjs',
  '/studio/pane-leaf.mjs':'studio/pane-leaf.mjs',
- '/studio/outdoor.mjs':'studio/outdoor.mjs',
+ '/studio/outdoor.mjs':'studio/outdoor.mjs','/studio/model/gebaeude/aussenbereiche.mjs':'studio/model/gebaeude/aussenbereiche.mjs','/studio/services/aussenbereich-import.mjs':'studio/services/aussenbereich-import.mjs',
  '/studio/gebaeudekontext.mjs':'studio/gebaeudekontext.mjs',
  '/studio/statusmeldungen.mjs':'studio/statusmeldungen.mjs',
  '/studio/freie-messrollen.mjs':'studio/freie-messrollen.mjs',

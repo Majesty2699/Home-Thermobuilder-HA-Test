@@ -171,3 +171,5 @@ test('all lower floors repeat closed window and balcony exterior, no upper floor
  assert.equal(gebaeudeUmgebungFlaechen(modell,Core,'neon',v,{gelaenderHoehe:1.0}),f);
  const hoch=gebaeudeUmgebungFlaechen(modell,Core,'neon',{...v,geschosse:40,eigenesGeschoss:39},{gelaenderHoehe:1.0});assert(hoch.length<1500);assert(hoch.some(x=>x.attrs.includes('data-context-floor="-39"')&&x.attrs.includes('balcony-top')));assert(!hoch.some(x=>x.attrs.includes('data-context-floor="-39"')&&x.attrs.includes('balcony-railing-post')));assert.equal(JSON.stringify(modell),vorher);
 });
+
+test('domain and import entry points are independent of presentation and legacy exports delegate',async()=>{const domain=await import('../studio/model/gebaeude/aussenbereiche.mjs'),service=await import('../studio/services/aussenbereich-import.mjs');assert.equal(domain.validateOutdoorAreas,validateOutdoorAreas);assert.equal(service.importOutdoorAreas,importOutdoorAreas);assert.equal(domain.OUTDOOR_LIMIT,OUTDOOR_LIMIT);assert.equal(Object.hasOwn(domain,'outdoorSurfaces'),false);assert.equal(Object.hasOwn(service,'outdoorSurfaces'),false);});
