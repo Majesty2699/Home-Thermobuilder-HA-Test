@@ -14,7 +14,7 @@ export const generated=new Set(['index.html','custom_components/thermobuilder/ww
 export function developerOnly(f){
  return /^(?:(?:tools|tests\/(?:javascript|python|browser|integration|update))\/)?test[-_][^/]+\.(?:cjs|mjs|py)$/.test(f) ||
    /^tests\/studio-.*\.mjs$/.test(f) ||
-   ['tools/verify-release.mjs','tools/architektur-graph.mjs','tools/check-promotion.mjs','tools/release-profile.mjs','tests/referenzfaelle/aussentemperatur-quelle.fixture','.github/workflows/quality.yml','docs/lizenz-entwurf.md'].includes(f);
+   ['tools/verify-release.mjs','tools/architektur-graph.mjs','tools/check-promotion.mjs','tools/release-profile.mjs','tests/referenzfaelle/aussentemperatur-quelle.fixture','tests/referenzfaelle/raum-messquelle.fixture','.github/workflows/quality.yml','docs/lizenz-entwurf.md'].includes(f);
 }
 export function regularPath(f){
  return typeof f==='string' && f.length>0 && !path.isAbsolute(f) && !f.includes('\\') && !f.includes(':') && !f.split('/').some(s=>!s||s==='.'||s==='..');

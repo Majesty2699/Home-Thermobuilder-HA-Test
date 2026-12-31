@@ -30,3 +30,12 @@ for fall in json.loads((p.parents[2]/'tests/referenzfaelle/aussentemperatur-quel
     assert resultat['status']==fall['status'],fall['name']
     assert (resultat['value'] is None if fall['value'] is None else math.isclose(resultat['value'],fall['value'],abs_tol=1e-8)),fall['name']
 print('PASS same 12 outside-source fixtures as JavaScript views.')
+
+for fall in json.loads((p.parents[2]/'tests/referenzfaelle/raum-messquelle.fixture').read_text(encoding='utf-8')):
+    h.states[fall['entity']]=N(state=fall['state'],attributes=fall['attributes'])
+    model={'rooms':[{'id':'raum',fall['field']:fall['entity']}]}
+    result=mod.gather(h,model)
+    resultat=result[4]['raum'][fall['valueField']]
+    assert resultat['status']==fall['status'],fall['name']
+    assert (resultat['value'] is None if fall['value'] is None else math.isclose(resultat['value'],fall['value'],abs_tol=1e-8)),fall['name']
+print('PASS 8 common room, thermostat, target and humidity source fixtures.')

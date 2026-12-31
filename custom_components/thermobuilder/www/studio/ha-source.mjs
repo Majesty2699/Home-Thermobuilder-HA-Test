@@ -134,9 +134,9 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verb
  // do not retain records across live snapshots or recorder timestamps (including null results).
  const entitaetsDatensaetze=new Map();
  const r=(id)=>{if(!id)return null;if(!entitaetsDatensaetze.has(id))entitaetsDatensaetze.set(id,get(id));return entitaetsDatensaetze.get(id);};
- const temperature=(id,attr='current_temperature',slot)=>{const s=r(id);const quelle=slot&&own(map.quellen,slot);if(quelle)return messquellenwert(s,quelle,id,'temperatur');if(!available(s))return null;const a=s.attributes,isClimate=id.startsWith('climate.');return tempC(isClimate?own(a,attr):s.state,isClimate?(own(a,'temperature_unit')??own(a,'unit_of_measurement')??defaultTemperatureUnit):own(a,'unit_of_measurement'));};
+ const temperature=(id,attr='current_temperature',slot)=>{const s=r(id);const quelle=slot&&own(map.quellen,slot);if(quelle)return messquellenwert(s,quelle,id,'temperatur');return AussenTemperaturQuelle.lesen(id,s,defaultTemperatureUnit,{art:'temperature',attribut:attr,verbunden}).value;};
  const tempC=(raw,unit)=>normalisiereMesswert('temperatur',raw,unit);
- const measure=(id,rolle,slot)=>{const quelle=slot&&own(map.quellen,slot);return quelle?messquellenwert(r(id),quelle,id,rolle):numerischerEntitaetswert(r(id),rolle);};
+ const measure=(id,rolle,slot)=>{const quelle=slot&&own(map.quellen,slot);return quelle?messquellenwert(r(id),quelle,id,rolle):rolle==='feuchte'?AussenTemperaturQuelle.lesen(id,r(id),defaultTemperatureUnit,{art:'humidity',verbunden}).value:numerischerEntitaetswert(r(id),rolle);};
  const aussenLesung=AussenTemperaturQuelle.lesen(map.outside,r(map.outside),defaultTemperatureUnit,{verbunden});const aussenTemperatur=aussenLesung.value;
  const messstatus=(entitaet,wert)=>{if(!entitaet)return {status:'unbound'};if(wert!==null)return {status:'valid'};return available(r(entitaet))?{status:'invalid',pruefgrund:'daten',reason:'Messwert, Einheit oder Zuordnung prüfen'}:{status:'invalid',pruefgrund:'verbindung',reason:'HA-Zustand nicht verfügbar'};};
  const live={outside:aussenTemperatur,temps:{},thermostats:{},targets:{},humidity:{},components:{},status:{outside:aussenLesung,rooms:{}}}, co2={};

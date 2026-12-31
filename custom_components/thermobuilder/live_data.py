@@ -15,7 +15,7 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
     state = hass.states.get(entity)
     if state is None:
         return result("invalid", "Entität nicht vorhanden")
-    if state.state in ("unknown","unavailable") or kind=="outsideTemperature" and state.state in ("offline",""):
+    if state.state in ("unknown","unavailable","offline",""):
         return result("invalid", "Offline / unavailable" if state.state in ("unavailable","offline") else "Zustand unbekannt")
     climate=entity.startswith("climate.")
     weather=kind=="outsideTemperature" and entity.startswith("weather.")
@@ -31,12 +31,12 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
     if not math.isfinite(n):
         return result("invalid","Messwert fehlt oder ist keine Zahl")
     unit=attrs.get("temperature_unit") if weather else attrs.get("unit_of_measurement") or (hass.config.units.temperature_unit if climate else None)
-    if kind=="outsideTemperature" and climate:
+    if temperatur and climate:
         unit=attrs.get("temperature_unit") if attrs.get("temperature_unit") is not None else attrs.get("unit_of_measurement") if attrs.get("unit_of_measurement") is not None else hass.config.units.temperature_unit
     if temperatur:
-        if unit in ("°F","F") or kind=="outsideTemperature" and unit=="fahrenheit":
+        if unit in ("°F","F","fahrenheit"):
             n=(n-32)*5/9
-        elif unit not in ("°C","C") and not (kind=="outsideTemperature" and unit=="celsius"):
+        elif unit not in ("°C","C","celsius"):
             return result("invalid","Temperatureinheit fehlt oder ist unplausibel")
         if not -80<=n<=80:
             return result("invalid","Temperatur außerhalb −80…80 °C")

@@ -1,0 +1,102 @@
+[
+  {
+    "name": "klima-eigene-einheit",
+    "field": "thermostat",
+    "valueField": "thermostats",
+    "entity": "climate.rad",
+    "state": "heat",
+    "attributes": {
+      "current_temperature": 20,
+      "temperature_unit": "celsius"
+    },
+    "status": "valid",
+    "value": 20
+  },
+  {
+    "name": "klima-soll-eigene-einheit",
+    "field": "targetSensor",
+    "valueField": "targets",
+    "entity": "climate.rad",
+    "state": "heat",
+    "attributes": {
+      "temperature": 22,
+      "temperature_unit": "celsius"
+    },
+    "status": "valid",
+    "value": 22
+  },
+  {
+    "name": "sensor-fahrenheit-alias",
+    "field": "sensor",
+    "valueField": "temps",
+    "entity": "sensor.neutral_temperature",
+    "state": "68",
+    "attributes": {
+      "unit_of_measurement": "fahrenheit"
+    },
+    "status": "valid",
+    "value": 20
+  },
+  {
+    "name": "feuchte-null",
+    "field": "humiditySensor",
+    "valueField": "humidity",
+    "entity": "sensor.hum",
+    "state": "0",
+    "attributes": {
+      "unit_of_measurement": "%"
+    },
+    "status": "valid",
+    "value": 0
+  },
+  {
+    "name": "feuchte-falsche-einheit",
+    "field": "humiditySensor",
+    "valueField": "humidity",
+    "entity": "sensor.hum",
+    "state": "55",
+    "attributes": {
+      "unit_of_measurement": "W"
+    },
+    "status": "invalid",
+    "value": null
+  },
+  {
+    "name": "feuchte-ausserhalb",
+    "field": "humiditySensor",
+    "valueField": "humidity",
+    "entity": "sensor.hum",
+    "state": "101",
+    "attributes": {
+      "unit_of_measurement": "%"
+    },
+    "status": "invalid",
+    "value": null
+  },
+  {
+    "name": "klima-offline",
+    "field": "thermostat",
+    "valueField": "thermostats",
+    "entity": "climate.rad",
+    "state": "offline",
+    "attributes": {
+      "current_temperature": 20,
+      "temperature_unit": "celsius"
+    },
+    "status": "invalid",
+    "value": null
+  },
+  {
+    "name": "fehlendes-sollattribut",
+    "field": "targetSensor",
+    "valueField": "targets",
+    "entity": "climate.rad",
+    "state": "heat",
+    "attributes": {
+      "current_temperature": 20,
+      "temperature_unit": "celsius"
+    },
+    "status": "invalid",
+    "value": null
+  }
+]
