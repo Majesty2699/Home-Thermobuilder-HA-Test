@@ -2449,24 +2449,51 @@ function isoSVG(model,result,selection={},options={}){const yaw=options.yaw??-.6
  return {startPerspektiveStandard,startPerspektiveSpeicher,validiereStartPerspektive,startPerspektiveKamera,startPerspektiveAusKamera,aussenbereichTypen,pruefeAussenbereich,validiereAussenbereiche,erstelleAussenbereich,aussenbereichBearbeiten,badheizkoerperKatalog,badheizkoerperKatalogQuelle,pruefeNordausrichtung,oppositeDoorTargets,transferDoorOwnership,sharedWallOpeningEntries,distributeSharedOpenings,standardWallGroupIds,standardWallGroup,classifyWallDefault,wallDefaultPlan,configureWallDefaults,applyWallDefault,thermalExportReady,roomReleaseIssues,usesObjectReview,roomGeometryIssues,roomObjectIssues,raumObjektSammelpruefung,bestaetigeRaumObjekte,assertRoomReviewLocks,roomReviewShape,assertNewRoomReviews,validateRoomReview,roomThermalIssues,UNDERLAY_MAX,UNDERLAY_SIDE,jpegDimensions,validateUnderlay,underlayWorld,underlayPixel,underlayBounds,calibrateUnderlay,validateComponentLive,componentLiveState,heatOpening,shutterVariants,exteriorShutter,setShutterVariant,shutterVisualDepth,airColor,radiatorCatalog,radiatorCatalogSource,radiatorBautiefenMm,radiatorBauarten,setRadiatorKind,radiatorReference,applyRadiatorReference,heizkoerperReferenzPasst,uebernehmeBadheizkoerperBautiefe,radiatorPower,validateHeating,parseValveCurve,valveMatch,valveCatalog,catalogValve,valveCatalogMatch,valveCatalogPressure,eclipseValve,eclipseValveSource,oventropAqVentil,oventropAqQuelle,hydraulicDesign,heatCurve,requiredProjectVersion,upgradeProjectVersion,thermalZoneTypes,thermalZone,thermalZoneUses,assertThermalAreas,assertThermalAreaEdits,patchCoverage,wallAngle,wallMeasurements,setWallConstraint,setComponentConstraint,assertGeometryLock,assertConstraints,checkWallMove,constrainedWallMove,resizeWall,round,gridRound,normal,tangent,axisNormal,wallOffset,roomsOverlap,translateRoom,roomPlacementValid,roomConnections,snapRoom,attachRoomAtWall,applyRoomConnection,validPoints,editPolygon,polygonWinkelMagnet,wandsegmentEntfernenVorschau,polygonize,applyGeometry,appendRoomPart,carveZone,zoneFillTargets,removeZone,snapZonePlacement,createPhysicalGap,setWallProperty,wallGroup,wallGroupMembers,assertWallGroups,addWallGroup,assignWallGroup,updateWallGroup,removeWallGroup,clamp,fmt,esc,uid,types,sides,colors,zoneTypes,zoneKind,isSpecial,zoneLabel,freshRoom,freshZone,specialOverlap,initial,geometry,roomLabelAnchor,roomLabelLayout,position,wallProps,wallContacts,alignedWalls,wandFluchtBestaetigt,wallSections,sameRoomAlignment,fluchtendeWandabschnitte,vereineFluchtendeTeilwaende,normalisiereNeueWandfluchten,wandKontaktSchnittpunkte,wandkontaktTeilungVorschau,normalisiereNeueWandkontakte,rastenderWandTrennpunkt,snapWall,openingGroup,centerComponents,wallDistributionGroups,distributeWallComponents,windowGroupSpan,resizeWindowGroup,setGroupWidthConstraint,movementGroup,assertGroupMetadata,linkComponents,setGroupLocked,unlinkComponent,cleanGroup,enableAutoGroup,assertComponentEdits,assertJunctionEdits,wallJunctions,radiatorFootprint,thermostatMountDefault,setThermostatMount,validateThermostatMount,thermostatGeometry,radiatorCollision,radiatorOffsetIntervals,assertRadiatorEdits,offsetMembers,windowGeometry,windowOperations,setWindowWings,windowVisualPanes,adoptWingPanes,mirrorDoor,doorMountInfo,setDoorMount,setWindowFrame,setWindowGlass,setWindowGlassEqual,windowBreakdown,opaquePane,validatePaneLeaves,usesIndependentLeaves,leafState,paneLeafPose,setPaneLeaf,hasPaneLeaves,setWindowPaneMaterial,validateOpeningThermal,setWindowPanes,enableWindowPanes,disableWindowPanes,splitWindowPane,windowAutoBar,windowMullions,moveWindowMullion,editPaneDimension,resizeWindowPanes,shutterBreakdown,setShutterThermal,enableShutterThermal,disableShutterThermal,fitShutterAbove,uw,calc,modelBounds,raumWaermebilanz,waermebilanzText,waermestromDetailText,automatischeSchnittFlaechen,closestWall,addComponent,componentGaps,adjacentDimensions,snapOffset,moveWall:constrainedWallMove,planSVG,isoSVG,heatFlowArrows,projectIso,ansichtOrbitBox,isoPitch,roomPitch,occlusionIso,validateVentilation,ventilationDetails};
 })();
 
+/** Ein gemeinsamer fachlicher Vertrag für die ausdrücklich zugeordnete
+ * Außentemperatur. Keine Wahl einer Ersatzquelle, keine HA-Aufrufe, keine GUI. */
+const AussenTemperaturQuelle=(()=>{
+ const entitaetGueltig=entitaet=>typeof entitaet==='string'&&entitaet.length<=255&&/^(sensor|climate|weather)\.[a-z0-9_]+$/.test(entitaet)&&!entitaet.startsWith('sensor.thermobuilder_');
+ const ergebnis=(status,reason,value=null,pruefgrund)=>({status,reason,value,...(pruefgrund?{pruefgrund}:{})});
+ function lesen(entitaet,datensatz,temperaturEinheit,{verbunden=true}={}){
+  if(!entitaet)return ergebnis('unbound','Nicht verknüpft');
+  if(!entitaetGueltig(entitaet))return ergebnis('invalid','Unpassender Entitätstyp',null,'daten');
+  if(!verbunden)return ergebnis('invalid','HA-Verbindung unterbrochen',null,'verbindung');
+  if(!datensatz)return ergebnis('invalid','Entität nicht vorhanden',null,'verbindung');
+  if(['unavailable','offline','unknown',''].includes(datensatz.state))return ergebnis('invalid',['unavailable','offline'].includes(datensatz.state)?'Offline / unavailable':'Zustand unbekannt',null,'verbindung');
+  const attribute=datensatz.attributes??{},wetter=entitaet.startsWith('weather.'),klima=entitaet.startsWith('climate.');
+  const rohwert=wetter?attribute.temperature:klima?attribute.current_temperature:datensatz.state;
+  const einheit=wetter?attribute.temperature_unit:klima?(attribute.temperature_unit??attribute.unit_of_measurement??temperaturEinheit):attribute.unit_of_measurement;
+  const zahl=typeof rohwert==='number'?rohwert:typeof rohwert==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(rohwert.trim())?Number(rohwert):NaN;
+  if(!Number.isFinite(zahl))return ergebnis('invalid','Messwert fehlt oder ist keine Zahl',null,'daten');
+  let celsius;
+  if(['°F','F','fahrenheit'].includes(einheit))celsius=(zahl-32)*5/9;
+  else if(['°C','C','celsius'].includes(einheit))celsius=zahl;
+  else return ergebnis('invalid','Temperatureinheit fehlt oder ist unplausibel',null,'daten');
+  if(celsius< -80||celsius>80)return ergebnis('invalid','Temperatur außerhalb −80…80 °C',null,'daten');
+  return ergebnis('valid','Verfügbar',celsius);
+ }
+ return Object.freeze({lesen,entitaetGueltig});
+})();
+
 /* C20: shared read-only, whitelisted HA readings. No HA services or storage. */
 const LiveData=(()=>{
  const domains={temperature:['sensor','climate'],outsideTemperature:['sensor','climate','weather'],humidity:['sensor'],contact:['binary_sensor'],running:['fan','switch','binary_sensor'],direction:['sensor']};
- const validEntity=(id,k)=>typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
+ const validEntity=(id,k)=>k==='outsideTemperature'?AussenTemperaturQuelle.entitaetGueltig(id):typeof id==='string'&&id.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&domains[k]?.includes(id.split('.')[0])&&!id.startsWith('sensor.thermobuilder_');
  const invalid=(reason,pruefgrund='daten')=>({status:'invalid',reason,value:null,pruefgrund}),unbound=()=>({status:'unbound',reason:'Nicht verknüpft',value:null}),valid=(value,at)=>({status:'valid',reason:'Verfügbar',value,at});
  const numeric=x=>typeof x==='number'?x:typeof x==='string'&&x.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(x.trim())?Number(x):NaN;
  function read(hass,id,kind,attribute){
+   if(kind==='outsideTemperature'){const lesung=AussenTemperaturQuelle.lesen(id,hass?.states?.[id],hass?.config?.unit_system?.temperature,{verbunden:hass?.connected!==false&&hass?.connection?.connected!==false});const zeit=Date.parse(hass?.states?.[id]?.last_updated||hass?.states?.[id]?.last_changed||'');return lesung.status==='valid'?valid(lesung.value,Number.isFinite(zeit)?zeit:undefined):lesung;}
    if(!id)return unbound();
    if(!validEntity(id,kind))return invalid('Unpassender Entitätstyp');
    if(hass?.connected===false||hass?.connection?.connected===false)return invalid('HA-Verbindung unterbrochen','verbindung');
    const s=hass?.states?.[id];if(!s)return invalid('Entität nicht vorhanden','verbindung');
    if(['unavailable','unknown'].includes(s.state))return invalid(s.state==='unavailable'?'Offline / unavailable':'Zustand unbekannt','verbindung');
-   const a=s.attributes??{},climate=id.startsWith('climate.'),weather=kind==='outsideTemperature'&&id.startsWith('weather.'),temperatur=kind==='temperature'||kind==='outsideTemperature',raw=weather?a.temperature:climate&&temperatur?a[attribute||'current_temperature']:s.state;
+   const a=s.attributes??{},climate=id.startsWith('climate.'),temperatur=kind==='temperature',raw=climate&&temperatur?a[attribute||'current_temperature']:s.state;
    const stamp=Date.parse(s.last_updated||s.last_changed||'');const at=Number.isFinite(stamp)?stamp:undefined;
    if(kind==='contact'||kind==='running')return ['on','off'].includes(raw)?valid(raw==='on',at):invalid('Erwartet on/off');
    if(kind==='direction')return ['supply','exhaust'].includes(raw)?valid(raw,at):invalid('Erwartet supply/exhaust');
    let n=numeric(raw);if(!Number.isFinite(n))return invalid('Messwert fehlt oder ist keine Zahl');
-   const unit=weather?a.temperature_unit:a.unit_of_measurement||(climate?hass?.config?.unit_system?.temperature:null);
+   const unit=a.unit_of_measurement||(climate?hass?.config?.unit_system?.temperature:null);
    if(temperatur){
      if(['°F','F'].includes(unit))n=(n-32)*5/9;else if(!['°C','C'].includes(unit))return invalid('Temperatureinheit fehlt oder ist unplausibel');
      if(n< -80||n>80)return invalid('Temperatur außerhalb −80…80 °C');

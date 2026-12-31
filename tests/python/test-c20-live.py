@@ -22,3 +22,11 @@ assert mod.gather(h,{**m,'outsideSensor':'weather.home'})[-1]['value'] is None
 h.states['weather.home'].attributes['temperature_unit']='\u00b0F';h.states['weather.home'].state='unknown'
 assert mod.gather(h,{**m,'outsideSensor':'weather.home'})[-1]['value'] is None
 print("PASS C20 Python measurement parity, missing/invalid units and values, explicit weather attributes.")
+
+import json, math
+for fall in json.loads((p.parents[2]/'tests/referenzfaelle/aussentemperatur-quelle.fixture').read_text(encoding='utf-8')):
+    h.states[fall['entity']]=N(state=fall['state'],attributes=fall['attributes'])
+    resultat=mod.measurement(h,fall['entity'],kind='outsideTemperature')
+    assert resultat['status']==fall['status'],fall['name']
+    assert (resultat['value'] is None if fall['value'] is None else math.isclose(resultat['value'],fall['value'],abs_tol=1e-8)),fall['name']
+print('PASS same 12 outside-source fixtures as JavaScript views.')

@@ -1,0 +1,14 @@
+[
+  {"name":"Sensor Celsius","entity":"sensor.neutral_temperature","state":"6.5","attributes":{"unit_of_measurement":"°C"},"status":"valid","value":6.5},
+  {"name":"Wetter Fahrenheit","entity":"weather.neutral","state":"cloudy","attributes":{"temperature":46.4,"temperature_unit":"°F"},"status":"valid","value":8},
+  {"name":"Wetter ohne Einheit","entity":"weather.neutral","state":"cloudy","attributes":{"temperature":8},"status":"invalid","value":null},
+  {"name":"Wetter nicht verfügbar trotz altem Attribut","entity":"weather.neutral","state":"unavailable","attributes":{"temperature":8,"temperature_unit":"°C"},"status":"invalid","value":null},
+  {"name":"Wetter offline","entity":"weather.neutral","state":"offline","attributes":{"temperature":8,"temperature_unit":"°C"},"status":"invalid","value":null},
+  {"name":"Klima explizite Einheit sticht Systemeinstellung","entity":"climate.rad","state":"heat","attributes":{"current_temperature":8,"temperature_unit":"°C"},"status":"valid","value":8},
+  {"name":"Klima System Fahrenheit","entity":"climate.rad","state":"heat","attributes":{"current_temperature":46.4},"status":"valid","value":8},
+  {"name":"Sensor alias Fahrenheit","entity":"sensor.neutral_temperature","state":"46.4","attributes":{"unit_of_measurement":"fahrenheit"},"status":"valid","value":8},
+  {"name":"Sensor falsche Einheit","entity":"sensor.neutral_temperature","state":"8","attributes":{"unit_of_measurement":"W"},"status":"invalid","value":null},
+  {"name":"Wetter Zahl außerhalb Bereich","entity":"weather.neutral","state":"cloudy","attributes":{"temperature":90,"temperature_unit":"°C"},"status":"invalid","value":null},
+  {"name":"Wetter leerer Zustand","entity":"weather.neutral","state":"","attributes":{"temperature":8,"temperature_unit":"°C"},"status":"invalid","value":null},
+  {"name":"Sensor mit Null","entity":"sensor.neutral_temperature","state":"0","attributes":{"unit_of_measurement":"°C"},"status":"valid","value":0}
+]
