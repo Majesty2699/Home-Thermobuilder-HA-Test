@@ -1,5 +1,5 @@
 /* Zeitlich begrenzte, quellengetrennte Wärmeenergie; keine HA- oder View-Abhängigkeit. */
-import {heizkoerperAufnahme} from '../heizung/heizkoerper-daten.mjs?v=1.1.66';
+import {heizkoerperAufnahme} from '../heizung/heizkoerper-daten.mjs?v=1.1.67';
 const TAG=86400000,MAX_ABSTAND=900000,STUNDEN_IN_MS=3600000;
 const wasserFelder=['supply','return','flowRate'],modellFelder=['supply','return','roomTemp'];
 const signatur=quelle=>quelle&&typeof quelle.entity==='string'?JSON.stringify([quelle.entity,quelle.attribute??'',quelle.unit??null]):null;

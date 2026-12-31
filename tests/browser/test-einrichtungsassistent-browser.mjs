@@ -5,7 +5,7 @@ let ws;
 try{
  let file='';for(let i=0;i<100;i++){try{file=await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8');break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(file,'Chrome DevTools port ready');
  const port=file.split(/\r?\n/)[0],tabs=await fetch('http://127.0.0.1:'+port+'/json').then(r=>r.json());ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true})});
- let num=0;const waiting=new Map();ws.addEventListener('message',e=>{const a=JSON.parse(e.data),p=waiting.get(a.id);if(p){waiting.delete(a.id);a.error?p[1](Error(a.error.message)):p[0](a.result)}else if(a.method==='Page.javascriptDialogOpening')send('Page.handleJavaScriptDialog',{accept:true});});
+ let num=0,dialogAntwort=true;const waiting=new Map();ws.addEventListener('message',e=>{const a=JSON.parse(e.data),p=waiting.get(a.id);if(p){waiting.delete(a.id);a.error?p[1](Error(a.error.message)):p[0](a.result)}else if(a.method==='Page.javascriptDialogOpening')send('Page.handleJavaScriptDialog',{accept:dialogAntwort});});
  const send=(method,params={})=>new Promise((ok,no)=>{const id=++num;waiting.set(id,[ok,no]);ws.send(JSON.stringify({id,method,params}));});
  const run=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -35,5 +35,28 @@ try{
  await run('document.getElementById("einrichtung-aktion").click();true');assert.equal(await run('document.querySelector("[data-layout-workspace=pruefung]").getAttribute("aria-pressed")'),'true');assert.deepEqual(await read(),modell);
  await run('document.querySelectorAll("[data-einrichtung-schritt]")[4].click();true');assert.equal(await run('document.getElementById("einrichtung-studio").hidden'),false);assert.equal(await run('document.getElementById("einrichtung-pruefpunkt-oeffnen").hidden'),true);assert.match(await run('document.getElementById("einrichtung-vor").textContent'),/Überspringen/);await run('document.getElementById("einrichtung-vor").click();document.getElementById("einrichtung-vor").click();true');assert.equal(await run('document.getElementById("einrichtungsassistent").hidden'),true);assert.deepEqual(await read(),modell);
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await run('document.getElementById("einrichtung-start").click();true');assert.ok(await run('(()=>{const e=document.getElementById("einrichtungsassistent");return e.scrollWidth<=e.clientWidth+2;})()'));
+ await send('Emulation.setDeviceMetricsOverride',{width:1450,height:950,deviceScaleFactor:1,mobile:false});
+ await run('document.querySelectorAll("[data-einrichtung-schritt]")[0].click();true');assert.equal(await run('document.getElementById("einrichtung-neu").hidden'),false);
+ await clickRaw('#einrichtung-neu');assert.equal(await run('document.getElementById("project-manager-dialog").open'),true);await run('document.getElementById("project-neu-name").value="Neutral leer";true');
+ dialogAntwort=false;await clickRaw('#project-neu');assert.deepEqual(await read(),modell);assert.equal(await run('document.getElementById("project-manager-dialog").open'),true);
+ dialogAntwort=true;await clickRaw('#project-neu');const leer=await read();assert.equal(leer.name,'Neutral leer');assert.equal(leer.version,12);assert.equal(leer.rooms.length,0);assert.equal(leer.components.length,0);assert.equal(await run('Core.calc(JSON.parse(localStorage.getItem("thermoplan-project-v1"))).total'),null);
+ assert.equal(await run('!document.getElementById("project-manager-dialog").open'),true);await clickRaw('#undo');assert.deepEqual(await read(),modell);
+ console.log('PASS real UI blank-project confirmation, cancellation, protected switch, empty model and exact Undo.');
+ const dom=await send('DOM.getDocument'),dateiKnoten=await send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#file'});
+ assert.ok(dateiKnoten.nodeId);await send('DOM.setFileInputFiles',{nodeId:dateiKnoten.nodeId,files:[path.resolve('docs/beispielhaus/Beispielhaus-Sonnenblick-Uebung.json')]});
+ for(let i=0;i<60;i++){try{if((await read()).rooms.length===6)break;}catch{}await pause(100);}
+ const uebung=await read();assert.equal(uebung.version,12);assert.equal(uebung.rooms.length,6);assert.ok(uebung.rooms.every(r=>!r.confirmed&&!r.review.geometry&&!r.review.objects&&!r.review.thermal));
+ assert.equal(await run('Core.calc(JSON.parse(localStorage.getItem("thermoplan-project-v1"))).total'),null);
+ if(await run('document.getElementById("einrichtungsassistent").hidden'))await clickRaw('#einrichtung-start');
+ await run('document.querySelectorAll("[data-einrichtung-schritt]")[1].click();true');assert.match(await run('document.getElementById("einrichtung-status").textContent'),/0 von 6/);
+ await clickRaw('#einrichtung-pruefpunkt-oeffnen');assert.equal(await run('document.querySelector("[data-layout-workspace=grundriss]").getAttribute("aria-pressed")'),'true');assert.deepEqual(await read(),uebung);
+ console.log('PASS actual example-house file import, open six-room setup, guided exact field and no synthetic heat release.');
+ // Test fixture with real complete values, but one deliberately open object lock.
+ const freigabeFixture=await run(`(()=>{const m=JSON.parse(localStorage.getItem('thermoplan-project-v1'));for(const r of m.rooms){r.confirmed=true;r.review={geometry:true,objects:true,thermal:true};}for(const c of m.components){c.confirmed=true;if(c.type==='radiator')c.radiatorNominalConfirmed=true;}m.rooms[0].review.objects=false;localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));return m;})()`);
+ await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#plan [data-room]")'))break;}catch{}await pause(100);}
+ await clickRaw('#einrichtung-start');assert.match(await run('document.getElementById("einrichtung-schritt").textContent'),/Prüfung/);assert.equal(await run('document.getElementById("einrichtung-pruefpunkt-oeffnen").textContent'),'Zur Freigabe');
+ await clickRaw('#einrichtung-pruefpunkt-oeffnen');assert.equal(await run('document.querySelector("[data-layout-workspace=pruefung]").getAttribute("aria-pressed")'),'true');assert.equal(await run('document.getElementById("review-objects").disabled'),false);assert.deepEqual(await read(),freigabeFixture);
+ await clickRaw('#review-objects');assert.equal((await read()).rooms[0].review.objects,true);assert.match(await run('document.getElementById("einrichtung-status").textContent'),/6 von 6/);assert.equal(await run('document.getElementById("einrichtung-pruefpunkt-oeffnen").hidden'),true);
+ console.log('PASS actual UI guides pending review lock, navigation alone changes no data, explicit confirmation completes exercise.');
  console.log('PASS real UI setup workflow: progress, optional HA, navigation, no model writes, mobile wrapping.');
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const dest=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(dest)===base&&path.basename(dest).startsWith('thermobuilder-einrichtung-'))await fs.rm(dest,{recursive:true,force:true});}catch{}}

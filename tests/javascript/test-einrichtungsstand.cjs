@@ -27,3 +27,14 @@ buttons[4].onclick();assert.equal(elements.get('einrichtung-pruefpunkt').hidden,
 assert.equal(JSON.stringify(neutral),snapshot);
 buttons[1].onclick();r.confirmed=true;assist.aktualisieren();assert.equal(E.zeige(neutral,C).stand.grundriss.punkt.raumId,gegner.id);assert.match(elements.get('einrichtung-pruefpunkt').textContent,/Neutraler Gegenraum/);
 console.log('PASS contextual issue navigation: actual owning room, exact workspace/field, current model refresh, optional stage hidden, no writes.');
+const uebung=JSON.parse(fs.readFileSync('docs/beispielhaus/Beispielhaus-Sonnenblick.json','utf8'));uebung.version=12;
+for(const r of uebung.rooms)r.review={geometry:true,objects:true,thermal:true};
+const eins=uebung.rooms[0];eins.review={geometry:false,objects:false,thermal:false};
+const freigabe=()=>E.zeige(uebung,C).stand.pruefung.punkt;
+for(const [feld,stage] of [['review-geometry','geometry'],['review-objects','objects'],['review-thermal','thermal']]){
+ const vorher=JSON.stringify(uebung),ziel=freigabe();assert.equal(ziel.code,'freigabe-offen');assert.equal(ziel.raumId,eins.id);assert.equal(ziel.feld,feld);assert.equal(ziel.ansicht,'pruefung');assert.equal(JSON.stringify(uebung),vorher);eins.review[stage]=true;
+}
+assert.equal(freigabe(),null);
+eins.review.objects=false;assert.equal(freigabe().feld,'review-objects');assert.equal(eins.review.thermal,true);eins.review.objects=true;
+eins.review={geometry:true,thermal:false};assert.equal(freigabe().feld,'review-migrate');assert.equal(eins.review.thermal,false);
+console.log('PASS next explicit approval navigation for geometry, objects, thermal and legacy; independent lock stays untouched.');

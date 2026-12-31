@@ -12,6 +12,8 @@ Das fiktive, eingeschossige Beispielhaus zeigt die Arbeitsweise von ThermoBuilde
 
 **Ausprobieren:** [Beispielprojekt herunterladen](docs/beispielhaus/Beispielhaus-Sonnenblick.json), im Layout Builder auf „Projekt laden“ klicken und die JSON-Datei auswählen. Das Beispiel benötigt Developer 1.1.60 oder einen kompatiblen neueren Stand (Projektformat 10). Die Geometrie und Wärmedaten sind im Beispiel als geprüft angelegt. Zum Bearbeiten können die jeweiligen Daten im Planer entsperrt werden. Das Modell enthält keine Home-Assistant-Zuordnungen und kann unabhängig von Home Assistant verwendet werden.
 
+**Schritt für Schritt lernen:** [Einrichtungsübung im Projektformat 12](docs/beispielhaus/Beispielhaus-Sonnenblick-Uebung.json) mit absichtlich offenen Freigaben und [Anleitung für den Einrichtungsassistenten](docs/einrichtung-schritt-fuer-schritt.md).
+
 | Planung | Visualisierung |
 | --- | --- |
 | [Maßstäblicher Grundriss](docs/beispielhaus/01-grundriss.svg) | [3D-Innenansicht](docs/beispielhaus/02-3d-innenansicht.svg) |
@@ -55,7 +57,7 @@ Die Startdateien und der lokale Updater prüfen ausschließlich ihren zugehörig
 
 ## Home Assistant
 
-Die native Integration befindet sich in `custom_components/thermobuilder/`. Sie wird experimentell als HA-Teststand veröffentlicht; noch keine allgemeine Stable-Freigabe. Die Installation erfolgt aus dem bestehenden [HA-Test-Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) möglich.
+Die native Integration befindet sich in `custom_components/thermobuilder/`. Sie wird experimentell als HA-Teststand veröffentlicht; noch keine allgemeine Stable-Freigabe. Die Installation ist aus dem bestehenden [HA-Test-Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) möglich.
 
 - Installation, Dashboardkarte und Einrichtung: [HA-Installationsanleitung](docs/ha-installation.md).
 - Marketplace-Updates und Frontend-Neuladen: [HA-Marketplace](docs/ha-marketplace.md).

@@ -1,5 +1,18 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.67 - Developer / Geführter Einstieg, klare Prüfgrenzen und schnellere Berechnung, 31.12.2026
+
+1. Neutrales Beispielhaus Sonnenblick zusätzlich als Einrichtungsübung im Projektformat 12 bereitstellen: alle Freigaben offen, Modellannahmen und Geometrie unverändert, Schritt-für-Schritt-Anleitung und tatsächliche Importprüfung vorbereitet.
+2. Fachliche Raumprüfung innerhalb einer Wärmeberechnung bzw. Einrichtungsübersicht einmal je Raum auswerten. Vorhandene Prüfliste unverändert wiederverwenden, identische fachliche Ergebnisse in JavaScript und Home Assistant.
+3. Einheitlicher Raumfreigabestatus in Wärmebilanz, Assistent und Wohnungsübersicht: eine gelöste Objektsperre pausiert die Heizlast auch bei weiterhin vollständigen Wärmedaten. Maßvorschau zeigt alle drei Sperren.
+4. Raumgeometrie und physische Wandkontakte in jeder einzelnen synchronen Wärmeberechnung wiederverwenden. Änderungen am Projekt werden im nächsten Aufruf vollständig neu ausgewertet; keine globale, potenziell veraltete Zwischenspeicherung.
+5. Einrichtungsassistent führt auch nach vollständigen Eingaben zum nächsten ausdrücklichen Freigabeschritt Geometrie, Objekte oder Thermo. Altes Prüfverfahren gezielt umstellen; keine automatische Bestätigung.
+6. 3D-Flächengenerator nutzt pro Szene einen lokalen Wand- und Bauteilindex sowie gemeinsame Wandabschnitte. SVG- und WebGL-Flächen, Fenster-/Türanschlüsse und Animationen unverändert.
+7. Prüfbereich im Layout nur aufbauen, wenn die zugehörige Arbeitsansicht geöffnet ist. Beim Zurückwechseln aktuelle Prüfwerte zeigen und andere Eigenschaftsfelder samt Sperren erhalten.
+8. Raumprüfungsansicht aus der zentralen UI herauslösen und ausdrücklich gewählte Freigabebefehle in eigener Fachlogik validieren. Gemeinsame Änderung, Undo, Migration und HA-Revision bleiben unverändert.
+9. Einsteiger können ein separates leeres Projekt mit Namen bewusst beginnen. Vor Projektwechsel vorhandenen Entwurf geschützt sichern; keine Beispielobjekte oder Sensoren übernehmen, keine scheinbare Null-Heizlast für leere Projekte.
+10. Studio-Dashboard und Raumzuordnungen nur bei sichtbarem Detailbereich aktualisieren. Heizkörperauswahl bleibt erreichbar, beim Öffnen werden aktuelle Daten dargestellt; ausgeblendete Bereiche verursachen keine unnötigen DOM-Neuaufbauten.
+
 ## 1.1.66 - Developer / Ressourcenbewusste Darstellung und sichere Wandbearbeitung, 31.12.2026
 
 1. Öffnungsansicht mit neutralen Raumflächen: Nur einzeln und tatsächlich offen gemeldete bewegliche Fensterflügel und Türen leuchten pulsierend; feste, geschlossene oder unbekannte Zustände nicht. Rollolage bleibt getrennt; bewegungsreduzierte und inaktive Ansicht beachten.

@@ -78,7 +78,7 @@ function layoutFeldZustaendigkeit(feldId,datenattribute={},basis='grundriss'){
  return navigation(basis);
 }
 
-function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, auswahlLesen, bauteilLesen, raumAuswaehlen, htmlMaskieren}) {
+function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, auswahlLesen, bauteilLesen, raumAuswaehlen, htmlMaskieren, pruefungSichtbar=()=>{}}) {
  const $=id=>document.getElementById(id);
  const arbeitsansichten=Object.freeze({
   grundriss:{titel:'Grundriss',hinweis:'Raumkonturen, lichte Maße und Wandanschlüsse'},
@@ -145,8 +145,8 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  function pruefUebersichtRendern(){
    const root=$('inspector');if(arbeitsansicht!=='pruefung'||!root?.prepend||typeof document.createElement!=='function')return;
    root.querySelector('#layout-pruefuebersicht')?.remove();
-   const model=modellLesen(),auswahl=auswahlLesen(),rooms=model.rooms.filter(r=>!fachmodell.isSpecial(r)),rows=rooms.map(r=>({r,issues:fachmodell.roomReleaseIssues(model,r),geometry:r.review?.geometry===true,objects:r.review?.objects,thermal:r.review?.thermal===true,angaben:offenePlanungsangaben(fachmodell,model,r)}));
-   const released=rows.filter(q=>q.geometry&&q.thermal&&!q.issues.length).length,section=document.createElement('section');
+   const model=modellLesen(),auswahl=auswahlLesen(),rooms=model.rooms.filter(r=>!fachmodell.isSpecial(r)),rows=rooms.map(r=>({r,...fachmodell.raumFreigabeStatus(model,r),angaben:offenePlanungsangaben(fachmodell,model,r)}));
+   const released=rows.filter(q=>q.released).length,section=document.createElement('section');
    section.id='layout-pruefuebersicht';section.className='rect layout-review-overview';
    section.innerHTML='<b>Prüfstatus Wohnung</b><p class="small">'+released+' / '+rows.length+' beheizte Räume für die Heizlast freigegeben</p>'+(model.northAzimuthDegrees===undefined? '<p class="small">Gebäude: <button type="button" id="layout-pruefung-nord">Nordrichtung nicht festgelegt</button> (Tageslichtansicht).</p>':'')+rows.map(q=>'<button type="button" class="layout-review-room '+(auswahl.room===q.r.id?'active':'')+'" data-layout-review-room="'+htmlMaskieren(q.r.id)+'"><span>'+htmlMaskieren(q.r.name)+'</span><small>'+htmlMaskieren((q.geometry?'Geometrie gesperrt':'Geometrie offen')+' · '+(q.objects===undefined?'Alte Prüfung':q.objects?'Objekte gesperrt':'Objekte offen')+' · '+(q.thermal?'Thermo gesperrt':'Thermo offen')+' · '+q.issues.length+' Heizlast-Prüfpunkte · '+q.angaben.length+' offene Planungsangaben')+'</small></button>').join('');
    const nord=section.querySelector('#layout-pruefung-nord');if(nord)nord.onclick=()=>{arbeitsansichtSetzen('grundriss');$('nord-ausrichtung')?.scrollIntoView?.({block:'center'});};
@@ -164,7 +164,8 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  }
  function arbeitsansichtSetzen(mode){
    if(!Object.hasOwn(arbeitsansichten,mode))return;
-   arbeitsansicht=mode;
+   const warPruefung=arbeitsansicht==='pruefung';arbeitsansicht=mode;
+   if(warPruefung!==(mode==='pruefung'))pruefungSichtbar(mode==='pruefung');
    if(mode==='pruefung')pruefUebersichtRendern();
    // Kein Speichern oder Neuaufbau: Auswahl und noch ungespeicherte Eingaben bleiben erhalten.
    arbeitsansichtAktualisieren();
@@ -172,5 +173,5 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
  if($('layout-workspaces'))for(const b of $('layout-workspaces').querySelectorAll('[data-layout-workspace]'))b.onclick=()=>arbeitsansichtSetzen(b.dataset.layoutWorkspace);
 
 
- return Object.freeze({arbeitsansichtSetzen,pruefUebersichtRendern,aktualisieren:arbeitsansichtAktualisieren,beiObjektauswahl(){if(arbeitsansicht==="grundriss")arbeitsansicht="objekte";}});
+ return Object.freeze({arbeitsansichtSetzen,pruefUebersichtRendern,aktuelleAnsicht:()=>arbeitsansicht,aktualisieren:arbeitsansichtAktualisieren,beiObjektauswahl(){if(arbeitsansicht==="grundriss")arbeitsansicht="objekte";}});
 }

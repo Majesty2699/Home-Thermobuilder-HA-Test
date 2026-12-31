@@ -77,3 +77,17 @@ Bei einer neuen physischen gemeinsamen Wand mit unterschiedlichen U-Werten, Grup
 - Native Szenenaktualisierung und Aktivitätsanzeige entkoppelt: bloße Feuchteänderung 1 auf 0 Szenenaufrufe im Regressionstest, echte Unverfügbarkeit weiterhin sofort sichtbar, thermische/bauliche und Profiländerungen nicht unterdrückt (f853972).
 
 Neutraler Dateiname thermische-messquelle.mjs beschreibt nun den erweiterten gemeinsamen Vertrag (7029fb4); die Umbenennung ist kein sechster Architekturpunkt.
+
+## Developer 1.1.67: vorbereitete Optimierungen
+
+### Berechnungsgebundene Kontaktgeometrie
+
+Die Wärmerechnung verwendet pro synchronem, unverändertem Modell-Lesevorgang einen eigenen kurzlebigen Geometrie- und Kontaktkontext. Die Raumgeometrie entsteht einmal je Raum, die physischen Gegenwandkontakte einmal je Wand und werden von Wärmedatenprüfung, Öffnungsanschluss und Flächenberechnung gemeinsam gelesen. Außerhalb dieser Berechnung bleiben Editor-, Vorschau- und Validierungsbefehle bewusst ungecached. Ein neuer Aufruf nach jeder Änderung baut einen eigenen Kontext auf. Beim neutralen Beispielhaus (sechs Räume, sieben abwechselnde CPU-Messbatches à 100 Aufrufe) sank der Median der reinen JS-Wärmeberechnung von 375,85 ms auf 40,30 ms; Ausgaben für Auslegung, Simulation und Live exakt gleich. Keine Browser-/FPS-Prognose.
+
+### Rendergebundener Wand- und Bauteilindex
+
+Der gemeinsame SVG-/WebGL-Flächengenerator nutzt pro Aufruf einen lokalen Index der Bauteile je Raum/Wand und erzeugt die physischen Wandabschnitte sowie Wandstärken nur einmal pro tatsächlich dargestellter Wand. Fensteröffnungen, Sturz, Tür-Gegenwand, Rollladen und Wandraster greifen auf denselben temporären Kontext zu. Keine global gespeicherten Wanddaten, keine Änderung an Kamerasteuerung, Animation, Modelldaten oder Geometriequalität. Im neutralen Sechsraum-Beispiel waren SVG-Ausgaben und Weltflächen für 32 Varianten exakt gleich. CPU-Median aus sieben abwechselnden Batches à 60 Außenansicht-Weltflächenerzeugungen: 458,81 ms → 54,52 ms. Das ist keine GPU-, Browser- oder FPS-Messung.
+
+### Raumprüfung als eigener vertikaler Schnitt
+
+`src/view/layout-planer/raumpruefung.js` verwaltet ausschließlich die sichtbare Raumprüfungsoberfläche und Navigation. Die ausgewählten Freigabe- und Sammelprüfbefehle liegen in `src/fachlogik/einrichtung/raumpruef-befehl.js`: aktuelle Raum-ID auflösen, konkreten Befehl und Freigabe-/Fachvoraussetzungen prüfen, nur den zuständigen Prüfbereich ändern. Der bestehende zentrale Änderungs-, Undo-, Migrations- und HA-Revisionspfad bleibt die einzige Schreibgrenze. Das View-Modul kennt weder HA-Persistenz noch den globalen UI-Zustand. Neutrale Befehls- und DOM-Adaptertests decken die unabhängige Freigabereihenfolge, Altformatmigration, Ablehnung ohne Teiländerung und unveränderte Nachbarräume ab. Die echte Browserprüfung bleibt zusätzlich erforderlich.

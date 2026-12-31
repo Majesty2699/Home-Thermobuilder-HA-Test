@@ -2,14 +2,14 @@
 
 Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast, anschließend eine native Home-Assistant-Integration zur Visualisierung realer Gebäudezustände. Die Roadmap ist eine Priorisierung, kein verbindlicher Terminplan. Entwicklungsarbeit und Tests liegen im öffentlichen HA-Repo auf `developer`; nur die ausdrücklich freigegebene Beta und Stable gelangen nach `main`.
 
-## Aktueller Stand (30.12.2026)
+## Aktueller Stand (31.12.2026)
 
 | Bereich | Stand |
 | --- | --- |
 | Stable | 1.0.0 – stabiler Planer wie 0.3.4 plus geprüftes Kanalmenü (einmaliger Backport) |
 | Beta | 1.1.0 – eingefrorener Dev-Stand 1.0.19; Praxistest ausstehend |
-| Development | 1.1.64 – zehn Punkte lokal umgesetzt und gezielt geprüft; Vollgate und CI ausstehend |
-| HA-Test | 1.1.63 als Developer-Vorabversion veröffentlicht (lokales Gate und GitHub-CI bestanden); praktische HA-Abnahme separat, installierte Version nicht automatisch voraussetzen. |
+| Development | 1.1.65, 1.1.66 und 1.1.67 – jeweils zehn Änderungen in getrennten lokalen Kandidaten; tatsächliche Browserabnahme, Vollgate und CI ausstehend |
+| HA-Test | 1.1.64 als Developer-Vorabversion veröffentlicht (vollständiges lokales Gate und GitHub-CI bestanden); praktische HA-Abnahme separat, installierte Version nicht automatisch voraussetzen. |
 
 ## Developer-Schwerpunkt 1.1.63 – Studio (30.12., 16:55–17:01)
 

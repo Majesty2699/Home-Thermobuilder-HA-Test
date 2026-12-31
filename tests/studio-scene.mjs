@@ -73,6 +73,7 @@ const keys={
  '/studio/model/shared/messwert-farbskala.mjs':'studio/model/shared/messwert-farbskala.mjs',
  '/studio/view/shared/messwert-skala-editor.mjs':'studio/view/shared/messwert-skala-editor.mjs',
  '/studio/view/shared/raum-info.mjs':'studio/view/shared/raum-info.mjs',
+ '/studio/view/shared/detail-render-ablauf.mjs':'studio/view/shared/detail-render-ablauf.mjs',
  '/studio/insights.mjs':'studio/insights.mjs',
  '/scene-3d.mjs':'custom_components/thermobuilder/www/scene-3d.mjs',
  '/three/three.module.min.js':'custom_components/thermobuilder/www/three/three.module.min.js',

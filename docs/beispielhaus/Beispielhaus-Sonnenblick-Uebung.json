@@ -1,0 +1,719 @@
+{
+  "version": 12,
+  "name": "Beispielhaus Sonnenblick – Einrichtungsübung",
+  "outside": -9.4,
+  "currentOutside": 5,
+  "flow": 55,
+  "return": 45,
+  "outsideSensor": "",
+  "rooms": [
+    {
+      "id": "demo-living",
+      "name": "Wohnen & Essen",
+      "rects": [
+        [
+          0,
+          0,
+          4.8,
+          4.1
+        ]
+      ],
+      "h": 2.6,
+      "temp": 21,
+      "actual": 21,
+      "air": 0.5,
+      "ceilU": 0.22,
+      "ceilT": -9.4,
+      "floorU": 0.35,
+      "floorT": 12,
+      "walls": {
+        "e0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "n0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        },
+        "s0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "w0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        }
+      },
+      "confirmed": false,
+      "sensor": "",
+      "thermostat": "",
+      "review": {
+        "geometry": false,
+        "objects": false,
+        "thermal": false
+      },
+      "humiditySensor": ""
+    },
+    {
+      "id": "demo-kitchen",
+      "name": "Küche",
+      "rects": [
+        [
+          4.95,
+          0,
+          3.2,
+          4.1
+        ]
+      ],
+      "h": 2.6,
+      "temp": 20,
+      "actual": 20,
+      "air": 0.5,
+      "ceilU": 0.22,
+      "ceilT": -9.4,
+      "floorU": 0.35,
+      "floorT": 12,
+      "walls": {
+        "e0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        },
+        "n0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        },
+        "s0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "w0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        }
+      },
+      "confirmed": false,
+      "sensor": "",
+      "thermostat": "",
+      "review": {
+        "geometry": false,
+        "objects": false,
+        "thermal": false
+      },
+      "humiditySensor": ""
+    },
+    {
+      "id": "demo-hall",
+      "name": "Diele",
+      "rects": [
+        [
+          0,
+          4.25,
+          8.15,
+          1.4
+        ]
+      ],
+      "h": 2.6,
+      "temp": 19,
+      "actual": 19,
+      "air": 0.5,
+      "ceilU": 0.22,
+      "ceilT": -9.4,
+      "floorU": 0.35,
+      "floorT": 12,
+      "walls": {
+        "e0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        },
+        "n0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "s0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "w0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        }
+      },
+      "confirmed": false,
+      "sensor": "",
+      "thermostat": "",
+      "review": {
+        "geometry": false,
+        "objects": false,
+        "thermal": false
+      },
+      "humiditySensor": ""
+    },
+    {
+      "id": "demo-bedroom",
+      "name": "Schlafzimmer",
+      "rects": [
+        [
+          0,
+          5.8,
+          3.4,
+          3.4
+        ]
+      ],
+      "h": 2.6,
+      "temp": 18,
+      "actual": 18,
+      "air": 0.5,
+      "ceilU": 0.22,
+      "ceilT": -9.4,
+      "floorU": 0.35,
+      "floorT": 12,
+      "walls": {
+        "e0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "n0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "s0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        },
+        "w0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        }
+      },
+      "confirmed": false,
+      "sensor": "",
+      "thermostat": "",
+      "review": {
+        "geometry": false,
+        "objects": false,
+        "thermal": false
+      },
+      "humiditySensor": ""
+    },
+    {
+      "id": "demo-bath",
+      "name": "Bad",
+      "rects": [
+        [
+          3.55,
+          5.8,
+          2.2,
+          3.4
+        ]
+      ],
+      "h": 2.6,
+      "temp": 23,
+      "actual": 23,
+      "air": 0.5,
+      "ceilU": 0.22,
+      "ceilT": -9.4,
+      "floorU": 0.35,
+      "floorT": 12,
+      "walls": {
+        "e0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "n0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "s0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        },
+        "w0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        }
+      },
+      "confirmed": false,
+      "sensor": "",
+      "thermostat": "",
+      "review": {
+        "geometry": false,
+        "objects": false,
+        "thermal": false
+      },
+      "humiditySensor": ""
+    },
+    {
+      "id": "demo-office",
+      "name": "Arbeitszimmer",
+      "rects": [
+        [
+          5.9,
+          5.8,
+          2.25,
+          3.4
+        ]
+      ],
+      "h": 2.6,
+      "temp": 20,
+      "actual": 20,
+      "air": 0.5,
+      "ceilU": 0.22,
+      "ceilT": -9.4,
+      "floorU": 0.35,
+      "floorT": 12,
+      "walls": {
+        "e0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        },
+        "n0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        },
+        "s0": {
+          "u": 0.28,
+          "boundary": "outside",
+          "neighborT": 20,
+          "thickness": 0.3,
+          "uProvenance": "estimated"
+        },
+        "w0": {
+          "u": 1.8,
+          "boundary": "adiabatic",
+          "neighborT": 20,
+          "thickness": 0.15,
+          "uProvenance": "estimated"
+        }
+      },
+      "confirmed": false,
+      "sensor": "",
+      "thermostat": "",
+      "review": {
+        "geometry": false,
+        "objects": false,
+        "thermal": false
+      },
+      "humiditySensor": ""
+    }
+  ],
+  "components": [
+    {
+      "id": "demo-living-window",
+      "room": "demo-living",
+      "wall": "n0",
+      "type": "window",
+      "width": 2,
+      "height": 1.25,
+      "sill": 0.9,
+      "offset": 0.35,
+      "u": 1.05,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-living-terrassentuer",
+      "room": "demo-living",
+      "wall": "n0",
+      "type": "balcony",
+      "width": 1.05,
+      "height": 2.2,
+      "sill": 0,
+      "offset": 3.25,
+      "u": 1.15,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "right",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-living-heater",
+      "room": "demo-living",
+      "wall": "n0",
+      "type": "radiator",
+      "width": 1.8,
+      "height": 0.6,
+      "sill": 0.12,
+      "offset": 0.44999999999999996,
+      "u": 0,
+      "qn": 2100,
+      "n": 1.3,
+      "confirmed": false,
+      "radiatorKind": "22",
+      "depth": 0.102,
+      "radiatorNominalConfirmed": false
+    },
+    {
+      "id": "demo-living-zimmertuer",
+      "room": "demo-living",
+      "wall": "s0",
+      "type": "door",
+      "width": 0.85,
+      "height": 2.05,
+      "sill": 0,
+      "offset": 3.5,
+      "u": 1.8,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-kitchen-window",
+      "room": "demo-kitchen",
+      "wall": "n0",
+      "type": "window",
+      "width": 1.55,
+      "height": 1.25,
+      "sill": 0.9,
+      "offset": 0.8250000000000001,
+      "u": 1.05,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-kitchen-heater",
+      "room": "demo-kitchen",
+      "wall": "n0",
+      "type": "radiator",
+      "width": 1.2,
+      "height": 0.6,
+      "sill": 0.12,
+      "offset": 1,
+      "u": 0,
+      "qn": 1400,
+      "n": 1.3,
+      "confirmed": false,
+      "radiatorKind": "22",
+      "depth": 0.102,
+      "radiatorNominalConfirmed": false
+    },
+    {
+      "id": "demo-kitchen-zimmertuer",
+      "room": "demo-kitchen",
+      "wall": "s0",
+      "type": "door",
+      "width": 0.85,
+      "height": 2.05,
+      "sill": 0,
+      "offset": 0.25,
+      "u": 1.8,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-hall-window",
+      "room": "demo-hall",
+      "wall": "w0",
+      "type": "window",
+      "width": 0.7,
+      "height": 0.6,
+      "sill": 1.45,
+      "offset": 0.35,
+      "u": 1.05,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-hall-haustuer",
+      "room": "demo-hall",
+      "wall": "e0",
+      "type": "door",
+      "width": 0.95,
+      "height": 2.1,
+      "sill": 0,
+      "offset": 0.2,
+      "u": 1.4,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "right",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-hall-heater",
+      "room": "demo-hall",
+      "wall": "w0",
+      "type": "radiator",
+      "width": 0.7,
+      "height": 0.6,
+      "sill": 0.12,
+      "offset": 0.35,
+      "u": 0,
+      "qn": 750,
+      "n": 1.3,
+      "confirmed": false,
+      "radiatorKind": "22",
+      "depth": 0.102,
+      "radiatorNominalConfirmed": false
+    },
+    {
+      "id": "demo-bedroom-window",
+      "room": "demo-bedroom",
+      "wall": "s0",
+      "type": "window",
+      "width": 1.55,
+      "height": 1.25,
+      "sill": 0.9,
+      "offset": 0.9249999999999999,
+      "u": 1.05,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-bedroom-heater",
+      "room": "demo-bedroom",
+      "wall": "s0",
+      "type": "radiator",
+      "width": 1.2,
+      "height": 0.6,
+      "sill": 0.12,
+      "offset": 1.1,
+      "u": 0,
+      "qn": 1400,
+      "n": 1.3,
+      "confirmed": false,
+      "radiatorKind": "22",
+      "depth": 0.102,
+      "radiatorNominalConfirmed": false
+    },
+    {
+      "id": "demo-bedroom-zimmertuer",
+      "room": "demo-bedroom",
+      "wall": "n0",
+      "type": "door",
+      "width": 0.85,
+      "height": 2.05,
+      "sill": 0,
+      "offset": 0.25,
+      "u": 1.8,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-bath-window",
+      "room": "demo-bath",
+      "wall": "s0",
+      "type": "window",
+      "width": 0.9,
+      "height": 1.25,
+      "sill": 0.9,
+      "offset": 0.6500000000000001,
+      "u": 1.05,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-bath-heater",
+      "room": "demo-bath",
+      "wall": "s0",
+      "type": "radiator",
+      "width": 0.6,
+      "height": 0.6,
+      "sill": 0.12,
+      "offset": 0.8000000000000002,
+      "u": 0,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "radiatorKind": "22",
+      "depth": 0.102,
+      "radiatorNominalConfirmed": false
+    },
+    {
+      "id": "demo-bath-zimmertuer",
+      "room": "demo-bath",
+      "wall": "n0",
+      "type": "door",
+      "width": 0.85,
+      "height": 2.05,
+      "sill": 0,
+      "offset": 0.25,
+      "u": 1.8,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-bath-vent",
+      "room": "demo-bath",
+      "wall": "s0",
+      "type": "ventilation",
+      "width": 0.22,
+      "height": 0.22,
+      "sill": 2.2,
+      "offset": 0.1,
+      "u": 0,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "ventDirection": "exhaust"
+    },
+    {
+      "id": "demo-office-window",
+      "room": "demo-office",
+      "wall": "s0",
+      "type": "window",
+      "width": 1.55,
+      "height": 1.25,
+      "sill": 0.9,
+      "offset": 0.35,
+      "u": 1.05,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    },
+    {
+      "id": "demo-office-heater",
+      "room": "demo-office",
+      "wall": "s0",
+      "type": "radiator",
+      "width": 1.2,
+      "height": 0.6,
+      "sill": 0.12,
+      "offset": 0.525,
+      "u": 0,
+      "qn": 1300,
+      "n": 1.3,
+      "confirmed": false,
+      "radiatorKind": "22",
+      "depth": 0.102,
+      "radiatorNominalConfirmed": false
+    },
+    {
+      "id": "demo-office-zimmertuer",
+      "room": "demo-office",
+      "wall": "n0",
+      "type": "door",
+      "width": 0.85,
+      "height": 2.05,
+      "sill": 0,
+      "offset": 0.25,
+      "u": 1.8,
+      "qn": 1000,
+      "n": 1.3,
+      "confirmed": false,
+      "hinge": "left",
+      "openDirection": "inward"
+    }
+  ],
+  "notes": "Fiktives, synthetisches Übungshaus. Alle Maße und Kennwerte sind Beispielannahmen; die Freigaben sind absichtlich offen. Keine realen HA-Entitäten oder Messdaten.",
+  "northAzimuthDegrees": 180,
+  "outdoorAreas": [
+    {
+      "id": "outdoor-demo-terrasse",
+      "name": "Südterrasse",
+      "type": "terrace",
+      "points": [
+        [
+          0,
+          -2.5
+        ],
+        [
+          4.8,
+          -2.5
+        ],
+        [
+          4.8,
+          -0.3
+        ],
+        [
+          0,
+          -0.3
+        ]
+      ]
+    }
+  ]
+}

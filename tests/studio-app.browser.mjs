@@ -36,6 +36,10 @@ try{
  await run('document.querySelector("button[data-home-mode=chart]").click();true');assert.equal(await run('document.querySelectorAll(".td-home-chart").length'),2);assert.ok(await run('document.querySelectorAll(".td-home-chart path[data-series]").length>=4'));assert.equal(await run('document.querySelector("button[data-home-mode=chart]").getAttribute("aria-pressed")'),'true');
  await run('document.querySelector("#overlay").value="temperature";document.querySelector("#overlay").dispatchEvent(new Event("change"));true');assert.equal(await run('document.querySelectorAll(".td-home-chart").length'),2);
  await run('document.querySelector("button[data-home-mode=now]").click();true');assert.equal(await run('document.querySelectorAll(".td-home-quick .td-nav-tile").length'),4);await run('document.querySelector("#details-close").click();true');
+ await run('(()=>{window.detailMutationen=0;window.detailBeobachter=new MutationObserver(a=>detailMutationen+=a.length);detailBeobachter.observe(document.querySelector("#dashboard"),{subtree:true,childList:true,characterData:true});return true;})()');
+ await run('document.querySelector("#overlay").value="temperature";document.querySelector("#overlay").dispatchEvent(new Event("change"));true');await pause(200);assert.equal(await run('window.detailMutationen'),0,'hidden detail DOM is not rebuilt on render');
+ await run('document.querySelector("#details-toggle").click();true');assert.equal(await run('document.querySelector("#dashboard-stack").hidden'),false);assert.ok(await run('document.querySelectorAll(".td-home-quick .td-nav-tile").length===4'));await run('document.querySelector("#details-close").click();window.detailBeobachter.disconnect();true');
+
 
 
  await run('document.querySelector("#overlay").value="activity";document.querySelector("#overlay").dispatchEvent(new Event("change"));true');

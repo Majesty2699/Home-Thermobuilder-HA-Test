@@ -1,0 +1,10 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const quelle=fs.readFileSync('core.js','utf8'),instrumentiert=quelle.replace('function wallSections(model,r,w,kontext=null){','function wallSections(model,r,w,kontext=null){globalThis.abschnittAufrufe++;').replace('function wallProps(model,r,w,kontext=null){','function wallProps(model,r,w,kontext=null){globalThis.wertAufrufe++;');
+assert.notEqual(quelle,instrumentiert);
+const ctx=vm.createContext({console,Math,abschnittAufrufe:0,wertAufrufe:0});vm.runInContext(instrumentiert+';this.C=Core;',ctx);
+const C=ctx.C,m=JSON.parse(fs.readFileSync('docs/beispielhaus/Beispielhaus-Sonnenblick.json','utf8')),result=C.calc(m),numWaende=m.rooms.reduce((n,r)=>n+C.geometry(r).walls.length,0);
+const vor=JSON.stringify(m),sammle=(result,options={})=>{ctx.abschnittAufrufe=ctx.wertAufrufe=0;const surfaces=[];C.isoFlaechen(m,result,{}, {dashboard:true,cut:false,outside:true,...options,onSurface:s=>surfaces.push(s)});return surfaces;};
+const a=sammle(result);assert.equal(ctx.abschnittAufrufe,numWaende);assert.ok(ctx.wertAufrufe<=numWaende);assert.ok(a.length>0);assert.equal(JSON.stringify(m),vor);
+const b=sammle(result);assert.equal(JSON.stringify(a),JSON.stringify(b));
+const c=m.components.find(c=>c.type==='window');c.width/=2;const resultNeu=C.calc(m),neu=sammle(resultNeu);assert.notEqual(JSON.stringify(a),JSON.stringify(neu));assert.equal(ctx.abschnittAufrufe,numWaende);assert.ok(ctx.wertAufrufe<=numWaende);
+console.log('PASS physical wall sections once per wall and wall properties at most once per wall; exact repeat render, new opening dimensions seen immediately, no input mutation.');

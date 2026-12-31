@@ -789,8 +789,9 @@ def assert_room_review_locks(next_model,prior):
             if vorher!=nachher:raise ValueError('Gesperrte Raumplanung zuerst ausdrücklich freigeben.')
 
 
-def room_release_issues(m,r,geos=None,rooms=None):
-    issues=room_thermal_issues(m,r,geos,rooms)
+def room_release_issues(m,r,geos=None,rooms=None,known_issues=None):
+    # Copy the result: the release checks append object and radiator issues.
+    issues=list(room_thermal_issues(m,r,geos,rooms) if known_issues is None else known_issues)
     if uses_object_review(r):
         for issue in room_object_issues(m,r,geos,rooms,issues):
             if issue not in issues:issues.append(issue)
@@ -802,6 +803,14 @@ def room_release_issues(m,r,geos=None,rooms=None):
         ref=c.get('radiatorReference') or c.get('badheizkoerperReferenz')
         if c.get('radiatorNominalConfirmed') is not True or not finite(c.get('qn'),c.get('n')) or c['qn']<=0 or not .1<=c['n']<=5 or not heizkoerper_referenz_passt(c):issues.append({'code':'radiator-nominal-unconfirmed','id':c['id']})
     return sorted(issues,key=lambda x:(x['code'],x['id']))
+
+def room_release_status(m,r,geos=None,rooms=None,known_physics=None):
+    review=r.get('review',{})
+    geometry=review.get('geometry') is True
+    objects=review.get('objects')
+    thermal=review.get('thermal') is True
+    issues=room_release_issues(m,r,geos,rooms,known_physics)
+    return dict(geometry=geometry,objects=objects,thermal=thermal,issues=issues,released=m['version']>=10 and r.get('kind','heated')=='heated' and geometry and thermal and (not uses_object_review(r) or objects is True) and not issues)
 
 def room_thermal_issues(m,r,geos=None,rooms=None):
     geos=geos or {x['id']:geometry(x) for x in m['rooms']}
@@ -989,14 +998,14 @@ def calculate(m,temps,thermostats,outside):
             row["components_w"]={k:None for k in row["components_w"]}
     elif m["version"]>=10:
         for rid,row in result.items():
-            r=rooms[rid];physics_issues=room_thermal_issues(m,r,geos,rooms);issues=room_release_issues(m,r,geos,rooms);review=r.get("review",{});released=m["version"]>=10 and review.get("geometry") is True and review.get("thermal") is True and (not uses_object_review(r) or review.get("objects") is True) and not issues
+            r=rooms[rid];physics_issues=room_thermal_issues(m,r,geos,rooms);freigabe=room_release_status(m,r,geos,rooms,physics_issues);issues=freigabe["issues"];released=freigabe["released"]
             row["thermalReview"]={"released":released,"issues":issues,"preliminaryLoad":row["design_w"] if not physics_issues else None}
             if not released:
                 for k in ("radiator_power_w","load","net_w","design_w","design_net_w"):row[k]=None
                 row["components_w"]={k:None for k in row["components_w"]}
             elif any(c["room"]==rid and c["type"]=="radiator" and (not c.get("qn",0)>0 or c.get("radiatorNominalConfirmed") is not True) for c in m["components"]):row["radiator_power_w"]=None
     loads=[r["load"] for r in result.values() if not r["reference_zone"]];designs=[r["design_w"] for r in result.values() if not r["reference_zone"]]
-    result["__total__"]={"name":"Gesamt","load":round(sum(loads),2) if (m.get("geometryOnly") is not True or m["version"]>=10 and loads) and finite(*loads) else None,"design_w":round(sum(designs),2) if (m.get("geometryOnly") is not True or m["version"]>=10 and designs) and finite(*designs) else None}
+    result["__total__"]={"name":"Gesamt","load":round(sum(loads),2) if (bool(loads) if m["version"]>=10 else m.get("geometryOnly") is not True) and finite(*loads) else None,"design_w":round(sum(designs),2) if (bool(designs) if m["version"]>=10 else m.get("geometryOnly") is not True) and finite(*designs) else None}
     # Signed building energy balance is distinct from the sum of nonnegative room heating demands.
     net_values=[raum["net_w"] for raum in result.values() if raum.get("reference_zone") is False]
     design_net_values=[raum["design_net_w"] for raum in result.values() if raum.get("reference_zone") is False]
