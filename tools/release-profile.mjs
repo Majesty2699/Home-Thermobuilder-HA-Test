@@ -82,7 +82,8 @@ export function readTree(git,rev){return [...readTreeEntries(git,rev).keys()];}
 export function validateReleaseTree(files){const entries=files.filter(developerOnly);if(entries.length)throw Error('Release-Kandidat enthält '+entries.length+' Developer-Dateien; diese bleiben ausschließlich auf developer.');}
 export function allowedRuntimeChange(f,source,candidate,get){
  if(['README.md','CHANGELOG.md','ROADMAP.md','PROJECT_FORMAT.md'].includes(f)||f.startsWith('docs/')||generated.has(f))return true;
- if(['index-template.html','studio/index.html','custom_components/thermobuilder/www/studio/index.html'].includes(f)){const norm=s=>s.replace(/(\bVersion\s+)\d+\.\d+\.\d+(?:-[\w.]+)?/,'$1VERSION');try{return norm(get(source,f))===norm(get(candidate,f));}catch{return false;}}
+ if(f==='index-template.html'){const norm=s=>s.replace(/(\bVersion\s+)\d+\.\d+\.\d+(?:-[\w.]+)?/,'$1VERSION');try{return norm(get(source,f))===norm(get(candidate,f));}catch{return false;}}
+ if(f==='studio/index.html'||f==='custom_components/thermobuilder/www/studio/index.html'){const norm=s=>s.replace(/(<p>Digitales Zuhause · )(?:Developer|Beta|Stable) \d+\.\d+\.\d+(?=<\/p>)/,'$1CHANNEL VERSION').replace(/((?:src|href)=["']\.\/[^"'?#\s]+\.(?:js|mjs|css)\?v=)\d+\.\d+\.\d+(?=["'])/g,'$1VERSION');try{return norm(get(source,f))===norm(get(candidate,f));}catch{return false;}}
  if(f==='custom_components/thermobuilder/manifest.json'){const norm=r=>{const o=JSON.parse(get(r,f));delete o.version;return JSON.stringify(o);};try{return norm(source)===norm(candidate);}catch{return false;}}
  if(f==='custom_components/thermobuilder/__init__.py'){const norm=r=>get(r,f).replace(/panel\.js\?v=\d+\.\d+\.\d+(?:-[\w.]+)?/,'panel.js?v=VERSION');try{return norm(source)===norm(candidate);}catch{return false;}}
  return false;
