@@ -26,6 +26,7 @@ from .versionshinweis import Versionspruefung
 from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata, erhalte_unverfuegbare_zuordnungen
 
 from .studio_ansichtsprofil import ansicht_scope, ansichtsprofil, lade_ansichtsprofile, ANSICHTSFELDER, validiere_thermostatlinks
+from .projekt_identitaet import lade_projektkontext, projektkontext, profil_schluessel, projektziel
 
 DOMAIN = "thermobuilder"
 STATIC_URL = "/thermobuilder-assets"
@@ -42,6 +43,7 @@ class Runtime:
         self.ansicht_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.ansicht", private=True)
         self.ansichtsprofile = {}
         self.model = None
+        self.project_context = None
         self.revision = 0
         self.frontend_script_url: str | None = None
         self.resource_maintenance: ResourceMaintenance | None = None
@@ -57,7 +59,7 @@ class Runtime:
         if self.model is None:
             return {}
         model = self.model
-        profile = self.studio_profiles.get(project_scope(model))
+        profile = self.studio_profiles.get(profil_schluessel(self, "bindings"))
         try:
             bindings = validate_bindings(profile["bindings"], model, strict_locations=False) if profile else None
         except (ValueError, TypeError, KeyError):
@@ -99,6 +101,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     if stored:
         runtime.model = validate(stored["model"])
         runtime.revision = int(stored["revision"])
+    runtime.project_context = lade_projektkontext(stored, runtime.model)
     runtime.studio_profiles = load_profiles(await runtime.studio_store.async_load())
     runtime.ansichtsprofile = lade_ansichtsprofile(await runtime.ansicht_store.async_load())
     entry.runtime_data = runtime
@@ -184,7 +187,8 @@ async def ws_get(hass, connection, msg):
         connection.send_error(msg["id"], "not_loaded", "Integration nicht geladen")
         return
     connection.send_result(msg["id"], {"model": runtime.model, "revision": runtime.revision,
-                                       "view_profile": ansichtsprofil(getattr(runtime, "ansichtsprofile", {}), runtime.model)})
+                                       "project_id": projektkontext(runtime)["active"],
+                                       "view_profile": ansichtsprofil(getattr(runtime, "ansichtsprofile", {}), runtime.model, profil_schluessel(runtime, "view"))})
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/save_view_profile",
@@ -208,8 +212,9 @@ async def ws_ansicht_save(hass, connection, msg):
         if type(msg["model_revision"]) is not int or msg["model_revision"] != runtime.revision:
             connection.send_error(msg["id"], "conflict", "Grundriss geändert. Studio neu laden.")
             return
-        scope = ansicht_scope(runtime.model)
-        vorher = ansichtsprofil(runtime.ansichtsprofile, runtime.model)
+        scope = profil_schluessel(runtime, "view")
+        vorher = ansichtsprofil(runtime.ansichtsprofile, runtime.model, scope)
+        gespeichert = runtime.ansichtsprofile.get(scope, vorher)
         if type(msg["profile_revision"]) is not int or msg["profile_revision"] != vorher["revision"]:
             connection.send_error(msg["id"], "conflict", "Ansicht wurde in einem anderen Fenster gespeichert. Studio neu laden.")
             return
@@ -229,7 +234,10 @@ async def ws_ansicht_save(hass, connection, msg):
         if vorher.get(feld) == wert:
             connection.send_result(msg["id"], {"model_revision": runtime.revision, **vorher, "unchanged": True})
             return
-        profil = {**vorher, "revision": vorher["revision"] + 1, feld: wert}
+        if feld == "thermostatLinks":
+            raeume = {r["id"] for r in runtime.model["rooms"]}
+            wert = {**{k: v for k, v in gespeichert.get(feld, {}).items() if k not in raeume}, **wert}
+        profil = {**gespeichert, "revision": vorher["revision"] + 1, feld: wert}
         aktualisiert = {**runtime.ansichtsprofile, scope: profil}
         try:
             await runtime.ansicht_store.async_save({"profiles": aktualisiert})
@@ -237,11 +245,12 @@ async def ws_ansicht_save(hass, connection, msg):
             connection.send_error(msg["id"], "save_failed", "Ansicht nicht gespeichert. Studio neu laden.")
             return
         runtime.ansichtsprofile = aktualisiert
-        connection.send_result(msg["id"], {"model_revision": runtime.revision, **profil})
+        connection.send_result(msg["id"], {"model_revision": runtime.revision, **ansichtsprofil(runtime.ansichtsprofile, runtime.model, scope)})
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/save_model",
-                                  probatio.Required("revision"): int, probatio.Required("model"): dict})
+                                  probatio.Required("revision"): int, probatio.Required("model"): dict,
+                                  probatio.Optional("project_target"): str})
 @websocket_api.async_response
 async def ws_save(hass, connection, msg):
     runtime = get_runtime(hass)
@@ -258,8 +267,18 @@ async def ws_save(hass, connection, msg):
             connection.send_error(msg["id"], "conflict", "Modell wurde in anderem Fenster gespeichert. JSON sichern, Panel neu laden.")
             return
         # Revision is still validated first: a stale tab never gets success.
-        if runtime.model is not None and model == runtime.model:
-            connection.send_result(msg["id"], {"revision": runtime.revision, "unchanged": True})
+        try:
+            vorher = projektkontext(runtime)
+            kontext = projektziel(runtime, msg.get("project_target"))
+        except (ValueError, TypeError, KeyError) as error:
+            connection.send_error(msg["id"], "invalid_project", str(error))
+            return
+        projektwechsel = kontext["active"] != vorher["active"]
+        bestaetigung = {"project_id": kontext["active"], "project_changed": projektwechsel} if "project_target" in msg else {}
+        if projektwechsel and "project_target" in msg:
+            bestaetigung["view_profile"] = ansichtsprofil(getattr(runtime, "ansichtsprofile", {}), model, kontext["projects"][kontext["active"]]["view"])
+        if runtime.model is not None and model == runtime.model and not projektwechsel:
+            connection.send_result(msg["id"], {"revision": runtime.revision, "unchanged": True, **bestaetigung})
             return
         if runtime.model is not None:
             try:
@@ -273,9 +292,13 @@ async def ws_save(hass, connection, msg):
             connection.send_error(msg["id"], "room_review_invalid", str(error))
             return
         revision = runtime.revision + 1
-        await runtime.store.async_save({"model": model, "revision": revision})
-        runtime.model, runtime.revision = model, revision
-    connection.send_result(msg["id"], {"revision": revision})
+        try:
+            await runtime.store.async_save({"model": model, "revision": revision, "project_context": kontext})
+        except Exception:
+            connection.send_error(msg["id"], "save_failed", "Modell nicht gespeichert. Editor neu laden.")
+            return
+        runtime.model, runtime.revision, runtime.project_context = model, revision, kontext
+    connection.send_result(msg["id"], {"revision": revision, **bestaetigung})
     await runtime.coordinator.async_request_refresh()
 
 @websocket_api.require_admin
@@ -298,27 +321,10 @@ async def ws_model_metadata(hass, connection, msg):
             if model == runtime.model:
                 connection.send_result(msg['id'], {'model': runtime.model, 'revision': runtime.revision, 'unchanged': True})
                 return
-            old_scope, new_scope = project_scope(runtime.model), project_scope(model)
-            previous = runtime.studio_profiles.get(old_scope)
-            target = runtime.studio_profiles.get(new_scope)
-            if old_scope != new_scope and target is not None and target != previous:
-                raise ValueError('Für diesen Projektnamen gibt es bereits ein anderes Zuordnungsprofil')
-            if old_scope != new_scope and previous is not None and target is None:
-                if len(runtime.studio_profiles) >= MAX_PROFILES:
-                    raise ValueError('Profilgrenze erreicht; vorhandene Zuordnungen bleiben erhalten')
-                copied = {**runtime.studio_profiles, new_scope: previous}
-                await runtime.studio_store.async_save({'profiles': copied})
-                runtime.studio_profiles = copied
+            kontext = projektkontext(runtime)
             rev = runtime.revision + 1
-            await runtime.store.async_save({'model': model, 'revision': rev})
-            runtime.model, runtime.revision = model, rev
-            if old_scope != new_scope and previous is not None:
-                moved = {k:v for k,v in runtime.studio_profiles.items() if k != old_scope}
-                try:
-                    await runtime.studio_store.async_save({'profiles': moved})
-                    runtime.studio_profiles = moved
-                except Exception:
-                    _LOGGER.warning('Überzähliges ThermoBuilder-Profil konnte nicht bereinigt werden')
+            await runtime.store.async_save({'model': model, 'revision': rev, 'project_context': kontext})
+            runtime.model, runtime.revision, runtime.project_context = model, rev, kontext
         except (ValueError, TypeError, KeyError) as error:
             connection.send_error(msg['id'], 'invalid_metadata', str(error))
             return
@@ -337,7 +343,7 @@ async def ws_studio_get(hass, connection, msg):
         connection.send_error(msg["id"], "not_loaded", "Kein gespeicherter Grundriss")
         return
     async with runtime.lock:
-        scope = project_scope(runtime.model)
+        scope = profil_schluessel(runtime, "bindings")
         profile = runtime.studio_profiles.get(scope)
         try:
             bindings = validate_bindings(profile["bindings"], runtime.model, strict_locations=False) if profile else None
@@ -363,7 +369,7 @@ async def ws_studio_save(hass, connection, msg):
         if msg["model_revision"] != runtime.revision:
             connection.send_error(msg["id"], "conflict", "Grundriss wurde in einem anderen Fenster geändert. Studio neu laden.")
             return
-        scope = project_scope(runtime.model)
+        scope = profil_schluessel(runtime, "bindings")
         previous = runtime.studio_profiles.get(scope)
         current_revision = previous["revision"] if previous else 0
         if msg["profile_revision"] != current_revision:

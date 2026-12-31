@@ -132,5 +132,11 @@ def lade_ansichtsprofile(roh):
     return ergebnis
 
 
-def ansichtsprofil(profile, modell):
-    return profile.get(ansicht_scope(modell), {"revision": 0, "camera": None}) if modell else {"revision": 0, "camera": None}
+def ansichtsprofil(profile, modell, scope=None):
+    if not modell:
+        return {"revision": 0, "camera": None}
+    profil = profile.get(scope if scope is not None else ansicht_scope(modell), {"revision": 0, "camera": None})
+    if "thermostatLinks" not in profil:
+        return profil
+    raeume = {r["id"] for r in modell["rooms"]}
+    return {**profil, "thermostatLinks": {k: v for k, v in profil["thermostatLinks"].items() if k in raeume}}

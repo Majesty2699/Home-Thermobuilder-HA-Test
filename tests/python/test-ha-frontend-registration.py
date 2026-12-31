@@ -134,6 +134,7 @@ async def main():
     # Profile store is separate, scoped and only written on explicit save.
     rt = entry.runtime_data
     rt.model = {"name":"Fixture", "rooms":[{"id":"one"}]}
+    rt.project_context = mod.lade_projektkontext(None, rt.model)
     rt.revision = 7
     class Connection:
         def send_result(self, mid, result):
@@ -293,9 +294,9 @@ async def main():
     old_scope=mod.project_scope(rt.model)
     await mod.ws_model_metadata(hass,conn,{'id':9,'revision':7,'patch':{'op':'rename','value':'Neuer Name'}})
     assert conn.error is None, conn.error
-    assert rt.revision==8 and rt.model['name']=='Neuer Name' and old_scope not in rt.studio_profiles
-    assert mod.ansichtsprofil(rt.ansichtsprofile, rt.model)['camera'] == kamera
-    assert rt.studio_profiles[mod.project_scope(rt.model)]['bindings']['consumers'][0]['power']=='sensor.w'
+    assert rt.revision==8 and rt.model['name']=='Neuer Name' and old_scope in rt.studio_profiles
+    assert mod.ansichtsprofil(rt.ansichtsprofile, rt.model, mod.profil_schluessel(rt, "view"))['camera'] == kamera
+    assert rt.studio_profiles[mod.profil_schluessel(rt, "bindings")]['bindings']['consumers'][0]['power']=='sensor.w'
     await mod.ws_studio_get(hass,conn,{'id':10})
     assert conn.result['model_revision']==8 and conn.result['profile_revision']==1
     await mod.ws_model_metadata(hass,conn,{'id':11,'revision':7,'patch':{'op':'rename','value':'Konflikt'}})
@@ -303,9 +304,54 @@ async def main():
     await mod.ws_model_metadata(hass,conn,{'id':12,'revision':8,'patch':{'op':'review_import','value':'review-one'}})
     assert conn.error is None and rt.revision==9 and rt.model['geometryImportIssues'][0]['severity']=='info'
     assert 'Neutrale Prüfung' in rt.model['geometryImportIssues'][0]['message']
-    rt.model = {"name":"Other", "rooms":[{"id":"other"}]}
-    await mod.ws_studio_get(hass, conn, {"id":4})
+    import copy
+    context_a=mod.projektkontext(rt)["active"]
+    original=copy.deepcopy(rt.model)
+    # Nine distinct room sets must not consume any new profile slots.
+    for i in range(9):
+        neuer=copy.deepcopy(rt.model)
+        neuer['rooms'].append({**copy.deepcopy(original['rooms'][0]),'id':f'added{i}','name':f'Neutral {i}','rects':[[10+5*i,0,4,3]]})
+        await mod.ws_save(hass,conn,{"id":5,"revision":rt.revision,"model":neuer,"project_target":context_a})
+        assert conn.error is None,conn.error
+        await mod.ws_get(hass,conn,{"id":6})
+        assert conn.result['project_id']==context_a and conn.result['view_profile']['camera']==kamera
+        await mod.ws_studio_get(hass,conn,{"id":7})
+        assert conn.result['bindings']['consumers'][0]['power']=='sensor.w'
+        assert len(rt.ansichtsprofile)==len(rt.studio_profiles)==1
+    # Remove the bound room, keeping its dormant records; restore it afterwards.
+    removed=copy.deepcopy(rt.model); removed['rooms']=[r for r in removed['rooms'] if r['id']!='one']; removed.pop('geometryImportIssues',None)
+    await mod.ws_save(hass,conn,{"id":5,"revision":rt.revision,"model":removed,"project_target":context_a})
+    assert conn.error is None,conn.error
+    await mod.ws_studio_get(hass,conn,{"id":7})
+    assert conn.result['bindings']['consumers']==[]
+    await mod.ws_get(hass,conn,{"id":6})
+    assert conn.result['view_profile']['thermostatLinks']=={}
+    await mod.ws_save(hass,conn,{"id":5,"revision":rt.revision,"model":original,"project_target":context_a})
+    assert conn.error is None,conn.error
+    await mod.ws_studio_get(hass,conn,{"id":7})
+    assert conn.result['bindings']['consumers'][0]['power']=='sensor.w'
+    # Explicit project replacement uses a new identity even with identical room IDs.
+    other={**original,'name':'Other'}; context_b='b'*64
+    await mod.ws_save(hass,conn,{"id":5,"revision":rt.revision,"model":other,"project_target":"new:"+context_b})
+    assert conn.error is None and conn.result['project_id']==context_b and conn.result['view_profile']=={'revision':0,'camera':None}
+    await mod.ws_studio_get(hass,conn,{"id":4})
     assert conn.result["bindings"] is None
+    await mod.ws_ansicht_save(hass,conn,{"id":9,"model_revision":rt.revision,"profile_revision":0,"camera":{"modus":"plan","winkel":33,"neigung":45}})
+    assert conn.error is None
+    await mod.ws_studio_save(hass,conn,{"id":9,"model_revision":rt.revision,"profile_revision":0,"bindings":{"co2":{"one":"sensor.co2_b"}}})
+    assert conn.error is None
+    await mod.ws_save(hass,conn,{"id":5,"revision":rt.revision,"model":original,"project_target":context_a})
+    assert conn.error is None and conn.result['view_profile']['camera']==kamera
+    # Same model and context survive HA restart; no legacy key recomputation.
+    saved=Store.data['thermobuilder.fixture'];rt.model=mod.validate(saved['model']);rt.project_context=mod.lade_projektkontext(saved,rt.model)
+    assert mod.projektkontext(rt)['active']==context_a
+    await mod.ws_studio_get(hass,conn,{"id":7});assert conn.result['bindings']['consumers'][0]['power']=='sensor.w'
+    await mod.ws_save(hass,conn,{"id":5,"revision":rt.revision,"model":other,"project_target":context_b})
+    assert conn.error is None and conn.result['view_profile']['camera']['winkel']==33
+    await mod.ws_studio_get(hass,conn,{"id":7});assert conn.result['bindings']['co2']['one']=='sensor.co2_b'
+    await mod.ws_save(hass,conn,{"id":5,"revision":rt.revision,"model":original,"project_target":context_a})
+    assert conn.error is None and conn.result['view_profile']['camera']==kamera
+    print('PASS stable private identities through nine room additions, deletion/undo, rename, restart and two projects with overlapping room IDs.')
     before = len(calls)
     assert await mod.async_setup_entry(hass, entry)
     assert len(calls) == before  # same entry cannot register twice
@@ -325,7 +371,7 @@ async def main():
     new_url = "/thermobuilder-assets/native-card.js?v=9.8.7"
     assert registered == {new_url}
     assert entry.runtime_data.model['name'] == 'Neuer Name'
-    assert mod.ansichtsprofil(entry.runtime_data.ansichtsprofile, entry.runtime_data.model)['camera'] == kamera
+    assert mod.ansichtsprofil(entry.runtime_data.ansichtsprofile, entry.runtime_data.model, mod.profil_schluessel(entry.runtime_data, 'view'))['camera'] == kamera
     assert entry.runtime_data.model['geometryImportIssues'][0]['severity'] == 'info'
     await mod.ws_studio_get(hass, conn, {"id":5})
     assert conn.result["profile_revision"] == 1
