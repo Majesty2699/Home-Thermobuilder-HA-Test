@@ -71,25 +71,25 @@ function messansichten(rid=null){return verfuegbareMessansichten(model,bindings,
   for(const opt of $('overlay').options){const sichtbar=opt.value==='heat'?!!heat:ansichten.has(opt.value);opt.hidden=!sichtbar;opt.disabled=!sichtbar;}
   if($('overlay').selectedOptions[0]?.disabled)ansichtAktion({typ:'messansicht',overlay:'none'});
  }
-function renderRaumInfo(raum){
+function renderRaumInfo(raum,feed=null){
  const host=$('raum-ereignisse'),liste=$('raum-ereignisliste'),verweis=$('raum-thermostat-link'),einstellung=$('raum-thermostat-einstellung'),feld=$('raum-thermostat-pfad');
  host.hidden=!raum||$('scene-info').hidden;
  einstellung.hidden=!ha||!real||!raum;
  const link=raum&&ha&&real?Object.hasOwn(thermostatLinks,raum.id)?thermostatLinks[raum.id]:null:null;
- verweis.hidden=!link;verweis.onclick=link?()=>post('studio-open-thermostat-link',{room:raum.id}):null;
+ verweis.hidden=!link;verweis.textContent=meta.mode==='replay'?'↗ Better Thermostat Card öffnen (Live)':'↗ Better Thermostat Card öffnen';verweis.onclick=link?()=>post('studio-open-thermostat-link',{room:raum.id}):null;
  if(feld.dataset.raum!==(raum?.id??'')){feld.dataset.raum=raum?.id??'';feld.value=link??'';}
  $('raum-thermostat-name').textContent=raum?.name??'';
  if(!raum)return;
  const zeit=meta.mode==='replay'?meta.requestedAt:snapshot?.at;
- const ereignisse=raumEreignisse({raum:raum.id,ereignisse:recentEvents(history,zeit,real&&meta.mode==='live'?liveEvents:[]),zeit});
+ const ereignisse=raumEreignisse({raum:raum.id,ereignisse:feed??recentEvents(history,zeit,real&&meta.mode==='live'?liveEvents:[]),zeit});
  const aktuell=raumAktuelleHinweise(model,raum.id,snapshot);const schluessel=JSON.stringify([raum.id,meta.mode,aktuell,ereignisse,!!snapshot]);
  if(liste.dataset.key===schluessel)return;liste.dataset.key=schluessel;liste.replaceChildren();
  $('raum-ereignis-zeit').textContent=meta.mode==='replay'?'Zeitleiste':'Letzte 24 h';
  if(!ereignisse.length&&!aktuell.length){const leer=document.createElement('p');leer.textContent=snapshot?'Keine aufgezeichneten Raumereignisse.':'Keine Messdaten verfügbar.';liste.append(leer);}
  for(const eintrag of [...aktuell,...ereignisse]){const zeile=document.createElement('div'),symbol=document.createElement('span'),text=document.createElement('span'),zeitpunkt=document.createElement('time');zeile.className='raum-ereignis';symbol.className='raum-ereignis-symbol';symbol.dataset.art=eintrag.art;symbol.textContent=eintrag.symbol;symbol.setAttribute('aria-label',eintrag.art);text.textContent=eintrag.label;zeitpunkt.textContent=eintrag.at===null?'Zustand':new Date(eintrag.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});zeile.append(symbol,text,zeitpunkt);liste.append(zeile);}
 }
- function renderMiniInfo(auslegung,momentbedarf){
- const daten=ansichtsdaten(model,auslegung,snapshot,momentbedarf,previewRoom??selectedRoom),raum=daten.raum;renderRaumInfo(raum);
+ function renderMiniInfo(auslegung,momentbedarf,feed=null){
+ const daten=ansichtsdaten(model,auslegung,snapshot,momentbedarf,previewRoom??selectedRoom),raum=daten.raum;renderRaumInfo(raum,feed);
  const werte=raum?[
   ['Raum Ist',daten.temperatur,'°C',1],['Soll',daten.soll,'°C',1],['Feuchte',daten.feuchte,'%',1],['CO₂',daten.co2,'ppm',0],['Auslegung',daten.auslegung,'W',0],['Modellbedarf',daten.modellbedarf,'W',0],['Netto-Wärmebilanz',daten.nettoMoment,'W',0,'Vorzeichen: Verlust positiv, Zufluss negativ']
  ]:[['Außen',daten.aussen,'°C',1],[`Ø Raumtemp. (${daten.temperaturAnzahl}/${daten.raumanzahl})`,daten.durchschnittTemperatur,'°C',1,`${daten.temperaturAnzahl}/${daten.raumanzahl} Räume mit Messwert`],['Räume',daten.raumanzahl,'',0],['Auslegung gesamt',daten.auslegung,'W',0],['Modellbedarf gesamt',daten.modellbedarf,'W',0],['Netto-Wärmebilanz',daten.nettoMoment,'W',0,'Summe der vorzeichenbehafteten Raumwärmeströme; innere Übertragung hebt sich auf'],['Hausverbrauch',daten.hausleistung,'W',0]];
@@ -355,7 +355,7 @@ function render(fit=false){
  if(calcCache.model!==model){calcCache={model,snapshot:null,design:Core.calc(model,'design'),result:null};}if(calcCache.snapshot!==snapshot||!calcCache.result){calcCache.snapshot=snapshot;calcCache.result=Core.calc(model,'live',snapshot?.live||{});}const design=model.geometryOnly===true&&model.version<10?geometryResult(calcCache.design):calcCache.design,result=model.geometryOnly===true&&model.version<10?geometryResult(calcCache.result):calcCache.result;const at=meta.mode==="replay"?meta.requestedAt:snapshot?.at??meta.requestedAt??null;const historyFrames=history?.frames??(real&&meta.mode==="live"?grafikVerlauf?.frames:[])??[];const frames=real&&meta.mode==='live'?[...historyFrames,...liveSamples.filter(f=>f.at>(historyFrames.at(-1)?.at??0)),...(live&&live.at>(Math.max(historyFrames.at(-1)?.at??0,liveSamples.at(-1)?.at??0))?[live]:[])]:historyFrames;const feed=recentEvents(history,at,real&&meta.mode==='live'?liveEvents:[]);
  $('project-name').textContent=model.name||'ThermoBuilder-Projekt';$('project-rename').hidden=false;$('project-rename').disabled=!!metadataPending||(ha&&!real);
  $('project-meta').textContent=model.rooms.filter(r=>!Core.isSpecial(r)).length+' Räume · '+model.components.length+' Bauteile'+(model.outdoorAreas?.length?' · '+model.outdoorAreas.length+' Außenbereiche':'')+' · Projektformat '+model.version+((model.geometryOnly===true||model.version>=10)?(model.version>=10?' · Wärmeplanung '+design.rooms.filter(row=>row.thermalReview?.released).length+'/'+model.rooms.filter(r=>!Core.isSpecial(r)).length+' Räume freigegeben':' · Nur Geometrie, Wärmedaten offen'):' · Nur Ansicht');
- aktualisiereMessansichten(design);renderMiniInfo(design,result);const targetIssues=(model.geometryImportIssues??[]).filter(x=>x.severity!=='info'&&resolveImportIssue(model,x,Core));$('review-toggle').hidden=!targetIssues.length;$('review-toggle').textContent='Prüfpunkte '+targetIssues.length;const issueSelected=targetIssues.find(x=>x.id===selectedImportIssue);
+ aktualisiereMessansichten(design);renderMiniInfo(design,result,feed);const targetIssues=(model.geometryImportIssues??[]).filter(x=>x.severity!=='info'&&resolveImportIssue(model,x,Core));$('review-toggle').hidden=!targetIssues.length;$('review-toggle').textContent='Prüfpunkte '+targetIssues.length;const issueSelected=targetIssues.find(x=>x.id===selectedImportIssue);
  $('toggle-import-issues').hidden=!targetIssues.length;$('toggle-import-issues').setAttribute('aria-pressed',String(showImportIssues));$('toggle-import-issues').textContent=showImportIssues?'Importmarkierungen: an':'Importmarkierungen: aus';
  $('edit-import-focus').hidden=!issueSelected||!StudioTransfer.issueTarget(model,issueSelected.id,Core);$('import-highlight').hidden=!issueSelected||!showImportIssues;$('import-highlight').dataset.severity=issueSelected?.severity??'';$('confirm-import-review').hidden=issueSelected?.severity!=='warning';$('confirm-import-review').disabled=!!metadataPending;$('confirm-import-review').textContent=metadataPending?.patch.op==='review_import'?'Wird gespeichert …':'Als geprüft markieren';$('import-highlight-text').textContent=issueSelected?formatImportIssue(issueSelected):'';renderImportReview();
  aktualisiereFarbskala($('overlay').value,temperaturVorschau??temperaturSkala,showImportIssues&&targetIssues.length>0);

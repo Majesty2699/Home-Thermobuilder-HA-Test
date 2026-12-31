@@ -23,4 +23,5 @@ assert.deepEqual(raumAktuelleHinweise(modell,raum,snapshot).map(e=>e.art),['Stö
 snapshot={live:{status:{rooms:{[raum]:{temps:{status:'unbound'},humidity:{status:'pending'}}}},components:{[fenster.id]:{status:'unbound'}}}};
 assert.deepEqual(raumAktuelleHinweise(modell,raum,snapshot),[]);
 assert.deepEqual(raumAktuelleHinweise(modell,raum,null),[]);
+snapshot.devices=[{id:'one',room:raum,state:'unavailable',label:'Licht'},{id:'two',room:raum,state:'unknown',label:'Weiteres Gerät'},{id:'three',room:'foreign',state:'offline',label:'Anderer Raum'}];assert.deepEqual(raumAktuelleHinweise(modell,raum,snapshot).map(e=>e.label),['Licht · nicht verfügbar']);
 console.log('PASS isolated view ACK, strict local links, room-only historical events, actual open/offline status, optional sensors never offline.');

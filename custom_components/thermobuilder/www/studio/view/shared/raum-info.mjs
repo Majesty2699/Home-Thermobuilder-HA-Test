@@ -28,5 +28,11 @@ export function raumAktuelleHinweise(modell,raumId,snapshot,limit=4){
   }else if(status.status==='valid'&&status.open===true)add(name+' geöffnet','Öffnung','↗');
   else pruefen(status,name);
  }
+ // Device rows are supplied by the actual snapshot, not by unconfigured model objects.
+ for(const geraet of snapshot.devices??[]){
+  if(geraet.room!==raumId||!['unavailable','offline'].includes(String(geraet.state).toLowerCase()))continue;
+  const label=geraet.label||'Gerät',text=label+' · nicht verfügbar';
+  if(!hinweise.some(e=>e.label===text))add(text,'Störung','!');
+ }
  return hinweise.sort((a,b)=>Number(b.art==='Störung')-Number(a.art==='Störung')).slice(0,limit);
 }
