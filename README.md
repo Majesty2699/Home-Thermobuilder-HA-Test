@@ -31,7 +31,7 @@ Die Berechnungen sind Modellnäherungen, keine zertifizierte DIN-Heizlastberechn
 
 ## Installieren
 
-> Die öffentliche Beta ist zum freiwilligen Mit-Testen verfügbar. Eine Stable-Version wurde noch nicht freigegeben.
+> **Aktuell verfügbar: [Beta 1.2.0](https://github.com/Majesty2699/Smarthome-Thermobuilder/releases/tag/1.2.0)** – öffentliche Testversion. Eine Stable-Version wurde noch nicht freigegeben.
 
 <!-- ha-marketplace:exclude-start -->
 [![In Home Assistant aus Link hinzufügen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Majesty2699&repository=Smarthome-Thermobuilder&category=integration)
@@ -52,7 +52,7 @@ Weitere Hinweise: [Home-Assistant-Installation](https://github.com/Majesty2699/S
 | Stable | Für den regulären Einsatz vorgesehen, derzeit noch nicht freigegeben. |
 | Developer | Entwicklungsstände zum gezielten Testen einzelner Änderungen. |
 
-Alle Versionsnummern und konkreten Änderungen stehen ausschließlich in den [GitHub-Releases](https://github.com/Majesty2699/Smarthome-Thermobuilder/releases) und im [Changelog](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/CHANGELOG.md). Diese README beschreibt das Projekt unabhängig von einer einzelnen Versionsnummer.
+Die aktuellen Versionen und konkreten Änderungen stehen in den [GitHub-Releases](https://github.com/Majesty2699/Smarthome-Thermobuilder/releases) und im [Changelog](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/CHANGELOG.md). Der oben verlinkte Beta-/Stable-Stand wird bei jeder Freigabe aktualisiert.
 
 ## Dashboard
 
