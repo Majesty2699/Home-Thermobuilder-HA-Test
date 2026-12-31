@@ -98,7 +98,7 @@ test('free room/object roles are visible in device inventory, metadata labels an
 
 test('invalid units are not an offline device indication',()=>{const lesen={gebunden:true,live:true,lesung:{status:'invalid',pruefgrund:'daten',reason:'Einheit prüfen'}};const meldung=klassifiziereMeldung(lesen);assert.equal(meldung.art,'warning');assert.equal(meldung.farbe,'#ffd16a');assert.match(meldung.titel,/Einheit prüfen/);assert.equal(klassifiziereMeldung({...lesen,lesung:{status:'invalid',pruefgrund:'verbindung'}}).art,'offline');assert.equal(klassifiziereMeldung({...lesen,diagnosen:[{art:'offline',text:'Verbindung unterbrochen'}]}).art,'offline');});
 
-import {verfuegbareMessansichten} from '../studio/room-bindings.mjs';
+import {verfuegbareMessansichten,effektiveNichtVorgesehen} from '../studio/room-bindings.mjs';
 test('available live views depend on configured roles, scopes and not on offline values or stale history',()=>{
  const modell={rooms:[{id:'a',sensor:'sensor.a'},{id:'b'}],components:[{id:'win',room:'b',type:'window'},{id:'rad',room:'a',type:'radiator',qn:1000,n:1.3}]};
  const leer=verfuegbareMessansichten(modell,{});assert(leer.has('temperature'));assert(leer.has('heat'));assert(!leer.has('co2'));assert(!leer.has('openings'));assert(!leer.has('heatingEnergy'));
@@ -106,7 +106,7 @@ test('available live views depend on configured roles, scopes and not on offline
  assert(verfuegbareMessansichten(modell,profil,'b').has('co2'));assert(!verfuegbareMessansichten(modell,profil,'a').has('co2'));assert(verfuegbareMessansichten(modell,profil,'b').has('sensors'));assert(!verfuegbareMessansichten(modell,profil,'b').has('openings'));assert(!verfuegbareMessansichten(modell,profil).has('heatingEnergy'));
  profil.radiators.rad.return='sensor.other';assert(verfuegbareMessansichten(modell,profil,'a').has('heatingEnergy'));modell.components[0].contactSensor='binary_sensor.window';assert(verfuegbareMessansichten(modell,profil,'b').has('openings'));delete profil.co2.b;assert(!verfuegbareMessansichten(modell,profil).has('co2'));
 });
-import {raumObjektUebersicht,raumZuordnungsAufnahme,slotKey} from '../studio/model/shared/objekt-sensorrollen.mjs';
+import {raumObjektUebersicht,raumZuordnungsAufnahme,slotKey,messansichtUebersicht} from '../studio/model/shared/objekt-sensorrollen.mjs';
 test('room and each object share one inventory with exact roles and status counts',()=>{
  let gelesen=0,wert='sensor.assigned';const raum={id:'r',name:'Raum',get sensor(){gelesen++;return wert;}};
  const model={rooms:[raum],components:[{id:'rad',room:'r',type:'radiator'},{id:'w',room:'r',type:'window',contactSensor:'binary_sensor.window'},{id:'plate',room:'r',type:'plate'}]},profil={expectationMode:'optional',expectedSensors:['radiator|rad|supply'],markers:[{id:'meter',room:'r',kind:'consumer',label:'Strom'}]};
@@ -124,4 +124,14 @@ test('all-room sensor role snapshot indexes component and marker ownership once'
  const aufnahme=raumZuordnungsAufnahme(model,profil);assert.deepEqual(aufnahme,einzeln);assert.equal(bauteilReads,60);assert.equal(markerReads,24);
  components[0].contactSensor='';const neu=raumZuordnungsAufnahme(model,profil);assert.equal(neu.get('component|r0-c0|contactSensor').current,'');assert.notEqual(aufnahme.get('component|r0-c0|contactSensor').current,'');
  console.log('Canonical role ownership reads: components 720 -> 60, markers 288 -> 24; all roles equal.');
+});
+
+test('dashboard and scene configuration capabilities share one role projection per render',()=>{
+ let reads=0;const rooms=Array.from({length:8},(_,i)=>({id:'r'+i,name:'Neutral '+i,get sensor(){reads++;return i%2?'sensor.neutral_'+i:''},humiditySensor:i===0?'sensor.humidity':''}));
+ const model={rooms,components:[{id:'win',room:'r1',type:'window',contactSensor:'binary_sensor.neutral'},{id:'rad',room:'r3',type:'radiator',qn:1000,n:1.3}],outsideSensor:'weather.neutral'};
+ const profil={expectationMode:'optional',co2:{r2:'sensor.co2'},weather:'weather.neutral',radiators:{rad:{supply:'sensor.supply',return:'sensor.return'}},markers:[{id:'m',room:'r4',kind:'light',entity:'light.neutral'}],consumers:[{id:'consumer',room:'r5',power:'sensor.watts'}],expectedSensors:['room|r6|humiditySensor']};
+ const mehrfach=[verfuegbareMessansichten(model,profil),...rooms.map(r=>verfuegbareMessansichten(model,profil,r.id))];const vorher=reads;reads=0;const projection=messansichtUebersicht(model,profil);assert.equal(vorher,9*reads);assert.deepEqual([projection.fuerRaum(),...rooms.map(r=>projection.fuerRaum(r.id))],mehrfach);assert.equal(reads,17);
+ assert.deepEqual(projection.nichtVorgesehen,effektiveNichtVorgesehen(model,profil));assert.ok(projection.fuerRaum('r3').has('heatingEnergy'));assert.ok(projection.fuerRaum('r6').has('sensors'));assert.ok(!projection.fuerRaum('r6').has('humidity'));assert.ok(projection.fuerRaum().has('outside'));assert.ok(!projection.fuerRaum('r3').has('outside'));
+ delete profil.co2.r2;assert.ok(!messansichtUebersicht(model,profil).fuerRaum('r2').has('co2'));assert.ok(projection.fuerRaum('r2').has('co2'));
+ console.log('Capability room temperature reads:',vorher,'-> 17 for global and 8 room views, same configured capabilities.');
 });

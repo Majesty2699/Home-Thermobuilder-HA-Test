@@ -55,3 +55,27 @@ export function raumObjektUebersicht(modell,profil,raumId,typBezeichnung=typ=>ty
  for(const rolle of all){rollenNachObjekt.get(rolle.object).push(rolle);zaehleRolle(countsNachObjekt.get(rolle.object),rolle);zaehleRolle(summary,rolle);}
  return {all,objects:[...namen],rollenNachObjekt,countsNachObjekt,summary};
 }
+
+/** Entity reference validity shared by role choices and configuration capabilities. */
+export const istHaEntitaet=id=>typeof id==='string'&&id.length<=250&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&!id.startsWith('sensor.thermobuilder_');
+const basisAnsichten=()=>new Set(['none','heat']);
+const demoAnsichten=()=>new Set(['none','heat','temperature','target','thermostat','humidity','co2','activity','energy','lighting','openings','ventilation','sensors','objects','outside','weather','sun','housePower','solarPower','gridPower']);
+/** One configuration capability projection, shared by dashboard, Studio scene and mini-info.
+ * Sensor read success is never used to decide whether a configured capability exists. */
+export function messansichtUebersicht(modell,bindungen={}, {demo=false}={}){
+ const index=raumObjektIndex(modell,bindungen),raeume=new Map([...index.keys()].map(id=>[id,basisAnsichten()])),gesamt=basisAnsichten(),nichtVorgesehen=[],mapped=istHaEntitaet,erwartet=new Set(bindungen.expectedSensors??[]);
+ for(const [id,{raum:r,bauteile,marker}] of index){const a=raeume.get(id),slots=roomSlots(modell,bindungen,id,index);
+  for(const slot of slots)if(slot.notIntended)nichtVorgesehen.push(slotKey(slot));
+  if(mapped(r.sensor))a.add('temperature');if(mapped(r.thermostat))a.add('thermostat');if(mapped(r.targetSensor)||String(r.thermostat??'').startsWith('climate.'))a.add('target');if(mapped(r.humiditySensor))a.add('humidity');if(mapped(bindungen.co2?.[id]))a.add('co2');if(String(r.thermostat??'').startsWith('climate.'))a.add('activity');
+  if(slots.some(slot=>mapped(slot.current)||(!slot.notIntended&&erwartet.has(slotKey(slot)))))a.add('sensors');
+  for(const c of bauteile){if(['window','balcony','door'].includes(c.type)&&(mapped(c.contactSensor)||(c.panes??[]).some(p=>mapped(p.leaf?.contactSensor))))a.add('openings');if(c.type==='ventilation'&&mapped(c.ventStatus))a.add('ventilation');if(c.type==='radiator'){const b=bindungen.radiators?.[c.id]??{};if(mapped(b.climate))a.add('activity');if(mapped(b.supply)&&mapped(b.return)&&(mapped(b.flowRate)||mapped(r.sensor)&&c.radiatorNominalConfirmed!==false&&c.qn>0&&c.n>=.1&&c.n<=5))a.add('heatingEnergy');}}
+  if(marker.length)a.add('objects');
+ }
+ for(const d of [...(bindungen.devices??[]),...(bindungen.markers??[])]){const a=raeume.get(d.room);if(!a||!mapped(d.entity))continue;if(d.kind==='light')a.add('lighting');if(['window','door','contact','cover'].includes(d.kind))a.add('openings');if(d.kind==='fan')a.add('ventilation');if(['light','cover','fan','switch','climate','window','door','contact'].includes(d.kind))a.add('activity');a.add('sensors');}
+ for(const d of bindungen.consumers??[])if(mapped(d.power)||mapped(d.counter))raeume.get(d.room)?.add('energy');
+ for(const a of raeume.values()){if(['lighting','openings','ventilation'].some(k=>a.has(k)))a.add('activity');for(const art of a)gesamt.add(art);}
+ if(mapped(modell?.outsideSensor))gesamt.add('outside');if(mapped(bindungen.weather))gesamt.add('weather');if(mapped(bindungen.sun))gesamt.add('sun');for(const [field,key] of [['house','housePower'],['solar','solarPower'],['grid','gridPower']])if(mapped(bindungen.energy?.[field+'Power'])||mapped(bindungen.energy?.[field+'W'])||mapped(bindungen.energy?.[field]))gesamt.add(key);if(Object.values(bindungen.energy??{}).some(mapped)||Object.values(bindungen.energyCounters??{}).some(mapped))gesamt.add('energy');
+ const fuerRaum=id=>demo?demoAnsichten():id?raeume.get(id)??basisAnsichten():gesamt;
+ return {fuerRaum,nichtVorgesehen:[...new Set(nichtVorgesehen)].sort(),proRaum:Object.fromEntries([...raeume.keys()].map(id=>[id,[...fuerRaum(id)]]))};
+}
+export function verfuegbareMessansichten(modell,bindungen={},raumId=null,optionen={}){return messansichtUebersicht(modell,bindungen,optionen).fuerRaum(raumId);}
