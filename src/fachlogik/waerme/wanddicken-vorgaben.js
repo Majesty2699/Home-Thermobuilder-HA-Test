@@ -12,16 +12,16 @@ const WanddickenVorgaben=(()=>{
  function vorlagen(modell){return (modell.wallGroups??[]).flatMap(g=>{const m=/^wg-standard-dicke-(inside|outside|neighbor)-([0-9]+)$/.exec(g.id);return m?[{kind:m[1],mm:Number(m[2]),u:g.u}]:[];}).sort((a,b)=>a.kind.localeCompare(b.kind)||a.mm-b.mm);}
  function gruppen(rows){return [{id:offenId,name:'Wanddicke: U-Wert offen',u:0},...rows.map(v=>({id:id(v.kind,v.mm),name:kategorien[v.kind]+' · '+v.mm+' mm',u:v.u}))];}
  function vorschau(modell,roh,core,{bestand=false}={}){
-  const rows=pruefe(roh),treffer=[],geschuetzt=[],gesehen=new Set(),definitionen=new Map(gruppen(rows).map(g=>[g.id,g])),altgruppen=new Map((modell.wallGroups??[]).map(g=>[g.id,g]));
-  for(const raum of modell.rooms)for(const wand of core.geometry(raum).walls){
+  const rows=pruefe(roh),treffer=[],geschuetzt=[],gesehen=new Set(),definitionen=new Map(gruppen(rows).map(g=>[g.id,g])),altgruppen=new Map((modell.wallGroups??[]).map(g=>[g.id,g])),kontext=core.berechnungsKontext(modell);
+  for(const raum of modell.rooms)for(const wand of kontext.geometrie(raum).walls){
    if(core.isSpecial(raum)||gesehen.has(raum.id+'|'+wand.id))continue;
-   const faces=core.wallGroupFaces(modell,[{r:raum,w:wand}]);for(const a of faces)gesehen.add(a.r.id+'|'+a.w.id);
+   const faces=core.wallGroupFaces(modell,[{r:raum,w:wand}],kontext);for(const a of faces)gesehen.add(a.r.id+'|'+a.w.id);
    const base={raum:raum.id,wand:wand.id,seiten:faces.map(a=>[a.r.id,a.w.id])},props=faces.map(a=>a.r.walls?.[a.w.id]);
    const sperre=faces.some(a=>a.r.review?.thermal===true||core.isSpecial(a.r));
    if(sperre){geschuetzt.push({...base,grund:'Wärmedaten gesperrt oder Referenzraum'});continue;}
    const eigentuemer=props.some(p=>{if(!p)return false;if(p.uConstruction||p.patches?.length||p.uThicknessLinked||p.uMaterialGroup||p.uProvenance)return true;if(p.wallGroup){if(istVorlage(p.wallGroup))return false;return !(bestand&&Object.values(core.standardWallGroupIds).includes(p.wallGroup));}return !bestand&&Number.isFinite(p.u)&&p.u>0;});
    if(eigentuemer){geschuetzt.push({...base,grund:'Individuelle U-Werte, Materialien oder Gruppen geschützt'});continue;}
-   const arten=faces.map(a=>core.wandGrenzVorschlag(modell,a.r,a.w)),kind=arten[0].kind,dicken=props.map(p=>p?.thickness).filter(Number.isFinite),mm=dicken.length?Math.round(dicken[0]*1000):null;
+   const arten=faces.map(a=>core.wandGrenzVorschlag(modell,a.r,a.w,kontext)),kind=arten[0].kind,dicken=props.map(p=>p?.thickness).filter(Number.isFinite),mm=dicken.length?Math.round(dicken[0]*1000):null;
    const eindeutigeDicke=mm!==null&&dicken.every(d=>Math.abs(d*1000-mm)<.00001),eindeutigeArt=kind!=='review'&&arten.every(a=>a.kind===kind);
    const gruppe=eindeutigeArt&&eindeutigeDicke&&definitionen.has(id(kind,mm))?definitionen.get(id(kind,mm)):definitionen.get(offenId);
    const grund=gruppe.u>0?'Passende Wanddicken-Vorlage':!eindeutigeArt?'Wandgrenze / Kontakt prüfen':!eindeutigeDicke?'Wanddicke fehlt oder widerspricht':'Keine passende Vorlage';

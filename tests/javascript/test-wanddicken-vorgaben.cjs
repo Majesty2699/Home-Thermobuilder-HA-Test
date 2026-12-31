@@ -11,4 +11,9 @@ const m2=C.initial(),r=m2.rooms[0];m2.components=[];m2.version=12;const b=C.fres
 const noch=cp(m2);m2.rooms[1].review={geometry:true,objects:true,thermal:true};const locked=cp(m2);assert.throws(()=>V.anwenden(m2,[{kind:'inside',mm:100,u:3.4}],C,{bestand:true}),/gesperrt/i);assert.deepEqual(cp(m2),locked);assert.throws(()=>V.anwenden(m,[{kind:'outside',mm:100,u:2.8},{kind:'outside',mm:100,u:2.9}],C),/doppelt/i);
 console.log('PASS exact thickness templates, zero unmatched, shared-wall consistency, immutable preview, locked and measured values protected, reallocation after geometry and template changes.');
 
+// A large preview must not recompute the same room geometry for each physical-wall query.
+{const neutral=C.initial();neutral.components=[];neutral.rooms=Array.from({length:8},(_,i)=>{const r=C.freshRoom('Neutral '+i,i*6,0,4,3);r.id='r'+i;for(const w of C.geometry(r).walls)r.walls[w.id]={u:0,boundary:'outside',neighborT:20,thickness:.1};return r;});const original=cp(neutral);let reads=0;
+ const geo=r=>{reads++;return C.geometry(r);};const vorherCore={...C,berechnungsKontext:model=>({geometrie:geo,kontakte:(r,w)=>C.wallContacts(model,r,w,geo)})};const vorherPlan=V.vorschau(neutral,rows,vorherCore,{bestand:true});const vorher=reads;reads=0;
+ const nachherCore={...C,berechnungsKontext:model=>C.berechnungsKontext(model,geo)};const nachher=V.vorschau(neutral,rows,nachherCore,{bestand:true});assert.deepEqual(cp(nachher),cp(vorherPlan));assert.deepEqual(cp(neutral),original);assert.equal(reads,8);assert.ok(vorher>reads*10);console.log('Wall preset preview geometry reads: '+vorher+' -> '+reads+'; same 32 physical wall choices, no model changes.');}
+
 if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify({model:noch,issues:Object.fromEntries(noch.rooms.map(r=>[r.id,C.roomThermalIssues(noch,r)]))}));
