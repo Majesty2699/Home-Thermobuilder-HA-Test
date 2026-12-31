@@ -145,3 +145,12 @@ async def main():
     print("PASS HA maintenance: bounded, version-scoped, protected YAML/foreign/future/static resources, original journal before deletion, race/backup corruption guard, normal cancellation and no repeated scan.")
 
 asyncio.run(main())
+
+# Lovelace resource maintenance is optional: order it when configured, never require it.
+import json as _json
+from pathlib import Path as _Path
+_manifest=_json.loads((_Path(__file__).resolve().parents[2]/'custom_components/thermobuilder/manifest.json').read_text(encoding='utf-8'))
+assert 'lovelace' in _manifest.get('after_dependencies',[])
+assert 'lovelace' not in _manifest.get('dependencies',[])
+assert _manifest['categories']==['climate','helpers.calculate_value']
+print('PASS optional Lovelace dependency declared without a hard dependency; categories reflect the integration.')
