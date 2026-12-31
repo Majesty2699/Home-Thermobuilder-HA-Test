@@ -68,12 +68,19 @@ class ThermoBuilderPanel extends HTMLElement {
   _sendEntities(){if(this._hass?.user?.is_admin!==true)return;const entities=LiveData.candidates(this._hass),sig=JSON.stringify(entities);if(sig===this._entitySignature)return;this._entitySignature=sig;this._send('entities',{entities});}
   _sendValues(){
     if(this._hass?.user?.is_admin!==true)return;if(this._studio){this._studioValues();return;}if(!this._mapping)return;
-    const diag=this._statusRegeln?.geraeteDiagnosen(this._layoutRegistry,this._hass.states,LiveData.mappedIds(this._mapping))??{};const live=LiveData.collect(this._hass,this._mapping,this._kontaktProfil,diag),signature=JSON.stringify(live);
+    const diag=this._statusRegeln?.geraeteDiagnosen(this._layoutRegistry,this._hass.states,LiveData.mappedIds(this._mapping))??{};const profil=this._editorProject===undefined||this._editorMappingProject===this._editorProject?this._kontaktProfil:null;const live=LiveData.collect(this._hass,this._mapping,profil,diag),signature=JSON.stringify(live);
     if(signature===this._last)return;this._last=signature;this._send('live',{live});
+  }
+  async _ladeEditorProfil(revision,user){
+    const generation=this._studioGeneration,projekt=this._editorProject;
+    const aktuell=()=>!this._studio&&this._studioGeneration===generation&&this._hass?.user?.is_admin===true&&this._hass.user.id===user&&this._editorRevision===revision&&this._editorProject===projekt;
+    try{const profil=await this._hass.callWS({type:'thermobuilder/get_studio_bindings'});if(aktuell())this._kontaktProfil=profil?.model_revision===revision?profil.bindings??{expectationMode:'optional',expectedSensors:[]}:null;}
+    catch{if(aktuell())this._kontaktProfil={};}
+    if(aktuell()){this._last='';this._sendValues();}
   }
   async _load(){
     if(this._hass?.user?.is_admin!==true){this._send('error',{message:'Administrator-Anmeldung erforderlich.'});return;}
-    try{const user=this._hass.user.id,data=await this._hass.callWS({type:'thermobuilder/get_model'});if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._kontaktProfil=null;this._send('model',{...data,draftScope:typeof user==='string'?user:null});this._sendEntities();try{const profil=await this._hass.callWS({type:'thermobuilder/get_studio_bindings'});if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._kontaktProfil=profil?.model_revision===data.revision?profil.bindings??{expectationMode:'optional',expectedSensors:[]}:null;}catch{if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._kontaktProfil={};}try{const [registry,regeln]=await Promise.all([this._hass.callWS({type:'config/entity_registry/list'}),import(asset('./studio/statusmeldungen.mjs'))]);if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._layoutRegistry=Array.isArray(registry)?registry:[];this._statusRegeln=regeln;}catch{/* diagnostics optional; never invent relationships */}this._last='';this._sendValues();}
+    try{const user=this._hass.user.id,data=await this._hass.callWS({type:'thermobuilder/get_model'});if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._kontaktProfil=null;this._editorProject=data.project_id;this._editorRevision=data.revision;this._editorMappingProject=undefined;this._send('model',{...data,draftScope:typeof user==='string'?user:null});this._sendEntities();await this._ladeEditorProfil(data.revision,user);if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;try{const [registry,regeln]=await Promise.all([this._hass.callWS({type:'config/entity_registry/list'}),import(asset('./studio/statusmeldungen.mjs'))]);if(this._studio||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;this._layoutRegistry=Array.isArray(registry)?registry:[];this._statusRegeln=regeln;}catch{/* diagnostics optional; never invent relationships */}this._last='';this._sendValues();}
     catch(error){this._send('error',{message:String(error.message||error)});}
   }
 
@@ -251,9 +258,15 @@ class ThermoBuilderPanel extends HTMLElement {
       catch(error){if(aktuell())this._send('planer-view-error',{requestId,message:String(error.message||error)});}finally{if(this._planerAnsichtPending===requestId)this._planerAnsichtPending=null;}return;
     }
     try{
-       if(d.type==='mapping'){if(!d.mapping||typeof d.mapping!=='object')return;this._mapping=d.mapping;this._last='';this._sendValues();this._sendEntities();return;}
+       if(d.type==='mapping'){if(!d.mapping||typeof d.mapping!=='object')return;this._mapping=d.mapping;this._editorMappingProject=d.project_target;this._last='';this._sendValues();this._sendEntities();return;}
        if(d.type==='ready'){this._entitySignature='';await this._load();}
-       if(d.type==='save'){const data=await this._hass.callWS({type:'thermobuilder/save_model',revision:d.revision,model:d.model});this._send('saved',data);}
+       if(d.type==='save'){
+         const user=this._hass.user.id,generation=this._studioGeneration;
+         const data=await this._hass.callWS({type:'thermobuilder/save_model',revision:d.revision,model:d.model,...(typeof d.project_target==='string'?{project_target:d.project_target}:{})});
+         if(this._studio||this._studioGeneration!==generation||this._hass?.user?.is_admin!==true||this._hass.user.id!==user)return;
+         if(Object.hasOwn(data,'project_id')){this._editorProject=data.project_id;this._editorRevision=data.revision;this._kontaktProfil=null;this._last='';}
+         this._send('saved',data);if(Object.hasOwn(data,'project_id'))await this._ladeEditorProfil(data.revision,user);
+       }
     }catch(error){this._send('error',{message:String(error.message||error),code:typeof error.code==='string'?error.code:undefined});}
   }
 }
