@@ -1,0 +1,17 @@
+# Fachliche Normorientierung und Abgrenzung
+
+Stand 31.12.2026. ThermoBuilder berechnet ein vereinfachtes stationäres Gebäude-/Raummodell. Norm-Außentemperatur und Norm-Raumtemperatur sind Eingaben; daraus folgt noch keine vollständig nach DIN nachgewiesene Heizlast. Keine ungeprüfte Übernahme gesetzlicher Referenzwerte als tatsächliche Bauteilwerte. Keine Normtabellen aus nicht frei zugänglichen Quellen kopieren.
+
+## Primärreferenzen
+
+- [DIN EN 12831-1:2017-09](https://www.dinmedia.de/de/norm/din-en-12831-1/261292587), [DIN/TS 12831-1:2020-04](https://www.dinmedia.de/de/vornorm/din-ts-12831-1/316645651): raum- und gebäudebezogene Auslegungsheizlast; die Ausgabe 2025-06 ist [ein Entwurf](https://www.dinmedia.de/de/norm-entwurf/din-en-12831-1/390800689). Aufenthalts-/Mindestlüftung, Klimadaten, Geometriebezüge, Wärmebrücken, Aufheizleistung und Erdreich sind einzeln zu verifizieren. Raumlast und Heizflächenauslegung sind fachlich unterschiedliche Größen.
+- [DIN EN ISO 10077-1:2020-10](https://www.dinmedia.de/de/norm/din-en-iso-10077-1/325821586): Glas Ug und Rahmen Uf flächenbezogene U-Werte; Ψg beschreibt die thermische Wechselwirkung am Glasrand, längenbezogen in W/(m·K). Uw setzt die getrennten Wärmeleitwerte ins Verhältnis zur Gesamtfläche; Ψp bei opaker Füllung getrennt. Pfosten-Riegel-Fassaden sind nicht automatisch ein nachgewiesenes Fenstermodell; siehe [ISO 12631](https://www.dinmedia.de/de/norm/din-en-iso-12631/277201740).
+- [DIN EN ISO 6946](https://www.dinmedia.de/de/norm/din-en-iso-6946/255315365): homogene Schichten Rsi + Summe(d/λ) + Rse; Oberflächenwiderstände und Richtung explizit, Korrekturen bei Inhomogenität, Luftschichten und Befestigern gesondert. [ISO 10211](https://www.dinmedia.de/de/norm/din-en-iso-10211/255670040) und [ISO 13370](https://www.dinmedia.de/de/norm/din-en-iso-13370/259116218) für Wärmebrücken/Erdreich. [ISO 10456](https://www.dinmedia.de/de/norm/din-en-iso-10456/125294499): Materialbemessungswerte nicht als vor Ort gemessen ausgeben.
+- [DIN EN 442-2:2015-03](https://www.dinmedia.de/de/norm/din-en-442-2/207503152): Heizkörper-Nenndaten; jeweils tatsächliche Bezugsbedingungen, Herstellerdaten und Exponent dokumentieren. [PURMO Kompaktheizkörper, S. 72](https://www.purmo.com/docs/p_tec_khk_1-2016_de_160308_web.pdf#page=72) gibt eine logarithmische mittlere Übertemperatur bezogen auf 75/65/20 an. Bestehende arithmetische Näherung muss als solche eindeutig erkennbar sein und je belegter Referenzmethode geprüft werden. Keine erfundene Heizleistung aus fehlerhaften VL/RL oder fehlenden Nennwerten. Modellleistung ist nicht gemessene wasserseitige Leistung.
+
+## Prüfreihenfolge
+
+1. Geometrie, lichte Maße versus thermische Bezugsfläche, Wandanschlüsse, Öffnungen und beide Seiten gemeinsamer Bauteile.
+2. Tatsächlicher Aufbau, Leitfähigkeit und Herkunft jedes thermischen Parameters; unbekannt ist nicht null. Expliziter pauschaler oder detaillierter Uw, keine stille Ersatzquelle.
+3. Raumwärmeverluste, Außen-/Referenztemperatur, Lüftung, Heizflächenleistung getrennt berechnen. Vollständige Teilflächen ohne Restfläche brauchen keinen fiktiven Rest-U-Wert. Unvollständige Heizkörperdaten dürfen die physikalische Wärmebilanz nicht verstecken.
+4. Berechnungsart, Annahmen, Datenqualität und Grenzen sichtbar; keine Freigabe mit gelben/roten Pflichtprüfpunkten. Normkonformität erfordert vollständige legitim zugängliche Normtexte und unabhängige Referenzrechnungen; offizielle öffentlich sichtbare Titel/Umfänge und Herstellerinformationen allein sind keine Zertifizierung.

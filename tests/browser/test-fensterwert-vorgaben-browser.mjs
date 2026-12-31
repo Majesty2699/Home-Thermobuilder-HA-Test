@@ -45,6 +45,9 @@ try{
  await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
  await click('[data-layout-workspace=thermo]');await click('#plan [data-comp=demo-window]');
  const reason=await run('document.querySelector("#window-thermal-status").textContent');assert.match(reason,/Glasbreite/);assert.match(reason,/Glashöhe/);assert.match(reason,/Ug/);assert.doesNotMatch(reason,/prüfen:[^.]*Uf/);assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/nicht berechenbar/);assert.equal(await run('document.querySelector("#cuf").value'),'6.9');assert.deepEqual(await read(),partial);
+ assert.ok(await run('(()=>{const psi=document.querySelector("#cpsi"),uf=document.querySelector("#cuf");return !!psi&&!!uf&&!psi.closest(".window-subpart")&&uf.closest(".window-subpart")?.textContent.includes("Rahmen")&&psi.closest(".field").textContent.includes("Ψg Glasrand")&&psi.closest("[data-property-group]")?.dataset.propertyGroup==="thermal";})()'));
+ assert.equal(await run('document.querySelector("#cpsi").valueAsNumber'),.03);assert.deepEqual(await read(),partial);
+ console.log('PASS Ψg is a separate thermal edge field, not a frame property, original value preserved.');
  // Enter the actual measured glass dimensions in Objekte. Geometry must not invent Ug.
  await click('[data-layout-workspace=objekte]');await click('#edit-glass');await select('cgw','0.9');await select('cgh','1.1');assert.equal((await aktuellesFenster()).ug,undefined);assert.equal((await aktuellesFenster()).uf,6.9);assert.equal((await aktuellesFenster()).psi,.03);
  await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
