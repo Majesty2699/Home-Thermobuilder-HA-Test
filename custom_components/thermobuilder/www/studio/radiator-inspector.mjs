@@ -118,7 +118,7 @@ export function renderRadiatorInspector(host,props){
     nodes.value.textContent=modes[raw.mode]??raw.mode;nodes.detail.textContent=(actions[raw.activity]?actions[raw.activity]+' · ':'')+'Ist '+fmt(raw.currentTempC,'°C')+' · Soll '+fmt(raw.targetTempC,'°C');
    }else{nodes.value.textContent=status==='valid'?fmt(raw.value,field==='valvePosition'?'%':field==='flowRate'?'l/h':'°C'):'—';nodes.detail.textContent=b[field]||'Keine Entität gewählt';}
   }
-  const output=estimateRadiatorOutput(p.component,p.values,p.roomTempC);
+  const output=p.leistung??estimateRadiatorOutput(p.component,p.values,p.roomTempC);
   if(p.adaptive){for(const [field,nodes] of Object.entries(readNodes))nodes.row.hidden=!b[field]&&!(p.expected??[]).includes('radiator|'+p.component.id+'|'+field);
    const passive=!!(b.supply&&b.return&&p.room?.sensor&&p.component.radiatorNominalConfirmed!==false&&p.component.qn>0&&p.component.n>=.1&&p.component.n<=5),water=!!(b.supply&&b.return&&b.flowRate);
    powerPanel.hidden=!passive&&!water;passiveValue.parentElement.hidden=passiveReason.hidden=!passive;waterValue.parentElement.hidden=waterReason.hidden=!water;

@@ -1,5 +1,5 @@
 /* Zeitlich begrenzte, quellengetrennte Wärmeenergie; keine HA- oder View-Abhängigkeit. */
-import {estimateRadiatorOutput} from './heizkoerper-leistung.mjs?v=1.1.65';
+import {heizkoerperAufnahme} from '../heizung/heizkoerper-daten.mjs?v=1.1.65';
 const TAG=86400000,MAX_ABSTAND=900000,STUNDEN_IN_MS=3600000;
 const wasserFelder=['supply','return','flowRate'],modellFelder=['supply','return','roomTemp'];
 const signatur=quelle=>quelle&&typeof quelle.entity==='string'?JSON.stringify([quelle.entity,quelle.attribute??'',quelle.unit??null]):null;
@@ -24,7 +24,7 @@ export function heizenergieVerlauf(modell,aufnahmen,zeitpunkt,aktuell=null){
  function leistungen(frame){
    const einzel=new Map();
    for(const geraet of geraete){
-     const hk=index.get(geraet.id),ref=referenzen[geraet.id],quelle=frame.radiatorSources?.[geraet.id],messung=frame.radiators?.[geraet.id],leistung=estimateRadiatorOutput(hk,messung,frame.live?.temps?.[hk.room]);
+     const hk=index.get(geraet.id),ref=referenzen[geraet.id],{messquellen:quelle,leistung}=heizkoerperAufnahme(hk,frame);
      const wasser=!geraet.doppelteQuelle&&identisch(quelle,ref,wasserFelder)?leistung.waterW:null;
      // Passive model uses confirmed today's nominal data, and no room target or missing source.
      const modell=hk.radiatorNominalConfirmed===true&&identisch(quelle,ref,modellFelder)?leistung.estimatedW:null;

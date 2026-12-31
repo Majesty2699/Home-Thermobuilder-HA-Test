@@ -92,3 +92,17 @@ if(process.env.STUDIO_RADIATOR_BROWSER){
   console.log('Radiator inspector: isolated actual browser, local draft, catalog selection, HA read-only model, live statuses, deliberate profile action and mobile layout PASS.');
  }finally{server.close();if(dirname(profile)===tmpdir()&&basename(profile).startsWith('studio-radiator-test-'))await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:300}).catch(()=>{});}
 }
+
+{
+ const {heizkoerperAufnahme}=await import('../studio/model/heizung/heizkoerper-daten.mjs');
+ const objekt={id:'rad',room:'raum',type:'radiator',qn:1000,n:1.3};
+ const zuordnung={supply:'sensor.temp',return:'sensor.other'};
+ const lesung={supply:{status:'valid',value:55},return:{status:'valid',value:45},flowRate:{status:'valid',value:20}};
+ const messquellen={supply:{entity:'sensor.temp',attribute:'',unit:null}};
+ const aufnahme={at:120000,live:{temps:{raum:20},targets:{raum:25}},radiators:{rad:lesung},radiatorSources:{rad:messquellen}};
+ const vorher=JSON.stringify([objekt,zuordnung,aufnahme]),daten=heizkoerperAufnahme(objekt,aufnahme,zuordnung);
+ assert.equal(daten.id,'rad');assert.equal(daten.component,objekt);assert.equal(daten.values,lesung);assert.equal(daten.messquellen,messquellen);assert.equal(daten.zeitpunkt,120000);assert.equal(daten.roomTempC,20);assert.ok(Math.abs(daten.leistung.waterW-232.6)<1e-9);assert.ok(daten.leistung.estimatedW>0);
+ assert.ok(Object.isFrozen(daten));assert.ok(Object.isFrozen(daten.bindings));assert.ok(Object.isFrozen(daten.leistung));
+ const next=heizkoerperAufnahme(objekt,{...aufnahme,radiators:{},live:{targets:{raum:25}}},zuordnung);assert.equal(next.roomTempC,null);assert.equal(next.leistung.estimatedW,null);assert.equal(next.leistung.waterW,null);assert.equal(JSON.stringify([objekt,zuordnung,aufnahme]),vorher);
+ console.log('PASS one canonical radiator object view with assignment, actual snapshot and shared heat output; no persistent copies.');
+}
