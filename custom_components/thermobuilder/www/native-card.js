@@ -1011,7 +1011,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
     else if(p){if(ss.some(s=>s.contact)&&net>1e-8&&p.boundary!=='adiabatic'&&!positive(p.u))add('wall-u-missing',w.id);if(p.boundary==='neighbor'){if(!Number.isFinite(p.neighborT))add('reference-temperature-missing',w.id);}else if(!['outside','adiabatic'].includes(p.boundary))reference(p.boundary,w.id);}
    }
   }
-  for(const k of ['ceil','floor']){if(!positive(r[k+'U'])||r[k+'Patches']?.some(x=>!positive(x.u)))add('surface-u-missing',k);if(r[k+'Ref']==='outside'){if(model.version<11)add('boundary-invalid',k);}else if(r[k+'Ref'])reference(r[k+'Ref'],k);else if(!Number.isFinite(r[k+'T']))add('reference-temperature-missing',k);}
+  for(const k of ['ceil','floor']){try{const patches=r[k+'Patches'];checkPatchList(patches,g,r);const parts=thermalDetails({id:k,name:'',area:g.area,u:r[k+'U'],ref:0},patches,[],0);if(parts.some(part=>part.area>1e-8&&!positive(part.u)))add('surface-u-missing',k);}catch{add('surface-geometry-conflict',k);}if(r[k+'Ref']==='outside'){if(model.version<11)add('boundary-invalid',k);}else if(r[k+'Ref'])reference(r[k+'Ref'],k);else if(!Number.isFinite(r[k+'T']))add('reference-temperature-missing',k);}
   try{validateVentilation(r);const p=r.ventilation?.design;if(p?!positive(p.infiltration+p.window+p.mechanicalFlow):!positive(r.air))add('ventilation-missing',r.id);}catch{add('ventilation-invalid',r.id);}
   return [...issues.values()].sort((a,b)=>(a.code+'|'+a.id).localeCompare(b.code+'|'+b.id));
  }

@@ -990,7 +990,11 @@ def room_thermal_issues(m,r,geos=None,rooms=None):
                     if not finite(p.get('neighborT')):add('reference-temperature-missing',wid)
                 elif p['boundary'] not in ('outside','adiabatic'):reference(p['boundary'],wid)
     for k in ('ceil','floor'):
-        if not positive(r.get(k+'U')) or any(not positive(x.get('u')) for x in r.get(k+'Patches',[])):add('surface-u-missing',k)
+        try:
+            patches=r.get(k+'Patches',[]);check_patches(r,patches)
+            residual=area-sum(x['width']*x['height'] for x in patches)
+            if (residual>1e-8 and not positive(r.get(k+'U'))) or any(not positive(x.get('u')) for x in patches):add('surface-u-missing',k)
+        except (ValueError,TypeError,KeyError):add('surface-geometry-conflict',k)
         if r.get(k+'Ref')=='outside':
             if m['version']<11:add('boundary-invalid',k)
         elif r.get(k+'Ref'):reference(r[k+'Ref'],k)
