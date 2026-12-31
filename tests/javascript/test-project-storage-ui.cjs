@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
-const html=fs.readFileSync('index.html','utf8'),markup=html.split('<script>')[0],K='thermoplan-project-v1',J=K+'-recovery-v1';
+const originalHtml=fs.readFileSync('index.html','utf8'),signature="function calc(model,mode='design',live={},providedReferences=null){",html=originalHtml.replace(signature,signature+"globalThis.normAufrufe=(globalThis.normAufrufe??0)+(mode==='design'?1:0);"),markup=html.split('<script>')[0],K='thermoplan-project-v1',J=K+'-recovery-v1';
 function boot(stored={},haMode=false){const elements=new Map(),downloads=[],haMessages=[];let all=[],failKey=null,confirmAction=()=>true,pendingURL=null,listener;
  class E{constructor(tag,attrs={},parent=null){this.tagName=tag.toUpperCase();this.attrs=attrs;this.parent=parent;this.id=attrs.id;this.dataset={};for(const [k,v] of Object.entries(attrs))if(k.startsWith('data-'))this.dataset[k.slice(5).replace(/-([a-z])/g,(_,x)=>x.toUpperCase())]=v;this.value=attrs.value??'';this.checked='checked'in attrs;this.min=attrs.min??'';this.max=attrs.max??'';this.handlers={};this.textContent='';this.classList={add(){},remove(){},toggle(){},contains:c=>(this.attrs.class||'').split(/\s+/).includes(c)};this.children=[];if(this.id)elements.set(this.id,this);}
   set innerHTML(h){this._html=h;for(const ch of this.children){if(ch.id)elements.delete(ch.id);}this.children=parse(h,this);}
@@ -23,7 +23,7 @@ function boot(stored={},haMode=false){const elements=new Map(),downloads=[],haMe
  const set=(id,v)=>{el(id).value=String(v);el(id).emit('change')};
  const file=async raw=>{const target=el('file');target.files=[{size:raw.length,text:async()=>raw}];await target.emit('change');};
  const rowButton=(kind,id)=>el('project-checkpoints').children.find(e=>e.dataset['project'+kind]===id);
- return {el,read,getRows,set,file,rowButton,downloads,haMessages,stored,fail:v=>{failKey=v},confirm:f=>{confirmAction=f},seed:()=>JSON.parse(vm.runInContext('JSON.stringify(Core.initial())',ctx)),receive:d=>listener({source:p,origin,data:{thermobuilder:true,...d}})};
+ return {el,read,getRows,set,file,rowButton,downloads,haMessages,stored,normAufrufe:()=>ctx.normAufrufe,fail:v=>{failKey=v},confirm:f=>{confirmAction=f},seed:()=>JSON.parse(vm.runInContext('JSON.stringify(Core.initial())',ctx)),receive:d=>listener({source:p,origin,data:{thermobuilder:true,...d}})};
 }
 (async()=>{
  let t=boot();const original=t.seed();assert.equal(t.el('storage-warning').hidden,true);
@@ -45,6 +45,8 @@ function boot(stored={},haMode=false){const elements=new Map(),downloads=[],haMe
  const reloaded=boot(t.stored);reloaded.el('project-manager-open').click();assert.ok(reloaded.el('project-checkpoints').innerHTML.includes('Vor &lt;Umbau&gt;'));assert.equal(reloaded.el('rn').value,'0.5');
  reloaded.rowButton('Export',saved.id).click();assert.equal(JSON.parse(reloaded.downloads.at(-1).data).rooms[0].h,2.5);
  reloaded.confirm(()=>false);reloaded.rowButton('Delete',saved.id).click();assert.ok(reloaded.getRows().some(a=>a.id===saved.id));reloaded.confirm(()=>true);reloaded.rowButton('Delete',saved.id).click();assert.ok(!reloaded.getRows().some(a=>a.id===saved.id));
+ // Repeated thermal export gating in Simulation uses the cached full norm result.
+ const fertig=JSON.parse(fs.readFileSync('docs/beispielhaus/Beispielhaus-Sonnenblick.json','utf8'));const exportUI=boot({[K]:JSON.stringify(fertig)});exportUI.set('mode','sim');const normStart=exportUI.normAufrufe();exportUI.el('hajs').click();exportUI.el('hajs').click();assert.equal(exportUI.downloads.length,2,'thermal export remains available');assert.equal(exportUI.normAufrufe(),normStart,'no duplicate full norm calculation for export');
  // Failed persistence must be visible and the export contains the unsaved current edit.
  t=boot();t.set('rh',2.7);const oldRaw=t.stored[K];t.fail(K);t.set('rh',2.9);assert.equal(t.stored[K],oldRaw);assert.equal(t.el('storage-warning').hidden,false);assert.match(t.el('storage-warning').textContent,/Autosave nicht bestätigt/);
  t.el('save').click();assert.equal(JSON.parse(t.downloads.at(-1).data).rooms[0].h,2.9);
