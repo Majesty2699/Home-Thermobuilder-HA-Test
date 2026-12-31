@@ -39,6 +39,33 @@ try{
  await feld('rad-valve-mode','flow');assert.ok(await sicht('rad-eclipse'));assert.ok(await sicht('rad-oventrop-aq'));assert.equal(await run('!!document.getElementById("rad-valve-catalog")'),false);
  await ansicht('objekte');await feld('rad-kind','bath');await ansicht('thermo');assert.ok(await sicht('rad-bath-catalog'));assert.equal(await run('!!document.getElementById("rad-apply-catalog")'),false);assert.equal(await run('document.querySelectorAll("#rad-kind").length'),1);
  await ansicht('objekte');await feld('rad-kind','22');await ansicht('thermo');assert.ok(await sicht('rad-apply-catalog'));assert.equal(await run('!!document.getElementById("rad-bath-catalog")'),false);
+ // Existing bathroom radiator: draft survives a redraw, wrong size does not silently overwrite.
+ await ansicht('objekte');await feld('rad-kind','bath');await feld('cwidth','0.5');await feld('cheight','0.74');
+ await ansicht('thermo');const beforeBath=await get();await feld('rad-bath-catalog','flores2025');
+ assert.equal(await run('document.getElementById("rad-apply-bath-catalog").disabled'),true);
+ assert.match(await run('document.getElementById("rad-bath-catalog-feedback").textContent'),/740.*500.*kein exakter Katalogwert/);
+ await run('document.getElementById("rad-apply-bath-catalog").click();true');assert.deepEqual(await get(),beforeBath);
+ await ansicht('objekte');await ansicht('thermo');assert.equal(await run('document.getElementById("rad-bath-catalog").value'),'flores2025');
+ // Setting an exact size is deliberate and changes only the geometry.
+ await ansicht('objekte');await feld('cheight','0.862');
+ await ansicht('thermo');assert.equal(await run('document.getElementById("rad-bath-catalog").value'),'flores2025');
+ assert.equal(await run('document.getElementById("rad-apply-bath-catalog").disabled'),false);
+ const beforeApply=await get();await run('document.getElementById("rad-apply-bath-catalog").click();true');
+ const bath=await get();assert.equal(bath.qn,411);assert.equal(bath.n,1.2868);assert.equal(bath.badheizkoerperReferenz.type,'flores2025');
+ for(const key of ['height','width','sill','visualDepth','visualWallOffset','offset','radiatorKind'])assert.equal(bath[key],beforeApply[key]);
+ // Build a fully confirmed fixture from these saved data and load it with separate review locks.
+ const locked=async thermal=>{
+  await run('(()=>{const m=JSON.parse(localStorage.getItem("thermoplan-project-v1"));m.version=12;m.rooms[0].confirmed=true;m.rooms[0].review={geometry:true,objects:true,thermal:'+thermal+'};m.components[0].confirmed=true;localStorage.setItem("thermoplan-project-v1",JSON.stringify(m));return true;})()');
+  await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#plan [data-comp=neutral-radiator]")'))break;}catch{}await pause(100);}
+  await run('document.querySelector("[data-view=plan]").click();document.getElementById("plan").scrollIntoView({block:"center"});true');
+  await run('(()=>{const e=document.querySelector("#plan [data-comp=neutral-radiator]");e.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0,pointerId:1}));document.querySelector("#plan").dispatchEvent(new PointerEvent("pointerup",{bubbles:true,button:0,pointerId:1}));return true;})()');
+ };
+ await locked(false);await ansicht('objekte');assert.equal(await run('document.getElementById("rad-kind").disabled'),true);
+ await ansicht('thermo');assert.equal(await run('document.getElementById("rad-bath-catalog").disabled'),false);assert.equal(await run('document.getElementById("rad-apply-bath-catalog").disabled'),false);
+ await feld('rad-bath-catalog','santoriniM2025');assert.equal(await run('document.getElementById("rad-apply-bath-catalog").disabled'),true);
+ await feld('rad-bath-catalog','flores2025');await run('document.getElementById("rad-apply-bath-catalog").click();true');assert.equal((await get()).qn,411);
+ await locked(true);await ansicht('thermo');assert.equal(await run('document.getElementById("rad-bath-catalog").disabled'),true);assert.equal(await run('document.getElementById("rad-apply-bath-catalog").disabled'),true);
+ console.log('PASS bath catalogue draft, exact and unsupported sizes, no geometry change, independent module locks.');
  console.log('PASS conditional inspector: one kind selector, bath only for bath, disabled fan hidden without data loss, valve mode specific, objects vs thermal.');
  console.log('PASS actual Chromium layout editor: body drag clamps at 15 cm with 5 cm grid, typed offset and oversized depth rejected, accurate butt cap retained.');
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-corner-"))await fs.rm(target,{recursive:true,force:true});}catch{}}
