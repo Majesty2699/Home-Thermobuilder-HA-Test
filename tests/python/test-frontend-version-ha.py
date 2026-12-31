@@ -12,7 +12,7 @@ def module(name, **attrs):
     parent,_,key=name.rpartition('.')
     if parent in sys.modules:setattr(sys.modules[parent],key,m)
     return m
-module('probatio', Required=lambda x:x)
+module('probatio', Required=lambda x:x, Optional=lambda x:x)
 module('homeassistant')
 module('homeassistant.components')
 ws=module('homeassistant.components.websocket_api',require_admin=lambda f:f,websocket_command=lambda spec:lambda f:f,async_response=lambda f:f)
