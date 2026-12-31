@@ -2,7 +2,7 @@
 
 ## 1.2.0 - Beta / Eingefrorener GPL-3.0-Kandidat, 31.12.2026
 
-Unveränderter fachlicher Laufzeitstand aus Developer 1.1.69, Quellcommit 79f2594da829eef67f54486d6e28e4d7ccad5442. Die 15 Systemkorrekturen unten gelten vollständig; nur Versionskennzeichnung und Release-Dokumentation angepasst, Entwickler-Testharness nicht Teil dieses Kanals.
+Unveränderter fachlicher Laufzeitstand aus Developer 1.1.69, Quellcommit e6140e1163b41ab3e4a7b60b299e45a383bfa3f6. Die 15 Systemkorrekturen unten gelten vollständig; nur Versionskennzeichnung und Release-Dokumentation angepasst, Entwickler-Testharness nicht Teil dieses Kanals.
 
 ## 1.1.69 - Developer / Systemstabilisierung und erste öffentliche Freigabevorbereitung, 31.12.2026
 
