@@ -1,60 +1,73 @@
 # ThermoBuilder für Home Assistant
 
-**2D-/3D-Gebäudeplaner und digitaler Zwilling für Raumklima, Heizlast und Smart Home.**
+**2D-/3D-Gebäudeplaner und digitaler Zwilling für Raumklima, Wärmeplanung und Smart Home.**
 
-> **Developer 1.1.54 · experimenteller HA-Teststand** – noch keine HA-Stable-Freigabe.
+ThermoBuilder verbindet die maßstäbliche Planung einer Wohnung oder eines Gebäudes mit einer nachvollziehbaren raumweisen Wärmebilanz und aktuellen Home-Assistant-Messdaten. Die Planung und Datenhaltung erfolgen lokal.
 
-[**Aktuelle Vorabversion 1.1.54**](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases/tag/1.1.54) · [**Alle Versionen und Release Notes**](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases) · [Fehler melden](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues)
+[Versionen und Änderungen](https://github.com/Majesty2699/Smarthome-Thermobuilder/releases) · [Fehler melden](https://github.com/Majesty2699/Smarthome-Thermobuilder/issues/new/choose) · [Mitentwickeln](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/CONTRIBUTING.md)
 
-## Funktionen
+## Beispielhaus Sonnenblick
 
-- Maßstäbliche Grundrisse, Raumkonturen, Wände, Türen, Fenster, Heizkörper und Außenbereiche im Layout Builder.
-- Raumweise modellierte Wärmebilanzen, U-Werte, Öffnungsflächen, Lüftung und Heizkörperauslegung mit expliziter Prüfung und Freigabe.
-- Studio mit interaktiver 3D-Ansicht, Raumfokus, mehreren Darstellungsstilen, Messwerten, Fensterkontakten und optionaler 24-Stunden-Zeitachse.
-- Native Home-Assistant-Integration: Sensorfunktionen ausdrücklich zuordnen, Modell lokal speichern, keine Geräte- oder Heizungssteuerbefehle.
+![Fiktives Beispielhaus: Grundriss und 3D-Innenansicht](https://raw.githubusercontent.com/Majesty2699/Smarthome-Thermobuilder/beta/docs/beispielhaus/thermobuilder-beispielhaus.svg)
 
-Berechnungen sind Modellwerte, keine zertifizierte Norm-Heizlastberechnung oder unmittelbare Wärmestrommessung.
+Das neutrale Beispielprojekt zeigt, wie Grundrisse, Bauteile und Wärmeplanung zusammenhängen. Alle Maße und Kennwerte sind Beispielannahmen; es enthält keine privaten Grundrisse, Messwerte oder Home-Assistant-Zuordnungen.
 
-## Installation
+- [Beispielprojekt](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/docs/beispielhaus/Beispielhaus-Sonnenblick.json)
+- [Einrichtungsübung](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/docs/beispielhaus/Beispielhaus-Sonnenblick-Uebung.json)
+- [Schritt-für-Schritt-Anleitung](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/docs/einrichtung-schritt-fuer-schritt.md)
 
-1. Home Assistant **2026.12.0 oder neuer**; vor Änderungen den bisherigen Projektstand und bei Bedarf HA sichern.
-2. Unter **Einstellungen → Marketplace → Aus Link hinzufügen** dieses [Repository](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test) als Integration hinzufügen.
-3. Im Marketplace die Vorabversionen einbeziehen und eine nummerierte Version auswählen. Installieren, erforderlichen Core-Neustart bewusst durchführen, Browser vollständig neu laden.
-4. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** ThermoBuilder auswählen, sofern noch nicht eingerichtet. Der Planer ist für Administratoren verfügbar.
-5. Mit dem neutralen Beispielmodell beginnen, anschließend eigene Planung laden und bewusst in HA speichern.
+## Was kann ThermoBuilder?
+
+| Bereich | Beschreibung |
+| --- | --- |
+| Grundriss | Maßstäbliche Räume, freie Konturen, Wandstärken, Außenbereiche und interaktive 3D-Ansicht. |
+| Objekte | Fenster, Türen, Heizkörper, Lüftung und zugehörige Maße. |
+| Thermo | Raumweise U-Werte, Referenztemperaturen, Lüftung, Heizkörperkennlinien und modellierte Wärmebilanzen. |
+| Prüfung | Geometrie, Objekte und Wärmedaten schrittweise prüfen und getrennt freigeben. |
+| Studio | 3D-Hausansicht, Raumfokus, Klima- und Wärmedarstellung, Tageslicht und optionaler Zeitverlauf. |
+| Home Assistant | Explizite Sensorzuordnungen, native Dashboardkarten und lokale Modellspeicherung. Keine Geräte-Steuerbefehle. |
+
+Die Berechnungen sind Modellnäherungen, keine zertifizierte DIN-Heizlastberechnung oder unmittelbare Wärmestrommessung. Fehlende Messwerte werden nicht als echte Werte ausgegeben.
+
+## Installieren
+
+> Die öffentliche Beta ist zum freiwilligen Mit-Testen verfügbar. Eine Stable-Version wurde noch nicht freigegeben.
+
+<!-- ha-marketplace:exclude-start -->
+[![In Home Assistant aus Link hinzufügen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Majesty2699&repository=Smarthome-Thermobuilder&category=integration)
+<!-- ha-marketplace:exclude-end -->
+
+1. Home Assistant öffnen und das Repository über **Einstellungen → Marketplace → Aus Link hinzufügen** als Integration hinzufügen.
+2. Vorabversionen einbeziehen und eine aktuelle **Beta** auf der [Release-Seite](https://github.com/Majesty2699/Smarthome-Thermobuilder/releases) auswählen.
+3. Integration installieren, den erforderlichen Home-Assistant-Neustart bewusst durchführen und den Browser neu laden.
+4. Über **Einstellungen → Geräte & Dienste → Integration hinzufügen** ThermoBuilder einrichten.
+
+Weitere Hinweise: [Home-Assistant-Installation](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/docs/ha-installation.md). Eine offizielle Katalogaufnahme ist noch nicht erfolgt.
+
+## Release-Kanäle
+
+| Kanal | Zweck |
+| --- | --- |
+| Beta | Öffentliche, geprüfte Testversionen; Rückmeldungen willkommen. |
+| Stable | Für den regulären Einsatz vorgesehen, derzeit noch nicht freigegeben. |
+| Developer | Entwicklungsstände zum gezielten Testen einzelner Änderungen. |
+
+Alle Versionsnummern und konkreten Änderungen stehen ausschließlich in den [GitHub-Releases](https://github.com/Majesty2699/Smarthome-Thermobuilder/releases) und im [Changelog](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/CHANGELOG.md). Diese README beschreibt das Projekt unabhängig von einer einzelnen Versionsnummer.
 
 ## Dashboard
 
-Die Integration registriert die nativen Dashboardkarten automatisch; keine zusätzliche manuelle JavaScript-Ressource erforderlich.
-
 | Ansicht | Kartentyp |
 | --- | --- |
-| Vollflächiges Studio (Layout Panel: eine Karte) | `custom:thermobuilder-dashboard-card` |
+| Studio | `custom:thermobuilder-dashboard-card` |
 | 3D-Hausansicht und Aktivität | `custom:thermobuilder-live-card` |
 | Wärmedaten und Raumwerte | `custom:thermobuilder-thermal-card` |
 
-Beispiel für eine manuelle Karte:
+## Mitmachen
 
-```yaml
-type: custom:thermobuilder-dashboard-card
-```
+ThermoBuilder wird offen entwickelt. Die veröffentlichte Beta steht unter der [GNU GPL-3.0](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/LICENSE). Fehlerberichte, reproduzierbare Testfälle, Ideen und Beiträge zur Entwicklung sind willkommen. Die Nutzung ist kostenlos; Unterstützung ist freiwillig.
 
-Statische Exportkarten sind weiterhin möglich. Sie enthalten das eigene Projektmodell und dürfen nicht öffentlich geteilt werden. Weitere Hinweise: [frühere HA-Dokumentation](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/blob/50709f18dcc54e5e3d11b4b574357d1ace3517e0/README.md).
+- [Issues](https://github.com/Majesty2699/Smarthome-Thermobuilder/issues)
+- [Entwicklungsrichtlinien](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/CONTRIBUTING.md)
+- [Architektur](https://github.com/Majesty2699/Smarthome-Thermobuilder/blob/beta/docs/architekturstandard.md)
 
-## Updates und Release-Kanäle
-
-| Kanal | Bedeutung |
-| --- | --- |
-| Developer | Geprüfte Entwicklungspakete (aktuelle HA-Teststände) |
-| Beta | Eingefrorener, intensiver getesteter Stand (geplant) |
-| Stable | Freigegebener Produktivstand (für HA noch nicht verfügbar) |
-
-Im [HA-Marketplace](https://www.home-assistant.io/integrations/marketplace/#keeping-installations-up-to-date) sind Vorabversionen nur bei entsprechender Einstellung für die Aktualisierung vorgesehen. GitHub zeigt sie im [Releasearchiv](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases), auch wenn die Startseite rechts noch keine Stable-Version hervorhebt. Ein eigener fein abgestufter Kanal-Wähler ist geplant. Updates, Projektformatmigrationen und Neustarts erfolgen nicht ohne die jeweils erforderliche Benutzeraktion.
-
-Änderungen und Prüfergebnisse sind in den einzelnen Releases beschrieben, nicht in der Projektstartseite. Historische Hinweise sind weiterhin in der [bisherigen Dokumentation vom Stand 1.1.53](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/blob/50709f18dcc54e5e3d11b4b574357d1ace3517e0/README.md) erhalten.
-
-## Datenschutz und Lizenz
-
-Keine echten Wohnungen, Zugangsdaten, Nutzerprojekte, Sensorzuordnungen oder Entwicklungs-Tests im veröffentlichten HA-Testpaket. Keine Telemetrie oder externe Laufzeit-CDN. Persönliche Projektdaten bitte nicht öffentlich in Issues hochladen.
-
-ThermoBuilder soll für private Nutzung kostenlos bleiben. Das Lizenzkonzept für den eigenen Kern, mögliche kommerzielle Lizenzen und eine separat lizenzierte Add-on-Schnittstelle wird vorbereitet; dies ist keine neue Lizenzvergabe. Drittanbieter-Lizenzen bleiben unverändert: [Three.js](custom_components/thermobuilder/www/three/LICENSE) und [PDF.js](custom_components/thermobuilder/www/pdfjs/LICENSE), weitere Lizenzhinweise in den jeweiligen Bibliotheksordnern.
+Bitte keine echten Wohnungsskizzen, Zugangsdaten, IP-Adressen, persönlichen Sensordaten oder andere private Informationen in Issues oder Pull Requests veröffentlichen.
