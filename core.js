@@ -455,7 +455,7 @@ function removeWallGroup(model,id){
  if(c.panes)throw Error("Für Mehrscheiben-Fenster die einzelnen Glasflächen bearbeiten.");
  const {left,right,top,bottom}=edges,gw=c.width-left-right,gh=c.height-top-bottom;
  if(![left,right,top,bottom,gw,gh].every(Number.isFinite)||Math.min(left,right,top,bottom)<-1e-9||gw<.001-1e-9||gh<.001-1e-9)throw Error('Rahmenbreiten müssen eine positive Glasfläche übrig lassen.');
- Object.assign(c,{glassW:gw,glassH:gh,glassLeft:Math.max(0,left),glassBottom:Math.max(0,bottom),ug:c.ug??1.1,uf:c.uf??1.5,psi:c.psi??.02});
+ Object.assign(c,{glassW:gw,glassH:gh,glassLeft:Math.max(0,left),glassBottom:Math.max(0,bottom)});
  return c;
  }
  function setWindowGlassEqual(c,area){
@@ -633,7 +633,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  if(Object.hasOwn(c,'shutterVariant')&&(c.type!=='shutter'||typeof c.shutterVariant!=='string'||!Object.hasOwn(shutterVariants,c.shutterVariant)))throw Error('Ungültige Rollladenkasten-Bauart.');
  if(Object.hasOwn(c,'shutterDepth')&&(c.type!=='shutter'||!['aufsatz','vorbau'].includes(c.shutterVariant)||!Number.isFinite(c.shutterDepth)||c.shutterDepth<.01||c.shutterDepth>.8))throw Error('Montagetiefe des Rollladenkastens: 1–80 cm; nur Aufsatz oder Vorbau.');
  if(c.panes!==undefined){
-  if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24||![c.ug,c.uf,c.psi].every(Number.isFinite)||c.ug<0||c.ug>20||c.uf<0||c.uf>20||c.psi<0||c.psi>5)throw Error('Ungültige Mehrscheiben-Fensterdaten.');
+  if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24||[['ug',20],['uf',20],['psi',5]].some(([feld,high])=>Object.hasOwn(c,feld)&&(!Number.isFinite(c[feld])||c[feld]<0||c[feld]>high)))throw Error('Ungültige Mehrscheiben-Fensterdaten.');
   for(const [i,p] of c.panes.entries()){
    if(!p||![p.left,p.bottom,p.width,p.height].every(Number.isFinite)||p.left<0||p.bottom<0||p.width<.01-1e-8||p.height<.01-1e-8||p.left+p.width>c.width+1e-8||p.bottom+p.height>c.height+1e-8||p.ug!==undefined&&(!Number.isFinite(p.ug)||p.ug<0||p.ug>20)||p.psi!==undefined&&(!Number.isFinite(p.psi)||p.psi<0||p.psi>5))throw Error('Glasfläche '+(i+1)+' muss vollständig im Fenster liegen (mind. 1 cm).');
    if(opaquePane(p)){if(!Number.isFinite(p.up)||p.up<0||p.up>20||!Number.isFinite(p.panelPsi)||p.panelPsi<0||p.panelPsi>5||Object.hasOwn(p,'ug')||Object.hasOwn(p,'psi'))throw Error('Opake Platte benötigt eigene Up- und Ψp-Werte, keine Glaswerte.');}
@@ -661,8 +661,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const perPane=panes.map(p=>{const area=p.width*p.height,length=2*(p.width+p.height);
    if(opaquePane(p))return {...p,area,length,hGlass:0,hPanel:area*p.up,hEdge:length*p.panelPsi};
    const ug=p.ug??c.ug,psi=p.psi??c.psi;return {...p,area,length,ug,psi,hGlass:area*ug,hPanel:0,hEdge:length*psi};});
-  const Ag=perPane.reduce((s,p)=>s+(opaquePane(p)?0:p.area),0),Ap=perPane.reduce((s,p)=>s+(opaquePane(p)?p.area:0),0),Af=Math.max(0,A-Ag-Ap),hGlass=perPane.reduce((s,p)=>s+p.hGlass,0),hPanel=perPane.reduce((s,p)=>s+p.hPanel,0),hEdge=perPane.reduce((s,p)=>s+p.hEdge,0),hFrame=Af*c.uf;
-  return {A,Ag,Ap,Af,hGlass,hPanel,hFrame,hEdge,length:perPane.reduce((s,p)=>s+p.length,0),panes:perPane,U:(hGlass+hPanel+hFrame+hEdge)/A};
+  const Ag=perPane.reduce((s,p)=>s+(opaquePane(p)?0:p.area),0),Ap=perPane.reduce((s,p)=>s+(opaquePane(p)?p.area:0),0),Af=Math.max(0,A-Ag-Ap),hGlass=perPane.reduce((s,p)=>s+p.hGlass,0),hPanel=perPane.reduce((s,p)=>s+p.hPanel,0),hEdge=perPane.reduce((s,p)=>s+p.hEdge,0),hFrame=Af<=1e-8?0:Af*c.uf,U=(hGlass+hPanel+hFrame+hEdge)/A;
+  return {A,Ag,Ap,Af,hGlass,hPanel,hFrame,hEdge,length:perPane.reduce((s,p)=>s+p.length,0),panes:perPane,U:Number.isFinite(U)?U:null};
  }
  /** Distinguish frame/glass inputs, a complete physical Uw, and a known scalar.
   * A positive partial sum is never a fully reviewed window coefficient. */
@@ -672,7 +672,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   let detail=null;try{detail=windowBreakdown(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');}
   if(detail){
    if(detail.Af>1e-8&&!positiv(c.uf))fehlend.push('Uf');
-   for(const [index,pane] of detail.panes.entries())if(opaquePane(pane)){if(!positiv(pane.up))fehlend.push('Up Platte '+(index+1));}else if(!positiv(pane.ug))fehlend.push('Ug Glasfeld '+(index+1));
+   for(const [index,pane] of detail.panes.entries())if(opaquePane(pane)){if(!positiv(pane.up))fehlend.push('Up Platte '+(index+1));}else{if(!positiv(pane.ug))fehlend.push('Ug Glasfeld '+(index+1));if(!rand(pane.psi))fehlend.push('Ψ Glasfeld '+(index+1));}
    const vollstaendig=!fehlend.length&&positiv(detail.U);return {quelle:vollstaendig?'detail':'detail-offen',uw:vollstaendig?detail.U:null,fehlend,freigabefaehig:vollstaendig,detail};
   }
   if(!c.panes){if(!positiv(c.glassW)||c.glassW>c.width)fehlend.push('Glasbreite');if(!positiv(c.glassH)||c.glassH>c.height)fehlend.push('Glashöhe');}
@@ -680,13 +680,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null&&!c.panes,detail:null};
  }
  function setWindowPanes(c,panes){
-  const next={...c,ug:c.ug??1.1,uf:c.uf??1.5,psi:c.psi??.02,panes:panes.map(p=>({...p}))};validateOpeningThermal(next);Object.assign(c,next);return c;
+  const next={...c,panes:panes.map(p=>({...p}))};validateOpeningThermal(next);Object.assign(c,next);return c;
  }
  function enableWindowPanes(c){
   if(c.panes)return c;const f=windowGeometry(c);return setWindowPanes(c,[{left:f.left,bottom:f.bottom,width:f.gw,height:f.gh}]);
  }
  function disableWindowPanes(c){
-  if(!c.panes)return c;if(hasPaneLeaves(c))throw Error('Bewegliche Flügel zuerst ausdrücklich aufheben.');const b=windowBreakdown(c);c.u=b.U;for(const k of ['panes','glassW','glassH','glassLeft','glassBottom'])delete c[k];return c;
+  if(!c.panes)return c;if(hasPaneLeaves(c))throw Error('Bewegliche Flügel zuerst ausdrücklich aufheben.');const b=fensterThermoStatus(c);if(b.quelle==='detail')c.u=b.uw;else if(!Number.isFinite(c.u)||c.u<0)c.u=0;for(const k of ['panes','glassW','glassH','glassLeft','glassBottom'])delete c[k];return c;
  }
  function splitWindowPane(c,index,axis,bar=.06){
   const panes=c.panes?.map(p=>({...p})),p=panes?.[index];if(!p||!['x','z'].includes(axis)||!Number.isFinite(bar)||bar<.001)throw Error('Ungültige Teilung / Pfostenbreite.');
@@ -760,7 +760,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function enableShutterThermal(c){if(!Number.isFinite(c.u)||c.u<=0||1/c.u<.17-1e-9)throw Error('Pauschal-U passt nicht zum Widerstandsmodell mit Rsi 0,13 und Rse 0,04; Herstellerwert beibehalten oder einen passenden Startwert wählen.');return setShutterThermal(c,{rMaterial:Math.max(0,1/c.u-.17),rsi:.13,rse:.04});}
  function disableShutterThermal(c){if(c.shutterThermal){c.u=shutterBreakdown(c).U;delete c.shutterThermal;}return c;}
- function uw(c){return windowBreakdown(c)?.U??shutterBreakdown(c)?.U??c.u;}
+ function uw(c){const b=windowBreakdown(c);return b?b.U??0:shutterBreakdown(c)?.U??c.u;}
  // Logical thermal reference zones are not geometrical rooms. Each room surface
  // assigned to a zone contributes its (net, optionally split) area*U to the balance.
  const thermalZoneTypes={attic:'Dachboden',cellar:'Keller',stairwell:'Treppenhaus',other:'Sonstiger unbeheizter Bereich'};

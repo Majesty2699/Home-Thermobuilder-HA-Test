@@ -13,7 +13,7 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:1400,height:1000,deviceScaleFactor:1,mobile:false});await send('Page.navigate',{url:pathToFileURL(path.resolve('index.html')).href});
  for(let i=0;i<40;i++){if(await run('!!document.querySelector("#plan [data-room]")'))break;await pause(100);}
 
- const model=await run(`(()=>{const m=Core.initial(),r=m.rooms[0];r.confirmed=true;for(const w of Core.geometry(r).walls)Core.setWallProperty(m,r,w,'u',1);Core.enableWindowPanes(m.components[0]);m.components[0].u=0;m.components[0].confirmed=false;m.components[1].radiatorNominalConfirmed=true;m.geometryOnly=true;m.version=9;const pending=Core.freshRoom('Neutral pending',8,8,2,2);pending.id='pending';m.rooms.push(pending);localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));return m;})()`);
+ const model=await run(`(()=>{const m=Core.initial(),r=m.rooms[0];r.confirmed=true;for(const w of Core.geometry(r).walls)Core.setWallProperty(m,r,w,'u',1);Core.enableWindowPanes(m.components[0]);Object.assign(m.components[0],{ug:1.1,uf:1.5,psi:.02});m.components[0].u=0;m.components[0].confirmed=false;m.components[1].radiatorNominalConfirmed=true;m.geometryOnly=true;m.version=9;const pending=Core.freshRoom('Neutral pending',8,8,2,2);pending.id='pending';m.rooms.push(pending);localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));return m;})()`);
  await send('Page.reload');for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#rh")'))break;}catch{}await pause(100);}
  const read=()=>run('JSON.parse(localStorage.getItem("thermoplan-project-v1"))');
  const disabled=id=>run(`document.getElementById(${JSON.stringify(id)}).disabled`);

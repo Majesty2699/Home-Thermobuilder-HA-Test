@@ -461,8 +461,7 @@ def validate_opening_thermal(c):
         raise ValueError("Invalid shutter mounting depth")
     if "panes" in c:
         panes=c["panes"]
-        vals=(c.get("ug"),c.get("uf"),c.get("psi"))
-        if c["type"] not in ("window","balcony") or not isinstance(panes,list) or not 1<=len(panes)<=24 or not finite(*vals) or not (0<=vals[0]<=20 and 0<=vals[1]<=20 and 0<=vals[2]<=5):
+        if c["type"] not in ("window","balcony") or not isinstance(panes,list) or not 1<=len(panes)<=24 or any(k in c and (not finite(c[k]) or not 0<=c[k]<=high) for k,high in (("ug",20),("uf",20),("psi",5))):
             raise ValueError("Invalid multi-pane window data")
         for i,p in enumerate(panes):
             if not isinstance(p,dict) or not finite(*(p.get(k) for k in ("left","bottom","width","height"))):
@@ -500,10 +499,13 @@ def uw(c):
         panels=[p for p in c["panes"] if p.get("kind")=="panel"]
         ag=sum(p["width"]*p["height"] for p in glass_panes)
         ap=sum(p["width"]*p["height"] for p in panels)
-        glass=sum(p["width"]*p["height"]*p.get("ug",c["ug"]) for p in glass_panes)
+        af=max(0,A-ag-ap)
+        if (af>1e-8 and not finite(c.get("uf"))) or any(not finite(p.get("ug",c.get("ug")),p.get("psi",c.get("psi"))) for p in glass_panes):
+            return 0
+        glass=sum(p["width"]*p["height"]*p.get("ug",c.get("ug")) for p in glass_panes)
         opaque=sum(p["width"]*p["height"]*p["up"] for p in panels)
-        edge=sum(2*(p["width"]+p["height"])*p.get("psi",c["psi"]) for p in glass_panes)+sum(2*(p["width"]+p["height"])*p["panelPsi"] for p in panels)
-        return (glass+opaque+max(0,A-ag-ap)*c["uf"]+edge)/A
+        edge=sum(2*(p["width"]+p["height"])*p.get("psi",c.get("psi")) for p in glass_panes)+sum(2*(p["width"]+p["height"])*p["panelPsi"] for p in panels)
+        return (glass+opaque+(af*c["uf"] if af>1e-8 else 0)+edge)/A
     if "shutterThermal" in c:
         validate_opening_thermal(c)
         return 1/sum(c["shutterThermal"][k] for k in ("rMaterial","rsi","rse"))

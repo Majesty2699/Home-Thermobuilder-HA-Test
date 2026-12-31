@@ -19,7 +19,7 @@ const C=vm.runInContext('Core',ctx);
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' != '+b);
 {
  const m=C.initial(),r=m.rooms[0],c=m.components[0];c.width=2;c.height=1.5;c.offset=.8;c.sill=.7;
- const legacy=C.uw(c);assert.equal(legacy,1.3);
+ const legacy=C.uw(c);assert.equal(legacy,1.3);Object.assign(c,{ug:1.1,uf:1.5,psi:.02});
  C.setWindowPanes(c,[{left:.1,bottom:.1,width:.85,height:1.3},{left:1.05,bottom:.1,width:.85,height:1.3,ug:.9,psi:.04}]);
  const d=C.windowBreakdown(c);close(d.Ag,2.21);close(d.Af,.79);close(d.length,8.6);close(d.hGlass,2.21);close(d.hFrame,1.185);close(d.hEdge,.258);close(C.uw(c),3.653/3);
  const old=JSON.stringify(c);assert.throws(()=>C.setWindowPanes(c,[...c.panes,c.panes[0]]),/überschneiden/);assert.equal(JSON.stringify(c),old);

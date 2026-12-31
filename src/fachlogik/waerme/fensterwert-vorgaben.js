@@ -13,7 +13,7 @@ const FensterwertVorgaben=(()=>{
   return bauteil;
  }
  function vorschau(modell,werte,core,{bestehende=false,glasEinzelwerte=false,bauteilId=null}={}){
-  const vorgabe=validiere(werte),treffer=[],gesperrt=[],pauschal=[],abweichendeGlasfelder=[];
+  const vorgabe=validiere(werte),treffer=[],gesperrt=[],pauschal=[],offen=[],abweichendeGlasfelder=[];
   if(bestehende||bauteilId!==null)for(const c of modell.components){
    if(!fenster(c)||bauteilId!==null&&c.id!==bauteilId)continue;
    const raum=modell.rooms.find(r=>r.id===c.room);
@@ -24,10 +24,10 @@ const FensterwertVorgaben=(()=>{
    const wand=core.geometry(raum).walls.find(w=>w.id===c.wall);
    if(wand&&core.wallContacts(modell,raum,wand).some(kontakt=>kontakt.r.review?.thermal===true&&Math.min(wand.lo+c.offset+c.width,kontakt.hi??wand.hi)-Math.max(wand.lo+c.offset,kontakt.lo??wand.lo)>.0005)){gesperrt.push(c.id);continue;}
    treffer.push(c.id);
-   if(!core.windowBreakdown(kandidat))pauschal.push(c.id);
+   const status=core.fensterThermoStatus(kandidat);if(status.quelle==='pauschal')pauschal.push(c.id);else if(!status.freigabefaehig)offen.push(c.id);
    if(!glasEinzelwerte)for(const feld of c.panes??[])if(feld.kind!=='panel'&&Object.hasOwn(feld,'ug'))abweichendeGlasfelder.push(c.id);
   }
-  return {vorgabe,treffer,gesperrt,pauschal,abweichendeGlasfelder};
+  return {vorgabe,treffer,gesperrt,pauschal,offen,abweichendeGlasfelder};
  }
  function anwenden(modell,werte,core,optionen={}){
   const plan=vorschau(modell,werte,core,optionen),neu=kopie(modell),ids=new Set(plan.treffer);
