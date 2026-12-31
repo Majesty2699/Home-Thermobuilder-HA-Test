@@ -1,0 +1,39 @@
+/* Exact thickness presets reuse existing wall-group definitions and physical
+ * membership. The 0-U group explicitly represents a missing usable template. */
+const WanddickenVorgaben=(()=>{
+ const kategorien={inside:'Innenwand',outside:'Außenwand',neighbor:'Nachbar / Referenz'},prefix='wg-standard-dicke-',offenId=prefix+'offen';
+ const kopie=x=>JSON.parse(JSON.stringify(x));
+ const id=(kind,mm)=>prefix+kind+'-'+mm;
+ const istVorlage=gruppe=>typeof gruppe==='string'&&/^wg-standard-dicke-(?:offen|(?:inside|outside|neighbor)-[0-9]+)$/.test(gruppe);
+ function pruefe(roh){
+  if(!Array.isArray(roh)||roh.length>40)throw Error('Maximal 40 Wanddicken-Vorlagen.');const gesehen=new Set();
+  return roh.map(v=>{if(!v||!Object.hasOwn(kategorien,v.kind)||!Number.isInteger(v.mm)||v.mm<10||v.mm>3000||!Number.isFinite(v.u)||v.u<=0||v.u>20)throw Error('Wandart, Wanddicke (1–300 cm) und U-Wert größer 0 angeben.');const schluessel=id(v.kind,v.mm);if(gesehen.has(schluessel))throw Error('Wanddicken-Vorlage doppelt.');gesehen.add(schluessel);return {kind:v.kind,mm:v.mm,u:v.u};});
+ }
+ function vorlagen(modell){return (modell.wallGroups??[]).flatMap(g=>{const m=/^wg-standard-dicke-(inside|outside|neighbor)-([0-9]+)$/.exec(g.id);return m?[{kind:m[1],mm:Number(m[2]),u:g.u}]:[];}).sort((a,b)=>a.kind.localeCompare(b.kind)||a.mm-b.mm);}
+ function gruppen(rows){return [{id:offenId,name:'Wanddicke: U-Wert offen',u:0},...rows.map(v=>({id:id(v.kind,v.mm),name:kategorien[v.kind]+' · '+v.mm+' mm',u:v.u}))];}
+ function vorschau(modell,roh,core,{bestand=false}={}){
+  const rows=pruefe(roh),treffer=[],geschuetzt=[],gesehen=new Set(),definitionen=new Map(gruppen(rows).map(g=>[g.id,g])),altgruppen=new Map((modell.wallGroups??[]).map(g=>[g.id,g]));
+  for(const raum of modell.rooms)for(const wand of core.geometry(raum).walls){
+   if(core.isSpecial(raum)||gesehen.has(raum.id+'|'+wand.id))continue;
+   const faces=core.wallGroupFaces(modell,[{r:raum,w:wand}]);for(const a of faces)gesehen.add(a.r.id+'|'+a.w.id);
+   const base={raum:raum.id,wand:wand.id,seiten:faces.map(a=>[a.r.id,a.w.id])},props=faces.map(a=>a.r.walls?.[a.w.id]);
+   const sperre=faces.some(a=>a.r.review?.thermal===true||core.isSpecial(a.r));
+   if(sperre){geschuetzt.push({...base,grund:'Wärmedaten gesperrt oder Referenzraum'});continue;}
+   const eigentuemer=props.some(p=>{if(!p)return false;if(p.uConstruction||p.patches?.length||p.uThicknessLinked||p.uMaterialGroup||p.uProvenance)return true;if(p.wallGroup){if(istVorlage(p.wallGroup))return false;return !(bestand&&Object.values(core.standardWallGroupIds).includes(p.wallGroup));}return !bestand&&Number.isFinite(p.u)&&p.u>0;});
+   if(eigentuemer){geschuetzt.push({...base,grund:'Individuelle U-Werte, Materialien oder Gruppen geschützt'});continue;}
+   const arten=faces.map(a=>core.wandGrenzVorschlag(modell,a.r,a.w)),kind=arten[0].kind,dicken=props.map(p=>p?.thickness).filter(Number.isFinite),mm=dicken.length?Math.round(dicken[0]*1000):null;
+   const eindeutigeDicke=mm!==null&&dicken.every(d=>Math.abs(d*1000-mm)<.00001),eindeutigeArt=kind!=='review'&&arten.every(a=>a.kind===kind);
+   const gruppe=eindeutigeArt&&eindeutigeDicke&&definitionen.has(id(kind,mm))?definitionen.get(id(kind,mm)):definitionen.get(offenId);
+   const grund=gruppe.u>0?'Passende Wanddicken-Vorlage':!eindeutigeArt?'Wandgrenze / Kontakt prüfen':!eindeutigeDicke?'Wanddicke fehlt oder widerspricht':'Keine passende Vorlage';
+   treffer.push({...base,kind,mm,u:gruppe.u,gruppe:gruppe.id,grund});
+  }
+  // Removing or changing a template used by a protected face cannot silently rewrite it.
+  const blockiert=[];for(const item of geschuetzt)for(const [rid,wid] of item.seiten){const p=modell.rooms.find(r=>r.id===rid)?.walls?.[wid];if(!istVorlage(p?.wallGroup))continue;const alt=altgruppen.get(p.wallGroup),neu=definitionen.get(p.wallGroup);if(!alt||!neu||alt.u!==neu.u)blockiert.push({...item,grund:'Vorlage enthält gesperrte / geschützte Wandwerte; zuerst ausdrücklich prüfen.'});}
+  return {treffer,geschuetzt,blockiert,rows};
+ }
+ function materialisieren(modell,plan,core){for(const x of plan.treffer){const r=modell.rooms.find(a=>a.id===x.raum),w=core.geometry(r).walls.find(a=>a.id===x.wand);const gleich=x.seiten.every(([rid,wid])=>{const p=modell.rooms.find(r=>r.id===rid)?.walls?.[wid];return p?.wallGroup===x.gruppe&&p.u===x.u;});if(!gleich)core.assignWallGroup(modell,r,w,x.gruppe);}}
+ function anwenden(modell,roh,core,optionen={}){const kandidat=kopie(modell),plan=vorschau(kandidat,roh,core,optionen);if(plan.blockiert.length)throw Error(plan.blockiert[0].grund);const neu=[...(kandidat.wallGroups??[]).filter(g=>!istVorlage(g.id)),...gruppen(plan.rows)];if(neu.length>50)throw Error('Maximal 50 Wandgruppen insgesamt.');kandidat.wallGroups=neu;materialisieren(kandidat,plan,core);core.upgradeProjectVersion(kandidat);core.assertWallGroups(kandidat);core.assertRoomReviewLocks(kandidat,modell);core.assertGeometryLock(kandidat,modell);Object.assign(modell,kandidat);return plan;}
+ function grenzen(modell){return JSON.stringify(modell.rooms.map(r=>[r.id,Object.entries(r.walls??{}).map(([id,p])=>[id,p.boundary??'outside'])]))}
+ function nachGeometrie(modell,vorher,core){if(!core.wanddickenAktiv(modell)||core.geometrySignature(modell)===core.geometrySignature(vorher)&&grenzen(modell)===grenzen(vorher))return;const plan=vorschau(modell,vorlagen(modell),core);materialisieren(modell,plan,core);}
+ return {vorlagen,vorschau,anwenden,nachGeometrie,istVorlage};
+})();

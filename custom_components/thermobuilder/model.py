@@ -339,7 +339,14 @@ def validate_wall_groups(m):
         name=g["name"]
         if not isinstance(name,str) or not name.strip() or name.strip()!=name or len(name.encode("utf-16-le"))//2>100 or any(ord(c)<32 for c in name) or g["id"] in known or name in names or not finite(g["u"]) or not 0<=g["u"]<=20:
             raise ValueError("Invalid or duplicate wall group")
+        if g["id"].startswith("wg-standard-dicke-"):
+            if g["id"]=="wg-standard-dicke-offen":
+                if g["u"]!=0:raise ValueError("Invalid unmatched wall thickness group")
+            else:
+                match=re.fullmatch(r"wg-standard-dicke-(inside|outside|neighbor)-([0-9]+)",g["id"])
+                if not match or not 10<=int(match.group(2))<=3000 or str(int(match.group(2)))!=match.group(2) or g["u"]<=0:raise ValueError("Invalid wall thickness template")
         known[g["id"]]=g;names.add(name)
+    if any(key.startswith("wg-standard-dicke-") for key in known) and "wg-standard-dicke-offen" not in known:raise ValueError("Missing unmatched wall thickness group")
     rooms={r["id"]:r for r in m["rooms"]};geos={rid:geometry(r) for rid,r in rooms.items()}
     validated=set()
     for rid,r in rooms.items():
@@ -931,6 +938,7 @@ def calculate(m,temps,thermostats,outside):
                     adjacent=other["id"];break
             defaults={g["id"]:g["u"] for g in m.get("wallGroups",[])}
             inside=defaults.get("wg-standard-innen",1);outside=defaults.get("wg-standard-aussen",.76);neighbor=defaults.get("wg-standard-nachbar",.76)
+            if defaults.get("wg-standard-dicke-offen")==0:inside=outside=neighbor=0
             wall_data=r["walls"].get(w["id"],{})
             props={"u":inside if adjacent else neighbor if wall_data.get("boundary") not in (None,"outside") else outside,"boundary":adjacent or "outside","neighborT":20}|wall_data
             b=props["boundary"];zone=b if b in zones else None;ref=ext if b=="outside" else ts.get(b) if b in rooms else refs.get(b) if zone else T if b=="adiabatic" else props["neighborT"]

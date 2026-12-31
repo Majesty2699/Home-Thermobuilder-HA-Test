@@ -13,7 +13,11 @@ function offenePlanungsangaben(fachmodell, modell, raum) {
   const eigenschaften=raum.walls?.[wand.id];
   if(!vorhanden(eigenschaften,'thickness'))hinweis(wand.id,'wthickness','grundriss','Wandstärke: automatisch ermittelt, nicht ausdrücklich eingetragen');
   if(!vorhanden(eigenschaften,'boundary'))hinweis(wand.id,'wbound','thermo','Wandgrenze: automatische Zuordnung prüfen');
-  if(!raum.review?.thermal&&vorhanden(eigenschaften,'u')&&(!eigenschaften.uProvenance||eigenschaften.uProvenance==='estimated'||eigenschaften.wallGroup))hinweis(wand.id,'wu','thermo','U-Wert: Herkunft / Vorgabe prüfen (noch nicht thermisch freigegeben)');
+  if(!raum.review?.thermal&&eigenschaften?.boundary!=='adiabatic'){
+   const u=eigenschaften?.u,gruppe=eigenschaften?.wallGroup&&fachmodell.wallGroup(modell,eigenschaften.wallGroup);
+   if(!(Number.isFinite(u)&&u>0))hinweis(wand.id,'wu','thermo',gruppe?.id===fachmodell.wanddickenOffenId?'U-Wert fehlt (0): keine passende Wanddicken-Vorlage oder Wandgrenze prüfen.':'U-Wert fehlt: kein positiver U-Wert hinterlegt.');
+   else if(!gruppe&&(!eigenschaften.uProvenance||eigenschaften.uProvenance==='estimated'))hinweis(wand.id,'wu','thermo','U-Wert '+fachmodell.fmt(u,3)+' W/(m²K) vorhanden · Herkunft noch nicht bestätigt.');
+  }
  }
  if(!raum.review?.thermal){
   for(const [feld,bezeichnung] of [['rt','Norm-Raumtemperatur'],['vent-mode','Lüftung / Luftwechsel'],['rcu','Decke · U-Wert und Referenztemperatur'],['rfu','Boden · U-Wert und Referenztemperatur']])hinweis(raum.id,feld,'thermo',bezeichnung+': gespeicherte Werte prüfen');
@@ -22,7 +26,11 @@ function offenePlanungsangaben(fachmodell, modell, raum) {
   const id=bauteil.id;
   if(bauteil.confirmed!==true)hinweis(id,'cconfirmed','objekte','Position und Maße nicht bestätigt');
   if(!geometrie.walls.some(w=>w.id===bauteil.wall))hinweis(id,'cwall','objekte','Wandzuordnung fehlt oder ist ungültig');
-  if(!raum.review?.thermal&&fachmodell.heatOpening(bauteil))hinweis(id,'cu','thermo','Wärmedurchgang: gespeicherten Pauschal- oder Detailwert prüfen');
+  if(!raum.review?.thermal&&fachmodell.heatOpening(bauteil)){
+   const status=['window','balcony'].includes(bauteil.type)?fachmodell.fensterThermoStatus(bauteil):null,u=status?status.uw:fachmodell.uw(bauteil);
+   if(!(Number.isFinite(u)&&u>0))hinweis(id,'cu','thermo','U-Wert fehlt / nicht berechenbar'+(status?.fehlend.length?': '+status.fehlend.join(', '):'.'));
+   else hinweis(id,'cu','thermo','U-Wert '+fachmodell.fmt(u,3)+' W/(m²K) vorhanden · thermische Freigabe offen.');
+  }
   if(['window','balcony'].includes(bauteil.type)){
    if(!bauteil.windowWings?.length)hinweis(id,'window-wings','objekte','Flügelzahl: Bestand / nicht festgelegt');
    for(const [index,bauart] of (bauteil.windowWings??[]).entries())if(bauart==='unknown')hinweis(id,'window-operation-'+index,'objekte','Flügel '+(index+1)+': Öffnungsart / Anschlag nicht festgelegt');
