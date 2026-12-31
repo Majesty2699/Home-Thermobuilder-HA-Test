@@ -13,7 +13,7 @@ POWER = {"solarW", "gridW", "batteryW", "houseW", "priceEurKWh"}
 ENERGY = {"solarKWh", "houseKWh", "gridImportKWh", "gridExportKWh", "batteryChargeKWh", "batteryDischargeKWh"}
 DEVICE_DOMAINS = {"light": "light", "cover": "cover", "climate": "climate", "fan": "fan", "switch": "switch",
                   "window": "binary_sensor", "door": "binary_sensor", "contact": "binary_sensor",
-                  "sensor": "sensor", "binary_sensor": "binary_sensor"}
+                  "sensor": "sensor", "binary_sensor": "binary_sensor", "schedule": "schedule", "automation": "automation"}
 MAX_PROFILES = 8
 
 def project_scope(model):
@@ -67,7 +67,7 @@ def cover_members(model, rid, ids):
 def validate_bindings(raw, model, *, strict_locations=True):
     if not isinstance(raw, dict) or len(json.dumps(raw, ensure_ascii=False).encode("utf-8")) > 60000:
         raise ValueError("Ungültige oder zu große Zuordnungen")
-    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended", "expectationMode", "expectedSensors"}:
+    if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended", "expectationMode", "expectedSensors", "measurementSources", "contactPolarities", "customMeasurements"}:
         raise ValueError("Unbekannte Zuordnungsfelder")
     rooms = {r["id"] for r in model["rooms"]}
     entities = set()
@@ -109,6 +109,33 @@ def validate_bindings(raw, model, *, strict_locations=True):
         return arr
     output = {"co2": mapping("co2", rooms), "energy": mapping("energy", POWER),
               "energyCounters": mapping("energyCounters", ENERGY), "devices": [], "consumers": []}
+    if "customMeasurements" in raw:
+        output["customMeasurements"] = []
+        role_ids, role_names = set(), set()
+        components = {component["id"] for component in model.get("components", [])}
+        for role in rows("customMeasurements", 80):
+            if not isinstance(role, dict) or set(role) - {"id", "scope", "object", "label", "entity", "attribute", "unit"}:
+                raise ValueError("Invalid custom measurement")
+            role_id, scope, owner, name = (role.get(key) for key in ("id", "scope", "object", "label"))
+            source, attribute, unit = (role.get(key, "") for key in ("entity", "attribute", "unit"))
+            if not isinstance(role_id, str) or not ROOM_ID.fullmatch(role_id) or role_id in DISALLOWED or role_id in role_ids or scope not in ("building", "room", "component") or not isinstance(name, str) or not name.strip() or len(name) > 80 or not isinstance(unit, str) or len(unit) > 24 or not isinstance(attribute, str) or (attribute and (not re.fullmatch(r"[A-Za-z0-9_]{1,64}", attribute) or attribute in DISALLOWED)) or not isinstance(source, str):
+                raise ValueError("Invalid custom measurement")
+            if (scope == "building" and owner != "") or (scope != "building" and (not isinstance(owner, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", owner) or owner in DISALLOWED)):
+                raise ValueError("Invalid measurement owner")
+            if (scope == "room" and owner not in rooms) or (scope == "component" and owner not in components):
+                if strict_locations:
+                    raise ValueError("Measurement owner missing")
+                continue
+            domain = source.split(".")[0]
+            if source and (domain not in ("sensor", "number", "climate") or (domain == "climate" and not attribute)):
+                raise ValueError("Invalid numeric measurement source")
+            source = entity(source, domain) or ""
+            role_name = (scope, owner, name.strip().lower())
+            if role_name in role_names:
+                raise ValueError("Duplicate custom measurement name")
+            role_ids.add(role_id)
+            role_names.add(role_name)
+            output["customMeasurements"].append({"id": role_id, "scope": scope, "object": owner, "label": name.strip(), "entity": source, "attribute": attribute, "unit": unit.strip()})
     if "roomSources" in raw:
         room_sources = raw["roomSources"]
         if not isinstance(room_sources, dict) or len(room_sources) > len(rooms) + 32:
@@ -242,6 +269,69 @@ def validate_bindings(raw, model, *, strict_locations=True):
             extra["coverOpenings"] = target
         output["markers"].append({"id":mid,"kind":kind,"room":rid,"label":label(d.get("label"),kind),
                                   "positionCm":cm,"entity":link or "","consumer":consumer or "", **extra})
+    if "measurementSources" in raw:
+        sources = raw["measurementSources"]
+        if not isinstance(sources, dict) or len(sources) > 400:
+            raise ValueError("Ungültige Messwertquellen")
+        temp_units = {"°C", "C", "celsius", "°F", "F", "fahrenheit"}
+        allowed_sources = {}
+        for r in model["rooms"]:
+            for field in ("sensor", "thermostat", "targetSensor", "humiditySensor"):
+                allowed_sources[f"room|{r['id']}|{field}"] = (r.get(field), {"%"} if field == "humiditySensor" else temp_units)
+            allowed_sources[f"profile|{r['id']}|co2"] = (output["co2"].get(r["id"]), {"ppm"})
+        for c in model.get("components", []):
+            cid = c.get("id")
+            if c.get("type") == "ventilation":
+                allowed_sources[f"component|{cid}|ventTempSensor"] = (c.get("ventTempSensor"), temp_units)
+            if c.get("type") == "radiator":
+                rb = output.get("radiators", {}).get(cid, {})
+                for field in ("temperature", "supply", "return", "valvePosition", "flowRate"):
+                    units = {"%"} if field == "valvePosition" else {"l/h", "L/h", "l/min", "L/min", "m³/h", "m3/h"} if field == "flowRate" else temp_units
+                    allowed_sources[f"radiator|{cid}|{field}"] = (rb.get(field), units)
+        checked = {}
+        for key, source in sources.items():
+            if not isinstance(key, str) or len(key) > 250 or not isinstance(source, dict) or set(source) != {"entitaet", "attribut", "einheit"}:
+                raise ValueError("Ungültige Attributquelle")
+            eid, attr, unit = source["entitaet"], source["attribut"], source["einheit"]
+            if not isinstance(eid, str) or not re.fullmatch(r"(?:sensor|climate|number)\.[a-z0-9_]+", eid) or len(eid) > 250 or not isinstance(attr, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,64}", attr) or attr in DISALLOWED or not isinstance(unit, str):
+                raise ValueError("Ungültige Attributquelle")
+            slot = allowed_sources.get(key)
+            if slot is None or eid != slot[0]:
+                if strict_locations:
+                    raise ValueError("Messwertquelle passt nicht zur gespeicherten Zuordnung")
+                continue
+            if unit not in slot[1]:
+                raise ValueError("Ungültige Einheit für die Sensorfunktion")
+            checked[key] = {"entitaet": eid, "attribut": attr, "einheit": unit}
+        output["measurementSources"] = checked
+    if "contactPolarities" in raw:
+        polaritaeten = raw["contactPolarities"]
+        if not isinstance(polaritaeten, dict) or len(polaritaeten) > 1600:
+            raise ValueError("Ungültige Kontaktlogik")
+        slots = {}
+        for bauteil in model.get("components", []):
+            if bauteil.get("type") not in ("window", "balcony", "door"):
+                continue
+            object_id = bauteil.get("id")
+            leaves = [pane["leaf"] for pane in bauteil.get("panes", []) if pane.get("leaf")]
+            if leaves:
+                for leaf in leaves:
+                    slots[f"component|{object_id}|leaf:{leaf.get('id')}"] = leaf.get("contactSensor")
+            else:
+                slots[f"component|{object_id}|contactSensor"] = bauteil.get("contactSensor")
+        for marker in output.get("markers", []):
+            if marker.get("kind") in ("window", "door"):
+                slots[f"marker|{marker['id']}|entity"] = marker.get("entity")
+        output["contactPolarities"] = {}
+        for key, eintrag in polaritaeten.items():
+            if not isinstance(key, str) or len(key) > 250 or not isinstance(eintrag, dict) or set(eintrag) != {"entitaet", "invertiert"} or eintrag["invertiert"] is not True:
+                raise ValueError("Ungültige Kontaktlogik")
+            eid = entity(eintrag["entitaet"], "binary_sensor", True)
+            if slots.get(key) != eid:
+                if strict_locations:
+                    raise ValueError("Kontaktlogik passt nicht zur gespeicherten Zuordnung")
+                continue
+            output["contactPolarities"][key] = {"entitaet": eid, "invertiert": True}
     if "expectationMode" in raw:
         if raw["expectationMode"] != "optional":
             raise ValueError("Unbekannter Sensorstandard")

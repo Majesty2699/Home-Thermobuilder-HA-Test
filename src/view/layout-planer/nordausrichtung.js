@@ -1,0 +1,11 @@
+/* Freundliche Grundriss-Ausrichtung: kein Drehen der tatsächlichen Raumgeometrie. */
+function erstelleNordausrichtung({document,fachmodell,modellLesen,aendern}){
+ const feld=document.getElementById('nord-winkel'),pfeil=document.getElementById('nord-pfeil'),anzeige=document.getElementById('nord-status'),knopf=document.getElementById('nord-speichern'),entfernen=document.getElementById('nord-entfernen'),kompass=document.getElementById('nord-kompass'),unbekannt=document.getElementById('nord-unbekannt');
+ function zeichnen(winkel){unbekannt.setAttribute('visibility',winkel===null?'visible':'hidden');pfeil.setAttribute('visibility',winkel===null?'hidden':'visible');pfeil.setAttribute('transform',winkel===null?'':'rotate('+winkel+' 24 24)');anzeige.textContent=winkel===null?'Nord nicht festgelegt':'Nord: '+winkel.toLocaleString('de-DE',{maximumFractionDigits:1})+'° im Uhrzeigersinn ab Plan-oben';}
+ function render(){const winkel=fachmodell.pruefeNordausrichtung(modellLesen());feld.value=winkel??'';zeichnen(winkel);entfernen.disabled=winkel===null;knopf.disabled=winkel===null;}
+ feld.oninput=()=>{try{const wert=feld.value.trim()===''?null:Number(feld.value);if(wert===null)throw Error('Winkel fehlt');fachmodell.pruefeNordausrichtung({northAzimuthDegrees:wert});zeichnen(wert);knopf.disabled=false;}catch{zeichnen(null);knopf.disabled=true;}};
+ // Antippen setzt nur einen Entwurf; numerische Eingabe bleibt der Tastaturweg.
+ kompass.addEventListener('pointerdown',ereignis=>{if(ereignis.button!==0)return;const rechteck=kompass.getBoundingClientRect(),horizontal=ereignis.clientX-rechteck.left-rechteck.width/2,vertikal=ereignis.clientY-rechteck.top-rechteck.height/2;if(Math.hypot(horizontal,vertikal)<5)return;const winkel=(Math.atan2(horizontal,-vertikal)*180/Math.PI+360)%360;feld.value=String(Math.round(winkel*10)%3600/10);feld.oninput();});
+ knopf.onclick=()=>{const wert=Number(feld.value);if(feld.value.trim()===''||knopf.disabled)return;aendern(()=>{modellLesen().northAzimuthDegrees=fachmodell.pruefeNordausrichtung({northAzimuthDegrees:wert});},'Nordausrichtung gespeichert. Raumgeometrie bleibt unverändert.');};
+ entfernen.onclick=()=>aendern(()=>{delete modellLesen().northAzimuthDegrees;},'Nordausrichtung entfernt; unbekannt.');return {render};
+}

@@ -1,0 +1,65 @@
+name: Fehlerbericht / öffentlicher Test
+description: Reproduzierbaren Fehler im ThermoBuilder melden
+title: "[Fehler] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Mittesten! Bitte nur neutrale Beispieldaten verwenden. Keine echten Wohnungspläne, Sensor-IDs, Zugangsdaten, IP-Adressen oder personenbezogenen Screenshots anhängen. Vorhandene Issues zuerst prüfen.
+  - type: input
+    id: version
+    attributes:
+      label: ThermoBuilder-Version und Kanal
+      placeholder: "z. B. Stable 2.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: Betroffener Bereich
+      options:
+        - Installation / Update
+        - Gebäude / Grundriss
+        - Objekte
+        - Thermo / Berechnung
+        - Home Assistant / Messdaten
+        - Studio / 3D / Dashboard
+        - Speicherung / Wiederherstellung
+        - Sonstiges
+    validations:
+      required: true
+  - type: input
+    id: umgebung
+    attributes:
+      label: Gerät, Browser, Home-Assistant-Version (falls relevant)
+      placeholder: "z. B. Android, Chrome, HA 2026.12"
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Reproduzieren
+      description: Möglichst am neutralen Beispielhaus nachstellen.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: ergebnis
+    attributes:
+      label: Tatsächliches und erwartetes Verhalten
+    validations:
+      required: true
+  - type: textarea
+    id: pruefung
+    attributes:
+      label: Zusatzinformationen (optional)
+      description: Nur bereinigte Screenshots oder anonyme Fehlertexte, keine privaten Projektdateien.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Datenschutz
+      options:
+        - label: Ich habe meine Angaben und eventuell angehängte Dateien auf private Daten geprüft.
+          required: true

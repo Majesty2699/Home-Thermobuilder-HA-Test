@@ -22,7 +22,10 @@ from homeassistant.loader import async_get_integration
 from .model import validate, calculate, assert_room_review_locks, assert_new_room_reviews
 from .live_data import gather
 from .resource_maintenance import ResourceMaintenance
+from .versionshinweis import Versionspruefung
 from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata
+
+from .studio_ansichtsprofil import ansicht_scope, ansichtsprofil, lade_ansichtsprofile, ANSICHTSFELDER, validiere_thermostatlinks
 
 DOMAIN = "thermobuilder"
 STATIC_URL = "/thermobuilder-assets"
@@ -36,21 +39,30 @@ class Runtime:
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}", private=True)
         self.studio_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.studio", private=True)
         self.studio_profiles = {}
+        self.ansicht_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.ansicht", private=True)
+        self.ansichtsprofile = {}
         self.model = None
         self.revision = 0
         self.frontend_script_url: str | None = None
         self.resource_maintenance: ResourceMaintenance | None = None
         self.lock = asyncio.Lock()
+        self.versionspruefung = Versionspruefung()
         self.coordinator = DataUpdateCoordinator(
             hass, _LOGGER, config_entry=entry, name=DOMAIN,
             update_method=self.update, update_interval=timedelta(seconds=30),
+            always_update=False,  # Equal calculated snapshots do not notify HA entities.
         )
 
     async def update(self):
         if self.model is None:
             return {}
         model = self.model
-        temps, thermostat, targets, humidity, statuses, outside = gather(self.hass, model)
+        profile = self.studio_profiles.get(project_scope(model))
+        try:
+            bindings = validate_bindings(profile["bindings"], model, strict_locations=False) if profile else None
+        except (ValueError, TypeError, KeyError):
+            bindings = None
+        temps, thermostat, targets, humidity, statuses, outside = gather(self.hass, model, bindings)
         result = await self.hass.async_add_executor_job(calculate, model, temps, thermostat, outside["value"])
         for rid, state in result.items():
             if rid in statuses:
@@ -65,10 +77,12 @@ async def async_setup(hass: HomeAssistant, config):
     ])
     websocket_api.async_register_command(hass, ws_get)
     websocket_api.async_register_command(hass, ws_frontend_version)
+    websocket_api.async_register_command(hass, ws_versionshinweis)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_model_metadata)
     websocket_api.async_register_command(hass, ws_studio_get)
     websocket_api.async_register_command(hass, ws_studio_save)
+    websocket_api.async_register_command(hass, ws_ansicht_save)
     return True
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
@@ -86,6 +100,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         runtime.model = validate(stored["model"])
         runtime.revision = int(stored["revision"])
     runtime.studio_profiles = load_profiles(await runtime.studio_store.async_load())
+    runtime.ansichtsprofile = lade_ansichtsprofile(await runtime.ansicht_store.async_load())
     entry.runtime_data = runtime
     entries[entry.entry_id] = runtime
     await runtime.coordinator.async_config_entry_first_refresh()
@@ -149,6 +164,18 @@ async def ws_frontend_version(hass, connection, msg):
     })
 
 @websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/release_status"})
+@websocket_api.async_response
+async def ws_versionshinweis(hass, connection, msg):
+    runtime = get_runtime(hass)
+    if runtime is None:
+        connection.send_error(msg["id"], "not_loaded", "Integration nicht geladen")
+        return
+    installiert = await hass.async_add_executor_job(_installed_version)
+    connection.send_result(msg["id"], await runtime.versionspruefung.status(hass, installiert))
+
+
+@websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/get_model"})
 @websocket_api.async_response
 async def ws_get(hass, connection, msg):
@@ -156,7 +183,61 @@ async def ws_get(hass, connection, msg):
     if runtime is None:
         connection.send_error(msg["id"], "not_loaded", "Integration nicht geladen")
         return
-    connection.send_result(msg["id"], {"model": runtime.model, "revision": runtime.revision})
+    connection.send_result(msg["id"], {"model": runtime.model, "revision": runtime.revision,
+                                       "view_profile": ansichtsprofil(getattr(runtime, "ansichtsprofile", {}), runtime.model)})
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/save_view_profile",
+                                  probatio.Required("model_revision"): int,
+                                  probatio.Required("profile_revision"): int,
+                                  probatio.Optional("camera"): dict,
+                                  probatio.Optional("temperatureScale"): dict,
+                                  probatio.Optional("humidityScale"): dict,
+                                  probatio.Optional("co2Scale"): dict,
+                                  probatio.Optional("skyIconSizes"): dict,
+                                  probatio.Optional("studioDisplay"): dict,
+                                  probatio.Optional("planerDisplay"): dict,
+                                  probatio.Optional("thermostatLinks"): dict})
+@websocket_api.async_response
+async def ws_ansicht_save(hass, connection, msg):
+    runtime = get_runtime(hass)
+    if runtime is None or runtime.model is None:
+        connection.send_error(msg["id"], "not_loaded", "Kein gespeicherter Grundriss")
+        return
+    async with runtime.lock:
+        if type(msg["model_revision"]) is not int or msg["model_revision"] != runtime.revision:
+            connection.send_error(msg["id"], "conflict", "Grundriss geändert. Studio neu laden.")
+            return
+        scope = ansicht_scope(runtime.model)
+        vorher = ansichtsprofil(runtime.ansichtsprofile, runtime.model)
+        if type(msg["profile_revision"]) is not int or msg["profile_revision"] != vorher["revision"]:
+            connection.send_error(msg["id"], "conflict", "Ansicht wurde in einem anderen Fenster gespeichert. Studio neu laden.")
+            return
+        if scope not in runtime.ansichtsprofile and len(runtime.ansichtsprofile) >= MAX_PROFILES:
+            connection.send_error(msg["id"], "profile_limit", "Ansichtsprofilgrenze erreicht.")
+            return
+        felder = [feld for feld in ANSICHTSFELDER if feld in msg]
+        if len(felder) != 1:
+            connection.send_error(msg["id"], "invalid_view", "Genau eine Ansichtseinstellung speichern.")
+            return
+        feld = felder[0]
+        try:
+            wert = validiere_thermostatlinks(msg[feld], runtime.model) if feld == "thermostatLinks" else ANSICHTSFELDER[feld](msg[feld])
+        except (ValueError, TypeError, OverflowError) as error:
+            connection.send_error(msg["id"], "invalid_camera" if feld == "camera" else "invalid_view", str(error))
+            return
+        if vorher.get(feld) == wert:
+            connection.send_result(msg["id"], {"model_revision": runtime.revision, **vorher, "unchanged": True})
+            return
+        profil = {**vorher, "revision": vorher["revision"] + 1, feld: wert}
+        aktualisiert = {**runtime.ansichtsprofile, scope: profil}
+        try:
+            await runtime.ansicht_store.async_save({"profiles": aktualisiert})
+        except Exception:
+            connection.send_error(msg["id"], "save_failed", "Ansicht nicht gespeichert. Studio neu laden.")
+            return
+        runtime.ansichtsprofile = aktualisiert
+        connection.send_result(msg["id"], {"model_revision": runtime.revision, **profil})
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/save_model",
@@ -175,6 +256,10 @@ async def ws_save(hass, connection, msg):
     async with runtime.lock:
         if msg["revision"] != runtime.revision:
             connection.send_error(msg["id"], "conflict", "Modell wurde in anderem Fenster gespeichert. JSON sichern, Panel neu laden.")
+            return
+        # Revision is still validated first: a stale tab never gets success.
+        if runtime.model is not None and model == runtime.model:
+            connection.send_result(msg["id"], {"revision": runtime.revision, "unchanged": True})
             return
         if runtime.model is not None:
             try:
@@ -210,6 +295,9 @@ async def ws_model_metadata(hass, connection, msg):
             model = patch_model_metadata(runtime.model, msg['patch'])
             model = await hass.async_add_executor_job(validate, model)
             await hass.async_add_executor_job(assert_room_review_locks, model, runtime.model)
+            if model == runtime.model:
+                connection.send_result(msg['id'], {'model': runtime.model, 'revision': runtime.revision, 'unchanged': True})
+                return
             old_scope, new_scope = project_scope(runtime.model), project_scope(model)
             previous = runtime.studio_profiles.get(old_scope)
             target = runtime.studio_profiles.get(new_scope)
@@ -288,6 +376,10 @@ async def ws_studio_save(hass, connection, msg):
             bindings = validate_bindings(msg["bindings"], runtime.model)
         except (ValueError, TypeError, KeyError) as error:
             connection.send_error(msg["id"], "invalid_bindings", str(error))
+            return
+        if previous is not None and previous["bindings"] == bindings:
+            connection.send_result(msg["id"], {"model_revision": runtime.revision,
+                                                "profile_revision": current_revision, "bindings": bindings, "unchanged": True})
             return
         revision = current_revision + 1
         updated = {**runtime.studio_profiles, scope: {"revision": revision, "bindings": bindings}}

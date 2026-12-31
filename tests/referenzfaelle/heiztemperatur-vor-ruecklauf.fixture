@@ -1,0 +1,11 @@
+{
+ "model":{"version":12,"components":[{"id":"demo-radiator","room":"demo","type":"radiator","qn":1000,"n":1,"radiatorNominalConfirmed":true},{"id":"demo-radiator2","room":"one","type":"radiator","qn":1000,"n":1,"radiatorNominalConfirmed":true}]},
+ "result":{"total":1100,"rooms":[{"r":{"id":"demo","name":"Beispielraum"},"T":20,"load":500},{"r":{"id":"one","name":"Testraum"},"T":21,"load":600}]},
+ "cases":[
+  {"options":{"ruecklaufArt":"spread","spreizung":10,"maxVorlauf":90},"status":"ok","flow":56,"return":46},
+  {"options":{"ruecklaufArt":"fixed","ruecklauf":40,"maxVorlauf":90},"status":"ok","flow":62,"return":40},
+  {"options":{"ruecklaufArt":"spread","spreizung":10,"maxVorlauf":40},"status":"infeasible","flow":null,"return":null},
+  {"options":{"ruecklaufArt":"fixed","ruecklauf":20,"maxVorlauf":90},"status":"infeasible","flow":null,"return":null},
+  {"options":{"ruecklaufArt":"fixed","ruecklauf":null,"maxVorlauf":90},"status":"invalid","flow":null,"return":null}
+ ]
+}

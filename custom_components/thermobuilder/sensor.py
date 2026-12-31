@@ -1,4 +1,5 @@
 """Calculated, not measured, heat demand entities."""
+from copy import deepcopy
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfPower
 from homeassistant.core import callback
@@ -26,6 +27,24 @@ class HeatSensor(CoordinatorEntity, SensorEntity):
         self.key = key
         self._attr_unique_id = f"{entry_id}_{key}_heat"
         self._attr_name = f"ThermoBuilder {coordinator.data[key]['name']} Wärmebedarf"
+        self._letzter_status = None
+
+    def _status_signatur(self):
+        # Includes availability recovery and every exported attribute. Never
+        # round or suppress a changed measurement just to reduce writes.
+        return (self.available, self.native_value, deepcopy(self.extra_state_attributes))
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self._letzter_status = self._status_signatur()
+
+    @callback
+    def _handle_coordinator_update(self):
+        signatur = self._status_signatur()
+        if signatur != self._letzter_status:
+            self._letzter_status = signatur
+            self.async_write_ha_state()
+
     @property
     def available(self):
         return super().available and self.key in self.coordinator.data and self.coordinator.data[self.key]["load"] is not None

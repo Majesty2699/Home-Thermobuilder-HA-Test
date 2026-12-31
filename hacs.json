@@ -1,5 +1,5 @@
 {
-  "name": "ThermoBuilder (HA-Test)",
+  "name": "ThermoBuilder",
   "homeassistant": "2026.12.0",
   "render_readme": true
 }

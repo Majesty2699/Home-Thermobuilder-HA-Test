@@ -1,9 +1,9 @@
 {
   "domain": "thermobuilder",
   "name": "ThermoBuilder",
-  "version": "1.1.54",
+  "version": "1.2.0",
   "config_flow": true,
-  "documentation": "https://github.com/Majesty2699/Home-Thermobuilder",
+  "documentation": "https://github.com/Majesty2699/Home-Thermobuilder-HA-Test",
   "dependencies": [
     "frontend",
     "panel_custom",
@@ -11,9 +11,9 @@
     "websocket_api"
   ],
   "iot_class": "local_polling",
-  "codeowners": [],
+  "codeowners": ["@Majesty2699"],
   "requirements": [],
   "integration_type": "service",
   "single_config_entry": true,
-  "issue_tracker": "https://github.com/Majesty2699/Home-Thermobuilder/issues"
+  "issue_tracker": "https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues"
 }

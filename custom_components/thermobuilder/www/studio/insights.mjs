@@ -1,29 +1,38 @@
+import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.0';
 /* Studio read-only event and energy analysis. No external API or persistence. */
 const HOUR=3600000,DAY=24*HOUR,GAP=15*60000;
 const finite=Number.isFinite;
+/** Display only the explicitly assigned thermal measurement; weather illumination is not a substitute. */
+export function aussenMessstatus(modell,momentaufnahme,archiv=false){
+ const messung=momentaufnahme?.live?.status?.outside,wert=momentaufnahme?.live?.outside;
+ const quelle=archiv?null:modell?.outsideSensor||null;
+ const gueltig=finite(wert)&&(!messung?.status||messung.status==='valid');
+ const status=gueltig?'valid':messung?.status==='valid'?'invalid':messung?.status??(quelle||archiv?'unknown':'unbound');
+ const kurz=gueltig?'Messwert':status==='unbound'?'Nicht zugeordnet':status==='unknown'?'Kein Messwert':'Nicht verfügbar';
+ const grund=gueltig?'Globale Thermo-Quelle':messung?.reason||kurz;
+ const hinweis=[grund,quelle?'Quelle: '+quelle:null,archiv?'Archivzeitpunkt':null].filter(Boolean).join(' · ');
+ return {wert:gueltig?wert:null,status,kurz,hinweis,quelle};
+}
 /** Scope-specific model and measured values. No fallback from incomplete data to zero. */
-export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumId=null){
+export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumId=null,archiv=false){
  const raeume=(modell?.rooms??[]).filter(raum=>!raum.kind||raum.kind==='heated');
  const raum=raeume.find(eintrag=>eintrag.id===raumId)??null,live=momentaufnahme?.live??{};
+ const aussenStatus=aussenMessstatus(modell,momentaufnahme,archiv);
  const messwerte=raeume.map(eintrag=>live.temps?.[eintrag.id]).filter(finite);
  const messwert=wert=>finite(wert)?wert:null;
  const raumwert=ergebnis=>ergebnis?.rooms?.find(zeile=>zeile.r?.id===raum?.id)?.load;
- return {raum,raumanzahl:raeume.length,temperaturAnzahl:messwerte.length,
+ const nettowert=ergebnis=>raum?ergebnis?.rooms?.find(zeile=>zeile.r?.id===raum.id)?.total:ergebnis?.netTotal;
+ return {raum,nettoAuslegung:messwert(nettowert(auslegung)),nettoMoment:momentaufnahme?messwert(nettowert(momentbedarf)):null,raumanzahl:raeume.length,temperaturAnzahl:messwerte.length,
   durchschnittTemperatur:messwerte.length?messwerte.reduce((summe,temperatur)=>summe+temperatur,0)/messwerte.length:null,
   temperatur:raum?messwert(live.temps?.[raum.id]):null,soll:raum?messwert(live.targets?.[raum.id]):null,
   feuchte:raum?messwert(live.humidity?.[raum.id]):null,co2:raum?messwert(momentaufnahme?.co2?.[raum.id]):null,
-  aussen:messwert(live.outside),hausleistung:messwert(momentaufnahme?.energy?.houseW),
+  aussen:aussenStatus.wert,aussenStatus,hausleistung:messwert(momentaufnahme?.energy?.houseW),
   auslegung:messwert(raum?raumwert(auslegung):auslegung?.total),
   modellbedarf:momentaufnahme?messwert(raum?raumwert(momentbedarf):momentbedarf?.total):null};
 }
 
-export const stateLabel=(kind,value,activity)=>{
- if(value==null||['unknown','unavailable','offline'].includes(String(value)))return 'Nicht verfügbar';
- if(kind==='climate'&&activity){const x={heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',off:'Aus',drying:'Entfeuchtet',fan:'Lüftet',preheating:'Vorheizen',defrosting:'Abtauen'};return x[activity]??String(activity);}
- if(['window','door','balcony','contact'].includes(kind)&&['on','off'].includes(value))return value==='on'?'Offen':'Geschlossen';
- const names={on:'Ein',off:'Aus',open:'Offen',closed:'Geschlossen',opening:'Öffnet',closing:'Schließt',stopped:'Angehalten',heat:'Heizmodus',cool:'Kühlmodus',auto:'Automatik',heating:'Heizt',cooling:'Kühlt',idle:'Inaktiv',dry:'Entfeuchtungsmodus',fan_only:'Lüftermodus',heat_cool:'Heizen/Kühlen'};
- return Object.hasOwn(names,value)?names[value]:String(value);
-};
+export {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.2.0';
+import {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.2.0';
 function showLabel(obj){return String(obj?.label??obj?.name??obj?.id??'Gerät').slice(0,115);}
 function event(id,room,label,severity,at){return {id,room:room??null,label:label.slice(0,240),severity,at};}
 /** Compare snapshots actually observed, not command intent. First observation wins no event. */
@@ -52,11 +61,7 @@ export function recentEvents(history,at,liveEvents=[],limit=150){
  for(const e of liveEvents)if(e.at<=at&&e.at>=at-DAY)all.set(e.id+'@'+e.at,e);return [...all.values()].sort((a,b)=>b.at-a.at).slice(0,limit);
 }
 const keys=['solarW','houseW','gridW','batteryW'];
-export const energyCounters=Object.freeze({
- solarKWh:['solarW','positive','PV-Ertrag'],houseKWh:['houseW','positive','Hausverbrauch'],
- gridImportKWh:['gridW','positive','Netzbezug'],gridExportKWh:['gridW','negative','Einspeisung'],
- batteryDischargeKWh:['batteryW','positive','Akku-Entladung'],batteryChargeKWh:['batteryW','negative','Akku-Ladung']
-});
+export {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.0';
 /** A configured counter is authoritative, even if temporarily unavailable. Never add W estimates to its delta. */
 export function energySelection(report,key){
  const [power,sign]=energyCounters[key],c=report.counters[key],s=report.stats[power];
@@ -105,3 +110,5 @@ export function activityMetric(snapshot,room,model){
  for(const c of model?.components??[]){if(c.room!==room||seen.has(c.id))continue;const s=snapshot?.live?.components?.[c.id];if(!s||s.status==='unbound')continue;if(s.status!=='valid')values.push(null);else if(typeof s.running==='boolean')values.push(s.running);else if(typeof s.open==='boolean')values.push(s.open);}
  return {known:values.filter(v=>v!==null).length,active:values.filter(v=>v===true).length,unknown:values.filter(v=>v===null).length};
 }
+
+export {energieStatistikZeitraeume,energieStatistikAuswerten} from './model/shared/energie-statistik.mjs?v=1.2.0';
