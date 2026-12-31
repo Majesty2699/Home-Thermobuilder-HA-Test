@@ -1,3 +1,5 @@
+import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten} from './model/shared/objekt-sensorrollen.mjs';
+export {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten} from './model/shared/objekt-sensorrollen.mjs';
 import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs';
 import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs';
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
@@ -59,8 +61,6 @@ export function applyRoomBindingBatch(model,patch,LiveData){
 }
 export function matchingArea(room,areas){const matches=areas.filter(a=>clean(a.name)===clean(room?.name));return matches.length===1?matches[0].id:'';}
 
-export function slotKey(slot){return [slot.scope,slot.object,slot.field].join('|');}
-export function sensorNichtVorgesehen(profil,schluessel,zugeordnet=false){return !zugeordnet&&(profil?.expectationMode==='optional'?!(profil.expectedSensors??[]).includes(schluessel):(profil?.notIntended??[]).includes(schluessel));}
 export function sensorVorgabenOptional(profil={}){const neu=structuredClone(profil);neu.expectationMode='optional';neu.expectedSensors=[];delete neu.notIntended;return neu;}
 export function effektiveNichtVorgesehen(modell,profil){return [...new Set((modell?.rooms??[]).flatMap(raum=>roomSlots(modell,profil,raum.id).filter(slot=>slot.notIntended).map(slotKey)))].sort();}
 const vorschlagErlaubt=(profil,slot)=>!slot.notIntended||profil?.expectationMode==='optional';
@@ -71,25 +71,6 @@ export function normalizeSlotExpectation(model,bindings,rid,key,notIntended){
  const next=structuredClone(bindings??{});if(next.expectationMode==='optional'){const keys=new Set(next.expectedSensors??[]);if(notIntended)keys.delete(key);else keys.add(key);next.expectedSensors=[...keys].sort();}else{const keys=new Set(next.notIntended??[]);if(notIntended)keys.add(key);else keys.delete(key);next.notIntended=[...keys].sort();}return next;
 }
 
-export function roomSlots(model,bindings,rid){
- const r=model?.rooms?.find(r=>r.id===rid);if(!r)return [];
- const out=[],add=(scope,object,field,kind,label,current,objectName)=>out.push({scope,object,field,kind,label,current:current??'',objectName});
- for(const [field,kind,label] of [['sensor','temperature','Raumtemperatur'],['thermostat','thermostat','Thermostat-Ist'],['targetSensor','target','Sollwert'],['humiditySensor','humidity','Luftfeuchte']])add('room',rid,field,kind,label,r[field],r.name);
- add('profile',rid,'co2','co2','CO₂',own(bindings?.co2,rid),r.name);
- const numbers=new Map();for(const c of (model.components??[]).filter(c=>c.room===rid)){
-  const nr=(numbers.get(c.type)??0)+1;numbers.set(c.type,nr);const name=c.name||({radiator:'Heizkörper',window:'Fenster',balcony:'Balkontür',door:'Tür',ventilation:'Lüftungsgerät'}[c.type]||c.type)+' '+nr;
-  if(['window','balcony','door'].includes(c.type)){const leaves=(c.panes??[]).filter(p=>p.leaf);if(leaves.length){for(const [i,p] of leaves.entries())add('component',c.id,'leaf:'+p.leaf.id,p.leaf.role==='door'?'door':'window','Flügel '+(i+1)+' · Öffnungskontakt',p.leaf.contactSensor,name);}else add('component',c.id,'contactSensor',c.type==='door'?'door':'window','Öffnungskontakt',c.contactSensor,name);}
-  if(c.type==='ventilation'){add('component',c.id,'ventStatus','run','Betriebszustand',c.ventStatus,name);add('component',c.id,'ventTempSensor','temperature','Lufttemperatur',c.ventTempSensor,name);}
-  if(c.type==='radiator')for(const [field,v] of Object.entries(radiatorBindingFields))add('radiator',c.id,field,({climate:'climate',temperature:'temperature',supply:'temperature',return:'temperature',valvePosition:'valve',flowRate:'flow'})[field],v.label,own(own(bindings?.radiators,c.id),field),name);
- }
- for(const d of bindings?.markers??[])if(d.room===rid&&d.kind!=='consumer')add('marker',d.id,'entity','marker:'+d.kind,'HA-Entität',d.entity,d.label||d.kind);
- return out.map(slot=>({...slot,notIntended:sensorNichtVorgesehen(bindings,slotKey(slot),!!slot.current)}));
-}
-export function gueltigeMessquellen(model,bindings){
- const slots=new Map((model?.rooms??[]).flatMap(r=>roomSlots(model,bindings,r.id)).map(slot=>[slotKey(slot),slot]));const output={};
- for(const [key,quelle] of Object.entries(bindings?.measurementSources??{})){const slot=slots.get(key),geprueft=slot&&messquelleValidieren(quelle,slot.current,messwertRolle(slot));if(geprueft)output[key]=geprueft;}
- return output;
-}
 export function messquelleSpeichern(model,bindings,key,quelle){
  const slot=(model?.rooms??[]).flatMap(r=>roomSlots(model,bindings,r.id)).find(s=>slotKey(s)===key);if(!slot||!slot.current||!messwertRolle(slot))throw Error('Keine numerische Zuordnung vorhanden.');const next=structuredClone(bindings??{}),quellen=gueltigeMessquellen(model,next);
  if(quelle===null)delete quellen[key];else{const neu=messquelleValidieren(quelle,slot.current,messwertRolle(slot));if(!neu)throw Error('Ungültige Attributquelle oder Einheit.');quellen[key]=neu;}
@@ -97,12 +78,6 @@ export function messquelleSpeichern(model,bindings,key,quelle){
 }
 // Standard contact semantics: HA on means open, unless explicitly inverted
 // for the exact saved slot and entity. Reassignment never inherits polarity.
-export const istKontaktRolle=slot=>['window','door','marker:window','marker:door'].includes(slot?.kind);
-export function gueltigeKontaktPolaritaeten(modell,bindungen){
- const slots=new Map((modell?.rooms??[]).flatMap(raum=>roomSlots(modell,bindungen,raum.id)).filter(istKontaktRolle).map(slot=>[slotKey(slot),slot])),ausgabe={};
- for(const [key,eintrag] of Object.entries(bindungen?.contactPolarities??{})){const slot=slots.get(key);if(!slot?.current||!slot.current.startsWith('binary_sensor.')||!eintrag||Object.keys(eintrag).length!==2||eintrag.entitaet!==slot.current||eintrag.invertiert!==true)continue;ausgabe[key]={entitaet:slot.current,invertiert:true};}
- return ausgabe;
-}
 export function kontaktPolaritaetSpeichern(modell,bindungen,key,invertiert){
  const slot=(modell?.rooms??[]).flatMap(raum=>roomSlots(modell,bindungen,raum.id)).find(eintrag=>slotKey(eintrag)===key);if(!istKontaktRolle(slot)||!slot.current?.startsWith('binary_sensor.')||typeof invertiert!=='boolean')throw Error('Keine gültige Kontaktzuordnung vorhanden.');
  const next=structuredClone(bindungen??{}),werte=gueltigeKontaktPolaritaeten(modell,next);if(invertiert)werte[key]={entitaet:slot.current,invertiert:true};else delete werte[key];next.contactPolarities=werte;return next;

@@ -7,7 +7,7 @@ import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.1.67'
 import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs?v=1.1.67';
 import {validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs?v=1.1.67';
 import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.1.67';
-import {gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.1.67';
+import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.1.67';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
@@ -28,7 +28,7 @@ function mapping(m,x) {
  const roomList=[...arr(m?.rooms,200),...arr(m?.thermalZones,200).filter(r=>r?.mode==='sensor')].filter(r=>roomKey(r?.id));
  const outside=pick(m?.outsideSensor,[...temperatureDomains,'weather']);
  const rooms=roomList.map(r=>({id:r.id,name:safeText(r.name,r.id),sensor:pick(r.sensor,temperatureDomains),thermostat:pick(r.thermostat,temperatureDomains),target:pick(r.targetSensor||((r.thermostat||'').startsWith?.('climate.')?r.thermostat:null),temperatureDomains),humidity:pick(r.humiditySensor,['sensor']),co2:pick(own(x?.co2,r.id),['sensor'])}));
- const polaritaeten=gueltigeKontaktPolaritaeten(m,x),invertiert=(key,entitaet)=>polaritaeten[key]?.entitaet===entitaet&&polaritaeten[key]?.invertiert===true;
+ const rollen=raumZuordnungsAufnahme(m,x),polaritaeten=gueltigeKontaktPolaritaeten(m,x,rollen),invertiert=(key,entitaet)=>polaritaeten[key]?.entitaet===entitaet&&polaritaeten[key]?.invertiert===true;
  const components=arr(m?.components,800).filter(c=>roomKey(c?.id)&&['window','balcony','door','ventilation'].includes(c.type)).map(c=>c.type==='ventilation'?{id:c.id,type:c.type,room:roomKey(c.room)?c.room:null,label:safeText(c.name,null),run:pick(c.ventStatus,['fan','switch','binary_sensor']),dir:pick(c.ventDirectionSensor,['sensor']),dirMapped:!!c.ventDirectionSensor,defaultDir:['supply','exhaust'].includes(c.ventDirection)?c.ventDirection:null,temp:pick(c.ventTempSensor,temperatureDomains)}:{id:c.id,type:c.type,room:roomKey(c.room)?c.room:null,label:safeText(c.name,null),contact:pick(c.contactSensor,['binary_sensor']),invertiert:invertiert('component|'+c.id+'|contactSensor',c.contactSensor),leaves:configuredLeafContacts(c).map(l=>({id:l.id,entity:pick(l.entity,['binary_sensor']),invertiert:invertiert('component|'+c.id+'|leaf:'+l.id,l.entity)}))});
  const energy=Object.fromEntries(energyKeys.map(k=>[k,pick(own(x?.energy,k),['sensor'])]));
  const counters=Object.fromEntries(Object.keys(energyCounters).map(k=>[k,pick(own(x?.energyCounters,k),['sensor'])]));
@@ -57,7 +57,7 @@ function mapping(m,x) {
  }
  const radiators=Object.fromEntries(Object.entries(validateRadiatorBindings(x?.radiators??{},m)).map(([id,b])=>[id,Object.fromEntries(Object.entries(b).map(([field,value])=>[field,pick(value,field==='climate'?['climate']:field==='valvePosition'?['sensor','number']:['sensor'])]).filter(([,v])=>v))]));
  const freieMessrollen=validiereFreieMessrollen(x?.customMeasurements,m,{veralteteEntfernen:true});for(const rolle of freieMessrollen)if(rolle.entity)pick(rolle.entity,['sensor','number','climate']);
- return {ids:[...ids],rooms,outside,components,energy,counters,consumers,weather,sun,devices,markers,radiators,quellen:gueltigeMessquellen(m,x),freieMessrollen,modell:m,bauteileNachId:nachId(m?.components),raeumeNachId:nachId(rooms)};
+ return {ids:[...ids],rooms,outside,components,energy,counters,consumers,weather,sun,devices,markers,radiators,quellen:gueltigeMessquellen(m,x,rollen),freieMessrollen,modell:m,bauteileNachId:nachId(m?.components),raeumeNachId:nachId(rooms)};
 }
 function described(record,kind,invertiert=false){
  if(!available(record))return 'Nicht verfügbar';

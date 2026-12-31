@@ -213,3 +213,12 @@ test('historical radiator provenance uses one indexed model instead of repeated 
  assert.equal(history.frames.length,11);assert.ok(searches<11,'no per-frame component searches: '+searches);
  for(const frame of history.frames){assert.equal(frame.radiatorSources.rad.roomTemp.entity,'sensor.temp');assert.equal(frame.radiators.rad.supply.value,55);}
 });
+
+test('one canonical object-role projection per HA live snapshot, current sources revalidated',()=>{
+ let zugriffe=0,entitaet='sensor.temp';
+ const raum={id:'one',get sensor(){zugriffe++;return entitaet;}},modell={rooms:[raum],components:[{id:'door',room:'one',type:'door',contactSensor:'binary_sensor.window'}]};
+ const profil={measurementSources:{'room|one|sensor':{entitaet:'sensor.temp',attribut:'external_temperature',einheit:'\u00b0C'}},contactPolarities:{'component|door|contactSensor':{entitaet:'binary_sensor.window',invertiert:true}}};
+ const input={...hass,states:{...states,'sensor.temp':mk('19',{unit_of_measurement:'\u00b0C',external_temperature:23}),'sensor.absent':mk('17',{unit_of_measurement:'\u00b0C'})}};
+ const live=collectHASnapshot(input,modell,profil);assert.equal(live.live.temps.one,23);assert.equal(live.live.components.door.open,false);assert.equal(zugriffe,2,'one source mapping + one role projection');
+ entitaet='sensor.absent';zugriffe=0;const neu=collectHASnapshot(input,modell,profil);assert.equal(neu.live.temps.one,17);assert.equal(zugriffe,2);
+});
