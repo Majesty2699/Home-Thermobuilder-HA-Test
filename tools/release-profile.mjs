@@ -14,7 +14,7 @@ export const publicDemoHashes=Object.freeze({'docs/beispielhaus/Beispielhaus-Son
 export const suncalcHashes=Object.freeze(Object.fromEntries(['studio/vendor/suncalc-2.1.4/','custom_components/thermobuilder/www/studio/vendor/suncalc-2.1.4/'].flatMap(p=>[[p+'index.mjs','c6d9b43a0ff321751f5c8bb8149328036b3114ab538682ca9e94d72c1a30dd7c'],[p+'LICENSE','e8881f5d09f1f3c5e0e6ad4c2120521bad1079246a2af84d756af8ab1a53da3c']])));
 export const generated=new Set(['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js']);
 export function developerOnly(f){
- return /^(?:(?:tools|tests\/(?:javascript|python|browser|integration|update))\/)?test[-_][^/]+\.(?:cjs|mjs|py)$/.test(f) ||
+ return f.startsWith('tests/') || /^(?:(?:tools|tests\/(?:javascript|python|browser|integration|update))\/)?test[-_][^/]+\.(?:cjs|mjs|py)$/.test(f) ||
    /^tests\/studio-.*\.mjs$/.test(f) ||
    ['tools/verify-release.mjs','tools/architektur-graph.mjs','tools/check-promotion.mjs','tools/release-profile.mjs','tests/referenzfaelle/aussentemperatur-quelle.fixture','tests/referenzfaelle/raum-messquelle.fixture','.github/workflows/quality.yml','docs/lizenz-entwurf.md'].includes(f);
 }
@@ -84,6 +84,11 @@ export function allowedRuntimeChange(f,source,candidate,get){
  if(['README.md','CHANGELOG.md','ROADMAP.md','PROJECT_FORMAT.md'].includes(f)||f.startsWith('docs/')||generated.has(f))return true;
  if(f==='index-template.html'){const norm=s=>s.replace(/(\bVersion\s+)\d+\.\d+\.\d+(?:-[\w.]+)?/,'$1VERSION');try{return norm(get(source,f))===norm(get(candidate,f));}catch{return false;}}
  if(f==='studio/index.html'||f==='custom_components/thermobuilder/www/studio/index.html'){const norm=s=>s.replace(/(<p>Digitales Zuhause · )(?:Developer|Beta|Stable) \d+\.\d+\.\d+(?=<\/p>)/,'$1CHANNEL VERSION').replace(/((?:src|href)=["']\.\/[^"'?#\s]+\.(?:js|mjs|css)\?v=)\d+\.\d+\.\d+(?=["'])/g,'$1VERSION');try{return norm(get(source,f))===norm(get(candidate,f));}catch{return false;}}
+ const studioRuntimePrefix='custom_components/thermobuilder/www/studio/';
+ if(f.startsWith(studioRuntimePrefix)&&f.endsWith('.mjs')&&!f.includes('/vendor/')){
+  const original='studio/'+f.slice(studioRuntimePrefix.length),unversion=s=>s.replace(/(['"])(\.\.?\/[^'"?#\s]+\.(?:mjs|js|css))\?v=\d+\.\d+\.\d+\1/g,'$1$2$1').replace(/\.\.\/index\.html\?v=\d+\.\d+\.\d+#ha/g,'../index.html#ha');
+  try{return get(source,original)===get(candidate,original)&&unversion(get(source,f))===get(source,original)&&unversion(get(candidate,f))===get(candidate,original);}catch{return false;}
+ }
  if(f==='custom_components/thermobuilder/manifest.json'){const norm=r=>{const o=JSON.parse(get(r,f));delete o.version;return JSON.stringify(o);};try{return norm(source)===norm(candidate);}catch{return false;}}
  if(f==='custom_components/thermobuilder/__init__.py'){const norm=r=>get(r,f).replace(/panel\.js\?v=\d+\.\d+\.\d+(?:-[\w.]+)?/,'panel.js?v=VERSION');try{return norm(source)===norm(candidate);}catch{return false;}}
  return false;
