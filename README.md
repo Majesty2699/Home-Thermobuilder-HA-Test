@@ -4,7 +4,7 @@
 
 [Bedienung](docs/bedienung.md) · [Home Assistant](docs/ha-installation.md) · [Architektur](docs/architekturstandard.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-**Beta 1.2.0:** eingefrorener Entwicklerstand 1.1.69 als Zwischenstufe für den ersten öffentlichen Stable. Kein Anspruch auf Fehlerfreiheit oder DIN-Zertifizierung. Die freiwillige Community-Prüfung erfolgt am neutralen Beispiel und über das Fehlerformular.
+**Beta 1.2.0 — öffentliche Testversion unter GPL-3.0.** ThermoBuilder ist kostenlos und offen für freiwillige Mit-Tests und Beiträge. Stable folgt separat erst nach weiterer Praxis- und Qualitätsprüfung. Die Modellrechnung ist nicht DIN-zertifiziert. Bitte zunächst das neutrale Beispielprojekt verwenden: [Öffentlich mit-testen](docs/oeffentlicher-test.md) · [Fehler melden](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues/new/choose).
 
 ## Beispielhaus Sonnenblick
 

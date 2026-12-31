@@ -1,8 +1,10 @@
 # ThermoBuilder – Release Notes
 
-## 1.2.0 - Beta / Eingefrorener GPL-3.0-Kandidat, 31.12.2026
+## 1.2.0 - Beta / Erste öffentliche GPL-3.0-Testversion, 31.12.2026
 
 Unveränderter fachlicher Laufzeitstand aus Developer 1.1.69, Quellcommit 267c6c290abe75b1c0f6821876df5e0e1db8832b. Die 15 Systemkorrekturen unten gelten vollständig; nur Versionskennzeichnung und Release-Dokumentation angepasst, Entwickler-Testharness nicht Teil dieses Kanals.
+
+**Öffentliche Beta:** Freiwilliges Mit-Testen, keine Stable-Freigabe. Modellwerte und Messwerte klar unterscheiden; vereinfachte Wärmebilanz ist kein zertifizierter DIN-Nachweis. [Direkt im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Majesty2699&repository=Home-Thermobuilder-HA-Test&category=integration), [neutraler Testleitfaden](docs/oeffentlicher-test.md), [Fehler melden](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues/new/choose). Die offizielle Katalogaufnahme bleibt separat.
 
 ## 1.1.69 - Developer / Systemstabilisierung und erste öffentliche Freigabevorbereitung, 31.12.2026
 
