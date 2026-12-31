@@ -93,3 +93,24 @@ for(const [modell,berechnung] of [[m,C.calc(m)],[front,balance],[nurInnenwand,in
  assert.equal(C.isoWaermepfeileSVG(modell,berechnung,{}, {arrows:false}),'');
 }
 console.log('PASS 54 focused/gain/loss 3D arrow variants; separate overlay exact byte suffix and physical arrows');
+
+// A reviewed room may display estimated arrows without filling missing live readings or sums.
+const ersatzModell=C.initial(),ersatzRaum=ersatzModell.rooms[0];ersatzModell.version=12;ersatzRaum.confirmed=true;ersatzRaum.review={geometry:true,objects:true,thermal:true};
+for(const w of C.geometry(ersatzRaum).walls)C.setWallProperty(ersatzModell,ersatzRaum,w,'u',1);
+for(const c of ersatzModell.components){c.confirmed=true;if(c.type==='radiator')c.radiatorNominalConfirmed=true;}
+const norm=C.calc(ersatzModell),ohneAussen=C.calc(ersatzModell,'live',{temps:{demo:23},outside:null}),vorherLive=JSON.stringify(ohneAussen),ersatzWerte=C.waermestromSchaetzungen(ohneAussen,norm),ersatzOptionen={arrows:true,waermestromSchaetzungen:ersatzWerte};
+assert.equal(ersatzWerte.size,5);const ersatzPfeile=C.heatFlowArrows(ersatzModell,ohneAussen,{},ersatzOptionen),aussenPfeil=ersatzPfeile.find(x=>x.detail==='e0'),echteDecke=ersatzPfeile.find(x=>x.kind==='ceil');close(aussenPfeil.q,7.5*33);assert.match(aussenPfeil.qLabel,/^~ /);assert.equal(aussenPfeil.quelle,'norm-ersatz');close(echteDecke.q,120);assert.equal(echteDecke.quelle,undefined);
+for(const svg of [C.planSVG(ersatzModell,ohneAussen,{},ersatzOptionen),C.isoSVG(ersatzModell,ohneAussen,{},ersatzOptionen)]){assert.match(svg.body,/data-heat-source="norm-ersatz"/);assert.match(svg.body,/#f1bb3f/);assert.match(svg.body,/Norm-Ersatz für fehlende Temperatur/);}
+const text=C.waermestromDetailText(ohneAussen,'demo','e0','Live',ersatzWerte);assert.match(text,/Norm-Ersatz für Gegentemperatur/);assert.match(text,/Unveränderte Live-Bilanz/);assert.match(text,/Netto: nicht verfügbar/);assert.equal(JSON.stringify(ohneAussen),vorherLive);assert.equal(ohneAussen.total,null);
+const ohneRaum=C.calc(ersatzModell,'live',{temps:{},outside:5});const eRaum=C.waermestromSchaetzungen(ohneRaum,norm);const aRaum=C.heatFlowArrows(ersatzModell,ohneRaum,{}, {waermestromSchaetzungen:eRaum}).find(x=>x.detail==='e0');close(aRaum.q,7.5*15);assert.equal(aRaum.quelle,'norm-ersatz');
+const ohneBeide=C.calc(ersatzModell,'live',{temps:{},outside:null});const aBeide=C.heatFlowArrows(ersatzModell,ohneBeide,{}, {waermestromSchaetzungen:C.waermestromSchaetzungen(ohneBeide,norm)}).find(x=>x.detail==='e0');close(aBeide.q,225);
+const wieder=C.calc(ersatzModell,'live',{temps:{demo:23},outside:5});assert.equal(C.waermestromSchaetzungen(wieder,norm).size,0);assert.ok(C.heatFlowArrows(ersatzModell,wieder,{}, {waermestromSchaetzungen:C.waermestromSchaetzungen(wieder,norm)}).every(x=>!x.quelle));
+ersatzRaum.review.thermal=false;const offen=C.calc(ersatzModell,'live',{temps:{},outside:null});assert.equal(C.waermestromSchaetzungen(offen,C.calc(ersatzModell)).size,0);assert.equal(C.heatFlowArrows(ersatzModell,offen).length,0);
+console.log('PASS reviewed heat arrows: partial/live/norm temperatures, no invented U-values, explicit yellow estimate/detail and unchanged live balance, sensor recovery.');
+// Two reviewed neighboring rooms: a missing measurement produces the same physical
+// direction and opposite signed estimates from either selection, without duplication.
+ersatzRaum.review.thermal=true;const nachbar=C.freshRoom('Neutral B',4.3,0,3,3);nachbar.id='neutral-b';nachbar.temp=19;nachbar.confirmed=true;nachbar.review={geometry:true,objects:true,thermal:true,noRadiator:true};ersatzModell.rooms.push(nachbar);
+for(const r of ersatzModell.rooms)for(const w of C.geometry(r).walls){C.setWallProperty(ersatzModell,r,w,'u',1);C.setWallProperty(ersatzModell,r,w,'thickness',.3);}
+const verbunden=C.calc(ersatzModell,'live',{temps:{demo:23},outside:5}),verbundenNorm=C.calc(ersatzModell),verbundenOption={waermestromSchaetzungen:C.waermestromSchaetzungen(verbunden,verbundenNorm)};
+const weg=C.heatFlowArrows(ersatzModell,verbunden,{room:'demo'},verbundenOption).filter(x=>x.room==='demo'&&x.wall==='e0'),hin=C.heatFlowArrows(ersatzModell,verbunden,{room:'neutral-b'},verbundenOption).filter(x=>x.room==='neutral-b'&&x.wall==='w0');assert.equal(weg.length,1);assert.equal(hin.length,1);close(weg[0].q,30);close(hin[0].q,-30);assert.equal(weg[0].quelle,'norm-ersatz');assert.equal(hin[0].quelle,'norm-ersatz');assert.ok(deltas(weg[0])[0]>0&&deltas(hin[0])[0]>0);assert.equal(verbunden.netTotal,null);
+console.log('PASS reciprocal shared wall estimates agree and are shown once per viewpoint, actual net remains unknown.');

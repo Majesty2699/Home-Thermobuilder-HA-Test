@@ -749,7 +749,13 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
   $('underlay-page')?.addEventListener('change',e=>{const n=Number(e.target.value);if(Number.isInteger(n)&&n>=1&&n<=10000)underlayPage=n;});
   $('underlay-file')?.addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;const pageNo=Number($('underlay-page').value),seq=++underlayInputSerial,original=model;try{status('Grundrissvorlage wird lokal gerastert …');const img=await loadUnderlayFile(f,pageNo);if(seq!==underlayInputSerial||original!==model)return;let bb=Core.modelBounds(model),metersPerPixel=6/Math.max(img.pixelWidth,img.pixelHeight);const next={...img,x:bb[0]+.5,y:bb[1]+.5,metersPerPixel,rotation:0,opacity:.25,visible:true,calibrated:false};Core.validateUnderlay(next);underlayPick=false;underlayPoints=[];change(()=>{model.underlay=next;planViewport=null;},'Vorlage geladen. Für maßstäbliche Planung zuerst kalibrieren.');}catch(error){if(seq===underlayInputSerial){status('Grundrissvorlage nicht geladen: '+error.message);renderUnderlay();}}});
  }
- function waermestromAnzeigen(raumId,detailId){const text=Core.waermestromDetailText(result,raumId,detailId,mode==='design'?'Norm-Auslegung':mode==='live'?'Live-Messwerte als Modell-Eingabe':'Simulation');if(!text)return;const dialog=$('heat-detail-dialog');$('heat-detail-text').textContent=text;if(!dialog.open){if(typeof dialog.showModal==='function')dialog.showModal();else dialog.open=true;}}
+ let waermestromVorschauCache={ergebnis:null,werte:null};
+ function waermestromVorschauLesen(){
+  if(mode!=='live'||!result?.rooms.some(row=>row.thermalReview?.released&&row.details.some(d=>!Number.isFinite(d.q)&&d.area>0)))return null;
+  if(waermestromVorschauCache.ergebnis!==result)waermestromVorschauCache={ergebnis:result,werte:Core.waermestromSchaetzungen(result,normErgebnisLesen())};
+  return waermestromVorschauCache.werte;
+ }
+ function waermestromAnzeigen(raumId,detailId){const text=Core.waermestromDetailText(result,raumId,detailId,mode==='design'?'Norm-Auslegung':mode==='live'?'Live-Messwerte als Modell-Eingabe':'Simulation',waermestromVorschauLesen());if(!text)return;const dialog=$('heat-detail-dialog');$('heat-detail-text').textContent=text;if(!dialog.open){if(typeof dialog.showModal==='function')dialog.showModal();else dialog.open=true;}}
  onClick('heat-detail-close',()=>{const dialog=$('heat-detail-dialog');if(typeof dialog.close==='function')dialog.close();else dialog.open=false;});
  function waermepfeilAuswaehlen(e){const pfeil=e.target.closest?.('[data-heat-arrow]');if(!pfeil||tool||roomDraw)return false;waermestromAnzeigen(pfeil.dataset.heatRoom,pfeil.dataset.heatDetail);return true;}
  function updateHeatArrowStatus(planAusgabe,isoAusgabe,heizlastAnzeige){
@@ -757,10 +763,10 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
   if((model.geometryOnly===true||model.version>=10)&&!result?.rooms.some(row=>row.thermalReview?.released))text='Wärmefluss-Pfeile gesperrt: Dieses importierte Modell enthält nur Geometrie. U-Werte und Temperaturen müssen zuerst vollständig geprüft und für die thermische Berechnung freigegeben werden.';
   else if($('arrows')?.checked){
    const planPfeile=planAusgabe?.body.includes('data-heat-arrow='),isoPfeile=isoAusgabe?.body.includes('data-heat-arrow=');
-   if(isoAusgabe&&!isoPfeile&&(planPfeile||!planAusgabe&&Core.heatFlowArrows(model,result,sel).length))text='In der aktuellen 3D-Auswahl kein gerichteter Wärmestrom durch die Gebäudehülle. Zur Raum- oder Gesamtansicht wechseln; 2D-Pfeile sind vorhanden.';
+   if(isoAusgabe&&!isoPfeile&&(planPfeile||!planAusgabe&&Core.heatFlowArrows(model,result,sel,{waermestromSchaetzungen:waermestromVorschauLesen()}).length))text='In der aktuellen 3D-Auswahl kein gerichteter Wärmestrom durch die Gebäudehülle. Zur Raum- oder Gesamtansicht wechseln; 2D-Pfeile sind vorhanden.';
    else if(!planPfeile&&!isoPfeile)text='Keine gerichteten Wärmeströme berechenbar. U-Werte, Temperaturdifferenzen und im Live-Modus die verfügbaren Sensorwerte prüfen.';
   }
-  if(mode==='live'){const ersatz=Object.values(heizlastAnzeige??{}).filter(a=>a.quelle==='norm-ersatz').length;if(ersatz)text+=(text?' · ':'')+ersatz+' Raumlast(en): ~ gelb = berechneter Norm-Ersatzwert; Live-Daten unvollständig. Wärmepfeile zeigen nur tatsächlich berechenbare Live-Teilwerte.';}
+  if(mode==='live'){const ersatz=Object.values(heizlastAnzeige??{}).filter(a=>a.quelle==='norm-ersatz').length;if(ersatz)text+=(text?' · ':'')+ersatz+' Raumlast(en): ~ gelb = berechneter Norm-Ersatzwert; Live-Daten unvollständig.';if($('arrows')?.checked&&waermestromVorschauLesen()?.size)text+=(text?' · ':'')+'Gelbe ~ Wärmepfeile: fehlende Temperaturen aus Norm-Auslegung; übrige Live-Werte vorrangig. Keine Messung.';}
   note.hidden=!text;note.textContent=text;
  }
  function renderViews(animate=false){
@@ -770,7 +776,7 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
   const waermeFreigegeben=model.geometryOnly!==true||result?.rooms.some(row=>row.thermalReview?.released);
   const normErsatzNoetig=mode==='live'&&result.rooms.some(row=>!Core.isSpecial(row.r)&&row.thermalReview?.released&&!Number.isFinite(row.load));
   const heizlastAnzeige=Core.raumHeizlastAnzeige(result,normErsatzNoetig?normErgebnisLesen():null,mode);
-  const gemeinsameOptionen={heizlastAnzeige,heatDetails:true,heat:waermeFreigegeben&&$('heat').checked,arrows:waermeFreigegeben&&!!$('arrows')?.checked,live:mode==='live'?haLive:undefined,previousLive:mode==='live'?previousLive:undefined,reducedMotion:typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches};
+  const gemeinsameOptionen={heizlastAnzeige,waermestromSchaetzungen:$('arrows')?.checked?waermestromVorschauLesen():null,heatDetails:true,heat:waermeFreigegeben&&$('heat').checked,arrows:waermeFreigegeben&&!!$('arrows')?.checked,live:mode==='live'?haLive:undefined,previousLive:mode==='live'?previousLive:undefined,reducedMotion:typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches};
   const ansichten=zeichneSichtbareLayoutAnsichten(view,
    ()=>Core.planSVG(model,result,sel,{...gemeinsameOptionen,dimensions:$('measure').checked||drag?.mode==='wall',snap:$('snap').checked,guide:drag?.guide,guideTarget:drag?.guideTarget,vertexGuide:drag?.vertexGuide,roomGuideTargets:drag?.roomGuideTargets,grid:gridStep(),editable:true,underlayPoints}),
    ()=>Core.isoSVG(model,result,sel,{...gemeinsameOptionen,editorStyle:true,cut:!exterior,outside:exterior,yaw:+$('yaw').value,pitch:+$('pitch').value,focus:focusObject?.room===sel.room&&focusObject?.wall===sel.wall&&focusObject?.component===sel.component?focusObject:orbitRoomId?{room:orbitRoomId,orbit:true}:null,highlight}));
