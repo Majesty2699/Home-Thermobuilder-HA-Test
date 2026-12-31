@@ -46,3 +46,16 @@ Ein gemeinsamer Feldkatalog steuert die Arbeitsansichten und das Sperren von Ein
 
 ### Gemeinsame Messwert-Skalen (Feuchte und CO₂)
 Luftfeuchte und CO₂ erhalten unabhängig konfigurierbare Farbverläufe mit eigenen Grenzwerten (% bzw. ppm), eingebauten Vorgaben, Paletten, Vorschau, Abbrechen und Wiederherstellen. Der gemeinsame Editor verwendet die tatsächlichen Messwert-Skalen: drei Feuchtepunkte, vier CO₂-Punkte (einschließlich der bisherigen grünen Plateau-Zone). Ein reiner Anzeigenadapter liefert identische Anker/Interpolationen an Studio SVG, WebGL und Legende. Keine bestehende Temperaturskala, Kamera, Objekt- oder Zuordnungsdatei wird überschrieben. In HA werden die beiden privaten Ansichtsfelder separat revisionsgeschützt gespeichert; standalone lokal. Die kompakte native Karte hat weiterhin nur ihren bestehenden Wärme-Overlay-Modus; keine neuen Feuchte-/CO₂-Schalter dort. Die Option erscheint nur bei vorhandener Messzuordnung oder expliziten Demo-Daten. Fehlende, unplausible oder offline Werte behalten Statusfarben und werden nicht als gültige Messung eingefärbt. Browserfixtures für Vorschau, F5, unabhängige HA-Speicherung und Nicht-Schreiben von Modellwerten vorbereitet; echte Browserprüfung weiterhin offen.
+
+
+## Developer 1.1.65: fünf zusätzliche Code-/Architekturoptimierungen (Abnahme)
+
+Die fünf Punkte sind zusätzlich zu den zehn funktionalen Änderungen ausgeführt. Die Prüfergebnisse der vollständigen Freigabe und der exakte Graph-Vergleich werden separat für den finalen Commit dokumentiert.
+
+1. Gemeinsame globale Außentemperaturquelle statt separater Auswertung in Layout, kompakter HA-Karte und Studio; Python-Paritätsvertrag, 12 neutrale gemeinsame Referenzfälle, Fehlerstatus und historische Werte erhalten. Kein neuer Sensor, kein stiller Ersatz. Commit 7c37eb1.
+2. Heizkörper-Fachmodell und Sensorrollen aus GUI-Inspector herausgelöst; HA-Bridge, Studio und Raumzuordnung importieren das Modell direkt. Bestehende Kompatibilitätsexporte delegieren. Inspector-/HA-Bridge-/Quellentests. Commit dec1d21.
+3. Pro Live- oder Archivaufnahme wird dieselbe HA-Entität genau einmal aufgelöst. Neutraler tatsächlicher Getter-Test: vorher vier Zugriffe, nachher einer; nächste Aufnahme neu, offline kein Zugriff. Kein dauerhafter Cache. Commit e3a2e42.
+4. Außenbereichsvalidierung und Import getrennt von Darstellung: reine Fachmodelldatei und Importservice; Modell und Import hängen nicht mehr von der SVG-/3D-Datei ab, bisherige Exporte delegieren. 11 Außenbereichs- und 11 Importtests. Commit 16f114e.
+5. Einheitliche Heizkörper-Leseansicht: kanonische Objekt-ID und Konfiguration, explizite Sensorrollen, Daten derselben Aufnahme, Messquellen und gemeinsame Leistungsberechnung. Studio-Inspector und historischer Bericht verwenden denselben Lesevertrag. Keine neuen persistierten Messwertkopien; keine Solltemperatur als Ersatz. Inspector-/Energie-Referenztests. Commit b1daaf7.
+
+Die zusätzlich überarbeitete Graphanalyse zählt eindeutige Quellimporte getrennt vom vollständigen Datei-/Build-Graph und erkennt zirkuläre Importgruppen. Sie zählt nicht als einer der fünf Produktoptimierungen. Eine Verringerung der Dateianzahl ist kein Selbstzweck; entscheidend sind nicht mehr benötigte Querbeziehungen und gemeinsame fachliche Verantwortung.
