@@ -1,6 +1,6 @@
 /* The room review view owns DOM only. Explicit commands cross the shared
  * modification boundary; it never implements its own persistence or locking. */
-function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,modellLesen,raumLesen,normErgebnisLesen,aendern,ansichtSetzen,raumWaehlen,wandWaehlen,bauteilWaehlen,pruefpunktOeffnen,planungsangabenLesen}){
+function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,modellLesen,raumLesen,normErgebnisLesen,aendern,ansichtSetzen,raumWaehlen,wandWaehlen,bauteilWaehlen,pruefpunktOeffnen,planungsangabenLesen,haSperre=()=>false}){
  const $=id=>document.getElementById(id),{geometry,fmt,esc,sides}=Core;
  function render(){const model=modellLesen(),r=raumLesen(),root=$('inspector');if(!r||Core.isSpecial(r)||!root?.prepend||typeof document.createElement!=='function')return;
   const physikPruefung=Core.roomThermalIssues(model,r),freigabe=Core.raumFreigabeStatus(model,r,physikPruefung),legacy=freigabe.legacy,geo=freigabe.geometry,objects=freigabe.objects===true,thermal=freigabe.thermal,issues=freigabe.issues,geometryIssues=Core.roomGeometryIssues(model,r,legacy,physikPruefung),objectIssues=legacy?[]:Core.roomObjectIssues(model,r,physikPruefung);for(const issue of objectIssues)if(!issues.some(x=>x.code===issue.code&&x.id===issue.id))issues.push(issue);
@@ -41,5 +41,26 @@ function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,mode
   $('review-geometry').onclick=()=>ausfuehren(geo?'geometrie-loesen':'geometrie-sperren',geo?'Raumsperre gelöst. In HA vor weiteren Änderungen speichern.':'Raumgeometrie gesperrt.');
   $('review-thermal').onclick=()=>ausfuehren(thermal?'thermo-loesen':'thermo-sperren',thermal?'Wärmesperre gelöst. In HA vor weiteren Änderungen speichern.':'Raumwärmedaten bestätigt und gesperrt.');
  }
- return Object.freeze({render});
+ // Editing workspaces get precisely their own lock command. Full review calculations
+ // remain lazy and are not rendered merely to make a lock available.
+ function renderModulsperre(ansicht){
+  const root=$('inspector');root?.querySelector('#module-room-lock')?.remove();
+  const r=raumLesen(),model=modellLesen(),konfiguration={grundriss:['geometry','Geometrie','geometrie'],objekte:['objects','Objekte','objekte'],thermo:['thermal','Wärmedaten','thermo']}[ansicht];
+  if(!konfiguration||!r||Core.isSpecial(r)||!root?.prepend||typeof document.createElement!=='function')return;
+  const [feld,titel,befehl]=konfiguration,freigabe=r.review??{},gesperrt=freigabe[feld]===true,alt=!!r.review&&!Core.usesObjectReview(r),wartet=!gesperrt&&haSperre(r.id,feld);
+  let hinweis='';
+  if(alt)hinweis='Altes Prüfverfahren: zuerst in Prüfung & Freigabe auf drei unabhängige Bereiche umstellen.';
+  else if(wartet)hinweis='Entsperrung zuerst in HA speichern und Bestätigung abwarten.';
+  else if(!gesperrt){
+   if(feld==='geometry'&&Core.roomGeometryIssues(model,r,false).length)hinweis='Zuerst Wandgeometrie bestätigen und offene Geometrie-Prüfpunkte beheben.';
+   if(feld==='objects'&&(!freigabe.geometry||Core.roomObjectIssues(model,r).length))hinweis='Zuerst Geometrie sperren und Objektpositionen bestätigen.';
+   if(feld==='thermal'&&(!freigabe.geometry||!freigabe.objects||Core.roomReleaseIssues(model,r).length))hinweis='Zuerst Geometrie, Objekte und Wärmedaten vollständig prüfen.';
+  }
+  const row=document.createElement('section');row.className='rect';row.id='module-room-lock';row.dataset.layoutOnly=ansicht;
+  row.innerHTML='<b>'+esc(r.name)+' · '+titel+'</b><p class="small">'+(gesperrt?'Gesperrt':'Offen')+'</p><button type="button" id="module-lock-'+feld+'"'+(hinweis?' disabled':'')+'>'+titel+(gesperrt?' entsperren':' sperren')+'</button>'+(hinweis?'<p class="small">'+esc(hinweis)+'</p><button type="button" id="module-lock-review">Prüfung öffnen</button>':'');
+  root.prepend(row);
+  $('module-lock-'+feld).onclick=()=>aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,befehl+(gesperrt?'-loesen':'-sperren')),titel+(gesperrt?' entsperrt.':' gesperrt.'));
+  if($('module-lock-review'))$('module-lock-review').onclick=()=>ansichtSetzen('pruefung');
+ }
+ return Object.freeze({render,renderModulsperre});
 }

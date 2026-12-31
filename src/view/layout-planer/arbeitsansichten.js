@@ -58,6 +58,10 @@ function layoutFeldZustaendigkeit(feldId,datenattribute={},basis='grundriss'){
  if(['edit-frame','edit-glass','select-pane'].includes(feldId))return navigation('objekte','thermo');
  if(datenattribute.treeComp!==undefined||datenattribute.compid!==undefined||datenattribute.wid!==undefined)return navigation(datenattribute.wid!==undefined?'grundriss':'objekte');
  if(/^review-(?:geometry|objects|thermal|migrate)$/.test(feldId))return navigation('pruefung');
+ if(feldId==='module-lock-geometry')return navigation('grundriss');
+ if(feldId==='module-lock-objects')return navigation('objekte');
+ if(feldId==='module-lock-thermal')return navigation('thermo');
+ if(feldId==='module-lock-review')return navigation(basis);
  if(feldId==='review-confirm-all-objects')return bereich('pruefung','objekte');
  if(feldId==='review-no-radiator')return bereich('pruefung','thermo');
  if(feldId==='rconfirmed'||feldId==='confirmThickness')return bereich('grundriss');
@@ -78,7 +82,7 @@ function layoutFeldZustaendigkeit(feldId,datenattribute={},basis='grundriss'){
  return navigation(basis);
 }
 
-function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, auswahlLesen, bauteilLesen, raumAuswaehlen, htmlMaskieren, pruefungSichtbar=()=>{}}) {
+function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, auswahlLesen, bauteilLesen, raumAuswaehlen, htmlMaskieren, pruefungSichtbar=()=>{},modulAktualisieren=()=>{}}) {
  const $=id=>document.getElementById(id);
  const arbeitsansichten=Object.freeze({
   grundriss:{titel:'Grundriss',hinweis:'Raumkonturen, lichte Maße und Wandanschlüsse'},
@@ -160,6 +164,7 @@ function erstelleLayoutArbeitsansichten({document, fachmodell, modellLesen, ausw
    if($('kpis'))$('kpis').dataset.workspace=arbeitsansicht;
    if($('layout-inspector-heading'))$('layout-inspector-heading').textContent=arbeitsansichten[arbeitsansicht].titel+' · Eigenschaften';
    for(const [id,allowed] of [['layout-palette-area',['grundriss','objekte']],['layout-templates-area',['grundriss']],['layout-geometry-settings',['grundriss']],['layout-thermal-settings',['thermo']],['layout-heat-results',['thermo']],['live-details',['thermo']]])$(id)?.classList.toggle('layout-ausgeblendet',!allowed.includes(arbeitsansicht));
+   modulAktualisieren(arbeitsansicht);
    eigenschaftenFiltern();
  }
  function arbeitsansichtSetzen(mode){

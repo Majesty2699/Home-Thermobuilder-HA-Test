@@ -5,7 +5,7 @@ for(const feld of ['cwall','coffset','cend','cwidth','cheight','csill','centerco
 for(const feld of ['cqn','cn','rad-catalog','rad-apply-catalog','rad-apply-bath-catalog','rad-confirm-nominal','rad-store-curve','rad-eclipse','rad-valve-mode','rad-fan-enabled','cug','cuf','pane-0-up','pane-reset-0','ceil-ref','floor-ref','wg-assignment','wm-einzel-berechnen','vent-d-flow','fenster-vorgabe-einzel'])test(feld,['thermo'],['thermo']);
 for(const feld of ['rh','wthickness','rconfirmed','confirmThickness','wand-teilen','pt0x','r0w'])test(feld,['grundriss'],['grundriss']);
 for(const feld of ['rsensor','rhumidity','contact-sensor','pane-leaf-0-contact','pane-leaf-0-save','pane-leaf-0-transfer','vent-status'])test(feld,['objekte'],[]);
-test('ra',['thermo'],[]);test('review-geometry',['pruefung'],[]);test('review-confirm-all-objects',['pruefung'],['objekte']);test('review-no-radiator',['pruefung'],['thermo']);
+test('ra',['thermo'],[]);test('module-lock-geometry',['grundriss'],[]);test('module-lock-objects',['objekte'],[]);test('module-lock-thermal',['thermo'],[]);test('review-geometry',['pruefung'],[]);test('review-confirm-all-objects',['pruefung'],['objekte']);test('review-no-radiator',['pruefung'],['thermo']);
 for(const feld of ['window-wings-thermal','pane-to-panel-0','pane-x-0'])test(feld,['objekte'],['objekte','thermo']);
 test('edit-glass',['objekte','thermo'],[]);test('kontakt-teilung',['grundriss'],['grundriss','thermo']);
 assert.deepEqual(layoutFeldZustaendigkeit('',{compid:'neutral'}),{ansichten:['objekte'],sperren:[]});
