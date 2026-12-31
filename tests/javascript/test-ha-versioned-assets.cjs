@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('fs');
 const root='custom_components/thermobuilder/',v=JSON.parse(fs.readFileSync(root+'manifest.json','utf8')).version,read=f=>fs.readFileSync(root+'www/'+f,'utf8');
 assert.ok(read('index.html').includes('studio/index.html?v='+v+'#ha'));
-assert.ok(read('studio/index.html').includes('Developer '+v));assert.ok(fs.readFileSync('studio/index.html','utf8').includes('Developer '+v));
+const [major,minor,patch]=v.split('.').map(Number),channel=patch>0?'Developer':minor>0?'Beta':'Stable';assert.ok(read('studio/index.html').includes(channel+' '+v));assert.ok(fs.readFileSync('studio/index.html','utf8').includes(channel+' '+v));for(const wrong of ['Developer','Beta','Stable'].filter(x=>x!==channel))assert.ok(!read('studio/index.html').includes(wrong+' '+v));
 assert.ok(read('studio/main.mjs').includes('../index.html?v='+v+'#ha'));
 for(const f of fs.readdirSync(root+'www/studio').filter(f=>/\.(?:mjs|html)$/.test(f))){
  for(const match of read('studio/'+f).matchAll(/(['"])(\.\.?\/[^'"?#\s]+\.(?:mjs|js|css))(\?v=[^'"\s]+)?\1/g))assert.equal(match[3],'?v='+v,f+': '+match[2]);
