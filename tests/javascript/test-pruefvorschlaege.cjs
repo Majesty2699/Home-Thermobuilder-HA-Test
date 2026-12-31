@@ -1,0 +1,15 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx=vm.createContext({console,Math});for(const file of ['core.js','src/fachlogik/waerme/wanddicken-vorgaben.js','src/fachlogik/waerme/fensterwert-vorgaben.js','src/fachlogik/einrichtung/einrichtungsstand.js','src/fachlogik/einrichtung/pruefvorschlaege.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
+vm.runInContext('this.C=Core;this.W=WanddickenVorgaben;this.F=FensterwertVorgaben;this.E=Einrichtungsstand;this.V=PruefVorschlaege',ctx);
+const {C,W,F,E,V}=ctx,clone=o=>JSON.parse(JSON.stringify(o));
+const fixture=()=>{const m=C.initial(),r=m.rooms[0];m.version=12;r.confirmed=true;r.review={geometry:true,objects:true,thermal:false};for(const w of C.geometry(r).walls){C.setWallProperty(m,r,w,'u',1);r.walls[w.id].thickness=.25;}for(const c of m.components)c.confirmed=true;const rad=m.components.find(c=>c.type==='radiator');rad.radiatorKind='22';rad.radiatorNominalConfirmed=false;rad.qn=0;return m;};
+const lese=m=>V.erzeuge(C,m,E.beurteile(m,C),W,F);
+let m=fixture(),vor=clone(m),v=lese(m).find(v=>v.art==='radiator');assert(v);assert.equal(v.qn,1709);assert.equal(v.n,1.336);assert.deepEqual(clone(m),vor);
+V.uebernehmen(C,m,v,E.beurteile(m,C),W,F);const rad=m.components.find(c=>c.type==='radiator');assert.equal(rad.qn,1709);assert.equal(rad.radiatorNominalConfirmed,true);assert.equal(m.rooms[0].review.thermal,false);assert.equal(rad.width,vor.components.find(c=>c.type==='radiator').width);
+assert(!lese(m).some(v=>v.art==='radiator'));
+m=fixture();v=lese(m).find(v=>v.art==='radiator');m.components.find(c=>c.type==='radiator').height=.57;vor=clone(m);assert.throws(()=>V.uebernehmen(C,m,v,E.beurteile(m,C),W,F),/geändert/);assert.deepEqual(clone(m),vor);assert(!lese(m).some(v=>v.art==='radiator'));
+m=fixture();m.rooms[0].review.thermal=true;assert(!lese(m).some(v=>v.art==='radiator'));
+m=fixture();m.components.find(c=>c.type==='radiator').radiatorKind='custom';assert(!lese(m).some(v=>v.art==='radiator'));
+m=fixture();const r=m.rooms[0],w=C.geometry(r).walls.find(w=>w.id==='w0');r.walls[w.id].u=0;m.wallGroups=[{id:'wg-standard-dicke-outside-250',name:'Außenwand 250 mm',u:1.75}];vor=clone(m);v=lese(m).find(v=>v.art==='wand'&&v.zielId===w.id);assert(v,JSON.stringify(lese(m)));assert.equal(v.u,1.75);assert.deepEqual(clone(m),vor);V.uebernehmen(C,m,v,E.beurteile(m,C),W,F);assert.equal(r.walls[w.id].u,1.75);assert.equal(r.walls[w.id].wallGroup,v.gruppe);
+m=fixture();const win=m.components.find(c=>c.type==='window');C.enableWindowPanes(win);Object.assign(win,{u:0,ug:0,uf:0,psi:.02});m.windowThermalDefaults={ug:1.1,uf:1.5};vor=clone(m);v=lese(m).find(v=>v.art==='fenster');assert(v,JSON.stringify(lese(m)));assert.deepEqual(clone(m),vor);V.uebernehmen(C,m,v,E.beurteile(m,C),W,F);const after=m.components.find(c=>c.id===win.id);assert.equal(after.ug,1.1);assert.equal(after.uf,1.5);assert.equal(after.width,win.width);assert(C.fensterThermoStatus(after).freigabefaehig);
+console.log('PASS project-wide explicit catalog and global preset suggestions, stale/locked/unknown values rejected, preview read-only, targeted acceptance.');

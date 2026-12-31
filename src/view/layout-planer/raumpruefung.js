@@ -18,6 +18,14 @@ function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,mode
    $('review-confirm-all-objects').onclick=()=>aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,'positionen-bestaetigen'),sammelpruefung.anzahl+' Objektpositionen im Raum bestätigt.');
   }
   const detail=row.querySelector('details');if(detail)detail.open=true;
+  if(typeof PruefVorschlaege!=='undefined'&&bewertung){
+   const vorschlaege=PruefVorschlaege.erzeuge(Core,model,bewertung,WanddickenVorgaben,FensterwertVorgaben),eigene=vorschlaege.filter(v=>v.raumId===r.id||v.seiten?.some(([rid])=>rid===r.id));
+   const vorschlagBox=document.createElement('details');vorschlagBox.className='rect';vorschlagBox.open=eigene.length>0;
+   vorschlagBox.innerHTML='<summary>Prüfvorschläge · '+vorschlaege.length+' für das Gebäude</summary><p class="small">Nur aus vorhandenen Projektvorgaben oder passenden Herstellerdaten. Keine automatische Übernahme.</p>'+(eigene.length?'<ul>'+eigene.map((v,i)=>'<li>'+esc(v.text)+' <button type="button" data-pruefvorschlag="'+i+'">Vorschlag übernehmen &amp; bestätigen</button></li>').join('')+'</ul>':'<p class="small">Für diesen Raum kein eindeutig belegbarer Vorschlag. Offene Prüfpunkte selbst öffnen.</p>')+(vorschlaege.some(v=>!eigene.includes(v))?'<p class="small">Weitere Vorschläge: '+esc([...new Set(vorschlaege.filter(v=>!eigene.includes(v)).map(v=>model.rooms.find(r=>r.id===v.raumId)?.name))].join(', '))+'</p>':'');
+   row.append(vorschlagBox);
+   for(const b of vorschlagBox.querySelectorAll('[data-pruefvorschlag]'))b.onclick=()=>aendern(()=>PruefVorschlaege.uebernehmen(Core,modellLesen(),eigene[Number(b.dataset.pruefvorschlag)],bewertungLesen(),WanddickenVorgaben,FensterwertVorgaben),'Prüfvorschlag ausdrücklich übernommen.');
+  }
+
   const planungsangaben=planungsangabenLesen(Core,model,r);
   const planungsZiel=id=>{const c=model.components.find(x=>x.id===id),w=geometry(r).walls.find(x=>x.id===(c?.wall??id));return c?issueTarget(id)+(w?' · '+sides[w.side]+' ('+w.id+') · '+fmt(c.offset,2)+' m ab Wandanfang':' · Wand nicht zugeordnet'):w?issueTarget(id)+' ('+w.id+')':issueTarget(id);};
   const planungspruefung=document.createElement('details');planungspruefung.className='layout-review-planning';planungspruefung.open=planungsangaben.length>0;
