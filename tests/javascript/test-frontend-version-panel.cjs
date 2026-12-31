@@ -12,7 +12,7 @@ class HTMLElement{
  attachShadow(){this.shadowRoot={querySelector:s=>s==='.version-notice'?notice:s==='iframe'?frame:null};}
  hasAttribute(){return false;}
 }
-const {Panel,noticeFor,childVersion}=Function('HTMLElement','customElements','location',source+';return {Panel:ThermoBuilderPanel,noticeFor:frontendVersionNotice,childVersion:childFrontendVersion}')(HTMLElement,{get:()=>false,define:()=>{}},{origin});
+const {Panel,noticeFor,childVersion,releaseNotice}=Function('HTMLElement','customElements','location',source+';return {Panel:ThermoBuilderPanel,noticeFor:frontendVersionNotice,childVersion:childFrontendVersion,releaseNotice:releaseNoticeFor}')(HTMLElement,{get:()=>false,define:()=>{}},{origin});
 const active={loaded:'1.1.40',installed:'1.1.40'},older={loaded:'1.1.39',installed:'1.1.40'};
 assert(!noticeFor(active,'1.1.40','1.1.40'));assert.match(noticeFor(older,'1.1.39','1.1.39'),/Core neu starten/);assert.match(noticeFor(active,'1.1.39','1.1.40'),/Browser neu laden/);assert.match(noticeFor(active,'1.1.40','1.1.39'),/Browser neu laden/);assert(!noticeFor(null,'1.1.39','1.1.40'));assert(!noticeFor({loaded:'broken',installed:'1.1.40'},'1.1.39','1.1.40'));
 const labelled=(selector,text)=>({contentDocument:{querySelector:s=>s===selector?{textContent:text}:null}});
@@ -43,6 +43,16 @@ async function main(){
  // Neither the version notice nor its failure can generate a model save, start or reload.
  assert(calls.every(q=>q.type==='thermobuilder/frontend_version'));
  assert(!posts.some(p=>['save','saved','reload','restart'].includes(p.data.type)));
+ const update={state:'available',installed:'1.1.9',version:'1.1.10',channel:'developer',url:'https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases/tag/1.1.10'};
+ assert.match(releaseNotice(update).text,/1\.1\.10.*Developer.*Marketplace/);
+ for(const invalid of [{...update,version:'1.1.2'},{...update,channel:'beta'},{...update,url:'https://neutral.invalid/'},{...update,state:'current'}])assert.equal(releaseNotice(invalid),null);
+ assert.match(releaseNotice({...update,state:'unavailable'}).text,/nicht eindeutig verfügbar/);
+ const releaseText={textContent:''},releaseLink={hidden:true,href:'',removeAttribute(){this.href='';}},releaseBox={hidden:true,querySelector:s=>s==='span'?releaseText:releaseLink};
+ const releasePanel=new Panel();releasePanel._frame=frame;releasePanel._versionGeneration=1;releasePanel.shadowRoot={querySelector:s=>s==='.release-notice'?releaseBox:s==='.version-notice'?notice:null};releasePanel._hass={user:{id:'neutral-admin',is_admin:true},callWS:async q=>{assert.equal(q.type,'thermobuilder/release_status');return update;}};
+ await releasePanel._checkReleaseStatus();assert(!releaseBox.hidden&&!releaseLink.hidden);assert.equal(releaseLink.href,update.url);
+ releasePanel._hass.callWS=async()=>({...update,state:'current'});await releasePanel._checkReleaseStatus();assert(releaseBox.hidden&&releaseLink.hidden);
+ let ausstehend;releasePanel._hass.callWS=()=>new Promise(r=>ausstehend=r);const altePruefung=releasePanel._checkReleaseStatus();releasePanel.hass={user:{id:'neutral-viewer',is_admin:false}};ausstehend(update);await altePruefung;assert(releaseBox.hidden);
+ console.log('PASS independent same-channel update notice, no downgrade or foreign URLs, no stale admin response');
  console.log('PASS actual panel class with neutral DOM/HA stubs: old editor/studio labels, version mismatch states, cleared banner, old API/offline, rejected foreign frames, stale admin response and read-only workflow.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

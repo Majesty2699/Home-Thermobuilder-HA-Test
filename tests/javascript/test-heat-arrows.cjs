@@ -80,3 +80,16 @@ assert.equal(sum.gruppen.find(g=>g.id==='air').netto,0);assert.equal(sum.gruppen
 const missing=C.calc(signedModel,'live',{temps:{signed:20},outside:null}).rooms[0].heatBalance;assert.equal(missing.netto,null);assert.equal(missing.verlust,null);assert.equal(missing.gewinn,null);assert(missing.fehlend>0);
 assert.match(C.waermebilanzText(signedRow),/Netto: \+260,0 W/);assert.match(C.waermebilanzText(signedRow),/Boden: -60,0 W/);
 console.log('PASS 200 W wall + 120 W ceiling − 60 W floor = 260 W net, ventilation 0 W, missing reference not treated as zero.');
+
+// Dedicated heat-arrow SVG equals the exact suffix of the full scene. No face
+// generation or extra projection masks are involved in this display adapter.
+for(const [modell,berechnung] of [[m,C.calc(m)],[front,balance],[nurInnenwand,innereBilanz]]){
+ for(const yaw of [-.65,0,Math.PI/2])for(const pitch of [.06,.63,Math.PI/2])for(const outside of [true,false]){
+  const optionen={arrows:true,heatDetails:true,yaw,pitch,outside,cut:!outside},auswahl={room:modell.rooms[0].id},pfeile=[];
+  const separat=C.isoWaermepfeileSVG(modell,berechnung,auswahl,{...optionen,onHeatArrow:pfeil=>pfeile.push(pfeil)});
+  assert.ok(C.isoSVG(modell,berechnung,auswahl,optionen).body.endsWith(separat),'same serialized projection and accessible click metadata');
+  assert.deepEqual(JSON.parse(JSON.stringify(pfeile)),JSON.parse(JSON.stringify(C.heatFlowArrows(modell,berechnung,auswahl,optionen))));
+ }
+ assert.equal(C.isoWaermepfeileSVG(modell,berechnung,{}, {arrows:false}),'');
+}
+console.log('PASS 54 focused/gain/loss 3D arrow variants; separate overlay exact byte suffix and physical arrows');

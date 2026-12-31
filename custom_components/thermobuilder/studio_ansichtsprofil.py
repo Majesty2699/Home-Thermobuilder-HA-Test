@@ -80,7 +80,13 @@ def validiere_co2_skala(roh):
     return validiere_messwertskala(roh, 250, 100000, 4)
 
 
-ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "thermostatLinks": validiere_thermostatlinks}
+def validiere_himmelsgroessen(roh):
+    if not isinstance(roh, dict) or set(roh) != {"sonne", "mond"} or any(type(wert) is not int or not 50 <= wert <= 250 for wert in roh.values()):
+        raise ValueError("Sonne und Mond: Größe von 50 bis 250 Prozent eingeben.")
+    return {"sonne": roh["sonne"], "mond": roh["mond"]}
+
+
+ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "skyIconSizes": validiere_himmelsgroessen, "thermostatLinks": validiere_thermostatlinks}
 
 
 def lade_ansichtsprofile(roh):

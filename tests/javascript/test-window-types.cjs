@@ -143,3 +143,17 @@ for(const selection of [{},{component:wc.id}]){const svg=C.planSVG(edge,C.calc(e
  c.panes[0].leaf.contactSensor='binary_sensor.demo_window';const live=pruefgrund=>({live:{components:{[c.id]:{leaves:{'neutral-leaf':{status:'invalid',open:null,pruefgrund}}}},sensorErwartungen:{expectationMode:'optional',expectedSensors:[]}}});for(const body of render(live('daten')))assert.match(body,/data-facade-leaf="neutral-leaf"[^>]*data-device-alert="warning"/);for(const body of render(live('verbindung')))assert.match(body,/data-facade-leaf="neutral-leaf"[^>]*data-device-alert="offline"/);
  console.log('PASS optional/required/loading independent leaves consistent in plan and section, assigned malformed reading yellow and unavailable red.');
 }
+
+// Independent leaf contact: one moving sash, the other closed; static panels never receive a pulse.
+{
+ const model=C.initial(),komponente=model.components[0];Object.assign(komponente,{width:2,height:1.6,offset:.3,sill:.5});
+ C.setWindowPanes(komponente,[{left:.1,bottom:.1,width:.85,height:1.4},{left:1.05,bottom:.1,width:.85,height:1.4}]);
+ C.setPaneLeaf(komponente,0,{id:'offener-fluegel',operation:'turnLeft',direction:'inward',contactSensor:'binary_sensor.demo_window'});
+ C.setPaneLeaf(komponente,1,{id:'geschlossener-fluegel',operation:'turnRight',direction:'inward',contactSensor:'binary_sensor.demo_contact'});
+ const original=JSON.stringify(model),result=C.calc(model),live={components:{[komponente.id]:{leaves:{'offener-fluegel':{status:'valid',open:true},'geschlossener-fluegel':{status:'valid',open:false}}}}};
+ for(const aussen of [false,true]){
+  const markierungen=[];C.isoSVG(model,result,{}, {cut:false,outside:aussen,live,onSurface:flaeche=>{if(flaeche.attrs.includes('data-studio-open-highlight="true"'))markierungen.push(flaeche);}});
+  assert.ok(markierungen.length);assert.ok(markierungen.every(flaeche=>flaeche.attrs.includes('data-facade-leaf="offener-fluegel"')&&flaeche.attrs.includes('data-leaf-status="valid"')));
+ }
+ assert.equal(JSON.stringify(model),original);
+}

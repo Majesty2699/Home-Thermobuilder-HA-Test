@@ -235,6 +235,22 @@ async def main():
     assert mod.ansichtsprofil(gespeichert,rt.model)["co2Scale"]["anker"][-1]==[2200,"#ff0000"]
     assert rt.revision==7
     print("PASS independent humidity and CO2 view profiles, reload, revision conflicts, strict bounds, unchanged camera and model")
+    vorher=mod.ansichtsprofil(rt.ansichtsprofile,rt.model).copy()
+    groessen={"sonne":250,"mond":50}
+    auftrag={"id":8,"model_revision":7,"profile_revision":vorher["revision"],"skyIconSizes":groessen}
+    await mod.ws_ansicht_save(hass,conn,auftrag)
+    assert conn.error is None and conn.result["revision"]==vorher["revision"]+1
+    assert conn.result["skyIconSizes"]==groessen
+    assert all(conn.result[key]==wert for key,wert in vorher.items() if key!="revision")
+    schreiben=Store.writes
+    await mod.ws_ansicht_save(hass,conn,auftrag)
+    assert conn.error=="conflict" and Store.writes==schreiben
+    for falsch in ({"sonne":True,"mond":50},{"sonne":49,"mond":100},{"sonne":100,"mond":251},{"sonne":55.5,"mond":100},{"sonne":100}):
+        await mod.ws_ansicht_save(hass,conn,{**auftrag,"profile_revision":vorher["revision"]+1,"skyIconSizes":falsch})
+        assert conn.error=="invalid_view" and Store.writes==schreiben
+    gespeichert=mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"])
+    assert mod.ansichtsprofil(gespeichert,rt.model)["skyIconSizes"]==groessen and rt.revision==7
+    print("PASS independent bounded sky icon sizes, profile reload and conflicts, all other views and model untouched")
     # Use a valid thermal model for actual revision-safe metadata editing and profile migration.
     async def executor(fn, *args):
         return fn(*args)
@@ -299,7 +315,7 @@ async def main():
     assert registered == {new_url}
     assert await mod.async_unload_entry(hass, entry)
     assert not registered and not panels
-    assert {call[1] for call in calls if call[0] == "ws"} == {"ws_get", "ws_save", "ws_studio_get", "ws_studio_save", "ws_model_metadata", "ws_frontend_version", "ws_ansicht_save"}
+    assert {call[1] for call in calls if call[0] == "ws"} == {"ws_get", "ws_save", "ws_studio_get", "ws_studio_save", "ws_model_metadata", "ws_frontend_version", "ws_ansicht_save", "ws_versionshinweis"}
     print("PASS HA frontend: automatic native card registration from manifest; idempotent entry setup/unload, failed unload, exact URL cleanup, upgraded version, retry after failed setup, once-per-HA-run static assets; admin panel preserved.")
 
 asyncio.run(main())

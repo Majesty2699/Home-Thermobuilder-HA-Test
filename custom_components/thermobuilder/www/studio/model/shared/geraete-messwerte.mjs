@@ -1,6 +1,6 @@
 /* Gemeinsame, rein fachliche Projektion von Geräte-, Kontakt-, Licht- und Zeitplanwerten.
  * Kein DOM, HA-Aufruf, Speicherzugriff oder Modelländerung. */
-import {messzahl,lichtfarbeAusRgb} from './messwerte.mjs?v=1.1.65';
+import {messzahl,lichtfarbeAusRgb} from './messwerte.mjs?v=1.1.66';
 const TAG_MS=86400000;
 const attribut=(objekt,key)=>objekt&&Object.hasOwn(objekt,key)?objekt[key]:undefined;
 const begrenzt=(wert,min,max)=>Number.isFinite(wert)&&wert>=min&&wert<=max?wert:null;

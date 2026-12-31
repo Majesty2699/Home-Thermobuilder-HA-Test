@@ -17,7 +17,7 @@ ${native?"const card=document.createElement('thermobuilder-live-card');card.setC
 </script>`;
 const server=http.createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://127.0.0.1');
- if(u.pathname==='/fixture-view'){res.setHeader('content-type','application/json');if(req.method==='GET')return res.end(JSON.stringify(profil));if(req.method!=='POST'){res.writeHead(405);return res.end();}let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('oversize');}const q=JSON.parse(body);if(q.model_revision!==1||q.profile_revision!==profil.revision){res.writeHead(409);return res.end('{}');}const felder=['camera','temperatureScale','humidityScale','co2Scale','thermostatLinks'].filter(feld=>Object.hasOwn(q,feld));if(felder.length!==1){res.writeHead(400);return res.end('{}');}profil={...profil,revision:profil.revision+1,[felder[0]]:q[felder[0]]};schreibvorgaenge++;return res.end(JSON.stringify({model_revision:1,...profil}));}
+ if(u.pathname==='/fixture-view'){res.setHeader('content-type','application/json');if(req.method==='GET')return res.end(JSON.stringify(profil));if(req.method!=='POST'){res.writeHead(405);return res.end();}let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('oversize');}const q=JSON.parse(body);if(q.model_revision!==1||q.profile_revision!==profil.revision){res.writeHead(409);return res.end('{}');}const felder=['camera','temperatureScale','humidityScale','co2Scale','skyIconSizes','thermostatLinks'].filter(feld=>Object.hasOwn(q,feld));if(felder.length!==1){res.writeHead(400);return res.end('{}');}profil={...profil,revision:profil.revision+1,[felder[0]]:q[felder[0]]};schreibvorgaenge++;return res.end(JSON.stringify({model_revision:1,...profil}));}
  if(u.pathname==='/'||u.pathname==='/native'||u.pathname==='/lovelace/room'){res.setHeader('content-type','text/html; charset=utf-8');return res.end(page(u.pathname==='/native',u.searchParams.get('messwerte')==='1'));}
  const rel=u.pathname.slice('/thermobuilder-assets/'.length);if(!u.pathname.startsWith('/thermobuilder-assets/')||!/^[-a-zA-Z0-9_/.]+\.(?:html|css|m?js)$/.test(rel)||rel.split('/').includes('..')){res.writeHead(404);return res.end();}
  const f=path.resolve(root,rel);if(!f.startsWith(root+path.sep)){res.writeHead(404);return res.end();}res.setHeader('content-type',rel.endsWith('.html')?'text/html; charset=utf-8':rel.endsWith('.css')?'text/css; charset=utf-8':'application/javascript; charset=utf-8');res.end(await fs.readFile(f));
@@ -78,6 +78,15 @@ try{
  await a.run('frameDoc().querySelector("#feuchte-skala-oeffnen").click();true');assert.equal(await a.run('frameDoc().querySelectorAll("[data-messskala-wert]")[0].value'),"25");
  await a.run('frameDoc().querySelector("#messskala-abbrechen").click();frameDoc().querySelector("#co2-skala-oeffnen").click();true');assert.equal(await a.run('frameDoc().querySelectorAll("[data-messskala-wert]")[3].value'),"2200");await a.run('frameDoc().querySelector("#messskala-abbrechen").click();true');assert.equal(schreibvorgaenge,5);
  console.log('PASS independently saved HA humidity/CO2 profiles, reload, unchanged camera/temperature/room link');
+ const alteProfil=structuredClone(profil);
+ await a.run('(()=>{const d=frameDoc();d.querySelector("#theme").value="tageslauf";d.querySelector("#theme").dispatchEvent(new d.defaultView.Event("change"));d.querySelector("#sonnen-symbolgroesse").value="220";d.querySelector("#mond-symbolgroesse").value="60";d.querySelector("#himmelsgroessen-speichern").click();return true;})()');
+ await a.until('!frameDoc().querySelector("#himmelsgroessen-speichern").disabled&&frameDoc().querySelector("#status").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,6);
+ assert.deepEqual(profil.skyIconSizes,{sonne:220,mond:60});for(const [feld,wert] of Object.entries(alteProfil))if(feld!=='revision')assert.deepEqual(profil[feld],wert);
+ await b.send('Page.navigate',{url:origin+'/?messwerte=1'});await b.ready();
+ await b.run('(()=>{const d=frameDoc();d.querySelector("#theme").value="tageslauf";d.querySelector("#theme").dispatchEvent(new d.defaultView.Event("change"));return true;})()');
+ assert.equal(await b.run('frameDoc().querySelector("#sonnen-symbolgroesse").value'),"220");assert.equal(await b.run('frameDoc().querySelector("#mond-symbolgroesse").value'),"60");
+ assert.equal(schreibvorgaenge,6);console.log('PASS sky sizes in separate mobile HA profile, unchanged camera, colors, room links');
+
  console.log('PASS shared color profile survives reload; room link uses trusted parent navigation; no duplicate model writes');
  console.log('PASS explicit camera acknowledgement, stale-device conflict, real mobile reload, room navigation and separate native card common angle, no local migration or extra writes');
 }finally{

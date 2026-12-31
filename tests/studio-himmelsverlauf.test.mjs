@@ -40,3 +40,24 @@ nahe(himmelsWeltpunkt(0,0,90,[0,0,0],1),[1,0,0]);
 nahe(himmelsWeltpunkt(180,90,90,[0,0,0],1),[0,0,1]);
 assert.equal(berechnen(null,0,start),null);
 console.log('PASS JPL moon azimuth/altitude/phase, local date boundaries, DST, horizon continuity, rotation and non-closed daily path');
+
+// The only display-size dependence is radius and label layout, never the projected astronomical path.
+import {erstelleHimmelsAnzeige} from '../studio/view/shared/himmelsverlauf-anzeige.mjs';
+class NeutralSvgElement{
+ constructor(tag){this.tag=tag;this.attrs=new Map();this.children=[];this.style={};this.classList={add(){}};this.textContent='';}
+ setAttribute(key,wert){this.attrs.set(key,String(wert));}getAttribute(key){return this.attrs.get(key);}
+ append(...elemente){this.children.push(...elemente);}remove(){}getComputedTextLength(){return this.textContent.length*5;}
+}
+const host=new NeutralSvgElement('div');host.ownerDocument={createElementNS:(_,tag)=>new NeutralSvgElement(tag)};host.getBoundingClientRect=()=>({width:390,height:300});
+const anzeige=erstelleHimmelsAnzeige(host,{modelBounds:()=>[0,0,10,10]}),proj=([x,y,z])=>[195+x*8,150-y*4-z*3],svg=host.children[0],element=(attr,wert)=>svg.children.find(e=>e.getAttribute(attr)===wert),modell={};
+anzeige.zeichnen(bahn,modell,proj);const positionen=['sonne','mond'].map(art=>{const el=element('data-himmelsposition',art);return [el.getAttribute('cx'),el.getAttribute('cy')];}),pfade=['sonne','mond'].map(art=>element('data-himmelsbahn',art).getAttribute('d'));
+anzeige.zeichnen(bahn,modell,proj,{sonne:250,mond:50});
+assert.deepEqual(['sonne','mond'].map(art=>Number(element('data-himmelsposition',art).getAttribute('r'))),[17.5,3.5]);
+assert.deepEqual(['sonne','mond'].map(art=>element('data-himmelsbahn',art).getAttribute('d')),pfade);
+assert.deepEqual(['sonne','mond'].map(art=>{const el=element('data-himmelsposition',art);return [el.getAttribute('cx'),el.getAttribute('cy')];}),positionen);
+anzeige.zeichnen(bahn,modell,()=>[385,150],{sonne:50,mond:250});
+assert.equal(element('data-himmelsposition','sonne').getAttribute('visibility'),'visible');
+assert.equal(element('data-himmelsposition','mond').getAttribute('visibility'),'hidden','larger symbol cannot clip at screen edge');
+assert.equal(element('data-himmelsbeschriftung','sonne').getAttribute('text-anchor'),'end');
+anzeige.ausblenden();assert.equal(svg.hidden,true);
+console.log('PASS independent screen radius, unchanged actual paths/world position, smaller mobile edge fit and label placement');

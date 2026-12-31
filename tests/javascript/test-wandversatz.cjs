@@ -1,0 +1,26 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx=vm.createContext({console,Math});vm.runInContext(fs.readFileSync('core.js','utf8')+';this.C=Core;'+fs.readFileSync('src/fachlogik/grundriss/wandversatz.js','utf8')+';this.V=wandversatzVorschau;',ctx);
+const C=ctx.C,V=ctx.V,clone=m=>JSON.parse(JSON.stringify(m));
+const m=C.initial(),r=m.rooms[0];m.version=12;r.review={geometry:false,objects:false,thermal:false};r.confirmed=true;
+r.walls.n0={u:1.6,boundary:'outside',neighborT:20,thickness:.20};
+m.components=[{id:'door',room:r.id,wall:'n0',type:'door',offset:1.4,width:1.0,height:2,sill:0,u:2,confirmed:true},{id:'rest',room:r.id,wall:'n0',type:'window',offset:.2,width:.4,height:.5,sill:1,u:1.2,confirmed:true}];
+const before=JSON.stringify(m),args={anfang:1,ende:2.8,tiefe:.8,anschlussStaerke:.15};
+const v=V(C,m,r.id,'n0',args);assert.ok(v.ok,v.reason);assert.equal(JSON.stringify(m),before);
+assert.equal(v.vorArea,12);assert.equal(v.nachArea,13.44);assert.equal(v.verschobeneObjekte.length,1);assert.equal(v.verschobeneObjekte[0],'door');assert.equal(v.anschluesse.length,2);
+const rr=v.kandidat.rooms[0],door=v.kandidat.components[0],rest=v.kandidat.components[1],wall=C.geometry(rr).walls.find(w=>w.id===door.wall),restWall=C.geometry(rr).walls.find(w=>w.id===rest.wall);
+assert.equal(wall.id,v.wandId);assert.ok(Math.abs(wall.f+.8)<1e-8);assert.ok(Math.abs(door.offset-.4)<1e-8);assert.equal(door.confirmed,false);assert.equal(door.width,1);assert.equal(door.u,2);assert.equal(rest.confirmed,true);assert.equal(restWall.f,0);assert.equal(rest.offset,.2);
+assert.equal(rr.walls[wall.id].u,1.6);assert.equal(rr.walls[wall.id].thickness,.2);assert.equal(rr.confirmed,false);
+for(const id of v.anschluesse){assert.equal(rr.walls[id].u,0);assert.equal(rr.walls[id].boundary,'unbekannt');assert.equal(rr.walls[id].thickness,.15);assert.ok(C.roomReleaseIssues(v.kandidat,rr).some(p=>p.id===id&&p.code==='boundary-invalid'));assert.equal(C.classifyWallDefault(v.kandidat,rr,C.geometry(rr).walls.find(w=>w.id===id)),'review');}
+const innen=V(C,m,r.id,'n0',{...args,tiefe:-.8});assert.ok(innen.ok,innen.reason);assert.equal(innen.nachArea,10.56);
+assert.equal(V(C,m,r.id,'n0',{...args,anfang:1.8}).ok,false);
+assert.equal(V(C,m,r.id,'n0',{...args,tiefe:0}).ok,false);
+const locked=clone(m);locked.rooms[0].review.objects=true;assert.equal(V(C,locked,r.id,'n0',args).ok,false);
+const constrained=clone(m);constrained.components[0].distanceConstraints={start:1.4};assert.equal(V(C,constrained,r.id,'n0',args).ok,false);
+const collided=clone(m);const nachbar=C.freshRoom('Neutraler Nachbar',1,-1.3,1.8,1);nachbar.id='other';collided.rooms.push(nachbar);assert.match(V(C,collided,r.id,'n0',args).reason,/Nachbar/);
+const band=clone(m),bandRaum=C.freshRoom('Neutraler Abstand',1.1,-1.45,1.5,.5);bandRaum.id='band';band.rooms.push(bandRaum);assert.match(V(C,band,r.id,'n0',args).reason,/Abstand/);
+const geteilt=C.wandkontaktTeilungVorschau(m,r.id,'n0',undefined,1);assert.ok(geteilt.ok,geteilt.reason);const linker= C.geometry(geteilt.kandidat.rooms[0]).walls.find(w=>w.side==='n'&&w.len>2);const zweiter=C.wandkontaktTeilungVorschau(geteilt.kandidat,r.id,linker.id,undefined,1.8);assert.ok(zweiter.ok,zweiter.reason);const mittel=C.geometry(zweiter.kandidat.rooms[0]).walls.find(w=>w.side==='n'&&Math.abs(w.len-1.8)<1e-8);const komplett=V(C,zweiter.kandidat,r.id,mittel.id,{...args,anfang:0,ende:mittel.len});assert.ok(komplett.ok,komplett.reason);assert.equal(komplett.nachArea,13.44);
+assert.equal(JSON.stringify(m),before);
+const normalized=clone(v.kandidat);C.normalisiereNeueWandkontakte(normalized,m,{});C.normalisiereNeueWandfluchten(normalized,m,{});assert.equal(JSON.stringify(normalized),JSON.stringify(v.kandidat));
+const oldThermo=clone(m);oldThermo.rooms[0].review.thermal=true;assert.equal(V(C,oldThermo,r.id,'n0',args).ok,false);
+console.log('PASS recess/projection, opening stays on shifted wall with exact width and thermal input, two unknown thermal side walls, stable remainder, collision and locks.');
+if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify(v.kandidat));

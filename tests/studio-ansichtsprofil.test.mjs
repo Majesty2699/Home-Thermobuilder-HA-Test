@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {ansichtsAckGueltig,validiereThermostatlinks,validiereThermostatpfad,ansichtsfeldValidieren} from '../studio/model/shared/ansichtsprofil.mjs';
+import {ansichtsAckGueltig,validiereThermostatlinks,validiereThermostatpfad,ansichtsfeldValidieren,sichereHimmelsgroessen,validiereHimmelsgroessen} from '../studio/model/shared/ansichtsprofil.mjs';
 import {raumEreignisse,raumAktuelleHinweise} from '../studio/view/shared/raum-info.mjs';
 const core=Function(fs.readFileSync('core.js','utf8')+';return Core')();
 const modell=core.initial(),raum=modell.rooms[0].id;
@@ -25,3 +25,12 @@ assert.deepEqual(raumAktuelleHinweise(modell,raum,snapshot),[]);
 assert.deepEqual(raumAktuelleHinweise(modell,raum,null),[]);
 snapshot.devices=[{id:'one',room:raum,state:'unavailable',label:'Licht'},{id:'two',room:raum,state:'unknown',label:'Weiteres Gerät'},{id:'three',room:'foreign',state:'offline',label:'Anderer Raum'}];assert.deepEqual(raumAktuelleHinweise(modell,raum,snapshot).map(e=>e.label),['Licht · nicht verfügbar']);
 console.log('PASS isolated view ACK, strict local links, room-only historical events, actual open/offline status, optional sensors never offline.');
+
+const symbole=validiereHimmelsgroessen({sonne:250,mond:50});assert.deepEqual(symbole,{sonne:250,mond:50});
+for(const ungueltig of [{sonne:0,mond:100},{sonne:100,mond:251},{sonne:50.5,mond:100},{sonne:true,mond:50},{sonne:100},{sonne:100,mond:50,extra:1}]){
+ assert.throws(()=>validiereHimmelsgroessen(ungueltig));assert.deepEqual(sichereHimmelsgroessen(ungueltig),{sonne:100,mond:100});
+}
+const symbolErwartet={requestId:'neutral',profilRevision:2,feld:'skyIconSizes',wert:symbole};
+assert.ok(ansichtsAckGueltig({...antwort,skyIconSizes:symbole},symbolErwartet,{core,modell,revision:7}));
+assert.equal(ansichtsAckGueltig({...antwort,skyIconSizes:{sonne:50,mond:250}},symbolErwartet,{core,modell,revision:7}),false);
+console.log('PASS independent bounded sky icon sizes, rejection and exact revision ACK');

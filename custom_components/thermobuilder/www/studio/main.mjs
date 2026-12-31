@@ -1,14 +1,14 @@
-import * as heizkoerperDaten from './model/heizung/heizkoerper-daten.mjs?v=1.1.65';
-import {erstelleAnsichtszustand,aendereAnsichtszustand,praesentationDarfLaufen} from './model/shared/ansicht-zustand.mjs?v=1.1.65';
-import {gebaeudeVorlagen,pruefeGebaeudeUmgebung,erstelleUmgebungsEditor} from './gebaeudekontext.mjs?v=1.1.65';
-import {tageslichtModell} from './tageslicht.mjs?v=1.1.65';
-import {validiereHimmelsOrt,erstelleHimmelsBerechner} from './model/shared/himmelsverlauf.mjs?v=1.1.65';
-import {standardTemperaturSkala,sichereTemperaturSkala,validiereTemperaturSkala} from './temperatur-farbskala.mjs?v=1.1.65';
-import {temperaturSkalaEditor} from './temperatur-skala-editor.mjs?v=1.1.65';
-import {sichereMesswertSkala} from './model/shared/messwert-farbskala.mjs?v=1.1.65';
-import {erstelleMesswertSkalaEditor} from './view/shared/messwert-skala-editor.mjs?v=1.1.65';
-import {ansichtsfeldValidieren,ansichtsAckGueltig,validiereThermostatpfad,validiereThermostatlinks} from './model/shared/ansichtsprofil.mjs?v=1.1.65';
-import {raumEreignisse,raumAktuelleHinweise} from './view/shared/raum-info.mjs?v=1.1.65';
+import * as heizkoerperDaten from './model/heizung/heizkoerper-daten.mjs?v=1.1.66';
+import {erstelleAnsichtszustand,aendereAnsichtszustand,praesentationDarfLaufen} from './model/shared/ansicht-zustand.mjs?v=1.1.66';
+import {gebaeudeVorlagen,pruefeGebaeudeUmgebung,erstelleUmgebungsEditor} from './gebaeudekontext.mjs?v=1.1.66';
+import {tageslichtModell} from './tageslicht.mjs?v=1.1.66';
+import {validiereHimmelsOrt,erstelleHimmelsBerechner} from './model/shared/himmelsverlauf.mjs?v=1.1.66';
+import {standardTemperaturSkala,sichereTemperaturSkala,validiereTemperaturSkala} from './temperatur-farbskala.mjs?v=1.1.66';
+import {temperaturSkalaEditor} from './temperatur-skala-editor.mjs?v=1.1.66';
+import {sichereMesswertSkala} from './model/shared/messwert-farbskala.mjs?v=1.1.66';
+import {erstelleMesswertSkalaEditor} from './view/shared/messwert-skala-editor.mjs?v=1.1.66';
+import {ansichtsfeldValidieren,ansichtsAckGueltig,validiereThermostatpfad,validiereThermostatlinks,standardHimmelsgroessen,sichereHimmelsgroessen} from './model/shared/ansichtsprofil.mjs?v=1.1.66';
+import {raumEreignisse,raumAktuelleHinweise} from './view/shared/raum-info.mjs?v=1.1.66';
 const skalenSpeicherschluessel='thermobuilder-temperatur-skala-v1';
 let temperaturSkala={...standardTemperaturSkala},temperaturVorschau=null;try{temperaturSkala=sichereTemperaturSkala(JSON.parse(localStorage.getItem(skalenSpeicherschluessel)));}catch{}
 const messwertSkalenSchluessel={humidity:'thermobuilder-feuchte-skala-v1',co2:'thermobuilder-co2-skala-v1'};
@@ -16,21 +16,26 @@ const messwertSkalen={humidity:sichereMesswertSkala('humidity'),co2:sichereMessw
 for(const [art,schluessel] of Object.entries(messwertSkalenSchluessel)){try{messwertSkalen[art]=sichereMesswertSkala(art,JSON.parse(localStorage.getItem(schluessel)));}catch{}}
 const aktiveMesswertSkalen=()=>({...messwertSkalen,...messwertVorschau});
 
-import {zeigeProfilTransfer} from './zuordnungsprofil-editor.mjs?v=1.1.65';
-import {validiereFreieMessrollen,freieMessrollenImRaum,freieMessrollenVorschlag,freieMessrolleAendern} from './freie-messrollen.mjs?v=1.1.65';
-import {zeigeMessrollenEditor} from './freie-messrollen-editor.mjs?v=1.1.65';
-import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyProfileRoomBinding,deviceGroups,deviceRoleCandidates,deviceDefaultAssignments,normalizeRoomSources,roomDeviceOverview,slotKey,normalizeSlotExpectation,entityAssignments,roomAssignmentStatus,normalizeRoomExpectations,contactAssignmentConflict,sensorVorgabenOptional,effektiveNichtVorgesehen,gueltigeMessquellen,messquelleSpeichern,istKontaktRolle,gueltigeKontaktPolaritaeten,kontaktPolaritaetSpeichern,verfuegbareMessansichten} from './room-bindings.mjs?v=1.1.65';
-import {messwertRolle,messwertEinheiten,normalisiereMesswert} from './messwerte.mjs?v=1.1.65';
-import {observedEvents,recentEvents,ansichtsdaten} from './insights.mjs?v=1.1.65';
-import {reconcileLivePaneContacts} from './pane-leaf.mjs?v=1.1.65';
-import {createStudioScene} from './scene.mjs?v=1.1.65';
-import {overlayLegend,overlayFarbskala,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.65';
-import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.1.65';
-import {renderDashboard} from './dashboards.mjs?v=1.1.65';
-import {createDemo} from './demo.mjs?v=1.1.65';
-import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue} from './model.mjs?v=1.1.65';
+import {zeigeProfilTransfer} from './zuordnungsprofil-editor.mjs?v=1.1.66';
+import {validiereFreieMessrollen,freieMessrollenImRaum,freieMessrollenVorschlag,freieMessrolleAendern} from './freie-messrollen.mjs?v=1.1.66';
+import {zeigeMessrollenEditor} from './freie-messrollen-editor.mjs?v=1.1.66';
+import {roomSlots,matchingArea,recommendations,compatible,usedEntityIds,applyProfileRoomBinding,deviceGroups,deviceRoleCandidates,deviceDefaultAssignments,normalizeRoomSources,roomDeviceOverview,slotKey,normalizeSlotExpectation,entityAssignments,roomAssignmentStatus,normalizeRoomExpectations,contactAssignmentConflict,sensorVorgabenOptional,effektiveNichtVorgesehen,gueltigeMessquellen,messquelleSpeichern,istKontaktRolle,gueltigeKontaktPolaritaeten,kontaktPolaritaetSpeichern,verfuegbareMessansichten} from './room-bindings.mjs?v=1.1.66';
+import {messwertRolle,messwertEinheiten,normalisiereMesswert} from './messwerte.mjs?v=1.1.66';
+import {observedEvents,recentEvents,ansichtsdaten} from './insights.mjs?v=1.1.66';
+import {reconcileLivePaneContacts} from './pane-leaf.mjs?v=1.1.66';
+import {createStudioScene} from './scene.mjs?v=1.1.66';
+import {overlayLegend,overlayFarbskala,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.66';
+import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.1.66';
+import {renderDashboard} from './dashboards.mjs?v=1.1.66';
+import {createDemo} from './demo.mjs?v=1.1.66';
+import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue} from './model.mjs?v=1.1.66';
 const $=id=>document.getElementById(id),ha=window.parent!==window&&location.hash==='#ha';
-let himmelsOrt=null,himmelsbahnAktiv=true;const himmelsBerechnen=erstelleHimmelsBerechner();try{himmelsbahnAktiv=localStorage.getItem('thermobuilder-himmelsbahn-v1')!=='aus';}catch{}
+let himmelsOrt=null,himmelsbahnAktiv=true;
+const himmelsgroessenSchluessel='thermobuilder-himmelsgroessen-v1';let himmelsgroessen=standardHimmelsgroessen;
+try{if(!ha)himmelsgroessen=sichereHimmelsgroessen(JSON.parse(localStorage.getItem(himmelsgroessenSchluessel)));}catch{}
+function himmelsgroessenFelder(){$('sonnen-symbolgroesse').value=himmelsgroessen.sonne;$('mond-symbolgroesse').value=himmelsgroessen.mond;}
+himmelsgroessenFelder();
+const himmelsBerechnen=erstelleHimmelsBerechner();try{himmelsbahnAktiv=localStorage.getItem('thermobuilder-himmelsbahn-v1')!=='aus';}catch{}
 function himmelsTaste(){ $('himmelsbahn').textContent='Sonne und Mond: '+(himmelsbahnAktiv?'an':'aus');$('himmelsbahn').setAttribute('aria-pressed',String(himmelsbahnAktiv));}
 $('himmelsbahn').onclick=()=>{himmelsbahnAktiv=!himmelsbahnAktiv;try{localStorage.setItem('thermobuilder-himmelsbahn-v1',himmelsbahnAktiv?'an':'aus');}catch{}himmelsTaste();render();};himmelsTaste();$('himmelsort-manuell').hidden=ha;$('himmels-zeitzone').value=Intl.DateTimeFormat().resolvedOptions().timeZone;
 $('himmelsort-uebernehmen').onclick=()=>{if(ha)return;const ort=validiereHimmelsOrt({latitude:$('himmels-breite').valueAsNumber,longitude:$('himmels-laenge').valueAsNumber,timeZone:$('himmels-zeitzone').value});if(!ort){status('Gültige Breite, Länge und IANA-Zeitzone eingeben.','bad');return;}himmelsOrt=ort;render();status('Standort nur in dieser Sitzung für die Himmelsdarstellung übernommen.','good');};
@@ -168,7 +173,7 @@ function demo(){clearPreviewHash();
 }
 async function selectRadiator(id,part){
  const originModel=model,c=model?.components.find(c=>c.id===id&&c.type==='radiator');if(!c)return;
- try{radiatorModule??=await import('./radiator-inspector.mjs?v=1.1.65');}catch{throw Error('Heizkörper-Inspektor nicht verfügbar. Studio-Server neu starten.');}
+ try{radiatorModule??=await import('./radiator-inspector.mjs?v=1.1.66');}catch{throw Error('Heizkörper-Inspektor nicht verfügbar. Studio-Server neu starten.');}
  if(model!==originModel||!model.components.some(x=>x.id===id))return;
  if(selectedRoom!==c.room)selectRoom(c.room);selectedRadiator=id;detailsOpen=true;render();if(part==='thermostat')$('radiator-inspector').querySelector('[data-ri-binding="climate"]')?.focus();
 }
@@ -368,8 +373,8 @@ function render(fit=false){
  $('edit-import-focus').hidden=!issueSelected||!StudioTransfer.issueTarget(model,issueSelected.id,Core);$('import-highlight').hidden=!issueSelected||!showImportIssues;$('import-highlight').dataset.severity=issueSelected?.severity??'';$('confirm-import-review').hidden=issueSelected?.severity!=='warning';$('confirm-import-review').disabled=!!metadataPending;$('confirm-import-review').textContent=metadataPending?.patch.op==='review_import'?'Wird gespeichert …':'Als geprüft markieren';$('import-highlight-text').textContent=issueSelected?formatImportIssue(issueSelected):'';renderImportReview();
  aktualisiereFarbskala($('overlay').value,temperaturVorschau??temperaturSkala,showImportIssues&&targetIssues.length>0);
  $('railing-height').hidden=!model.outdoorAreas?.some(a=>a.type==='balcony');$('scene-wrap').dataset.theme=$('theme').value;$('scene-wrap').dataset.overlay=$('overlay').value;$('tageslicht-hinweis').hidden=$('theme').value!=='tageslauf';if(!$('tageslicht-hinweis').hidden){const licht=tageslichtModell(model.northAzimuthDegrees,snapshot??{});$('tageslicht-hinweis').textContent=licht.hinweis+(licht.zeit!==null?' · '+new Date(licht.zeit).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'');}
- const himmel=$('theme').value==='tageslauf'&&himmelsbahnAktiv&&view==='overview'?himmelsBerechnen(himmelsOrt,model.northAzimuthDegrees,meta.mode==='replay'?meta.requestedAt:snapshot?.at??Date.now()):null;$('himmelsbahn-hinweis').textContent=!himmelsOrt?'Standort fehlt. Himmelsbahnen nicht berechnet.':!Number.isFinite(model.northAzimuthDegrees)?'Nordausrichtung fehlt. Himmelsbahnen nicht eingezeichnet.':'Sonnen- und Mondverlauf des lokalen Kalendertags (keine geschlossene Umlaufbahn). Gestrichelt unter Horizont; beim Mond: beleuchteter Anteil.';
- if(view==='overview'||view==='room')scene.update({himmel,model,result:measured?result:design,snapshot:!ha&&localMarkers!==null&&meta.mode!=='replay'?{...(snapshot||{}),markers:localMarkers.map(d=>({...d,status:'unbound'}))}:snapshot||{},theme:$('theme').value,temperaturSkala:temperaturVorschau??temperaturSkala,messwertSkalen:aktiveMesswertSkalen(),gebaeudekontext:view==='overview'&&kontextModus==='unten',gebaeudeUmgebung:view==='overview'&&Object.hasOwn(gebaeudeVorlagen,kontextModus)?gebaeudeUmgebung:null,railingHeight:Number($('railing-height').value),alertsEnabled:ha&&real&&meta.mode==='live'&&sensorStatusBereit,profileReady:sensorStatusBereit,notIntended:effektiveNichtVorgesehen(model,bindings),messansichtenProRaum:Object.fromEntries(model.rooms.map(r=>[r.id,[...messansichten(r.id)]])),radiatorBindings:bindings.radiators??{},radiatorLive:real&&meta.mode==='live'&&meta.source==='live'&&!!live&&snapshot?.at===live.at,overlay:$('overlay').value,presentationMode:praesentationVerfuegbar(),selectedRoom,previewRoom,selectedComponent:historischesEreignis?.component??selectedRadiator??(view==='room'&&roomBindingUI.get(selectedRoom)?.directObject?roomBindingUI.get(selectedRoom)?.object:null),selectedLeaf:historischesEreignis?.leaf??null,selectedMarker:historischesEreignis?.marker??null,exterior,autoExterior:true,interiorMode,fit,showImportIssues,selectedImportIssue});
+ $('himmelsgroessen').hidden=$('theme').value!=='tageslauf'||!himmelsbahnAktiv;const himmel=$('theme').value==='tageslauf'&&himmelsbahnAktiv&&view==='overview'?himmelsBerechnen(himmelsOrt,model.northAzimuthDegrees,meta.mode==='replay'?meta.requestedAt:snapshot?.at??Date.now()):null;$('himmelsbahn-hinweis').textContent=!himmelsOrt?'Standort fehlt. Himmelsbahnen nicht berechnet.':!Number.isFinite(model.northAzimuthDegrees)?'Nordausrichtung fehlt. Himmelsbahnen nicht eingezeichnet.':'Sonnen- und Mondverlauf des lokalen Kalendertags (keine geschlossene Umlaufbahn). Gestrichelt unter Horizont; beim Mond: beleuchteter Anteil.';
+ if(view==='overview'||view==='room')scene.update({himmel,himmelsgroessen,model,result:measured?result:design,snapshot:!ha&&localMarkers!==null&&meta.mode!=='replay'?{...(snapshot||{}),markers:localMarkers.map(d=>({...d,status:'unbound'}))}:snapshot||{},theme:$('theme').value,temperaturSkala:temperaturVorschau??temperaturSkala,messwertSkalen:aktiveMesswertSkalen(),gebaeudekontext:view==='overview'&&kontextModus==='unten',gebaeudeUmgebung:view==='overview'&&Object.hasOwn(gebaeudeVorlagen,kontextModus)?gebaeudeUmgebung:null,railingHeight:Number($('railing-height').value),alertsEnabled:ha&&real&&meta.mode==='live'&&sensorStatusBereit,profileReady:sensorStatusBereit,notIntended:effektiveNichtVorgesehen(model,bindings),messansichtenProRaum:Object.fromEntries(model.rooms.map(r=>[r.id,[...messansichten(r.id)]])),radiatorBindings:bindings.radiators??{},radiatorLive:real&&meta.mode==='live'&&meta.source==='live'&&!!live&&snapshot?.at===live.at,overlay:$('overlay').value,presentationMode:praesentationVerfuegbar(),selectedRoom,previewRoom,selectedComponent:historischesEreignis?.component??selectedRadiator??(view==='room'&&roomBindingUI.get(selectedRoom)?.directObject?roomBindingUI.get(selectedRoom)?.object:null),selectedLeaf:historischesEreignis?.leaf??null,selectedMarker:historischesEreignis?.marker??null,exterior,autoExterior:true,interiorMode,fit,showImportIssues,selectedImportIssue});
  $('stage-title').textContent=view==='room'?(model.rooms.find(r=>r.id===selectedRoom)?.name||'Raum')+' · 3D':measured?'3D-Haus · '+(meta.mode==='replay'?'Verlauf':'Live'):'3D-Haus · Auslegungsmodell';
  $('scene-label').textContent=selectedRoom?(model.rooms.find(r=>r.id===selectedRoom)?.name||'Raum'):previewRoom?(model.rooms.find(r=>r.id===previewRoom)?.name+' · Doppelklick öffnen'):'Ganzes Haus';
  const strip=$('room-strip'),raumAuswahl=[{id:null,name:'Alle Räume'},...model.rooms.filter(r=>!Core.isSpecial(r))],raumSchluessel=JSON.stringify(raumAuswahl.map(r=>[r.id,r.name]));
@@ -395,12 +400,12 @@ function showImportTarget(id){
 }
 function editImportTarget(id){
  const target=StudioTransfer.issueTarget(model,id,Core);if(!target)throw Error('Importbezug nicht mehr vorhanden.');
- if(ha){StudioTransfer.setIssueFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.65#ha';return;}
+ if(ha){StudioTransfer.setIssueFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.66#ha';return;}
  const draft=StudioTransfer.make(sessionStorage,model,validateTransfer);StudioTransfer.setIssueFocus(sessionStorage,model,id,draft,Core);goDraft(draft);
 }
 function editComponentTarget(id){
  if(!model)throw Error('Zuerst einen Plan laden.');
- if(ha){StudioTransfer.setComponentFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.65#ha';return;}
+ if(ha){StudioTransfer.setComponentFocus(sessionStorage,model,id,'ha',Core);location.href='../index.html?v=1.1.66#ha';return;}
  const draft=StudioTransfer.make(sessionStorage,model,validateTransfer);StudioTransfer.setComponentFocus(sessionStorage,model,id,draft,Core);goDraft(draft);
 }
 function reportNotes(notes,issues=[],interactive=false){
@@ -432,7 +437,7 @@ function previewNeon(){
  }catch(error){$('import-summary').textContent='Import für diese Etage nicht möglich.';reportNotes([error.message]);}
 }
 async function openNeon(raw){
- try{neonModule??=await import('./neon-import.mjs?v=1.1.65');}catch(error){throw Error('NeoPlan3D-Importmodul nicht verfügbar. Studio-Server neu starten und das Projekt erneut laden. Der aktuelle Grundriss bleibt unverändert.');}
+ try{neonModule??=await import('./neon-import.mjs?v=1.1.66');}catch(error){throw Error('NeoPlan3D-Importmodul nicht verfügbar. Studio-Server neu starten und das Projekt erneut laden. Der aktuelle Grundriss bleibt unverändert.');}
  const floors=neonModule.listNeonFloors(raw);
  pendingImport=raw;previewImport=null;
  $('import-title').textContent='NeoPlan3D-Grundriss importieren';$('import-floor-label').hidden=false;$('confirm-import').hidden=false;$('close-import').textContent='Abbrechen';
@@ -468,7 +473,7 @@ const validateTransfer=m=>validateModel(m,Core,LiveData);
 function downloadPlan(m,name='ThermoBuilder_Entwurf.json'){const u=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);}
 function goDraft(id){if(!StudioTransfer.validId(id))throw Error('Ungültiger Entwurf.');location.href='../index.html#studio-draft/'+id;}
 $('editor-nav').onclick=()=>$('editor').click();
-$('editor').onclick=guard(()=>{if(ha){location.href='../index.html?v=1.1.65#ha';return;}if(!model)throw Error('Zuerst einen Plan laden.');const id=StudioTransfer.make(sessionStorage,model,validateTransfer);goDraft(id);});
+$('editor').onclick=guard(()=>{if(ha){location.href='../index.html?v=1.1.66#ha';return;}if(!model)throw Error('Zuerst einen Plan laden.');const id=StudioTransfer.make(sessionStorage,model,validateTransfer);goDraft(id);});
 $('export-model').onclick=guard(()=>{if(!model)throw Error('Kein Plan geladen.');downloadPlan(model);status('Aktueller Plan als JSON exportiert.');});
 function showDrafts(){const box=$('drafts-list');box.replaceChildren();const rows=StudioTransfer.list(sessionStorage);if(!rows.length){box.textContent='Noch keine Entwürfe. Öffne einen Plan und wähle Plan bearbeiten.';return;}for(const row of rows){const line=document.createElement('div');line.className='draft-line';const name=document.createElement('strong');name.textContent=row.name;line.append(name);const open=document.createElement('button');open.type='button';open.className='button primary';open.textContent='Fortsetzen';open.onclick=guard(()=>{StudioTransfer.load(sessionStorage,row.id,validateTransfer);goDraft(row.id);});const save=document.createElement('button');save.type='button';save.className='button';save.textContent='JSON';save.onclick=guard(()=>downloadPlan(StudioTransfer.load(sessionStorage,row.id,validateTransfer)));const remove=document.createElement('button');remove.type='button';remove.className='button';remove.textContent='Entfernen';remove.onclick=guard(()=>{if(confirm('Diesen Sitzungsentwurf entfernen? Gespeicherte Originalpläne bleiben unverändert. Bitte zuerst als JSON sichern.')){StudioTransfer.remove(sessionStorage,row.id);showDrafts();}});line.append(open,save,remove);box.append(line);}}
 $('drafts-open').onclick=guard(()=>{showDrafts();$('drafts-dialog').showModal();});
@@ -501,8 +506,8 @@ function startPerspektiveAnwenden(){const kamera=Core.startPerspektiveKamera(sta
 $('start-perspektive-modus').onchange=startPerspektiveFeldsicht;
 $('start-perspektive-aktuell').onclick=()=>{const p=Core.startPerspektiveAusKamera(scene.getPerspective(),model?.northAzimuthDegrees);if(p)startPerspektiveFelder(p);};
 function ansichtsSpeicherStatus(text,fehler=false){$('start-perspektive-hinweis').textContent=text;status(text,fehler?'bad':'good');}
-function ansichtKnopfStatus(){for(const id of ['start-perspektive-speichern','temperatur-skala-oeffnen','feuchte-skala-oeffnen','co2-skala-oeffnen','raum-thermostat-speichern'])$(id).disabled=!!ansichtSpeicherung||ansichtBlockiert||ha&&ansichtProfilRevision===null;}
-function ansichtsfeldAnwenden(feld,wert){if(feld==='camera'){startPerspektive=wert;startPerspektiveFelder(wert);startPerspektiveAnwenden();}else if(feld==='temperatureScale'){temperaturSkala=wert;temperaturVorschau=null;}else if(feld==='humidityScale'||feld==='co2Scale'){const art=feld==='humidityScale'?'humidity':'co2';messwertSkalen[art]=wert;delete messwertVorschau[art];}else if(feld==='thermostatLinks'){thermostatLinks=wert;delete $('raum-thermostat-pfad').dataset.raum;}render();}
+function ansichtKnopfStatus(){for(const id of ['start-perspektive-speichern','temperatur-skala-oeffnen','feuchte-skala-oeffnen','co2-skala-oeffnen','himmelsgroessen-speichern','raum-thermostat-speichern'])$(id).disabled=!!ansichtSpeicherung||ansichtBlockiert||ha&&ansichtProfilRevision===null;}
+function ansichtsfeldAnwenden(feld,wert){if(feld==='camera'){startPerspektive=wert;startPerspektiveFelder(wert);startPerspektiveAnwenden();}else if(feld==='temperatureScale'){temperaturSkala=wert;temperaturVorschau=null;}else if(feld==='humidityScale'||feld==='co2Scale'){const art=feld==='humidityScale'?'humidity':'co2';messwertSkalen[art]=wert;delete messwertVorschau[art];}else if(feld==='skyIconSizes'){himmelsgroessen=wert;himmelsgroessenFelder();}else if(feld==='thermostatLinks'){thermostatLinks=wert;delete $('raum-thermostat-pfad').dataset.raum;}render();}
 function speichereAnsichtsfeld(feld,roh){
  const wert=ansichtsfeldValidieren(feld,roh,{core:Core,modell:model});
  if(ha){
@@ -514,11 +519,12 @@ function speichereAnsichtsfeld(feld,roh){
   post('studio-save-view',{requestId,model_revision:studioModelRevision,profile_revision:ansichtProfilRevision,[feld]:wert});
   return;
  }
- const schluessel=feld==='camera'?Core.startPerspektiveSpeicher:feld==='temperatureScale'?skalenSpeicherschluessel:feld==='humidityScale'?messwertSkalenSchluessel.humidity:feld==='co2Scale'?messwertSkalenSchluessel.co2:null;
+ const schluessel=feld==='camera'?Core.startPerspektiveSpeicher:feld==='temperatureScale'?skalenSpeicherschluessel:feld==='humidityScale'?messwertSkalenSchluessel.humidity:feld==='co2Scale'?messwertSkalenSchluessel.co2:feld==='skyIconSizes'?himmelsgroessenSchluessel:null;
  if(!schluessel)throw Error('Thermostatverweise sind nur in Home Assistant verfügbar.');
  localStorage.setItem(schluessel,JSON.stringify(wert));ansichtsfeldAnwenden(feld,wert);ansichtsSpeicherStatus('Ansicht in diesem Browser gespeichert.');
 }
 $('start-perspektive-speichern').onclick=()=>{try{const modus=$('start-perspektive-modus').value,karte=Object.hasOwn(richtungsWinkel,modus);const p=Core.validiereStartPerspektive({modus:karte?'kompass':modus,winkel:karte?richtungsWinkel[modus]:modus==='standard'?0:$('start-perspektive-winkel').valueAsNumber,neigung:modus==='standard'?36.1:$('start-perspektive-neigung').valueAsNumber});if(!p)throw Error('Winkel 0 bis unter 360°, Neigung 3 bis 89° eingeben.');speichereAnsichtsfeld('camera',p);}catch(fehler){ansichtsSpeicherStatus(fehler.message,true);}};
+$('himmelsgroessen-speichern').onclick=()=>{try{speichereAnsichtsfeld('skyIconSizes',{sonne:$('sonnen-symbolgroesse').valueAsNumber,mond:$('mond-symbolgroesse').valueAsNumber});}catch(fehler){ansichtsSpeicherStatus(fehler.message,true);}};
 $('raum-thermostat-speichern').onclick=()=>{try{const raum=previewRoom??selectedRoom;if(!raum||!model?.rooms.some(r=>r.id===raum))throw Error('Zuerst einen Raum auswählen.');const pfad=$('raum-thermostat-pfad').value.trim(),neu={...thermostatLinks};if(pfad)neu[raum]=validiereThermostatpfad(pfad);else delete neu[raum];speichereAnsichtsfeld('thermostatLinks',neu);}catch(fehler){ansichtsSpeicherStatus(fehler.message,true);}};
 startPerspektiveFelder(startPerspektive);ansichtKnopfStatus();
 // Reine Ansichts-Praeferenz: keine Modell- oder HA-Schreibzugriffe.
@@ -653,7 +659,7 @@ if(ha){
  if(d.type==='studio-himmelsort'){himmelsOrt=validiereHimmelsOrt(d.ort);render();}
  if(d.type==='studio-view-saved'&&ansichtSpeicherung?.requestId===d.requestId){const erwartet=ansichtSpeicherung;clearTimeout(erwartet.timer);ansichtSpeicherung=null;if(!ansichtsAckGueltig(d,erwartet,{core:Core,modell:model,revision:studioModelRevision})){ansichtBlockiert=true;ansichtKnopfStatus();ansichtsSpeicherStatus('Speicherbestätigung nicht eindeutig. Studio neu laden.',true);}else{ansichtProfilRevision=d.revision;ansichtBlockiert=false;ansichtKnopfStatus();ansichtsfeldAnwenden(erwartet.feld,erwartet.wert);ansichtsSpeicherStatus('Ansicht projektweit in HA gespeichert.');}}
  if(d.type==='studio-view-error'&&ansichtSpeicherung?.requestId===d.requestId){clearTimeout(ansichtSpeicherung.timer);ansichtSpeicherung=null;ansichtBlockiert=true;ansichtKnopfStatus();ansichtsSpeicherStatus(d.message??'Ansicht nicht gespeichert. Studio neu laden.',true);}
- if(d.type==='studio-model'){if(ansichtSpeicherung){clearTimeout(ansichtSpeicherung.timer);ansichtSpeicherung=null;}ansichtBlockiert=false;const profil=d.view_profile;ansichtProfilRevision=profil&&Number.isSafeInteger(profil.revision)&&profil.revision>=0?profil.revision:null;if(ansichtProfilRevision!==null){startPerspektive=Core.validiereStartPerspektive(profil.camera)??Core.startPerspektiveStandard;startPerspektiveFelder(startPerspektive);temperaturSkala=sichereTemperaturSkala(profil.temperatureScale);messwertSkalen.humidity=sichereMesswertSkala('humidity',profil.humidityScale);messwertSkalen.co2=sichereMesswertSkala('co2',profil.co2Scale);delete messwertVorschau.humidity;delete messwertVorschau.co2;try{thermostatLinks=validiereThermostatlinks(profil.thermostatLinks??{},d.model);}catch{thermostatLinks={};}}ansichtKnopfStatus();studioModelRevision=d.revision;roomBindingPending=null;roomBindingUI.clear();if(d.model)setModel(d.model,{isReal:true});else status('Noch kein gespeichertes HA-Projekt. Bitte zuerst im Plan-Editor speichern.');}
+ if(d.type==='studio-model'){if(ansichtSpeicherung){clearTimeout(ansichtSpeicherung.timer);ansichtSpeicherung=null;}ansichtBlockiert=false;const profil=d.view_profile;ansichtProfilRevision=profil&&Number.isSafeInteger(profil.revision)&&profil.revision>=0?profil.revision:null;if(ansichtProfilRevision!==null){startPerspektive=Core.validiereStartPerspektive(profil.camera)??Core.startPerspektiveStandard;startPerspektiveFelder(startPerspektive);temperaturSkala=sichereTemperaturSkala(profil.temperatureScale);messwertSkalen.humidity=sichereMesswertSkala('humidity',profil.humidityScale);messwertSkalen.co2=sichereMesswertSkala('co2',profil.co2Scale);himmelsgroessen=sichereHimmelsgroessen(profil.skyIconSizes);himmelsgroessenFelder();delete messwertVorschau.humidity;delete messwertVorschau.co2;try{thermostatLinks=validiereThermostatlinks(profil.thermostatLinks??{},d.model);}catch{thermostatLinks={};}}ansichtKnopfStatus();studioModelRevision=d.revision;roomBindingPending=null;roomBindingUI.clear();if(d.model)setModel(d.model,{isReal:true});else status('Noch kein gespeichertes HA-Projekt. Bitte zuerst im Plan-Editor speichern.');}
  if(d.type==='studio-profile'&&model){$('ha-config').disabled=false;profileState=d.supported===true?'ready':'error';profileSupported=d.supported===true;profileSaved=!!d.bindings;activateBindings(d.bindings??(d.supported===true?sensorVorgabenOptional():{}));bindingProfileInfo();if(profileSaved)status('Gespeichertes HA-Zuordnungsprofil geladen.','good');render();}
  if(d.type==='studio-profile-saved'&&model){const draft=roomBindingUI.get(selectedRoom);if(draft)delete draft.nameDraft;for(const state of roomBindingUI.values())if(state.sourceSavePending){state.sourceDirty=false;state.sourceSavePending=false;state.sourceKey=undefined;}profilePending=false;profileState='ready';profileSupported=true;profileSaved=true;if(d.unchanged===true)bindings=structuredClone(d.bindings??{});else activateBindings(d.bindings);bindingProfileInfo();$('bindings-dialog').close();render();status(d.unchanged===true?'Zuordnungen bereits unverändert gespeichert.':'Zuordnungen dauerhaft im privaten HA-Profil gespeichert. Keine Gerätesteuerung.','good');}
  if(d.type==='studio-profile-error'){for(const state of roomBindingUI.values())state.sourceSavePending=false;profilePending=false;render();bindingProfileInfo(d.message??'Profil konnte nicht gespeichert werden.');status(d.message??'Profil nicht gespeichert.','bad');}

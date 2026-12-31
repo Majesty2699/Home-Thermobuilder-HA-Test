@@ -22,6 +22,7 @@ from homeassistant.loader import async_get_integration
 from .model import validate, calculate, assert_room_review_locks, assert_new_room_reviews
 from .live_data import gather
 from .resource_maintenance import ResourceMaintenance
+from .versionshinweis import Versionspruefung
 from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata
 
 from .studio_ansichtsprofil import ansicht_scope, ansichtsprofil, lade_ansichtsprofile, ANSICHTSFELDER, validiere_thermostatlinks
@@ -45,6 +46,7 @@ class Runtime:
         self.frontend_script_url: str | None = None
         self.resource_maintenance: ResourceMaintenance | None = None
         self.lock = asyncio.Lock()
+        self.versionspruefung = Versionspruefung()
         self.coordinator = DataUpdateCoordinator(
             hass, _LOGGER, config_entry=entry, name=DOMAIN,
             update_method=self.update, update_interval=timedelta(seconds=30),
@@ -70,6 +72,7 @@ async def async_setup(hass: HomeAssistant, config):
     ])
     websocket_api.async_register_command(hass, ws_get)
     websocket_api.async_register_command(hass, ws_frontend_version)
+    websocket_api.async_register_command(hass, ws_versionshinweis)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_model_metadata)
     websocket_api.async_register_command(hass, ws_studio_get)
@@ -156,6 +159,18 @@ async def ws_frontend_version(hass, connection, msg):
     })
 
 @websocket_api.require_admin
+@websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/release_status"})
+@websocket_api.async_response
+async def ws_versionshinweis(hass, connection, msg):
+    runtime = get_runtime(hass)
+    if runtime is None:
+        connection.send_error(msg["id"], "not_loaded", "Integration nicht geladen")
+        return
+    installiert = await hass.async_add_executor_job(_installed_version)
+    connection.send_result(msg["id"], await runtime.versionspruefung.status(hass, installiert))
+
+
+@websocket_api.require_admin
 @websocket_api.websocket_command({probatio.Required("type"): "thermobuilder/get_model"})
 @websocket_api.async_response
 async def ws_get(hass, connection, msg):
@@ -174,6 +189,7 @@ async def ws_get(hass, connection, msg):
                                   probatio.Optional("temperatureScale"): dict,
                                   probatio.Optional("humidityScale"): dict,
                                   probatio.Optional("co2Scale"): dict,
+                                  probatio.Optional("skyIconSizes"): dict,
                                   probatio.Optional("thermostatLinks"): dict})
 @websocket_api.async_response
 async def ws_ansicht_save(hass, connection, msg):

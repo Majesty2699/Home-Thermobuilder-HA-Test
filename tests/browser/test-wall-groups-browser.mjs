@@ -27,4 +27,11 @@ try{
  return {version:m.version,uNorth:m.rooms[0].walls.n0.u,uSouth:m.rooms[0].walls.s0.u};
  })()`);
  assert.deepEqual(r,{version:6,uNorth:.8,uSouth:.9});console.log('PASS actual Chromium wall group creation/migration backup, second wall assignment, rename/update, exception, undo/redo, dissolution.');
+ // Near field geometry is ambiguous, not evidence of outside air.
+ const grenzFixture=await run(`(()=>{const m=Core.initial(),a=Core.freshRoom('Neutral A',0,0,4,3),b=Core.freshRoom('Neutral B',4.12,1,3,1.5);a.id='demo';b.id='near-b';for(const r of [a,b])for(const w of Core.geometry(r).walls)r.walls[w.id]={u:0,boundary:'outside',neighborT:20};a.walls.e0.thickness=b.walls.w0.thickness=.15;m.version=6;m.rooms=[a,b];m.components=[];return m;})()`);
+ await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(grenzFixture))+')');await send('Page.reload');
+ for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#plan [data-room=near-b]")'))break;}catch{}await pause(100);}
+ const grenzErgebnis=await run(`(()=>{const $=id=>document.getElementById(id),vorher=localStorage.getItem('thermoplan-project-v1');$('wall-default-settings').open=true;$('wall-default-outside').value='2.5';$('wall-default-preview').click();const liste=$('wall-default-preview-result').textContent;const ziel=document.querySelector('#plan [data-wall="e0"][data-room="demo"]');ziel.dispatchEvent(new MouseEvent('click',{bubbles:true}));return {liste,hinweis:$('wand-grenz-pruefung')?.textContent??'',unveraendert:localStorage.getItem('thermoplan-project-v1')===vorher};})()`);
+ assert.match(grenzErgebnis.liste,/Neutral A.*Nahe Gegenwand/);assert.match(grenzErgebnis.hinweis,/Neutral B/);assert.ok(grenzErgebnis.unveraendert);
+ console.log('PASS ambiguous boundary preview and exact wall warning, no project write');
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-wall-groups-"))await fs.rm(target,{recursive:true,force:true});}catch{}}

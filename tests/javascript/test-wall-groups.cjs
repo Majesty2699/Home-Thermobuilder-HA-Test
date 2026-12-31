@@ -27,3 +27,37 @@ console.log('PASS global typed wall presets are materialized on both shared face
 vm.runInContext(fs.readFileSync('materials.js','utf8')+';this.MaterialTools=MaterialTools;',ctx);vm.runInContext(fs.readFileSync('src/fachlogik/wandmaterial-vorgaben.js','utf8')+';this.WandmaterialVorgaben=WandmaterialVorgaben;',ctx);const M=ctx.MaterialTools,V=ctx.WandmaterialVorgaben;
 {const first=mk('material-a',0,4,20),second=mk('material-b',4,4,18),model={...C.initial(),rooms:[first,second],components:[]};first.walls.e0.thickness=.2;second.walls.w0.thickness=.2;first.walls.n0.thickness=.24;second.walls.n0.thickness=.1;first.walls.n0.u=2.5;const material={name:'Concrete test',lambda:2.3,provenance:'derived'},before=JSON.stringify(model),inside=V.vorschau(model,'inside',material,C,M);assert.equal(JSON.stringify(model),before);assert.equal(inside.treffer.length,1);assert.equal(inside.treffer[0].ids.length,2);V.anwenden(model,'inside',material,C,M);close(model.rooms[0].walls.e0.u,1/(.26+.2/2.3),1e-6);close(model.rooms[1].walls.w0.u,model.rooms[0].walls.e0.u);assert.equal(model.rooms[0].walls.e0.uProvenance,'derived');assert.equal(model.rooms[0].walls.e0.uThicknessLinked,true);const a=model.rooms[0],b=model.rooms[1];const geom=JSON.stringify(model.rooms.map(r=>r.rects));V.anwenden(model,'outside',material,C,M);assert.equal(model.rooms[0].walls.n0.u,2.5);close(model.rooms[1].walls.n0.u,1/(.17+.1/2.3),1e-6);assert.equal(JSON.stringify(model.rooms.map(r=>r.rects)),geom);const bRoom=model.rooms[1];C.setWallProperty(model,bRoom,w(bRoom,'n0'),'thickness',.12);close(bRoom.walls.n0.u,1/(.17+.12/2.3),1e-6);C.assertWallGroups(model);const pa=model.rooms[0];V.einzelwand(model,pa,w(pa,'n0'),{...material,provenance:'estimated'},C,M);assert.equal(pa.walls.n0.uProvenance,'estimated');assert.equal(pa.walls.n0.uMaterialGroup,undefined);close(pa.walls.n0.u,1/(.17+.24/2.3),1e-6);C.assertWallGroups(model);assert.equal(JSON.stringify(model.rooms.map(r=>r.rects)),geom);}
 console.log('PASS material defaults derive per-wall thickness U, share contact U, preserve explicit individual values, thickness recalc and geometry retained');
+
+// A small geometric gap is not automatically exterior air. The classifier is
+// used only for prospective assignment, never to rewrite existing boundaries.
+{
+ const first=mk('near-a',0,4,20),second=mk('near-b',4.12,3,18);
+ second.rects=[[4.12,1,3,1.5]];first.walls.e0.thickness=.15;second.walls.w0.thickness=.15;
+ const m={...C.initial(),rooms:[first,second],components:[]},before=JSON.stringify(m),east=w(first,'e0'),west=w(second,'w0');
+ assert.equal(C.wallContacts(m,first,east).length,0);
+ const review=C.wandGrenzVorschlag(m,first,east);assert.equal(review.kind,'review');close(review.nahe.abstand,.12);close(review.nahe.ueberdeckung,1.5);assert.match(review.reason,/Nahe Gegenwand/);
+ assert.equal(C.classifyWallDefault(m,second,west),'review');
+ assert.equal(C.classifyWallDefault(m,first,w(first,'w0')),'outside');
+ const plan=C.wallDefaultPlan(m,{outside:2.5,inside:1.9,neighbor:1.2});assert.equal(JSON.stringify(m),before);
+ assert.ok(plan.skipped.some(a=>a.room===first.id&&a.wall==='e0'&&a.kind==='review'));
+ assert.ok(!plan.candidates.some(a=>a.room===first.id&&a.wall==='e0'));
+ const material=V.vorschau(m,'outside',{name:'Neutral',lambda:2.3,provenance:'estimated'},C,M,true);
+ assert.ok(material.ausgelassen.some(a=>a.room===first.id&&a.wall==='e0'&&a.grund.includes('Nahe Gegenwand')));
+ assert.ok(!material.treffer.some(a=>a.room===first.id&&a.wall==='e0'));
+ C.configureWallDefaults(m,{outside:2.5,inside:1.9,neighbor:1.2});
+ assert.deepEqual(clone(m.rooms[0].walls.e0),clone(first.walls.e0));assert.equal(m.rooms[0].walls.e0.wallGroup,undefined);
+ assert.throws(()=>C.applyWallDefault(m,m.rooms[0],w(m.rooms[0],'e0')),/prüfen/);
+ assert.deepEqual(clone(m.rooms[0].rects),clone(first.rects));assert.deepEqual(clone(m.rooms[1].rects),clone(second.rects));
+ // True full contact remains inside; exact partial contact requires a split.
+ const real=mk('verified-b',4.15,3,18);real.walls.w0.thickness=.15;
+ assert.equal(C.classifyWallDefault({...m,rooms:[m.rooms[0],real]},m.rooms[0],w(m.rooms[0],'e0')),'inside');
+ real.rects=[[4.15,1,3,1.5]];
+ assert.match(C.wandGrenzVorschlag({...m,rooms:[m.rooms[0],real]},m.rooms[0],w(m.rooms[0],'e0')).reason,/Teilkontakt/);
+ real.rects=[[4.8,0,3,3]];
+ assert.equal(C.classifyWallDefault({...m,rooms:[m.rooms[0],real]},m.rooms[0],w(m.rooms[0],'e0')),'outside');
+ real.rects=[[4.12,3.2,3,3]];
+ assert.equal(C.classifyWallDefault({...m,rooms:[m.rooms[0],real]},m.rooms[0],w(m.rooms[0],'e0')),'outside','no overlapping projection');
+ const schraeg={...mk('near-diagonal',4.12,3,18),points:[[4.12,.1],[7.12,.1],[7.16,2.9],[4.16,2.9]]};delete schraeg.rects;
+ assert.equal(C.classifyWallDefault({...m,rooms:[m.rooms[0],schraeg]},m.rooms[0],w(m.rooms[0],'e0')),'review','small angular discrepancy cannot be outside proof');
+}
+console.log('PASS near mismatched gap, partial and angled adjacency are explicit review proposals; actual full contact, exterior and existing inputs preserved');

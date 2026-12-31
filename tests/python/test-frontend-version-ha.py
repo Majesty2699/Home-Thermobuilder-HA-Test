@@ -57,6 +57,20 @@ async def main():
     rt.frontend_script_url='/thermobuilder-assets/native-card.js?v=invalid'
     await app.ws_frontend_version(Hass(rt),con,{'id':3});assert con.response==(3,'ok',{'loaded':None,'installed':expected})
     con2=Connection();await app.ws_frontend_version(SimpleNamespace(data={}),con2,{'id':4});assert con2.response[1]=='not_loaded'
+    from custom_components.thermobuilder.versionshinweis import Versionspruefung, versionsnummer, versionskanal
+    voll=versionsnummer(expected)
+    kanal=versionskanal(expected)
+    if kanal=='developer':
+        neuer=f"{voll[0]}.{voll[1]}.{voll[2]+1}"
+    elif kanal=='beta':
+        neuer=f"{voll[0]}.{voll[1]+1}.0"
+    else:
+        neuer=f"{voll[0]+1}.0.0"
+    rt.versionspruefung=Versionspruefung(lambda *_: ({}, [{"version": neuer, "channel": kanal}], True))
+    await app.ws_versionshinweis(Hass(rt),con,{'id':5})
+    assert con.response[1]=='ok' and con.response[2]['version']==neuer and con.response[2]['installed']==expected
+    await app.ws_versionshinweis(SimpleNamespace(data={}),con2,{'id':6})
+    assert con2.response[1]=='not_loaded'
     assert not rt.store.saved and not rt.studio_store.saved and not rt.coordinator.refreshes
     print('PASS actual frontend_version WS handler with synthetic runtime; on-disk and loaded versions distinguished, no writes.')
 asyncio.run(main())

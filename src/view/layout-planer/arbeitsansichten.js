@@ -72,7 +72,7 @@ function layoutFeldZustaendigkeit(feldId,datenattribute={},basis='grundriss'){
  if(/^(cwall|coffset|cend|cwidth|cheight|csill|centercomp|delcomp|lock-c-.*|group-.*|distribution-.*|opening-spacing-.*|shutter-fit|shutter-variant|shutter-depth|rad-.*|window-.*|pane-.*|cft|cfb|cfl|cfr|cga|cgw|cgh|uniform-frame-area|door-mount|mirror-door-.*|contact-(?:hinge|direction)|quick.*|door-owner.*)$/.test(feldId)||datenattribute.joincomp!==undefined)return bereich('objekte');
  if(feldId==='cname')return navigation('objekte');
  if(feldId==='rname')return navigation('grundriss');
- if(/^(rh|rkind|wthickness|wmove|wlength|wanchor|physicalgap|connect-room|room-connect-target|addrect|polygonize|flucht-vereinen|segment-endpoint|segment-delete-preview|wand-teilung-abstand|wand-teilen|delroom|delzone|delzone-fill|zone-fill-target|adjlength\d+|r\d+[xywd]|pt\d+[xy])$/.test(feldId)||['mergeWall','insertVertex','removeVertex','delrect'].some(key=>datenattribute[key]!==undefined))return bereich('grundriss');
+ if(/^(rh|rkind|wthickness|wmove|wlength|wanchor|physicalgap|connect-room|room-connect-target|addrect|polygonize|flucht-vereinen|segment-endpoint|segment-delete-preview|versatz-.*|wand-teilung-abstand|wand-teilen|delroom|delzone|delzone-fill|zone-fill-target|adjlength\d+|r\d+[xywd]|pt\d+[xy])$/.test(feldId)||['mergeWall','insertVertex','removeVertex','delrect'].some(key=>datenattribute[key]!==undefined))return bereich('grundriss');
  // This particular split may change a thermal boundary as well as the wall topology.
  if(['kontakt-rest-grenze','kontakt-teilung'].includes(feldId))return {ansichten:['grundriss'],sperren:feldId==='kontakt-teilung'?['grundriss','thermo']:[]};
  return navigation(basis);

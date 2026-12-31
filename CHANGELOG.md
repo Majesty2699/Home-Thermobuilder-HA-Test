@@ -1,5 +1,18 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.66 - Developer / Ressourcenbewusste Darstellung und sichere Wandbearbeitung, 31.12.2026
+
+1. Öffnungsansicht mit neutralen Raumflächen: Nur einzeln und tatsächlich offen gemeldete bewegliche Fensterflügel und Türen leuchten pulsierend; feste, geschlossene oder unbekannte Zustände nicht. Rollolage bleibt getrennt; bewegungsreduzierte und inaktive Ansicht beachten.
+2. Sonnen- und Mondsymbol separat in der Größe einstellen und im privaten HA-Ansichtsprofil speichern; astronomische Bahn, Kamera und andere Einstellungen bleiben unverändert.
+3. WebGL-Szenen direkt aus Weltflächen aufbauen, ohne ungenutzte SVG-Projektion, Sortierung, Beschriftungen und Verdeckungsberechnung; Studio und native Karte teilen dieselbe Geometrie.
+4. Wärmepfeile in der SVG-Ersatzansicht direkt aus fachlich berechneten Pfeildaten darstellen, ohne die gesamte Gebäudegeometrie für einen Ansichtswechsel neu zu berechnen.
+5. Im Layout-Planer nur sichtbare 2D-/3D-Ansichten berechnen und zeichnen; beim Wiederanzeigen aktuelle Modelldaten, Auswahl und Kamera verwenden.
+6. Nahe, teilweise oder widersprüchlich zugeordnete Gegenwände vor automatischer U-Wert- und Materialzuordnung schützen; konkreten Prüfgrund und betroffene Wand in der Vorschau nennen.
+7. Im HA-Panel verfügbare neuere Veröffentlichungen des installierten Stable-/Beta-/Developer-Kanals unabhängig anzeigen; bei fehlender verifizierter Information ehrlich unbekannt, keine automatische Installation oder Änderung der Marketplace-Konfiguration.
+8. Einrichtungsassistent und Raumprüfung führen zum nächsten konkreten offenen Prüfpunkt samt richtigem Raum, Objekt und zuständigem Modul; getrennte Geometrie-, Objekt- und Wärmedatenfortschritte, keine automatische Bestätigung.
+9. Einen frei gewählten Wandabschnitt samt Tür oder anderen vollständig darauf liegenden Objekten parallel nach innen oder außen versetzen; seitliche Anschlusswände, Kollisions-, Sperr- und Maßvorschau, offene Thermodaten und atomaren Undo berücksichtigen.
+10. Beim Verbinden von Wänden mit unterschiedlichen U-Werten, Gruppen oder Materialaufbauten den tatsächlichen Teilkontakt abgrenzen und die gemeinsame Quelle ausdrücklich in einer Vorschau auswählen; übrige Abschnitte und Gruppenmitglieder unverändert lassen.
+
 ## 1.1.65 - Developer / Entkoppelte Planung, geführte Einrichtung und Studio-Ansichtsprofile, 31.12.2026
 
 1. Globale Uf-/Ug-Vorgaben für Fenster und verglaste Balkontüren in Thermo: individuelle Übernahme, Vorschau einer bestehenden Mehrfachänderung, optionale Feldabweichungen, bestätigte Daten und unvermessene Pauschalwerte geschützt.

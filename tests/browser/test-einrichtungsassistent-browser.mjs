@@ -21,9 +21,19 @@ try{
  const modell=await run('Core.initial()');await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(modell))+');true');await send('Page.reload',{ignoreCache:true});
  for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp]")'))break;await pause(100);}
  await run('document.getElementById("einrichtung-start").click();true');assert.equal(await run('document.getElementById("einrichtungsassistent").hidden'),false);assert.match(await run('document.getElementById("einrichtung-schritt").textContent'),/Grundriss/);assert.match(await run('document.getElementById("einrichtung-status").textContent'),/0 von 1/);
+ assert.match(await run('document.getElementById("einrichtung-pruefpunkt").textContent'),/Raumkontur/);
+ await clickRaw('#einrichtung-pruefpunkt-oeffnen');
+ assert.equal(await run('document.querySelector("[data-layout-workspace=grundriss]").getAttribute("aria-pressed")'),'true');
+ assert.ok(await run('document.getElementById("rconfirmed").getClientRects().length>0'));
+ await run('document.querySelectorAll("[data-einrichtung-schritt]")[2].click();true');
+ assert.match(await run('document.getElementById("einrichtung-pruefpunkt").textContent'),/Fenster/);
+ await clickRaw('#einrichtung-pruefpunkt-oeffnen');
+ assert.equal(await run('document.querySelector("[data-layout-workspace=objekte]").getAttribute("aria-pressed")'),'true');
+ assert.ok(await run('document.getElementById("cconfirmed").getClientRects().length>0'));
+ assert.deepEqual(await read(),modell);
  for(let i=0;i<6;i++)await run('document.querySelectorAll("[data-einrichtung-schritt]")['+i+'].click();true');
  await run('document.getElementById("einrichtung-aktion").click();true');assert.equal(await run('document.querySelector("[data-layout-workspace=pruefung]").getAttribute("aria-pressed")'),'true');assert.deepEqual(await read(),modell);
- await run('document.querySelectorAll("[data-einrichtung-schritt]")[4].click();true');assert.equal(await run('document.getElementById("einrichtung-studio").hidden'),false);assert.match(await run('document.getElementById("einrichtung-vor").textContent'),/Überspringen/);await run('document.getElementById("einrichtung-vor").click();document.getElementById("einrichtung-vor").click();true');assert.equal(await run('document.getElementById("einrichtungsassistent").hidden'),true);assert.deepEqual(await read(),modell);
+ await run('document.querySelectorAll("[data-einrichtung-schritt]")[4].click();true');assert.equal(await run('document.getElementById("einrichtung-studio").hidden'),false);assert.equal(await run('document.getElementById("einrichtung-pruefpunkt-oeffnen").hidden'),true);assert.match(await run('document.getElementById("einrichtung-vor").textContent'),/Überspringen/);await run('document.getElementById("einrichtung-vor").click();document.getElementById("einrichtung-vor").click();true');assert.equal(await run('document.getElementById("einrichtungsassistent").hidden'),true);assert.deepEqual(await read(),modell);
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await run('document.getElementById("einrichtung-start").click();true');assert.ok(await run('(()=>{const e=document.getElementById("einrichtungsassistent");return e.scrollWidth<=e.clientWidth+2;})()'));
  console.log('PASS real UI setup workflow: progress, optional HA, navigation, no model writes, mobile wrapping.');
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const dest=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(dest)===base&&path.basename(dest).startsWith('thermobuilder-einrichtung-'))await fs.rm(dest,{recursive:true,force:true});}catch{}}

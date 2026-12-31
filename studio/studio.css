@@ -235,3 +235,10 @@ body{display:flex;flex-direction:column;overflow:hidden}
 #messskala-dialog .dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 
 @media(min-width:701px){#scene-wrap .raum-ereignisse{top:48px;max-height:calc(100% - 60px)}#stage-card:has(#overlay-legend:not([hidden])) #scene-wrap .raum-ereignisse{top:130px;max-height:calc(100% - 142px)}}
+
+/* Nur nachweislich offene, bewegliche Flügel; keine Boden- oder Rollladenfärbung. */
+.studio-offener-fluegel{stroke:#73bbff;stroke-width:2px;animation:studio-offener-fluegel 1.6s ease-in-out infinite}
+@keyframes studio-offener-fluegel{0%,100%{stroke:#73bbff;filter:brightness(1.05)}50%{stroke:#d9f7ff;filter:brightness(1.65) saturate(1.5)}}
+@media(prefers-reduced-motion:reduce){.studio-offener-fluegel{animation:none;filter:brightness(1.18)}}
+
+.studio-animation-pause .studio-offener-fluegel{animation-play-state:paused}

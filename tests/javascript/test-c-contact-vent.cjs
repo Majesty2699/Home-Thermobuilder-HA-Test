@@ -42,6 +42,13 @@ const planJambs=reading=>[...plan({live:reading}).matchAll(/<line[^>]*data-stati
 const exteriorJambs=[];C.isoSVG(m,result,{}, {cut:false,outside:true,live,onSurface:surface=>{if(surface.attrs?.includes('data-stationary-jamb="true"'))exteriorJambs.push(surface);}});assert.equal(exteriorJambs.length,4);const wallNormal=C.normal(C.geometry(r).walls.find(a=>a.id===w.wall));assert.ok(exteriorJambs.every((surface,i)=>surface.points.every((point,j)=>point.slice(0,2).reduce((sum,value,k)=>sum+(value-openFrame[i].points[j][k])*wallNormal[k],0)>0)));
 // An aggregate contact with an explicit wing arrangement but no per-sash mapping must never mark a sash open.
 const grouped=JSON.parse(JSON.stringify(m)),groupWindow=grouped.components.find(x=>x.id===w.id);C.setWindowWings(groupWindow,['fixed','turnLeft']);assert.equal(groupWindow.panes,undefined);for(const render of [C.planSVG,C.isoSVG]){const svg=render(grouped,C.calc(grouped),{}, {live,cut:false}).body;assert.ok(svg.includes('data-contact-leaf="unknown"'));assert.ok(!svg.includes('data-contact-leaf="open"'));}
+// The renderer contract marks only proof of an open movable leaf, never the stationary jamb or aggregate contact.
+const offeneMarkierungen=body=>[...body.matchAll(/<polygon[^>]*data-studio-open-highlight="true"[^>]*>/g)].map(treffer=>treffer[0]);
+assert.ok(offeneMarkierungen(iso({live})).length>0);
+assert.ok(offeneMarkierungen(iso({live})).every(flaeche=>flaeche.includes('data-comp="'+w.id+'"')&&flaeche.includes('data-contact-leaf="open"')&&!flaeche.includes('data-stationary-jamb')));
+assert.equal(offeneMarkierungen(iso({live:shut})).length,0);
+assert.equal(offeneMarkierungen(C.isoSVG(grouped,C.calc(grouped),{}, {live,cut:false}).body).length,0);
+assert.equal(offeneMarkierungen(iso({live:{components:{[w.id]:{status:'invalid',open:true}}}})).length,0);
 console.log('PASS stationary legacy window jamb in open/closed state; moving leaf and thermal area independent.');
 const bad={components:{[w.id]:{status:'invalid',reason:'<bad>'},[device.id]:{status:'valid',running:true,direction:null}}};
 for(const body of [plan({live:bad}),iso({live:bad})]){assert.ok(body.includes('data-component-status="invalid"'));assert.ok(body.includes('&lt;bad&gt;'));assert.ok(!body.includes('data-contact-leaf='));assert.ok(body.includes('data-vent-running="true"'));assert.ok(!body.includes('data-airflow='));}
@@ -61,3 +68,19 @@ assert.ok(el('contact-sensor'));el('contact-sensor').value='binary_sensor.demo_c
 el('contact-hinge').value='right';el('contact-hinge').emit('change');assert.equal(read().components[0].hinge,'right');
 el('backroom').click();assert.ok(el('quickVent'));el('quickVent').click();const saved=read();assert.ok(saved.components.some(c=>c.type==='ventilation'));assert.ok(el('vent-status'));el('vent-status').value='fan.demo';el('vent-status').emit('change');assert.equal(read().components.find(c=>c.type==='ventilation').ventStatus,'fan.demo');
 console.log('PASS C21/C22: generated editor input saves valid contact settings and ventilation placements/bindings.');
+
+// Both render paths consume exactly the same world data, including motion,
+// contacts, fitted jambs, floor boundaries, covers and actual heat flow arrows.
+const sammeln=(render,optionen)=>{
+ const flaechen=[],pfeile=[],ausgabe=render(m,result,{},{...optionen,onSurface:s=>flaechen.push(s),onHeatArrow:a=>pfeile.push(a)});
+ return {flaechen,pfeile,ausgabe};
+};
+for(const aussen of [false,true])for(const richtung of [-1,0,1])for(const messlage of [live,shut,bad]){
+ const optionen={dashboard:true,cut:!aussen,outside:aussen,cutFacingOverride:richtung,arrows:true,live:messlage,previousLive:shut,studioCovers:{[w.id]:{top:w.sill+w.height,bottom:w.sill,position:30,previousPosition:60,status:'valid',label:'Neutral'}}};
+ const mitSvg=sammeln(C.isoSVG,optionen),nurWelt=sammeln(C.isoFlaechen,optionen);
+ assert.deepEqual(nurWelt.flaechen,mitSvg.flaechen,'identical actual world geometry and animation frames');
+ assert.deepEqual(nurWelt.pfeile,mitSvg.pfeile,'identical physical heat-flow arrow data');
+ assert.ok(mitSvg.ausgabe.body.length>0&&mitSvg.ausgabe.viewBox);
+ assert.deepEqual(JSON.parse(JSON.stringify(nurWelt.ausgabe)),{viewBox:null,body:''});
+}
+console.log('PASS 18 surface variants, same positions, moving geometry, measured status, covers and heat arrows; no unused SVG body for WebGL');

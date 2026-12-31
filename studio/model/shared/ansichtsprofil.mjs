@@ -14,10 +14,18 @@ export function validiereThermostatlinks(roh,modell){
   return [raum,validiereThermostatpfad(pfad)];
  }));
 }
+// Percentages affect only the screen-space icons, never celestial coordinates.
+export const standardHimmelsgroessen=Object.freeze({sonne:100,mond:100});
+export function validiereHimmelsgroessen(roh){
+ if(!roh||typeof roh!=='object'||Array.isArray(roh)||Object.keys(roh).length!==2||!['sonne','mond'].every(art=>Object.hasOwn(roh,art)&&Number.isInteger(roh[art])&&roh[art]>=50&&roh[art]<=250))throw Error('Sonne und Mond: Größe von 50 bis 250 Prozent eingeben.');
+ return {sonne:roh.sonne,mond:roh.mond};
+}
+export function sichereHimmelsgroessen(roh){try{return validiereHimmelsgroessen(roh);}catch{return standardHimmelsgroessen;}}
 export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='camera'){const kamera=core.validiereStartPerspektive(wert);if(!kamera)throw Error('Ungültige Startperspektive');return kamera;}
  if(feld==='temperatureScale')return validiereTemperaturSkala(wert);
  if(feld==='humidityScale'||feld==='co2Scale')return validiereMesswertSkala(feld==='humidityScale'?'humidity':'co2',wert);
+ if(feld==='skyIconSizes')return validiereHimmelsgroessen(wert);
  if(feld==='thermostatLinks')return validiereThermostatlinks(wert,modell);
  throw Error('Unbekannte Ansichtseinstellung');
 }

@@ -1,0 +1,29 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx=vm.createContext({console,Math});vm.runInContext(fs.readFileSync('core.js','utf8')+';this.C=Core;',ctx);const C=ctx.C,clone=m=>JSON.parse(JSON.stringify(m));
+const a=C.freshRoom('Neutraler Raum A',0,0,4,3),b=C.freshRoom('Neutraler Raum B',1,-4,2,2),c=C.freshRoom('Neutraler Raum C',8,8,2,2);a.id='a';b.id='b';c.id='c';
+const gruppen=[{id:'wg-a',name:'Material A',u:1.2},{id:'wg-b',name:'Material B',u:2.1}];
+const p=(u,wallGroup)=>({u,wallGroup,boundary:'outside',neighborT:20,thickness:.15});
+a.walls.n0=p(1.2,'wg-a');b.walls.s0=p(2.1,'wg-b');c.walls.n0=p(1.2,'wg-a');
+for(const r of [a,b,c]){r.review={geometry:false,objects:false,thermal:false};r.confirmed=true;}
+const vorher={...C.initial(),version:12,rooms:[a,b,c],wallGroups:gruppen,components:[{id:'neutral-window',room:'a',wall:'n0',type:'window',offset:.2,width:.5,height:1,sill:1,u:1.4,confirmed:true}]};
+C.assertWallGroups(vorher);
+const bewegt=clone(vorher);bewegt.rooms[1].rects[0][1]=-2.15;bewegt.rooms[1].confirmed=false;
+const original=JSON.stringify(bewegt),konflikte=C.wandkontaktAbgleichKonflikte(bewegt,vorher);assert.equal(konflikte.length,1);const konflikt=konflikte[0];assert.equal(konflikt.hi-konflikt.lo,2);
+assert.throws(()=>C.assertWallGroups(bewegt),/verschiedenen Wandgruppen/);
+const v=C.wandkontaktAbgleichVorschau(bewegt,vorher,konflikt,'gegenraum');assert.ok(v.ok,v.reason);assert.equal(JSON.stringify(bewegt),original);
+const neuer=v.kandidat;C.assertWallGroups(neuer);assert.equal(JSON.stringify(neuer.rooms[2]),JSON.stringify(vorher.rooms[2]));assert.equal(JSON.stringify(neuer.wallGroups),JSON.stringify(gruppen));assert.equal(C.geometry(neuer.rooms[0]).area,12);assert.equal(C.geometry(neuer.rooms[1]).area,4);
+const abschnitte=C.geometry(neuer.rooms[0]).walls.filter(w=>w.side==='n').sort((x,y)=>x.lo-y.lo);assert.equal(abschnitte.length,3);assert.deepEqual(abschnitte.map(w=>neuer.rooms[0].walls[w.id].u).join(','),'1.2,2.1,1.2');assert.equal(neuer.rooms[0].walls[abschnitte[1].id].wallGroup,'wg-b');assert.equal(neuer.rooms[0].walls[abschnitte[1].id].boundary,'b');assert.equal(neuer.rooms[0].walls[abschnitte[0].id].boundary,'outside');assert.equal(neuer.components[0].confirmed,true);assert.equal(neuer.components[0].offset,.2);
+const gegenteil=C.wandkontaktAbgleichVorschau(bewegt,vorher,konflikt,'raum');assert.ok(gegenteil.ok,gegenteil.reason);assert.equal(gegenteil.kandidat.rooms[1].walls.s0.u,1.2);assert.equal(gegenteil.kandidat.rooms[1].walls.s0.wallGroup,'wg-a');
+const lockedVor=clone(vorher);lockedVor.rooms[0].review.geometry=true;const lockedNach=clone(bewegt);lockedNach.rooms[0].review.geometry=true;assert.equal(C.wandkontaktAbgleichVorschau(lockedNach,lockedVor,konflikt,'gegenraum').ok,false);
+const crossingVor=clone(vorher);crossingVor.components[0].offset=.8;const crossingNach=clone(bewegt);crossingNach.components[0].offset=.8;assert.equal(C.wandkontaktAbgleichVorschau(crossingNach,crossingVor,konflikt,'gegenraum').ok,false);
+assert.equal(C.wandkontaktAbgleichVorschau(bewegt,vorher,konflikt,'').ok,false);assert.equal(C.wandkontaktAbgleichKonflikte(bewegt,bewegt).length,0);
+const normalized=clone(neuer),auswahl={room:'a',wall:v.teilziele[0].wandId};C.normalisiereNeueWandkontakte(normalized,vorher,auswahl);C.normalisiereNeueWandfluchten(normalized,vorher,auswahl);assert.equal(JSON.stringify(normalized),JSON.stringify(neuer));
+const beideTeil=clone(vorher);beideTeil.rooms[1].rects[0]=[1,-4,4,2];const bewegtTeil=clone(beideTeil);bewegtTeil.rooms[1].rects[0][1]=-2.15;const kTeil=C.wandkontaktAbgleichKonflikte(bewegtTeil,beideTeil)[0],vTeil=C.wandkontaktAbgleichVorschau(bewegtTeil,beideTeil,kTeil,'gegenraum');assert.ok(vTeil.ok,vTeil.reason);assert.equal(vTeil.laenge,3);assert.equal(C.geometry(vTeil.kandidat.rooms[0]).walls.filter(w=>w.side==='n').length,2);assert.equal(C.geometry(vTeil.kandidat.rooms[1]).walls.filter(w=>w.side==='s').length,2);
+const materialVor=clone(vorher);delete materialVor.wallGroups;for(const r of materialVor.rooms)for(const p of Object.values(r.walls))delete p.wallGroup;const ap=materialVor.rooms[0].walls.n0,bp=materialVor.rooms[1].walls.s0;ap.u=3.125;bp.u=4.081633;ap.uConstruction={kind:'wall',method:'layers',ri:.13,re:.04,layers:[{name:'Material A',cm:15,lambda:1}],u:ap.u};bp.uConstruction={kind:'wall',method:'layers',ri:.13,re:.04,layers:[{name:'Material B',cm:15,lambda:2}],u:bp.u};const materialNach=clone(materialVor);materialNach.rooms[1].rects[0][1]=-2.15;const mv=C.wandkontaktAbgleichVorschau(materialNach,materialVor,C.wandkontaktAbgleichKonflikte(materialNach,materialVor)[0],'gegenraum');assert.ok(mv.ok,mv.reason);const ma=mv.kandidat.rooms[0],mt=mv.teilziele.find(t=>t.raumId==='a');assert.equal(ma.walls[mt.wandId].uConstruction.layers[0].name,'Material B');assert.equal(Object.values(ma.walls).filter(p=>p.uConstruction?.layers[0].name==='Material A').length,2);
+// Exactly the planner's "connect to opposite wall" command path.
+const guiVor=clone(vorher);guiVor.rooms[1].rects[0][1]=-2.7;
+const guiNach=clone(guiVor),guiB=guiNach.rooms[1],verbindung=C.roomConnections(guiNach,guiB,1.5,'s0',.15).find(v=>v.id==='a|n0');assert.ok(verbindung);
+Object.assign(guiB,verbindung.room,{confirmed:false});C.applyRoomConnection(guiNach,guiB,verbindung.from,verbindung.to,verbindung.wall,verbindung.gap);
+const guiPaar=C.wandkontaktAbgleichKonflikte(guiNach,guiVor)[0],guiVorschau=C.wandkontaktAbgleichVorschau(guiNach,guiVor,guiPaar,'gegenraum');assert.ok(guiVorschau.ok,guiVorschau.reason);assert.equal(guiVorschau.kandidat.rooms[1].rects[0][1],-2.15);
+console.log('PASS new physical partial wall contact: explicit source, split, remainder and unrelated group members untouched, opening retained, locks, ambiguous/crossing contact blocked.');
+if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify(v.kandidat));
