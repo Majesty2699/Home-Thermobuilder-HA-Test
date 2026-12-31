@@ -374,7 +374,7 @@ function render(fit=false){
  $('scene-label').textContent=selectedRoom?(model.rooms.find(r=>r.id===selectedRoom)?.name||'Raum'):previewRoom?(model.rooms.find(r=>r.id===previewRoom)?.name+' · Doppelklick öffnen'):'Ganzes Haus';
  const strip=$('room-strip'),raumAuswahl=[{id:null,name:'Alle Räume'},...model.rooms.filter(r=>!Core.isSpecial(r))],raumSchluessel=JSON.stringify(raumAuswahl.map(r=>[r.id,r.name]));
  // Keep touch targets and keyboard focus alive while HA sends new readings.
- if(strip.dataset.key!==raumSchluessel||strip.childElementCount!==raumAuswahl.length){strip.replaceChildren();strip.dataset.key=raumSchluessel;for(const r of raumAuswahl){const b=document.createElement('button');b.textContent=r.name;b.dataset.room=r.id||'';b.onclick=()=>selectRoom(r.id);strip.append(b);}}
+ if(strip.dataset.key!==raumSchluessel||strip.childElementCount!==raumAuswahl.length){strip.replaceChildren();strip.dataset.key=raumSchluessel;for(const r of raumAuswahl){const b=document.createElement('button');b.textContent=r.name;b.dataset.room=r.id||'';bindeRaumNavigation(b,()=>selectRoom(r.id));strip.append(b);}}
  for(const b of strip.querySelectorAll('button')){const id=b.dataset.room||null;b.classList.toggle('active',id===selectedRoom);b.classList.toggle('preview',!!previewRoom&&id===previewRoom);b.setAttribute('aria-pressed',String(id===selectedRoom));}
  renderDashboard($('dashboard'),{view:view==='overview'?'home':view,model,result:measured?result:design,design,snapshot,source,selectedRoom,onRoomSelect:id=>selectRoom(id),onObjectSelect:ha&&real?selectRoomObject:null,onEventSelect:ereignis=>timeline.selectEvent(ereignis),hasRecordedEvent:ereignis=>timeline.hasEvent(ereignis),adaptive:true,demo:!real&&history?.source==='demo',bindings:{...bindings,notIntended:effektiveNichtVorgesehen(model,bindings)},onNavigate:navigate,mode:meta.mode,historyFrames:frames,feed,at,lastRoomTemps:real&&meta.mode==='live'?lastRoomTemps:{},profileReady:sensorStatusBereit,energieStatistik:meta.mode==="live"?energieStatistik:null,energieStatistikStatus:ha&&real&&meta.mode==="live"?energieStatus:"unavailable",onEnergyStatistics:energieStatistikLaden,chartStatus:ha&&real&&meta.mode==="live"&&!history?.frames?.length?grafikStatus:"ready",onChartOpen:()=>grafikVerlaufLaden(),onChartRetry:()=>grafikVerlaufLaden(true)});
  if(view==="overview"&&detailsOpen&&$("dashboard").dataset.homeMode==="chart")grafikVerlaufLaden();
@@ -474,7 +474,18 @@ function showDrafts(){const box=$('drafts-list');box.replaceChildren();const row
 $('drafts-open').onclick=guard(()=>{showDrafts();$('drafts-dialog').showModal();});
 
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>navigate(b.dataset.view);
-$('back-home').onclick=$('back-room').onclick=()=>navigate('overview');
+// A touch tap is tied to the button on which it began, not the element now
+// beneath the finger if an asynchronous layout/renderer update shifts the UI.
+function bindeRaumNavigation(knopf,aktion){
+ let kontakt=null,unterdrueckeBis=0;
+ knopf.onpointerdown=e=>{if(e.pointerType!=='touch'||e.isPrimary===false)return;kontakt={id:e.pointerId,x:e.clientX,y:e.clientY,bewegt:false};try{knopf.setPointerCapture(e.pointerId);}catch{}};
+ knopf.onpointermove=e=>{if(kontakt?.id===e.pointerId&&Math.hypot(e.clientX-kontakt.x,e.clientY-kontakt.y)>12)kontakt.bewegt=true;};
+ knopf.onpointercancel=e=>{if(kontakt?.id===e.pointerId)kontakt=null;};
+ knopf.onlostpointercapture=e=>{if(kontakt?.id===e.pointerId)kontakt=null;};
+ knopf.onpointerup=e=>{if(kontakt?.id!==e.pointerId)return;const gueltig=!kontakt.bewegt&&Math.hypot(e.clientX-kontakt.x,e.clientY-kontakt.y)<=12;kontakt=null;unterdrueckeBis=performance.now()+750;if(gueltig&&!knopf.disabled)aktion();};
+ knopf.onclick=e=>{if(e.detail!==0&&performance.now()<unterdrueckeBis&&(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents===true||e.pointerType===undefined))return;aktion();};
+}
+bindeRaumNavigation($('back-home'),()=>navigate('overview'));bindeRaumNavigation($('back-room'),()=>navigate('overview'));
 // Startperspektive nur auf ausdrückliche Auswahl bzw. Modellstart anwenden. Live-Renderings verändern sie nicht.
 let startPerspektive=Core.startPerspektiveStandard,ansichtProfilRevision=null,ansichtSpeicherung=null,ansichtBlockiert=false,thermostatLinks={};
 try{startPerspektive=Core.validiereStartPerspektive(JSON.parse(localStorage.getItem(Core.startPerspektiveSpeicher)))??Core.startPerspektiveStandard;}catch{}
