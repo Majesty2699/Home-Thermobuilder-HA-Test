@@ -11,6 +11,19 @@ let revision=1,requests=[];const hass={user:{id:'admin',is_admin:true},config:{u
  card.hass={...hass,states:{...hass.states,'sensor.room':state('23','°C')}};assert.notEqual(card._result,ersteBilanz,'new measured temperature must recalculate');assert.equal(card._result.rooms[0].T,23);card.hass=hass;
 
  seed.rooms[0].name='Neues neutrales Modell';seed.rooms[0].sensor='sensor.new';revision=2;await card._loadModel();assert.equal(card._revision,2);assert.equal(ctx.mappingAufrufe,1,'new model revision builds new mapping');assert.equal(ctx.modelIdsAufrufe,1);assert.equal(card._live().temps.demo,null,'old mapped sensor is not reused');assert.ok(card.shadowRoot.getElementById('draw').innerHTML.includes('Neues neutrales Modell'));card.hass={...hass,user:{id:'other',is_admin:false}};assert.equal(card._model,null);assert.ok(card.shadowRoot.innerHTML.includes('Administrator'));await card._loadModel();assert.equal(requests.length,6);card.disconnectedCallback();
+ // The model can arrive before HA has handed over its first state snapshot.
+ const startKarte=new Card();startKarte._loadSensorExpectations=async()=>regeln;startKarte.setConfig({title:'Start ohne Zustandsdaten'});
+ const startModell=JSON.parse(JSON.stringify(seed));startModell.outsideSensor='weather.neutral';
+ const startHass={...hass,states:undefined,callWS:async d=>d.type==='thermobuilder/get_studio_bindings'?{model_revision:7,profile_revision:0,bindings:null}:d.type==='config/entity_registry/list'?[]:{model:startModell,revision:7}};
+ startKarte.hass=startHass;startKarte.connectedCallback();await new Promise(r=>setImmediate(r));assert.equal(startKarte._revision,7);
+ assert.equal(startKarte._feed.some(e=>e.id==='outside'&&e.severity==='error'),false,'no false offline alarm before HA state snapshot');
+ startKarte.hass={...startHass,states:{'weather.neutral':state('cloudy',null,{temperature:8,temperature_unit:'°C'})}};
+ assert.equal(startKarte._liveData.outside,8);assert.equal(startKarte._feed.some(e=>e.id==='outside'),false,'first valid reading is not recovery from fictional failure');
+ startKarte.hass={...startHass,states:{'weather.neutral':state('unavailable',null,{temperature:8,temperature_unit:'°C'})}};
+ assert.equal(startKarte._liveData.outside,null);assert.ok(startKarte._feed.some(e=>e.id==='outside'&&e.source==='weather.neutral'&&e.severity==='error'));
+ startKarte.hass={...startHass,states:{'weather.neutral':state('cloudy',null,{temperature:8,temperature_unit:'°C'})}};
+ assert.equal(startKarte._liveData.outside,8);assert.ok(startKarte._feed.some(e=>e.id==='outside'&&e.text.includes('Wieder verfügbar')));
+ startKarte.disconnectedCallback();console.log('PASS HA state loading is not offline, actual unavailable and recovery remain identified.');
  // Panel uses the same shared pure reader. Reject spoofed source/origin and non-admin mapping.
  const panelModule=fs.readFileSync('custom_components/thermobuilder/www/panel.js','utf8'),classStart=panelModule.indexOf('class ThermoBuilderPanel extends HTMLElement');assert.ok(classStart>0);const helperStart=panelModule.indexOf('const validRelease=');assert.ok(helperStart>0&&helperStart<classStart);const panelSource="const release='9.8.7';"+panelModule.slice(helperStart);vm.runInContext(panelSource,ctx); // LiveData already injected by native card; actual module URL and imports are exercised in the browser fixture.
  const P=elems.get('thermobuilder-panel'),p=new P(),sent=[];p._frame={contentWindow:{postMessage:(d,origin)=>sent.push({d,origin})}};p.hass={...hass,user:{id:'user',is_admin:false}};

@@ -2878,6 +2878,10 @@ class ThermoplanCard extends HTMLElement {
  }
  _refresh(force=false){
   if(!this._model){this._render();return;}
+  // Model and state snapshots arrive independently. A missing first state snapshot is loading,
+  // not a device outage. Preserve actual prior events without displaying stale measurements.
+  const zustandsdatenFehlen=!this._hass?.states&&this._hass?.connected!==false&&this._hass?.connection?.connected!==false;
+  if(zustandsdatenFehlen){if(force||this._signature!=='ha-zustandsdaten-warten'){this._signature='ha-zustandsdaten-warten';this._previousLive=this._liveData;this._liveData={status:{outside:{status:'pending',reason:'HA-Messdaten werden geladen'}}};this._render(true);}return;}
   const {mapping,entitaeten}=this._modellKontext(),diag=this._warnungsRegeln?.geraeteDiagnosen(this._warnungsRegistry,this._hass?.states,entitaeten)??{},live=LiveData.collect(this._hass,mapping,this._native?(this._profileReady?this._kontaktProfil:null):{},diag,entitaeten),signature=JSON.stringify(live);
   if(force||signature!==this._signature){this._signature=signature;this._previousLive=this._liveData;this._liveData=live;if(!this._thermal)this._collectEvents();this._render(force);}
  }
@@ -3017,7 +3021,7 @@ class ThermoplanCard extends HTMLElement {
  _renderScene(animate){
   const s=this._scene;if(!s||!this._model)return;const m=this._model,live=this._live(),res=this._waermeErgebnis();
   this._renderHeatBalance(res);
-  const hinweis=this.shadowRoot.getElementById('heat-note');if(hinweis){hinweis.hidden=!this._heat;hinweis.textContent='Berechnete Wärmeströme: Orange = Verlust, Blau = Zufluss.'+(!Number.isFinite(live.outside)?' Außentemperatur fehlt; Außenwand- und Fensterströme ohne gültige Referenz werden nicht angezeigt.':'');}
+  const hinweis=this.shadowRoot.getElementById('heat-note');if(hinweis){hinweis.hidden=!this._heat;hinweis.textContent='Berechnete Wärmeströme: Orange = Verlust, Blau = Zufluss.'+(live.status?.outside?.status==='pending'?' HA-Messdaten werden geladen; Außenwand- und Fensterströme warten auf gültige Werte.':!Number.isFinite(live.outside)?' Außentemperatur fehlt; Außenwand- und Fensterströme ohne gültige Referenz werden nicht angezeigt.':'');}
   const surfaces=[],arrows=[];const optionen={onSurface:this._renderer?a=>surfaces.push(a):null,onHeatArrow:this._renderer?a=>arrows.push(a):null,dashboard:true,dashboardStyle:this._renderer?'architectural':this._appearance,compactLabels:true,heatDetails:true,labels:false,studioProfileReady:!this._native||this._profileReady,studioNotIntended:this._native?this._notIntended:[],heat:this._heat,arrows:this._heat,live,previousLive:this._previousLive,reducedMotion:typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches,cut:this._cut,outside:!this._cut,yaw:this._yaw,pitch:this._pitch};
   const selektion={room:this._focus??undefined},reduktion=optionen.reducedMotion,k=Core.clamp((this._zoom-1.10)/.85,0,1),innen=this._interiorMode==='innen'?1:this._interiorMode==='aussen'?0:this._focus?1:reduktion?(k>=.5?1:0):k*k*(3-2*k);
   let scene=null;const automatisch=this._renderer?.setCutawayMode?Core.automatischeSchnittFlaechen(m,res,selektion,optionen):null;this._dynamicExterior=!!automatisch;
@@ -3038,7 +3042,7 @@ if(!scene)scene=Core.isoSVG(m,res,selektion,{...optionen,onSurface:null,onHeatAr
  }
  _renderFeed(){
   const target=this.shadowRoot.getElementById('events');if(!target)return;const {esc}=Core,items=this._showMore?this._feed:this._feed.slice(0,5);
-  target.innerHTML=items.length?items.map((e,i)=>'<button type="button" class="event '+e.severity+'" data-event-index="'+i+'" '+(!e.room?'disabled':'')+'><span class="badge"><ha-icon icon="'+e.icon+'"></ha-icon></span><span class="eventtext"><b>'+esc(e.label)+'</b><span>'+esc(e.text)+'</span>'+(e.source?'<span>Quelle: '+esc(e.source)+'</span>':'')+'</span><time>'+esc(e.initial&&this._feed.find(ereignis=>ereignis.id===e.id)===e&&this._events?.get(e.id)?.state===e.state&&this._events?.get(e.id)?.source===e.source?'Aktuell':new Date(e.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}))+'</time></button>').join(''):'<div class="empty"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Keine aktuellen Ereignisse</span></div>';
+  target.innerHTML=items.length?items.map((e,i)=>'<button type="button" class="event '+e.severity+'" data-event-index="'+i+'" '+(!e.room?'disabled':'')+'><span class="badge"><ha-icon icon="'+e.icon+'"></ha-icon></span><span class="eventtext"><b>'+esc(e.label)+'</b><span>'+esc(e.text)+'</span>'+(e.source?'<span>Quelle: '+esc(e.source)+'</span>':'')+'</span><time>'+esc(this._signature!=='ha-zustandsdaten-warten'&&e.initial&&this._feed.find(ereignis=>ereignis.id===e.id)===e&&this._events?.get(e.id)?.state===e.state&&this._events?.get(e.id)?.source===e.source?'Aktuell':new Date(e.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}))+'</time></button>').join(''):'<div class="empty"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Keine aktuellen Ereignisse</span></div>';
   if(target.querySelectorAll)for(const btn of target.querySelectorAll('[data-event-index]'))btn.onclick=()=>{const e=items[Number(btn.getAttribute('data-event-index'))];if(e?.room)this._focusRoom(e.room);};
   const more=this.shadowRoot.getElementById('more');more.hidden=this._feed.length<=5;more.textContent=this._showMore?'Weniger anzeigen':'Alle '+this._feed.length+' Meldungen';
  }

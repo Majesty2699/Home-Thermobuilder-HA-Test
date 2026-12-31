@@ -91,3 +91,14 @@ Der gemeinsame SVG-/WebGL-Flächengenerator nutzt pro Aufruf einen lokalen Index
 ### Raumprüfung als eigener vertikaler Schnitt
 
 `src/view/layout-planer/raumpruefung.js` verwaltet ausschließlich die sichtbare Raumprüfungsoberfläche und Navigation. Die ausgewählten Freigabe- und Sammelprüfbefehle liegen in `src/fachlogik/einrichtung/raumpruef-befehl.js`: aktuelle Raum-ID auflösen, konkreten Befehl und Freigabe-/Fachvoraussetzungen prüfen, nur den zuständigen Prüfbereich ändern. Der bestehende zentrale Änderungs-, Undo-, Migrations- und HA-Revisionspfad bleibt die einzige Schreibgrenze. Das View-Modul kennt weder HA-Persistenz noch den globalen UI-Zustand. Neutrale Befehls- und DOM-Adaptertests decken die unabhängige Freigabereihenfolge, Altformatmigration, Ablehnung ohne Teiländerung und unveränderte Nachbarräume ab. Die echte Browserprüfung bleibt zusätzlich erforderlich.
+
+
+## Developer 1.1.67: fünf zusätzliche Code-/Architekturoptimierungen
+
+- Gemeinsame Objekt-Sensorrollen aus dem Empfehlungs-/Editormodul extrahiert; HA-Quelle greift direkt auf das Fachmodell zu. Reale Messquellen-/Polaritätsprüfung: vorher drei Raum-Sensorfeldzugriffe, jetzt zwei (Mapping und gemeinsame Rollenaufnahme); Zuordnungswechsel bleiben aktuell (fa2d52f).
+- Raumobjekt-Inventar für Detail- und globale Zuordnungsansicht: gleicher Statusvertrag, gebündelte Rollen und alle Objekte, auch solche ohne Sensorrolle. Vergleichstest: sechs Rollenprojektionen für einen Raum und fünf Objekte gegenüber einer gemeinsamen (9d11d9e).
+- Explizite semantische Raumgruppen und eigene Modul-Sperrkommandos. Ursprüngliches Browserproblem reproduziert: Thermo-Überschrift im Grundriss sichtbar. Nachher keine übergreifenden Felder; echte Mausaktionen für jede Sperre unabhängig, alte Prüfverfahren nur explizit migrieren, HA-Bestätigung und vollständige Prüfgrenze erhalten (b515fdc).
+- Revisioniertes Kartenmodell als einziger statischer Kontext für Mapping, zugehörige Entitätsmenge, Raum-/Objektindex und Labelposition. VM-Kartentest zeigt null statt einer erneuten Mapping-Erstellung bei bloßer Feuchteänderung, genau eine bei neuer Modellrevision, neue Messquelle korrekt; echter Chromium-Test bestanden (ce998d3).
+- Kontakt-Messquelle gemeinsam in klassischem LiveData, Studio/Recorder und Zuordnungsvalidierung. Reale Abweichung malformed Polarität invertierte zuvor nur native Karten; acht gemeinsame Fälle für getrennte Zustände, korrekte und fehlerhafte Zuordnung, veraltete Entität und Offline/Unknown aus gebautem klassischen Modul, Studio und Archiv exakt gleich (a01c384).
+
+Zusätzlicher Startreihenfolgen-Fix: die HA-Karte wartet auf einen ersten Zustandsbestand, ohne einen fiktiven Offline- oder Wiederverfügbarkeitsvorfall zu erzeugen. Tatsächliche Nichtverfügbarkeit bleibt erkennbar. Kein sechster Architekturpunkt.

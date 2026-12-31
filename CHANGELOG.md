@@ -9,9 +9,17 @@
 5. Einrichtungsassistent führt auch nach vollständigen Eingaben zum nächsten ausdrücklichen Freigabeschritt Geometrie, Objekte oder Thermo. Altes Prüfverfahren gezielt umstellen; keine automatische Bestätigung.
 6. 3D-Flächengenerator nutzt pro Szene einen lokalen Wand- und Bauteilindex sowie gemeinsame Wandabschnitte. SVG- und WebGL-Flächen, Fenster-/Türanschlüsse und Animationen unverändert.
 7. Prüfbereich im Layout nur aufbauen, wenn die zugehörige Arbeitsansicht geöffnet ist. Beim Zurückwechseln aktuelle Prüfwerte zeigen und andere Eigenschaftsfelder samt Sperren erhalten.
-8. Raumprüfungsansicht aus der zentralen UI herauslösen und ausdrücklich gewählte Freigabebefehle in eigener Fachlogik validieren. Gemeinsame Änderung, Undo, Migration und HA-Revision bleiben unverändert.
+8. Raumprüfungsansicht aus der zentralen UI herauslösen und ausdrücklich gewählte Freigabebefehle in eigener Fachlogik validieren. Gemeinsame Änderung, Undo, Migration und HA-Revision bleiben unverändert. Jede Arbeitsansicht zeigt nur ihre eigene Raumsperre und ihre zugehörigen Eigenschaftsgruppen; Lüftung gehört zu Thermo.
 9. Einsteiger können ein separates leeres Projekt mit Namen bewusst beginnen. Vor Projektwechsel vorhandenen Entwurf geschützt sichern; keine Beispielobjekte oder Sensoren übernehmen, keine scheinbare Null-Heizlast für leere Projekte.
-10. Studio-Dashboard und Raumzuordnungen nur bei sichtbarem Detailbereich aktualisieren. Heizkörperauswahl bleibt erreichbar, beim Öffnen werden aktuelle Daten dargestellt; ausgeblendete Bereiche verursachen keine unnötigen DOM-Neuaufbauten.
+10. Studio-Dashboard und Raumzuordnungen nur bei sichtbarem Detailbereich aktualisieren. Heizkörperauswahl bleibt erreichbar, beim Öffnen werden aktuelle Daten dargestellt; ausgeblendete Bereiche verursachen keine unnötigen DOM-Neuaufbauten. Native Karten unterscheiden den noch ladenden HA-Zustandsbestand von tatsächlicher Nichtverfügbarkeit.
+
+### Zusätzlich: fünf Code-/Architekturoptimierungen
+
+1. Kanonische Objekt-Sensorrollen vom Zuordnungseditor entkoppeln. HA-Lesedienst validiert Messwertquellen und Kontaktpolaritäten mit einer gemeinsamen Rollenaufnahme; keine doppelten Zuordnungsprojektionen.
+2. Gemeinsames lesendes Rauminventar bündelt jedes Objekt, dessen Rollen und Prüfstatus für globale und lokale Zuordnungsansicht. Eine Auswertung statt wiederholter Raum-/Objektsuchen.
+3. Raum-Eigenschaftsgruppen besitzen eine ausdrückliche Modulzuständigkeit statt abgeleiteter Zuordnung über vorherige Überschriften. Modulsperren teilen validierte Befehle, keine gegenseitige Freigabe und kein versteckter vollständiger Prüfbereich.
+4. Native Karten nutzen einen revisionsgebundenen Kontext für Objektzuordnung, Entitätsmenge, Raumindex und statische Labelposition. Jede Messung bleibt aktuell; geänderte Modellrevision ersetzt alle Projektionen.
+5. Einheitliche Kontakt-Messquelle für klassische Karte, Layout, Studio und Recorder: exakt zugeordnete Polarität sowie on/off, unbekannte Zustände und fehlerhafte Zuordnungen konsistent interpretieren.
 
 ## 1.1.66 - Developer / Ressourcenbewusste Darstellung und sichere Wandbearbeitung, 31.12.2026
 
