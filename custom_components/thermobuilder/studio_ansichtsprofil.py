@@ -107,7 +107,31 @@ def validiere_planer_anzeige(roh):
     return dict(roh)
 
 
-ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "skyIconSizes": validiere_himmelsgroessen, "thermostatLinks": validiere_thermostatlinks, "studioDisplay": validiere_studio_anzeige, "planerDisplay": validiere_planer_anzeige}
+def validiere_gebaeude_kontext(roh):
+    """Only bounded visual data, never device identifiers or physical planning data."""
+    vorlagen = ("einfamilienhaus", "mehrfamilienhaus", "hochhaus")
+    arten = ("weg", "gruen", "baum", "strauch", "nachbar")
+    def genau(wert, felder):
+        return isinstance(wert, dict) and set(wert) == set(felder)
+    def zahl(wert, minimum, maximum):
+        return type(wert) in (float, int) and math.isfinite(wert) and minimum <= wert <= maximum
+    if not genau(roh, ("modus", "umgebung")) or roh["modus"] not in ("aus", "unten", *vorlagen):
+        raise ValueError("Ungültiger Gebäude-Kontext.")
+    u = roh["umgebung"]
+    if u is not None:
+        if not genau(u, ("version", "typ", "geschosse", "eigenesGeschoss", "geschossHoehe", "umgebung")) or type(u["version"]) is not int or u["version"] != 1 or u["typ"] not in vorlagen or type(u["geschosse"]) is not int or not 1 <= u["geschosse"] <= 40 or type(u["eigenesGeschoss"]) is not int or not 0 <= u["eigenesGeschoss"] < u["geschosse"] or not zahl(u["geschossHoehe"], 2, 6) or not isinstance(u["umgebung"], list) or len(u["umgebung"]) > 80:
+            raise ValueError("Ungültige Gebäudeumgebung.")
+        ids = set()
+        for o in u["umgebung"]:
+            if not genau(o, ("id", "art", "x", "y", "breite", "tiefe", "hoehe", "winkel")) or not isinstance(o["id"], str) or re.fullmatch(r"[a-zA-Z0-9_-]{1,60}", o["id"]) is None or o["id"] in ids or o["art"] not in arten or not all(zahl(o[k], a, b) for k, a, b in (("x", -500, 500), ("y", -500, 500), ("breite", .1, 80), ("tiefe", .1, 80), ("hoehe", .1, 100), ("winkel", 0, 359.9))):
+                raise ValueError("Ungültiges Umgebungselement.")
+            ids.add(o["id"])
+    if roh["modus"] in vorlagen and (u is None or roh["modus"] != u["typ"]):
+        raise ValueError("Gebäudevorlage und Ansicht stimmen nicht überein.")
+    return {"modus": roh["modus"], "umgebung": None if u is None else {**u, "umgebung": [dict(o) for o in u["umgebung"]]}}
+
+
+ANSICHTSFELDER = {"camera": validiere_startperspektive, "temperatureScale": validiere_temperaturskala, "humidityScale": validiere_feuchteskala, "co2Scale": validiere_co2_skala, "skyIconSizes": validiere_himmelsgroessen, "thermostatLinks": validiere_thermostatlinks, "studioDisplay": validiere_studio_anzeige, "planerDisplay": validiere_planer_anzeige, "buildingContext": validiere_gebaeude_kontext}
 
 
 def lade_ansichtsprofile(roh):

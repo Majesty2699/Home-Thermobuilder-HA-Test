@@ -55,3 +55,12 @@ assert.deepEqual(sichereStudioAnzeige(alteAnzeige),studioAnzeige,'old six fields
 const deckkraftAnzeige={...studioAnzeige,wallOpacity:10,doorOpacity:80};assert.deepEqual(validiereStudioAnzeige(deckkraftAnzeige),deckkraftAnzeige);
 for(const schlecht of [{...deckkraftAnzeige,wallOpacity:0},{...deckkraftAnzeige,doorOpacity:110},{...deckkraftAnzeige,doorOpacity:35},{...deckkraftAnzeige,wallOpacity:'20'},{...deckkraftAnzeige,wallOpacity:true}])assert.throws(()=>validiereStudioAnzeige(schlecht));
 console.log('PASS independent bounded wall/door opacity and exact legacy migration');
+const umgebung={version:1,typ:'hochhaus',geschosse:5,eigenesGeschoss:4,geschossHoehe:3.1,umgebung:[{id:'neutral-tree',art:'baum',x:3,y:-5,breite:2,tiefe:2,hoehe:4,winkel:0}]};
+const kontext=ansichtsfeldValidieren('buildingContext',{modus:'hochhaus',umgebung});
+assert.deepEqual(kontext,{modus:'hochhaus',umgebung});assert.equal(ansichtsFelder.includes('buildingContext'),true);
+const kontextErwartet={requestId:'neutral',profilRevision:2,feld:'buildingContext',wert:kontext};
+assert.ok(ansichtsAckGueltig({...antwort,buildingContext:kontext},kontextErwartet,{core,modell,revision:7}));
+assert.equal(ansichtsAckGueltig({...antwort,buildingContext:{modus:'aus',umgebung}},kontextErwartet,{core,modell,revision:7}),false);
+assert.deepEqual(ansichtsfeldValidieren('buildingContext',{modus:'aus',umgebung}),{modus:'aus',umgebung},'hidden retained');
+for(const invalid of [{modus:'hochhaus',umgebung:null},{modus:'mehrfamilienhaus',umgebung},{modus:'aus',umgebung:{...umgebung,eigenesGeschoss:5}},{modus:'aus',umgebung:{...umgebung,umgebung:[{...umgebung.umgebung[0],x:501}]}},{modus:'aus',umgebung:{...umgebung,extra:'discard'}},{modus:'aus',umgebung:{...umgebung,umgebung:[{...umgebung.umgebung[0],extra:'discard'}]}}])assert.throws(()=>ansichtsfeldValidieren('buildingContext',invalid));
+console.log('PASS bounded project building context with strict ACK, retained hidden scene and validation; no model fields.');

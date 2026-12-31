@@ -201,6 +201,7 @@ async def ws_get(hass, connection, msg):
                                   probatio.Optional("skyIconSizes"): dict,
                                   probatio.Optional("studioDisplay"): dict,
                                   probatio.Optional("planerDisplay"): dict,
+                                  probatio.Optional("buildingContext"): dict,
                                   probatio.Optional("thermostatLinks"): dict})
 @websocket_api.async_response
 async def ws_ansicht_save(hass, connection, msg):

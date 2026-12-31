@@ -284,6 +284,25 @@ async def main():
         assert conn.error=="invalid_view"
     assert mod.ansichtsprofil(mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"]),rt.model)["planerDisplay"]==planer and rt.revision==7
     print("PASS strict Studio explicit display preferences, exact revision and reload without model writes")
+
+    vorher=mod.ansichtsprofil(rt.ansichtsprofile,rt.model).copy()
+    umgebung={"version":1,"typ":"hochhaus","geschosse":5,"eigenesGeschoss":4,"geschossHoehe":3.1,"umgebung":[{"id":"neutral-tree","art":"baum","x":3,"y":-5,"breite":2,"tiefe":2,"hoehe":4,"winkel":0}]}
+    kontext={"modus":"hochhaus","umgebung":umgebung}
+    auftrag={"id":11,"model_revision":7,"profile_revision":vorher["revision"],"buildingContext":kontext}
+    await mod.ws_ansicht_save(hass,conn,auftrag)
+    assert conn.error is None and conn.result["buildingContext"]==kontext and conn.result["revision"]==vorher["revision"]+1
+    assert all(conn.result[key]==wert for key,wert in vorher.items() if key!="revision") and rt.revision==7
+    schreiben=Store.writes
+    await mod.ws_ansicht_save(hass,conn,auftrag)
+    assert conn.error=="conflict" and Store.writes==schreiben
+    for falsch in ({"modus":"hochhaus","umgebung":None},{"modus":"mehrfamilienhaus","umgebung":umgebung},{"modus":"aus","umgebung":{**umgebung,"eigenesGeschoss":5}},{"modus":"aus","umgebung":{**umgebung,"umgebung":[{**umgebung["umgebung"][0],"x":501}]}},{"modus":"aus","umgebung":{**umgebung,"extra":"discard"}},{"modus":"aus","umgebung":{**umgebung,"umgebung":[{**umgebung["umgebung"][0],"extra":"discard"}]}}):
+        await mod.ws_ansicht_save(hass,conn,{**auftrag,"profile_revision":vorher["revision"]+1,"buildingContext":falsch})
+        assert conn.error=="invalid_view" and Store.writes==schreiben
+    gespeichert=mod.lade_ansichtsprofile(Store.data["thermobuilder.fixture.ansicht"])
+    assert mod.ansichtsprofil(gespeichert,rt.model)["buildingContext"]==kontext and rt.revision==7
+    assert "buildingContext" not in mod.ansichtsprofil(gespeichert,rt.model,"b"*64)
+    print("PASS revisioned building context HA storage, reload, rejection, project isolation, no model writes")
+
     # Use a valid thermal model for actual revision-safe metadata editing and profile migration.
     async def executor(fn, *args):
         return fn(*args)

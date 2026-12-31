@@ -1,4 +1,5 @@
 import {PlanerAnsichtsvertrag} from './planer-ansichtsvertrag.mjs?v=1.2.1';
+import {validiereGebaeudeKontext} from '../gebaeude/umgebung.mjs?v=1.2.1';
 /** Independent private view preferences, never planning data. */
 import {validiereMesswertSkala} from './messwert-farbskala.mjs?v=1.2.1';
 import {validiereTemperaturSkala} from '../../temperatur-farbskala.mjs?v=1.2.1';
@@ -41,7 +42,7 @@ export function lokaleStudioAnzeige(speicher){try{const roh=speicher.getItem(stu
 // HA profiles are the sole source in HA, including an empty/new project profile.
 // Local preferences never leak into a Home Assistant project or another project.
 export function studioAnzeigeAusQuelle(ha,profil,speicher){return ha?sichereStudioAnzeige(profil?.studioDisplay):lokaleStudioAnzeige(speicher);}
-export const ansichtsFelder=Object.freeze(['camera','temperatureScale','humidityScale','co2Scale','skyIconSizes','thermostatLinks','studioDisplay','planerDisplay']);
+export const ansichtsFelder=Object.freeze(['camera','temperatureScale','humidityScale','co2Scale','skyIconSizes','thermostatLinks','studioDisplay','planerDisplay','buildingContext']);
 export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='camera'){const kamera=core.validiereStartPerspektive(wert);if(!kamera)throw Error('Ungültige Startperspektive');return kamera;}
  if(feld==='temperatureScale')return validiereTemperaturSkala(wert);
@@ -50,6 +51,7 @@ export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='thermostatLinks')return validiereThermostatlinks(wert,modell);
  if(feld==='studioDisplay')return validiereStudioAnzeige(wert);
  if(feld==='planerDisplay')return PlanerAnsichtsvertrag.validieren(wert);
+ if(feld==='buildingContext')return validiereGebaeudeKontext(wert);
  throw Error('Unbekannte Ansichtseinstellung');
 }
 export function ansichtsAckGueltig(antwort,erwartet,{core,modell,revision}){

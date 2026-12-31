@@ -132,7 +132,7 @@ Die neue dreistufige Prüfung wird durch `rooms[].review.objects` (Boolean) geke
 
 Die Geometriesperre schützt Raumkontur, Wandstärken und tatsächliche Grenzgeometrie, die Objektsperre Positionen, Maße, Bestätigungen und physische Öffnungs-/Flügeldaten einschließlich relevanter gemeinsamer Wandseiten. Die Thermosperre schützt die thermischen Eingaben. Sensorzuordnungen und Istwerte bleiben unabhängig. Beim Entsperren einer Stufe werden die abhängigen Folgestufen gelöst; in HA erfolgt die notwendige Entsperrung als bestätigter eigener Speichervorgang. Alte Zwei-Stufen-Sperren werden nicht beim Laden geändert. Nur der ausdrückliche Umstellungsdialog pro Raum erhält die Geometriefreigabe und setzt die Objekt- und Thermofreigabe zur erneuten Prüfung zurück. Kein bloßes Zurückschreiben der Versionsnummer.
 
-Gebäudevorlage und gestaltete Studio-Umgebung sind getrennte, lokale Browser-Ansichtsdaten; sie werden nicht in die Modell-/Wärmedaten exportiert, setzen kein neues Projektformat voraus und verändern weder beheizte Flächen noch thermische Randbedingungen. Darstellung unbekannter umliegender Geschosse und Umgebung ist ausschließlich schematisch.
+Gebäudevorlage und gestaltete Studio-Umgebung sind getrennte projektbezogene Ansichtsdaten (in HA im revisionsgeprüften Ansichtsprofil, im Standalone-Studio lokal im Browser); sie werden nicht in die Modell-/Wärmedaten exportiert, setzen kein neues Projektformat voraus und verändern weder beheizte Flächen noch thermische Randbedingungen. Darstellung unbekannter umliegender Geschosse und Umgebung ist ausschließlich schematisch.
 
 ### Globale Fensterwerte
 
