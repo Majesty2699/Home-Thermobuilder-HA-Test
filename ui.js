@@ -892,10 +892,12 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
   if(!ok&&!pendingMigration){roomDraw=d;renderRoomDraw();}
  }
  function drawDown(e,touch=false){
-  if(e.button!==0||drag||touchGesture&&!touch)return false;if(roomDraw.pointer!==null&&roomDraw.pointer!==e.pointerId)return true;if(model.geometryLocked){cancelRoomDraw();return true;}e.preventDefault();plan.focus?.({preventScroll:true});const d=roomDraw,p=drawingPoint(e);d.pointer=e.pointerId;d.screen=[e.clientX,e.clientY];d.hover=p;d.first=d.points.length===0;if(d.kind==='rect'&&d.first)d.points=[p];try{plan.setPointerCapture(e.pointerId);}catch{}renderRoomDraw();return true;
+  if(e.button!==0||drag||touchGesture&&!touch)return false;if(roomDraw.pointer!==null&&roomDraw.pointer!==e.pointerId)return true;if(model.geometryLocked){cancelRoomDraw();return true;}e.preventDefault();const d=roomDraw,p=drawingPoint(e);plan.focus?.({preventScroll:true});d.pointer=e.pointerId;d.downPoint=p;d.screen=[e.clientX,e.clientY];d.hover=p;d.first=d.points.length===0;if(d.kind==='rect'&&d.first)d.points=[p];try{plan.setPointerCapture(e.pointerId);}catch{}renderRoomDraw();return true;
  }
  function drawMove(e){const d=roomDraw;if(!d||d.pointer!==null&&d.pointer!==e.pointerId)return false;d.hover=drawingPoint(e);renderRoomDraw();return true;}
- function drawUp(e){const d=roomDraw;if(d.pointer!==e.pointerId)return false;e.preventDefault();const p=drawingPoint(e),moved=Math.hypot(e.clientX-d.screen[0],e.clientY-d.screen[1])>3;d.pointer=null;d.hover=p;ignoreClick=true;setTimeout(()=>ignoreClick=false,250);
+ // A click selects the world coordinate at pointerdown. Focus or preview can
+ // shift the SVG screen transform before pointerup without user movement.
+ function drawUp(e){const d=roomDraw;if(d.pointer!==e.pointerId)return false;e.preventDefault();const moved=Math.hypot(e.clientX-d.screen[0],e.clientY-d.screen[1])>3,p=moved?drawingPoint(e):d.downPoint;d.pointer=null;delete d.downPoint;d.hover=p;ignoreClick=true;setTimeout(()=>ignoreClick=false,250);
   if(d.kind==='rect'){if(!d.first||moved)finishRoomDraw(p);}
   else if(d.points.length>=3&&closeEnough(p,d.points[0]))finishRoomDraw();else if(!closeEnough(p,d.points.at(-1))){if(d.points.length>=60){status('Maximal 60 Eckpunkte. Bitte Kontur schließen.');return true;}d.points.push(p);}
   renderRoomDraw();return true;
