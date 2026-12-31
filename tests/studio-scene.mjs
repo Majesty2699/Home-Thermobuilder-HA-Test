@@ -70,6 +70,7 @@ const keys={
  '/studio/view/shared/raum-messwertanzeige.mjs':'studio/view/shared/raum-messwertanzeige.mjs',
  '/studio/view/shared/szenen-eingaben.mjs':'studio/view/shared/szenen-eingaben.mjs',
  '/studio/model/shared/ansichtsprofil.mjs':'studio/model/shared/ansichtsprofil.mjs',
+ '/studio/model/shared/ansicht-zustand.mjs':'studio/model/shared/ansicht-zustand.mjs',
  '/studio/model/shared/messwert-farbskala.mjs':'studio/model/shared/messwert-farbskala.mjs',
  '/studio/view/shared/messwert-skala-editor.mjs':'studio/view/shared/messwert-skala-editor.mjs',
  '/studio/view/shared/raum-info.mjs':'studio/view/shared/raum-info.mjs',
@@ -120,7 +121,7 @@ try{
  for(let i=0;i<70&&!await run('!!window.fixture||!!window.failure');i++)await pause(100);
  assert.equal(await run('window.failure||null'),null);
  for(let i=0;i<70&&!await run('!!document.querySelector("#host canvas")');i++)await pause(100);
- assert.equal(await run('!!document.querySelector("#host canvas")'),true);
+ assert.equal(await run('!!document.querySelector("#host canvas")'),true,JSON.stringify(await run('({fixture:!!window.fixture,failure:window.failure,errors:window.fixture?.errors,resources:performance.getEntriesByType("resource").filter(r=>r.responseStatus>=400).map(r=>({name:r.name,status:r.responseStatus}))})')));
  assert.equal(await run('document.querySelector("#host").hidden'),false);
  assert.equal(await run('document.querySelector("#fallback").hidden'),true);
  assert.equal(await run('document.querySelector("#host [data-scene-style]").dataset.sceneStyle'),'neon');
