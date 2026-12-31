@@ -523,8 +523,13 @@ function studioAnzeigeFelderAnwenden(feld=null){
  if(!feld||feld==='doorOpacity')$('innentuer-deckkraft').value=String(studioAnzeige.doorOpacity);
 }
 function studioAnzeigeAendern(feld,wert){
- if(ha&&(!model||ansichtProfilRevision===null||ansichtBlockiert)){studioAnzeigeFelderAnwenden(feld);if(model)render();ansichtsSpeicherStatus('HA-Ansichtsprofil zuerst laden bzw. neu laden. Keine lokale Speicherung.',true);return;}
- try{const neu=validiereStudioAnzeige({...studioAnzeige,[feld]:wert});if(studioAnzeige[feld]===neu[feld]){studioAnzeigeFelderAnwenden(feld);if(model)render();return;}studioAnzeige=neu;studioAnzeigeFelderAnwenden(feld);if(model)render();
+ if(ha&&(!model||ansichtBlockiert)){studioAnzeigeFelderAnwenden(feld);if(model)render();ansichtsSpeicherStatus('HA-Ansichtsprofil zuerst laden bzw. neu laden. Keine lokale Speicherung.',true);return;}
+ try{const neu=validiereStudioAnzeige({...studioAnzeige,[feld]:wert});
+  // Without an authoritative profile, display preferences are only a temporary
+  // preview of the current model. Never queue a write or consult local storage.
+  // A later studio-model message always replaces the preview with its HA profile.
+  if(ha&&ansichtProfilRevision===null){studioAnzeige=neu;studioAnzeigeFelderAnwenden(feld);render();ansichtsSpeicherStatus('Nur Vorschau: HA-Ansichtsprofil fehlt. Nicht gespeichert.');return;}
+  if(studioAnzeige[feld]===neu[feld]){studioAnzeigeFelderAnwenden(feld);if(model)render();return;}studioAnzeige=neu;studioAnzeigeFelderAnwenden(feld);if(model)render();
   if(ha){studioAnzeigePending=true;studioAnzeigeSpeichern();}
   else{localStorage.setItem(studioAnzeigeSchluessel,JSON.stringify(studioAnzeige));}
  }catch(fehler){ansichtsSpeicherStatus(fehler.message,true);}
