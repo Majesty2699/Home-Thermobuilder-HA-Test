@@ -172,7 +172,7 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await run('frameDoc().querySelector("#import-report").click();frameDoc().querySelector(".import-edit").click();true');await until('!!frameDoc()?.querySelector("#cwidth")&&!frameDoc().querySelector("#cwidth").disabled','Import warning did not open window editor');
  assert.ok(await run('frameDoc().querySelector("#status").textContent.includes("Importbezug im Editor")'));assert.ok(await run('wsCalls.filter(x=>x.type==="thermobuilder/save_model").length===3'));
  await run('const box=frameDoc().querySelector("#cconfirmed");box.checked=true;box.dispatchEvent(new Event("change",{bubbles:true}));frameDoc().querySelector("#update").click();true');
- await until('fixtureModel.components[0].confirmed===true&&fixtureModel.geometryImportIssues[0].severity==="info"&&frameDoc().querySelector("#status").textContent.includes("gespeichert")','position confirmation not saved');
+ await until('fixtureModel.components[0].confirmed===true&&fixtureModel.geometryImportIssues[0].severity==="warning"&&frameDoc().querySelector("#status").textContent.includes("gespeichert")','position confirmation not saved');
  await run('frameDoc().querySelector("#studio-open").click();true');await until('!!frameDoc()?.querySelector("#source-badge")?.textContent.includes("HA")','Studio return after issue focus');
  await until('frameDoc().querySelector("#status")?.textContent.includes("Gespeichertes HA-Zuordnungsprofil geladen")','profile not loaded after returning to studio');
  await run('frameDoc().querySelector("#project-rename").click();true');
@@ -208,6 +208,9 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
 
  await run('window.failReview=false;true');await actualReviewClick();
  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});await until('frameDoc().defaultView.innerWidth>1000','desktop viewport restored');
+ await until('fixtureModel.geometryImportIssues[0].severity==="info"&&fixtureModel.geometryImportIssues[1].severity==="warning"&&!frameDoc().querySelector("#review-toggle").hidden','explicit review resolves only the selected unknown finding');
+ await run('frameDoc().querySelector("#review-toggle").click();frameDoc().querySelector("[data-review-issue]").click();true');
+ await actualReviewClick();
  await until('fixtureModel.geometryImportIssues.every(i=>i.severity==="info")&&fixtureModel.components[0].confirmed===true&&frameDoc().querySelector("#review-toggle").hidden&&frameDoc().querySelector("#import-review-feedback").dataset.kind==="good"','review not saved');
  assert.ok(await hinweiseGetrennt(),'successful review notice must not overlap settings or scene');
  await run('window.previousFrameDoc=frameDoc();panel.shadowRoot.querySelector("iframe").contentWindow.location.reload();true');
