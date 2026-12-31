@@ -2,7 +2,7 @@
 
 ## 1.2.0 - Beta / Erste öffentliche GPL-3.0-Testversion, 31.12.2026
 
-Unveränderter fachlicher Laufzeitstand aus Developer 1.1.69, Quellcommit 267c6c290abe75b1c0f6821876df5e0e1db8832b. Die 15 Systemkorrekturen unten gelten vollständig; nur Versionskennzeichnung und Release-Dokumentation angepasst, Entwickler-Testharness nicht Teil dieses Kanals.
+Unveränderter fachlicher Laufzeitstand aus Developer 1.1.69, Quellcommit 5a15efbbe2655de3151b1070f6cafaec2dc13477. Die 15 Systemkorrekturen unten gelten vollständig; nur Versionskennzeichnung und Release-Dokumentation angepasst, Entwickler-Testharness nicht Teil dieses Kanals.
 
 **Öffentliche Beta:** Freiwilliges Mit-Testen, keine Stable-Freigabe. Modellwerte und Messwerte klar unterscheiden; vereinfachte Wärmebilanz ist kein zertifizierter DIN-Nachweis. [Direkt im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Majesty2699&repository=Home-Thermobuilder-HA-Test&category=integration), [neutraler Testleitfaden](docs/oeffentlicher-test.md), [Fehler melden](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues/new/choose). Die offizielle Katalogaufnahme bleibt separat.
 
