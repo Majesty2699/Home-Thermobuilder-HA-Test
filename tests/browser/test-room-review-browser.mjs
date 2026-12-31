@@ -68,4 +68,12 @@ try{
  console.log('PASS material library, per-wall source and window pane coefficients only under Thermo, unchanged project across view switches and mobile viewport.');
 
 
+ // Verify real SVG layout and CSS in Chromium, including reduced-motion accessibility.
+ const estimate=await run(`(()=>{const m=Core.initial(),r=m.rooms[0];r.confirmed=true;for(const w of Core.geometry(r).walls)Core.setWallProperty(m,r,w,'u',1);m.components[0].confirmed=true;m.components[1].radiatorNominalConfirmed=true;m.version=10;r.review={geometry:true,thermal:true};const norm=Core.calc(m,'design'),live=Core.calc(m,'live',{temps:{},outside:3}),heizlastAnzeige=Core.raumHeizlastAnzeige(live,norm,'live');const host=document.createElement('div');host.id='neutral-estimate-test';document.body.append(host);for(const [kind,v] of [['plan',Core.planSVG(m,live,{},{heizlastAnzeige})],['iso',Core.isoSVG(m,live,{},{heizlastAnzeige})]]){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='neutral-estimate-'+kind;svg.setAttribute('viewBox',v.viewBox);svg.innerHTML=v.body;host.append(svg)}return [...host.querySelectorAll('.heat-estimate')].map(e=>({text:e.textContent,animation:getComputedStyle(e).animationName,source:e.dataset.heatValueSource}));})()`);
+ assert.equal(estimate.length,2);assert(estimate.every(e=>e.text.startsWith('~')&&e.animation==='heat-estimate-pulse'&&e.source==='norm-ersatz'));
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+ assert.deepEqual(await run(`Array.from(document.querySelectorAll('#neutral-estimate-test .heat-estimate')).map(e=>getComputedStyle(e).animationName)`),['none','none']);
+ await run(`document.getElementById('neutral-estimate-test').remove()`);
+ console.log('PASS real mobile Chromium: both visible estimate label types, yellow pulse CSS and reduced-motion static rendering.');
+
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-room-review-"))await fs.rm(target,{recursive:true,force:true});}catch{}}

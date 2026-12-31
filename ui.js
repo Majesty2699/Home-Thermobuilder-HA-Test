@@ -462,7 +462,9 @@
    const box=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');box.className='property-group';box.dataset.propertyGroup=key;summary.textContent=names[key];body.className='property-content';body.append(...nodes);box.append(summary,body);box.open=saved.has(key);box.addEventListener('toggle',()=>{if(box.open)saved.add(key);else saved.delete(key);});root.append(box);
   }
  }
- const raumpruefungsAnsicht=erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand:Einrichtungsstand,modellLesen:()=>model,raumLesen:room,normErgebnisLesen:()=>mode==='design'?result:calc(model,'design'),aendern:change,ansichtSetzen:setLayoutArbeitsansicht,raumWaehlen:selectRoom,wandWaehlen:selectWall,bauteilWaehlen:selectComp,pruefpunktOeffnen:oeffneEinrichtungsPruefpunkt,planungsangabenLesen:offenePlanungsangaben,haSperre:(raumId,feld)=>HA_MODE&&[haSavedSnapshot,haSavePendingSnapshot].filter(Boolean).some(x=>JSON.parse(x).rooms.find(q=>q.id===raumId)?.review?.[feld]===true)});
+ let normErgebnisCache={key:null,result:null};
+ function normErgebnisLesen(){if(mode==='design')return result;const key=JSON.stringify(model);if(normErgebnisCache.key!==key){normErgebnisCache={key,result:calc(model,'design')};}return normErgebnisCache.result;}
+ const raumpruefungsAnsicht=erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand:Einrichtungsstand,modellLesen:()=>model,raumLesen:room,normErgebnisLesen,aendern:change,ansichtSetzen:setLayoutArbeitsansicht,raumWaehlen:selectRoom,wandWaehlen:selectWall,bauteilWaehlen:selectComp,pruefpunktOeffnen:oeffneEinrichtungsPruefpunkt,planungsangabenLesen:offenePlanungsangaben,haSperre:(raumId,feld)=>HA_MODE&&[haSavedSnapshot,haSavePendingSnapshot].filter(Boolean).some(x=>JSON.parse(x).rooms.find(q=>q.id===raumId)?.review?.[feld]===true)});
  function roomReviewPanel(){raumpruefungsAnsicht.render();}
  function disableRoomReviewFields(){const r=room(),root=$('inspector');if(!r?.review)return;const persisted=HA_MODE?[haSavedSnapshot,haSavePendingSnapshot].filter(Boolean).map(x=>JSON.parse(x).rooms.find(q=>q.id===r.id)?.review??{}):[],geo=r.review.geometry||persisted.some(x=>x.geometry),objects=(Core.usesObjectReview(r)?r.review.objects:r.review.geometry)||persisted.some(x=>Object.hasOwn(x,'objects')?x.objects:x.geometry),thermal=r.review.thermal||persisted.some(x=>x.thermal);if((geo&&!r.review.geometry||objects&&Core.usesObjectReview(r)&&!r.review.objects||thermal&&!r.review.thermal)&&$('room-review')){const note=document.createElement('p');note.className='small';note.textContent='Entsperrung zuerst in HA speichern und Bestätigung abwarten.';$('room-review').append(note);}
   const aktiveSperren={grundriss:geo,objekte:objects,thermo:thermal};
@@ -688,7 +690,7 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
  function waermestromAnzeigen(raumId,detailId){const text=Core.waermestromDetailText(result,raumId,detailId,mode==='design'?'Norm-Auslegung':mode==='live'?'Live-Messwerte als Modell-Eingabe':'Simulation');if(!text)return;const dialog=$('heat-detail-dialog');$('heat-detail-text').textContent=text;if(!dialog.open){if(typeof dialog.showModal==='function')dialog.showModal();else dialog.open=true;}}
  onClick('heat-detail-close',()=>{const dialog=$('heat-detail-dialog');if(typeof dialog.close==='function')dialog.close();else dialog.open=false;});
  function waermepfeilAuswaehlen(e){const pfeil=e.target.closest?.('[data-heat-arrow]');if(!pfeil||tool||roomDraw)return false;waermestromAnzeigen(pfeil.dataset.heatRoom,pfeil.dataset.heatDetail);return true;}
- function updateHeatArrowStatus(planAusgabe,isoAusgabe){
+ function updateHeatArrowStatus(planAusgabe,isoAusgabe,heizlastAnzeige){
   const note=$('heat-arrow-status');if(!note)return;let text='';
   if((model.geometryOnly===true||model.version>=10)&&!result?.rooms.some(row=>row.thermalReview?.released))text='Wärmefluss-Pfeile gesperrt: Dieses importierte Modell enthält nur Geometrie. U-Werte und Temperaturen müssen zuerst vollständig geprüft und für die thermische Berechnung freigegeben werden.';
   else if($('arrows')?.checked){
@@ -696,6 +698,7 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
    if(isoAusgabe&&!isoPfeile&&(planPfeile||!planAusgabe&&Core.heatFlowArrows(model,result,sel).length))text='In der aktuellen 3D-Auswahl kein gerichteter Wärmestrom durch die Gebäudehülle. Zur Raum- oder Gesamtansicht wechseln; 2D-Pfeile sind vorhanden.';
    else if(!planPfeile&&!isoPfeile)text='Keine gerichteten Wärmeströme berechenbar. U-Werte, Temperaturdifferenzen und im Live-Modus die verfügbaren Sensorwerte prüfen.';
   }
+  if(mode==='live'){const ersatz=Object.values(heizlastAnzeige??{}).filter(a=>a.quelle==='norm-ersatz').length;if(ersatz)text+=(text?' · ':'')+ersatz+' Raumlast(en): ~ gelb = berechneter Norm-Ersatzwert; Live-Daten unvollständig. Wärmepfeile zeigen nur tatsächlich berechenbare Live-Teilwerte.';}
   note.hidden=!text;note.textContent=text;
  }
  function renderViews(animate=false){
@@ -703,11 +706,13 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
   if($('camera-preset')){const a=cameraState(),aligned=Object.entries(cameraPresets).find(([k,p])=>(p.side===undefined||p.side===cameraSide)&&!focusObject?.wall&&Math.abs(Math.sin((a.yaw-p.yaw)/2))<.0005&&Math.abs(a.pitch-p.pitch)<.001);$('camera-preset').value=aligned?.[0]??'';}
   $('iso-title').textContent=exterior?'3D – Außenansicht (Fassade)':'3D – Innenansicht (Schnitt)';$('iso-side-toggle').textContent=exterior?'Innen zeigen':'Außen zeigen';$('iso-side-toggle').setAttribute('aria-pressed',String(exterior));
   const waermeFreigegeben=model.geometryOnly!==true||result?.rooms.some(row=>row.thermalReview?.released);
-  const gemeinsameOptionen={heatDetails:true,heat:waermeFreigegeben&&$('heat').checked,arrows:waermeFreigegeben&&!!$('arrows')?.checked,live:mode==='live'?haLive:undefined,previousLive:mode==='live'?previousLive:undefined,reducedMotion:typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches};
+  const normErsatzNoetig=mode==='live'&&result.rooms.some(row=>!Core.isSpecial(row.r)&&row.thermalReview?.released&&!Number.isFinite(row.load));
+  const heizlastAnzeige=Core.raumHeizlastAnzeige(result,normErsatzNoetig?normErgebnisLesen():null,mode);
+  const gemeinsameOptionen={heizlastAnzeige,heatDetails:true,heat:waermeFreigegeben&&$('heat').checked,arrows:waermeFreigegeben&&!!$('arrows')?.checked,live:mode==='live'?haLive:undefined,previousLive:mode==='live'?previousLive:undefined,reducedMotion:typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches};
   const ansichten=zeichneSichtbareLayoutAnsichten(view,
    ()=>Core.planSVG(model,result,sel,{...gemeinsameOptionen,dimensions:$('measure').checked||drag?.mode==='wall',snap:$('snap').checked,guide:drag?.guide,guideTarget:drag?.guideTarget,vertexGuide:drag?.vertexGuide,roomGuideTargets:drag?.roomGuideTargets,grid:gridStep(),editable:true,underlayPoints}),
    ()=>Core.isoSVG(model,result,sel,{...gemeinsameOptionen,editorStyle:true,cut:!exterior,outside:exterior,yaw:+$('yaw').value,pitch:+$('pitch').value,focus:focusObject?.room===sel.room&&focusObject?.wall===sel.wall&&focusObject?.component===sel.component?focusObject:orbitRoomId?{room:orbitRoomId,orbit:true}:null,highlight}));
-  const ausgaben=Object.fromEntries(ansichten);updateHeatArrowStatus(ausgaben.plan,ausgaben.iso);
+  const ausgaben=Object.fromEntries(ansichten);updateHeatArrowStatus(ausgaben.plan,ausgaben.iso,heizlastAnzeige);
   for(const [id,v] of ansichten){
    if(id==='plan'){if(!planViewport)planViewport=v.viewBox;setFrame($(id),planViewport,animate===true);}
    else{const bb=Core.modelBounds(model),height=Math.max(2.5,...model.rooms.map(r=>r.h)),size=90*(Math.hypot(bb[2]-bb[0],bb[3]-bb[1],height)+.5),span=size/isoCamera.zoom,origin=frameOrigin(+$('yaw').value,+$('pitch').value),cx=origin[0]+isoCamera.panX,cy=origin[1]+isoCamera.panY;isoFrame=[cx-span/2,cy-span/2,span,span];setFrame($(id),isoFrame.join(' '),animate===true);}

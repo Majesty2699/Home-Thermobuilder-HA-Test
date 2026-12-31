@@ -145,3 +145,21 @@ print(json.dumps([test(c) for c in data]))`],{input:JSON.stringify(cases),encodi
  assert.throws(()=>Core.assertRoomReviewLocks(model,prior),/Gesperr/);
  console.log('PASS isolated thermal reference under object lock; physical change preserves nominal inputs, mismatch requires review, JS/Python object signature unchanged.');
 }
+
+// A valid design result may be displayed as an explicitly labelled estimate, never as a live heat path.
+{
+ const m=ready(),a=m.rooms[0],b=Core.freshRoom('Neutral neighbor',4.25,0,3,3);b.id='b';b.temp=16;b.confirmed=true;m.rooms.push(b);m.version=10;
+ for(const w of Core.geometry(b).walls)Core.setWallProperty(m,b,w,'u',1);
+ Core.setWallProperty(m,a,Core.geometry(a).walls.find(w=>w.id==='e0'),'thickness',.25);a.review={geometry:true,thermal:true};
+ const norm=Core.calc(m,'design'),live=Core.calc(m,'live',{temps:{[a.id]:20},outside:3});
+ const before=JSON.stringify(live),label=Core.raumHeizlastAnzeige(live,norm,'live');
+ assert.equal(live.rooms[0].load,null);assert.equal(label[a.id].quelle,'norm-ersatz');assert.equal(label[a.id].value,norm.rooms[0].load);assert.equal(label[b.id].quelle,'fehlend');
+ for(const svg of [Core.planSVG(m,live,{},{heizlastAnzeige:label,arrows:true}),Core.isoSVG(m,live,{},{heizlastAnzeige:label,arrows:true})]){assert(svg.body.includes('data-heat-value-source="norm-ersatz"'));assert(svg.body.includes('~'+Core.fmt(label[a.id].value,0)+' W'));assert(svg.body.includes('Keine Messung.'));}
+ assert.equal(JSON.stringify(live),before);assert.equal(live.total,null);
+ assert.equal(Core.heatFlowArrows(m,live).some(x=>x.room===a.id&&x.wall==='e0'),false);
+ const recovered=Core.calc(m,'live',{temps:{[a.id]:20,b:16},outside:3}),restored=Core.raumHeizlastAnzeige(recovered,norm,'live');
+ assert(Number.isFinite(recovered.rooms[0].load));assert.equal(restored[a.id].quelle,'live-modell');assert.equal(restored[a.id].value,recovered.rooms[0].load);
+ const zero=Core.raumHeizlastAnzeige({rooms:[{r:a,load:0,thermalReview:{released:true}}]},norm,'live');assert.equal(zero[a.id].value,0);assert.equal(zero[a.id].quelle,'live-modell');
+ assert.equal(Core.raumHeizlastAnzeige(live,norm,'manual')[a.id].quelle,'fehlend');
+ console.log('PASS labelled design estimate only, live balance untouched, partial arrows, missing review, zero and sensor recovery.');
+}
