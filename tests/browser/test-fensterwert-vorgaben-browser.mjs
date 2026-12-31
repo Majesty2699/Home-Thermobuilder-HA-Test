@@ -40,4 +40,15 @@ try{
  await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#fenster-vorgabe-uf")'))break;await pause(100);}
  assert.equal(await run('document.getElementById("fenster-vorgabe-uf").valueAsNumber'),5.7);assert.equal(await run('document.getElementById("fenster-vorgabe-ug").valueAsNumber'),2.7);
  console.log('PASS actual thermal UI global Uf/Ug preview, application, undo/redo and reload.');
+ // Frame coefficient is not a whole-window coefficient. No invented measurements.
+ const partial=await run(`(()=>{const m=Core.initial(),c=m.components[0];Object.assign(c,{u:0,uf:6.9,psi:.03});Core.upgradeProjectVersion(m);localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));return m;})()`);
+ await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
+ await click('[data-layout-workspace=thermo]');await click('#plan [data-comp=demo-window]');
+ const reason=await run('document.querySelector("#window-thermal-status").textContent');assert.match(reason,/Glasbreite/);assert.match(reason,/Glashöhe/);assert.match(reason,/Ug/);assert.doesNotMatch(reason,/prüfen:[^.]*Uf/);assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/nicht berechenbar/);assert.equal(await run('document.querySelector("#cuf").value'),'6.9');assert.deepEqual(await read(),partial);
+ // Reload the same window with explicitly measured glass dimensions; Ug is still absent.
+ await run(`(()=>{const m=JSON.parse(localStorage.getItem('thermoplan-project-v1')),c=m.components[0];Object.assign(c,{glassW:.9,glassH:1.1,glassLeft:.15,glassBottom:.15});Core.upgradeProjectVersion(m);localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));return true;})()`);
+ await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
+ await click('[data-layout-workspace=thermo]');await click('#plan [data-comp=demo-window]');await click('#edit-glass');assert.equal(await run('document.querySelector("#cug").value'),'');assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/nicht berechenbar/);await select('cug','2.1');assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/Berechneter U-Wert/);assert.equal((await aktuellesFenster()).ug,2.1);assert.equal((await aktuellesFenster()).uf,6.9);const expected=(.9*1.1*2.1+(1.2*1.4-.9*1.1)*6.9+2*(.9+1.1)*.03)/(1.2*1.4);assert.ok(Math.abs(await run('Core.fensterThermoStatus(JSON.parse(localStorage.getItem("thermoplan-project-v1")).components[0]).uw')-expected)<1e-8);
+ console.log('PASS frame-only value is incomplete, measured glass and entered Ug activate exact whole-window calculation.');
+
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const dest=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(dest)===base&&path.basename(dest).startsWith('thermobuilder-windowdefaults-'))await fs.rm(dest,{recursive:true,force:true});}catch{}}
