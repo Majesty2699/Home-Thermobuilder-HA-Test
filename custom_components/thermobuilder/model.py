@@ -306,6 +306,62 @@ def radiator_power(c,flow,ret,temp,include_fan=True):
     return qn*d**n+(f["extraQN"]*d**f["n"] if include_fan and f.get("enabled") is True else 0)
 
 
+def special(raum):
+    return raum.get('kind', 'heated') != 'heated'
+
+
+def heiztemperatur_aus_raumlast(m, raumlast, optionen):
+    """Inverse der vorhandenen Heizkörperleistung. Keine Geometrie, HA, Regelung oder Speicherung."""
+    art, spreizung, ruecklauf, max_vorlauf = (optionen.get("ruecklaufArt"), optionen.get("spreizung"), optionen.get("ruecklauf"), optionen.get("maxVorlauf", 90))
+    berechnet = art == "spread"
+    def gueltig(wert, lo, hi):
+        return type(wert) in (int, float) and math.isfinite(wert) and lo <= wert <= hi
+    def ergebnis(status, rows, **extra):
+        return {"status": status, "rooms": rows, "flow": None, "return": None, "load": raumlast.get("total"), **extra}
+    if art not in ("spread", "fixed") or not gueltig(max_vorlauf, 10, 150) or not (gueltig(spreizung, .1, 60) if berechnet else gueltig(ruecklauf, 0, 150)):
+        return ergebnis("invalid", [])
+    heated = [r for r in raumlast.get("rooms", []) if not special(r["r"])]
+    heizkoerper = {}
+    for c in m.get("components", []):
+        if c.get("type") == "radiator":
+            heizkoerper.setdefault(c.get("room"), []).append(c)
+    rows = []
+    for r in heated:
+        name, load, temp = r["r"]["name"], r.get("load"), r.get("T")
+        if not finite(load, temp):
+            rows.append({"name": name, "status": "unknown", "load": None})
+            continue
+        if load <= 1e-8:
+            rows.append({"name": name, "status": "off", "load": 0, "flow": None})
+            continue
+        cs = heizkoerper.get(r["r"]["id"], [])
+        if any(not gueltig(c.get("qn"), 0, 1000000) or not gueltig(c.get("n"), .1, 5) or m.get("version", 1) >= 10 and c.get("radiatorNominalConfirmed") is not True for c in cs):
+            rows.append({"name": name, "status": "unknown", "load": load})
+            continue
+        low = temp + spreizung + .1 if berechnet else ruecklauf + .1
+        def capacity(t):
+            return sum(radiator_power(c, t, t-spreizung if berechnet else ruecklauf, temp) for c in cs)
+        unmoeglich = low > max_vorlauf or (not berechnet and ruecklauf < temp + .1)
+        if not cs or unmoeglich or capacity(max_vorlauf) < load - 1e-7:
+            rows.append({"name": name, "status": "insufficient", "load": load, "maxPower": 0 if unmoeglich else capacity(max_vorlauf)})
+            continue
+        lo, hi = low, max_vorlauf
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            if capacity(mid) < load:
+                lo = mid
+            else:
+                hi = mid
+        rows.append({"name": name, "status": "ok", "load": load, "flow": hi, "minReturn": capacity(low) >= load})
+    if not heated or any(r["status"] in ("unknown", "insufficient") for r in rows):
+        return ergebnis("infeasible", rows, limiting=", ".join(r["name"] for r in rows if r["status"] in ("unknown", "insufficient")))
+    needed = sorted((r for r in rows if r["status"] == "ok"), key=lambda r: -r["flow"])
+    if not needed:
+        return ergebnis("off", rows, load=0)
+    flow = needed[0]["flow"]
+    return ergebnis("ok", rows, flow=flow, **{"return": flow-spreizung if berechnet else ruecklauf}, limiting=", ".join(r["name"] for r in needed if abs(r["flow"]-flow)<.01), minReturn=needed[0]["minReturn"])
+
+
 def validate_wall_material_metadata(m):
     defaults=m.get("wallMaterialDefaults",{})
     if not isinstance(defaults,dict) or set(defaults)-{"inside","outside","neighbor"}:raise ValueError("Invalid wall material defaults")
@@ -827,7 +883,6 @@ def room_thermal_issues(m,r,geos=None,rooms=None):
     zones={x['id']:x for x in m.get('thermalZones',[])}
     issues=set();add=lambda code,id:issues.add((code,id))
     positive=lambda x:finite(x) and x>0
-    special=lambda x:x.get('kind','heated')!='heated'
     area,walls=geos[r['id']];rid=r['id']
     if special(r):add('reference-room',rid)
     if r.get('confirmed') is not True:add('room-geometry-unconfirmed',rid)
@@ -912,7 +967,6 @@ def room_thermal_issues(m,r,geos=None,rooms=None):
 def calculate(m,temps,thermostats,outside):
     geos={r["id"]:geometry(r) for r in m["rooms"]}
     rooms={r["id"]:r for r in m["rooms"]}
-    def special(r):return r.get("kind","heated")!="heated"
     temps={**temps,**{r["id"]:r["actual"] for r in rooms.values() if special(r) and not r.get("sensor")}}
     zones={z["id"]:z for z in m.get("thermalZones",[])}
     def one(r,ts,ext,refs,links=None,design=False):

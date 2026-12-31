@@ -56,3 +56,16 @@ for invalid in [{**bath,"badheizkoerperReferenz":{**bath["badheizkoerperReferenz
     else:
         raise AssertionError(invalid)
 print("PASS exact bath reference metadata, total power and rejected mismatches")
+
+import json
+fixture=json.loads((pathlib.Path(__file__).resolve().parents[1]/"referenzfaelle"/"heiztemperatur-vor-ruecklauf.fixture").read_text(encoding="utf-8"))
+for fall in fixture["cases"]:
+    x=mod.heiztemperatur_aus_raumlast(fixture["model"],fixture["result"],fall["options"])
+    assert x["status"]==fall["status"]
+    for k in ("flow","return"):
+        assert x[k] is None if fall[k] is None else math.isclose(x[k],fall[k],abs_tol=1e-6)
+unconfirmed=copy.deepcopy(fixture["model"]);unconfirmed["components"][0]["radiatorNominalConfirmed"]=False
+assert mod.heiztemperatur_aus_raumlast(unconfirmed,fixture["result"],fixture["cases"][0]["options"])["status"]=="infeasible"
+missing=copy.deepcopy(fixture["result"]);missing["rooms"][0]["load"]=None
+assert mod.heiztemperatur_aus_raumlast(fixture["model"],missing,fixture["cases"][0]["options"])["flow"] is None
+print("PASS inverse radiator power from shared JS/Python neutral fixtures, missing and unconfirmed inputs")
