@@ -11,7 +11,7 @@
     "websocket_api"
   ],
   "iot_class": "local_polling",
-  "codeowners": [],
+  "codeowners": ["@Majesty2699"],
   "requirements": [],
   "integration_type": "service",
   "single_config_entry": true,
