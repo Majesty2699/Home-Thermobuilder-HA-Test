@@ -14,6 +14,7 @@ const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__prot
 const entity=(s,domains)=>typeof s==='string'&&s.length<=255&&/^[a-z_]+\.[a-z0-9_]+$/.test(s)&&domains.includes(s.split('.')[0])&&!s.startsWith('sensor.thermobuilder_');
 const arr=(v,n)=>Array.isArray(v)?v.slice(0,n):[];
 const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
+const nachId=eintraege=>{const index=new Map();for(const eintrag of eintraege??[])if(eintrag&&!index.has(eintrag.id))index.set(eintrag.id,eintrag);return index;};
 const num=x=>messzahl(x)??NaN;
 const valid=(v,min=-Infinity,max=Infinity)=>Number.isFinite(v)&&v>=min&&v<=max?v:null;
 const timestamp=v=>typeof v==='number'&&Number.isFinite(v)?(Math.abs(v)<1e12?v*1000:v):typeof v==='string'?Date.parse(v):NaN;
@@ -56,7 +57,7 @@ function mapping(m,x) {
  }
  const radiators=Object.fromEntries(Object.entries(validateRadiatorBindings(x?.radiators??{},m)).map(([id,b])=>[id,Object.fromEntries(Object.entries(b).map(([field,value])=>[field,pick(value,field==='climate'?['climate']:field==='valvePosition'?['sensor','number']:['sensor'])]).filter(([,v])=>v))]));
  const freieMessrollen=validiereFreieMessrollen(x?.customMeasurements,m,{veralteteEntfernen:true});for(const rolle of freieMessrollen)if(rolle.entity)pick(rolle.entity,['sensor','number','climate']);
- return {ids:[...ids],rooms,outside,components,energy,counters,consumers,weather,sun,devices,markers,radiators,quellen:gueltigeMessquellen(m,x),freieMessrollen,modell:m};
+ return {ids:[...ids],rooms,outside,components,energy,counters,consumers,weather,sun,devices,markers,radiators,quellen:gueltigeMessquellen(m,x),freieMessrollen,modell:m,bauteileNachId:nachId(m?.components),raeumeNachId:nachId(rooms)};
 }
 function described(record,kind,invertiert=false){
  if(!available(record))return 'Nicht verfügbar';
@@ -161,11 +162,12 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verb
  const weather={condition,temperature:available(w)?tempC(own(w.attributes,'temperature'),own(w.attributes,'temperature_unit')||(allowWeatherConfig?defaultTemperatureUnit:undefined)):null,sunElevation:available(sun)?valid(num(own(sun.attributes,'elevation')),-90,90):null};
  const sonnenAzimut=available(sun)?valid(num(own(sun.attributes,'azimuth')),0,360):null,cloudCoverage=available(w)?valid(num(own(w.attributes,'cloud_coverage')),0,100):null;if(sonnenAzimut!==null)weather.sunAzimuth=sonnenAzimut;if(cloudCoverage!==null)weather.cloudCoverage=cloudCoverage;
  const devices=map.devices.map(geraet=>geraeteMessung(geraet,r(geraet.id),at));
- const markers=map.markers.map(marker=>markerMessung(marker,r(marker.device),devices.find(geraet=>geraet.id===marker.device),energyConsumers.find(verbraucher=>verbraucher.id===marker.consumer)));
- const radiators=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>[id,normaliseRadiatorReadings(b,Object.fromEntries(Object.values(b).map(eid=>[eid,r(eid)])),{temperatureUnit:defaultTemperatureUnit,messquellen:Object.fromEntries(Object.keys(b).map(f=>[f,own(map.quellen,`radiator|${id}|${f}`)]))})]));
+ const geraeteNachId=nachId(devices),verbraucherNachId=nachId(energyConsumers);
+ const markers=map.markers.map(marker=>markerMessung(marker,r(marker.device),geraeteNachId.get(marker.device),verbraucherNachId.get(marker.consumer)));
+ const radiators=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>[id,normaliseRadiatorReadings(b,r,{temperatureUnit:defaultTemperatureUnit,messquellen:Object.fromEntries(Object.keys(b).map(f=>[f,own(map.quellen,`radiator|${id}|${f}`)]))})]));
  const quelle=(entitaet,slot,standardAttribut='')=>{if(!entitaet)return null;const explizit=own(map.quellen,slot);return {entity:entitaet,attribute:explizit?.entitaet===entitaet?explizit.attribut:standardAttribut,unit:explizit?.entitaet===entitaet?explizit.einheit:null};};
  const radiatorSources=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>{
-   const bauteil=map.modell.components?.find(eintrag=>eintrag.id===id),raum=map.rooms.find(eintrag=>eintrag.id===bauteil?.room);
+   const bauteil=map.bauteileNachId.get(id),raum=map.raeumeNachId.get(bauteil?.room);
    return [id,{supply:quelle(b.supply,'radiator|'+id+'|supply'),return:quelle(b.return,'radiator|'+id+'|return'),flowRate:quelle(b.flowRate,'radiator|'+id+'|flowRate'),roomTemp:quelle(raum?.sensor,'room|'+raum?.id+'|sensor',raum?.sensor?.startsWith('climate.')?'current_temperature':'')}];
  }));
  return {at,live,co2,energy,energyCounters,energyConsumers,weather,devices,markers,...(Object.keys(radiatorSources).length?{radiatorSources}:{}),...(map.freieMessrollen.length?{customMeasurements:freieMessrollenLesen(map.freieMessrollen,map.modell,r)}:{}),...(Object.keys(radiators).length?{radiators}:{}),schedules:[],events:[]};

@@ -202,3 +202,14 @@ test('one normalized entity record per live snapshot across room, thermostat, ta
  current=24;const second=collectHASnapshot({...hass,states:mapped},model,extras);assert.equal(reads,2);assert.equal(second.live.temps.one,24);assert.equal(first.live.temps.one,21);
  const offline=collectHASnapshot({...hass,states:mapped,connected:false},model,extras);assert.equal(reads,2);assert.equal(offline.live.temps.one,null);
 });
+
+test('historical radiator provenance uses one indexed model instead of repeated linear object searches',async()=>{
+ const components=[...m.components,{id:'rad',room:'one',type:'radiator'}];
+ let searches=0;Object.defineProperty(components,'find',{value:function(...args){searches++;return Array.prototype.find.apply(this,args);}});
+ const model={...m,components},bindings={radiators:{rad:{supply:'sensor.vent',return:'sensor.outside'}}};
+ const end=Date.UTC(2026,1,1,12),start=end-10*60000;
+ const records={'sensor.vent':[{s:'55',a:{unit_of_measurement:'°C'},lu:start/1000}],'sensor.outside':[{s:'45',a:{unit_of_measurement:'°C'},lu:start/1000}],'sensor.temp':[{s:'20',a:{unit_of_measurement:'°C'},lu:start/1000}]};
+ const history=await requestHAHistory({...hass,callWS:async()=>records},model,bindings,{start,end,now:end});
+ assert.equal(history.frames.length,11);assert.ok(searches<11,'no per-frame component searches: '+searches);
+ for(const frame of history.frames){assert.equal(frame.radiatorSources.rad.roomTemp.entity,'sensor.temp');assert.equal(frame.radiators.rad.supply.value,55);}
+});
