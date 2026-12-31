@@ -1,3 +1,5 @@
 custom_components/thermobuilder/www/pdfjs/** -text
 
 custom_components/thermobuilder/www/three/** -text
+
+custom_components/thermobuilder/third_party_sources/*.tar.gz -text

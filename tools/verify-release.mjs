@@ -6,7 +6,7 @@ import {spawnSync,execFileSync,execFile} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import {SHA,developerOnly,privatePath,privateContent,privacyId,readTreeEntries,validateFrozenRuntime,threePrefix,threeVendor,isVendor,publicBrandHashes,publicDemoHashes,suncalcHashes} from './release-profile.mjs';
+import {SHA,developerOnly,privatePath,privateContent,privacyId,readTreeEntries,validateFrozenRuntime,threePrefix,threeVendor,isVendor,publicBrandHashes,publicDemoHashes,suncalcHashes,thirdPartySourceHashes} from './release-profile.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2), opts={};
 const usage=()=>{console.error('Usage: node tools/verify-release.mjs [--js-only | --python-only] [--candidate <commit> --test-source <developer-commit>]');process.exit(2);};
@@ -118,6 +118,8 @@ try{
  }
  for(const [f,hash] of Object.entries(suncalcHashes)){if(!files.includes(f)||digest(fs.readFileSync(path.join(tmp,f)))!==hash)throw Error('SunCalc vendor SHA-256 mismatch');}
  console.log('SunCalc: source, HA runtime and license byte-for-byte verified.');
+ for(const [f,hash] of Object.entries(thirdPartySourceHashes)){if(!files.includes(f)||digest(fs.readFileSync(path.join(tmp,f)))!==hash)throw Error('Corresponding third-party source archive missing or SHA-256 mismatch');}
+ console.log('Liberation font corresponding source archive: SHA-256 verified.');
  const privacyIssues=[];
  for(const f of files){
    if(isVendor(f))continue; // verified above against pinned manifest

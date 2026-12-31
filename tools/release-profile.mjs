@@ -5,7 +5,8 @@ export const SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 export const vendorPrefix='custom_components/thermobuilder/www/pdfjs/';
 export const threePrefix='custom_components/thermobuilder/www/three/';
 export const threeVendor=Object.freeze({[threePrefix+'LICENSE']:'bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601',[threePrefix+'three.core.min.js']:'61ba0df005b05991361d040d8ff670e1aadfd0ce7aeebd1fdb0725957a8957de',[threePrefix+'three.module.min.js']:'e2b5ee6bccd38fd6d8a2428546b83c5f2426d84b152ef82be8055556e3b40eb6'});
-export const isVendor=f=>f.startsWith(vendorPrefix)||Object.hasOwn(threeVendor,f);
+export const thirdPartySourceHashes=Object.freeze({'custom_components/thermobuilder/third_party_sources/liberation-fonts-1.07.4.orig.tar.gz':'ad98b7498dc2992f7f0868f79b65ce4a720a3acdb63ab3f1f1cb6881117a5406'});
+export const isVendor=f=>f.startsWith(vendorPrefix)||Object.hasOwn(threeVendor,f)||Object.hasOwn(thirdPartySourceHashes,f);
 export const publicBrandHashes=Object.freeze({"custom_components/thermobuilder/brand/icon.png": "d81c620ad96d2ecbfaaf5672846e181643a6498a2c3d125dd42858e0b09ed96c", "custom_components/thermobuilder/brand/icon@2x.png": "601ce226ae585b63dfb8e4634647f5c07a6ed3989a82fd1bfabfc879417919fd"});
 // Exakt geprüftes, rein synthetisches README-Beispiel. Keine Freigabe beliebiger JSON-/Bilddateien.
 export const publicDemoHashes=Object.freeze({'docs/beispielhaus/Beispielhaus-Sonnenblick-Uebung.json':'a324bd1253821a8c2c0916127e91c0f07bdbe344645a8b2cf695fbb06551a3bb','docs/beispielhaus/Beispielhaus-Sonnenblick.json':'92269a8a4f06da0d6c002c838e9f10010b76f460398903fc9b16a2018b8e6751','docs/beispielhaus/studio-neon.png':'b9756be81531b4a1f3d3e8e6a4141764c51078f9f2c4ea1bc5a10716c2d4db6e','docs/beispielhaus/studio-tageslicht.png':'45a4ed4c30801bba7c13231fb61eb929f51a13c04a79455b4530f074b0f096a9','docs/beispielhaus/studio-feuchte.png':'3e6de2ef30dc53cadeb6241737cecd8b0fbdca3310a980df9a2a14ec49d98777','docs/beispielhaus/studio-waermestroeme.png':'6145079bb91da6fe72d600516929449b2fe8b9f59dad362796acb4d164441fbc','docs/beispielhaus/studio-tageslauf-himmel.png':'e951e3b46ee4bb0beebcff0a39395fdcc93cd8dfd8ba557fbcf7177c45351348'});
@@ -26,7 +27,8 @@ export function privatePath(f){
  if(Object.hasOwn(publicDemoHashes,f))return false; // exact pinned synthetic example, full content scan remains active
  if(Object.hasOwn(publicBrandHashes,f))return false; // exact previously public branding; gate verifies SHA-256
  if(f.startsWith(threePrefix))return !Object.hasOwn(threeVendor,f);
- if(f.startsWith(vendorPrefix))return false;
+ if(f.startsWith(vendorPrefix)||Object.hasOwn(thirdPartySourceHashes,f))return false;
+ if(f.startsWith('custom_components/thermobuilder/third_party_sources/'))return true;
  if(/\.(?:pem|pfx|key|kdbx|xlsx|csv|zip|pdf|png|jpe?g|webp|log|bundle)$/i.test(f))return true;
  return /\.json$/i.test(f)&&!['package.json','package-lock.json','hacs.json','custom_components/thermobuilder/manifest.json','custom_components/thermobuilder/translations/de.json','custom_components/thermobuilder/translations/en.json'].includes(f);
 }
