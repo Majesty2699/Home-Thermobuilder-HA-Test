@@ -1,5 +1,27 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.69 - Developer / Systemstabilisierung und erste öffentliche Freigabevorbereitung, 31.12.2026
+
+15 eigenständige Code-, Struktur- und Systemkorrekturen; keine zusätzliche Produktfunktion:
+
+1. Die Außentemperatur hat einen gemeinsamen Statusvertrag für Studio, Kennzahlen und Fehleranzeigen; eine separate Wetterentity wird nicht heimlich als Heizlastquelle eingesetzt. (7a076a8)
+2. Zehn dauerhafte Planer-Ansichtsoptionen einschließlich Live/Norm, Wärmepfeilen und Raster laufen über ein gemeinsames revisionsgeschütztes HA-Profil statt konkurrierender Browser-Einstellungen. (8284f34)
+3. JavaScript und HA-Python verwenden einen gemeinsamen inversen Heizkörper-Berechnungsvertrag für vorhandene Heizkurven; keine zusätzliche dynamische Produktfunktion. (07de0c7)
+4. Kompakter projektweiter HA-Speicherstatus im Kopfbereich; Autosave standardmäßig aktiv, Konflikte und Bestätigung sichtbar, ohne Platzverlust des Planers. (7b6f69a)
+5. Sechs eigentliche Arbeitsansichten statt verdoppelter Navigation; Gebäude, Grundriss, Objekte, Thermo, Home Assistant und Prüfung mit zuständigen Feldern und gemeinsamer Statusauswertung. (93d9cf3)
+6. Zentrale logische Stufenprüfung prüft tatsächliche bestätigte Objektkollisionen und unterscheidet Widerspruch, fehlende Angaben und bestätigten Stand; historische Importhinweise werden anhand aktueller Objektwerte ausgewertet. (474e346, 93d9cf3)
+7. Glasrand-Wärmebrücke Ψg fachlich getrennt vom Rahmen; konsistente Eingabe und Detaildarstellung im Modul Thermo, Modellgrenzen dokumentiert. (69c618)
+8. Reale Touch-Konflikte zwischen Zeichnen, Auswahl, Verschieben, Zoom und Zweifingergeste beseitigt; Zeichnen und Undo bleiben atomar. (3adbebc)
+9. Herstellerlinks aus dem bewusst eingeschränkten HA-iframe funktionieren über einen zentralen, exakt begrenzten Linkvertrag mit erlaubter Quelle; kein allgemeines Öffnen beliebiger URLs. (9f5cf47)
+10. Badheizkörper-Auswahl behält ihren Entwurfszustand über Renderzyklen; unpassende Maße bleiben klar offen, exakte Referenzen sind explizit übernehmbar. (9f0c4f8)
+11. Wenn vollständige Live-Raumlast fehlt, aber die bestätigte Auslegungsberechnung gültig ist, wird nur in der Anzeige ein gelb pulsierendes ~W aus dem Normmodell kenntlich. Keine Ersetzung von Live-Teilwerten, Pfeilen oder Bilanz, echte Null und Wiederkehr von Sensoren korrekt. (b64824f)
+12. Boden- und Decken-U-Werte sind nur für tatsächliche Restflächen erforderlich; vollständig abgedeckte Teilflächen brauchen keinen künstlichen Grund-U-Wert. Überlappungen bleiben echte Konflikte, JS/Python verwenden dieselbe Logik. (10182c4)
+13. Fehlender Plattenheizkörper Typ 10 in der bestehenden Bauarten-Auswahl ergänzt; exakte Herstellerwerte/Abmessungen, gemeinsame Studio-/Planer-Validierung und manuelle Eingabe ohne erfundene Referenzdaten. (1b30a9d)
+14. Unplausible Heiztemperaturen (Vorlauf unter Rücklauf oder Rücklauf nicht über Raumtemperatur bei Wärmeabgabe) ergeben keinen scheinbar gültigen Leistungswert. Fehlende Leistungen werden nicht als 0 aufsummiert; definierte thermische Gleichheit bleibt 0. (785fb52)
+15. Physikalische raumweise Gebäudewärmelast und vollständige Heizkörper-Nenndaten sind unabhängige Freigabestatus. Geprüfte Geometrie, Objekte, thermische Daten und Referenzen bleiben Voraussetzungen der Wärmebilanz; fehlende Heizkörperdaten halten nur die Heizkörperleistung und abschließende Gesamtprüfung offen. (b795bf1, 93d9cf3)
+
+**Lizenz und öffentliche Testvorbereitung (nicht Teil der 15 Korrekturen):** ThermoBuilder-Kern GPL-3.0-only mit unverändertem Original-Lizenztext sowie expliziten Drittanbieterhinweisen und geprüftem Liberation-Font-Quellarchiv. Öffentliches Fehlerformular, neutraler Testleitfaden, Marketplace-Direktinstallationslink und offizielle Katalog-Prüfaktionen. Freiwillige Unterstützung ohne Paywall; Sponsoring-Einrichtung getrennt. Erster Beta-/Stable-Promotionsweg gegen tatsächlich vorhandene Remote-Zweige geprüft; Release-Gate kontrolliert exakte Lizenz-/Vendorbytes, private Daten, identische Build-Artefakte, isolierte Desktop-/Mobile-/HA-Browserprofile, JS-/Python- und Update-Tests. Kein Anspruch auf zertifizierte DIN-Normberechnung oder fehlerfreie öffentliche Praxisabnahme. Normwerte und tatsächliche Sensorwerte getrennt.
+
 ## 1.1.68 - Developer / Wandvorlagen, saubere Fensterdaten und dauerhafte Ansichten, 31.12.2026
 
 1. Historischer Heizkörper-Importhinweis zur fehlenden Montagehöhe wird anhand der aktuellen realen Objektmaße geprüft. Eingetragene Höhe und noch fehlende Bestätigung werden klar getrennt.
