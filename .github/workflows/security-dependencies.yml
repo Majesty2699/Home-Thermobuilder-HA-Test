@@ -1,0 +1,26 @@
+name: Security - vendored dependencies
+on:
+  push:
+    branches: [developer, 'security/automation']
+  pull_request:
+    branches: [developer]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thermobuilder-dependencies-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Query OSV public package advisories
+        run: node tools/security-dependencies.mjs

@@ -9,15 +9,15 @@ import {performance} from 'node:perf_hooks';
 import {SHA,developerOnly,privatePath,privateContent,privacyId,readTreeEntries,validateFrozenRuntime,threePrefix,threeVendor,isVendor,publicBrandHashes,publicDemoHashes,suncalcHashes,thirdPartySourceHashes,coreLicenseHashes} from './release-profile.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2), opts={};
-const usage=()=>{console.error('Usage: node tools/verify-release.mjs [--js-only | --python-only] [--candidate <commit> --test-source <developer-commit>]');process.exit(2);};
+const usage=()=>{console.error('Usage: node tools/verify-release.mjs [--js-only | --python-only | --security-only] [--candidate <commit> --test-source <developer-commit>]');process.exit(2);};
 for(let i=0;i<args.length;i++){
  const a=args[i];if(Object.hasOwn(opts,a))usage();
- if(['--js-only','--python-only'].includes(a))opts[a]=true;
+ if(['--js-only','--python-only','--security-only'].includes(a))opts[a]=true;
  else if(['--candidate','--test-source'].includes(a)){const value=args[++i];if(!SHA.test(value||''))usage();opts[a]=value;}
  else usage();
 }
-const jsOnly=!!opts['--js-only'],pyOnly=!!opts['--python-only'],candidate=opts['--candidate'],testSource=opts['--test-source'];
-if(jsOnly&&pyOnly||!!candidate!==!!testSource)usage();
+const jsOnly=!!opts['--js-only'],pyOnly=!!opts['--python-only'],securityOnly=!!opts['--security-only'],candidate=opts['--candidate'],testSource=opts['--test-source'];
+if([jsOnly,pyOnly,securityOnly].filter(Boolean).length>1||!!candidate!==!!testSource)usage();
 const git=(...a)=>execFileSync('git',a,{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']});
 // Read exact Git blobs in a single bounded batch. Tree validation and the later
 // checksum, privacy and reproduction gates are unchanged. Object IDs are used
@@ -88,7 +88,7 @@ try{
  if(new Set(files).size!==files.length)throw Error('Doppelte Datei im Release-Profil');
  if(!files.includes('build.mjs')||!files.includes('core.js'))throw Error('Kein gültiger ThermoBuilder-Checkout');
  for(const f of files){if(privatePath(f))throw Error('Unzulässige oder private Datei im Git-Stand (Pfad-ID '+privacyId(f)+')');}
- const python=jsOnly?null:interpreter();
+ const python=jsOnly||securityOnly?null:interpreter();
  tmp=fs.mkdtempSync(path.join(os.tmpdir(),'thermobuilder-release-'));
  const kopierStart=performance.now(),blobIds=new Map([...releaseEntries,...harnessEntries]),blobs=readBlobs([...blobIds.values()]);
  for(const f of files){
@@ -136,7 +136,7 @@ try{
  const before=Object.fromEntries(generated.map(f=>[f,normalize(fs.readFileSync(path.join(tmp,f),'utf8'))]));
  console.log('Prüfe exakten Commit '+sha+' (isolierter temporärer Code-Checkout).');
  let js=0,servers=0,browserFiles=0,py=0;
- if(!pyOnly){
+ if(!pyOnly&&!securityOnly){
    run(process.execPath,['build.mjs'],tmp,{},'setup','build');
    for(const f of generated){const after=normalize(fs.readFileSync(path.join(tmp,f),'utf8'));if(before[f]!==after)throw Error('Generiertes Artefakt ist nicht aktuell/reproduzierbar: '+f);}
    const version=JSON.parse(fs.readFileSync(path.join(tmp,'custom_components/thermobuilder/manifest.json'),'utf8')).version;
@@ -156,14 +156,14 @@ try{
    wallTimes.BROWSER=Math.round(performance.now()-browserStarted);if(browserFiles!==browserTests.length)throw Error('Browser-Testplanung unvollständig');
    for(const name of ['test-startup-update.mjs','test-server-update.mjs','test-server-restart.mjs','test-server-channels.mjs']){const candidates=files.filter(f=>f===name||f==='tests/update/'+name);if(candidates.length!==1)throw Error('Update-Test fehlt oder doppelt: '+name);const f=candidates[0];console.log('\n[UPDATE] '+f);run(process.execPath,[f],tmp,{},'UPDATE',f);servers++;}
  }
- if(!jsOnly){
+ if(!jsOnly&&!securityOnly){
    const tests=files.filter(f=>/^(?:tests\/python\/)?test-.*\.py$/.test(f)).sort();
    if(tests.length<6)throw Error('Erwartete Python-Modelltests fehlen.');
    run(python.exe,[...python.prefix,'-c','import ast,pathlib; [ast.parse(p.read_text(encoding="utf-8"), filename=str(p)) for p in pathlib.Path("custom_components").rglob("*.py")]'],tmp);
    await isolatedTests(tests,python.exe,python.prefix,tmp,'PY');py=tests.length;
  }
- gateStatus='PASS';console.log(JSON.stringify({commit:sha,testSource:testSource||sha,full:!jsOnly&&!pyOnly,jsFiles:js,serverFiles:servers,browserFiles,pythonFiles:py,python:python?.version??null,artifactSHA256:digest(before['index.html']),status:'PASS'}));
- if(jsOnly||pyOnly)console.log('TEILPRÜFUNG – kein alleiniger Nachweis für eine Beta-/Stable-Freigabe.');
+ gateStatus='PASS';console.log(JSON.stringify({commit:sha,testSource:testSource||sha,full:!jsOnly&&!pyOnly&&!securityOnly,securityOnly,jsFiles:js,serverFiles:servers,browserFiles,pythonFiles:py,python:python?.version??null,artifactSHA256:digest(before['index.html']),status:'PASS'}));
+ if(jsOnly||pyOnly||securityOnly)console.log('TEILPRÜFUNG – kein alleiniger Nachweis für eine Beta-/Stable-Freigabe.');
  else console.log('VOLLPRÜFUNG BESTANDEN – HA-Praxistest weiterhin separat erforderlich.');
 }catch(error){console.error('RELEASE-GATE FEHLGESCHLAGEN: '+error.message);process.exitCode=1;}
 finally{timingSummary(gateStatus);if(tmp){const intended=path.resolve(os.tmpdir()),resolved=path.resolve(tmp);if(path.dirname(resolved)===intended&&path.basename(resolved).startsWith('thermobuilder-release-'))fs.rmSync(resolved,{recursive:true,force:true});}}

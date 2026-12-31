@@ -1,0 +1,57 @@
+name: Security - privacy and integrity
+on:
+  push:
+    branches: [developer, 'security/automation']
+  pull_request:
+    branches: [developer]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thermobuilder-privacy-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Exact tracked tree privacy, license and vendor hashes
+        run: node tools/verify-release.mjs --security-only
+  secret-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Download verified Gitleaks binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 -o "$archive" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan tracked Git history without publishing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/gitleaks-report.json"
+          set +e
+          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" --redact=100 --no-banner --report-format json --report-path "$report" . > "$RUNNER_TEMP/gitleaks-private.log" 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            echo "Gitleaks: no matches in scanned Git history."
+          else
+            python3 -c 'import json,sys,pathlib; p=pathlib.Path(sys.argv[1]); print("Gitleaks: "+str(len(json.loads(p.read_text())))+" possible matches; investigate privately." if p.exists() else "Gitleaks execution incomplete; no conclusions.")' "$report"
+            exit "$rc"
+          fi

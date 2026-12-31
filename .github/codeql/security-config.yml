@@ -1,0 +1,13 @@
+name: ThermoBuilder source security
+paths-ignore:
+  - tests/**
+  - custom_components/thermobuilder/www/pdfjs/**
+  - custom_components/thermobuilder/www/three/**
+  - custom_components/thermobuilder/www/studio/**
+  - custom_components/thermobuilder/www/index.html
+  - custom_components/thermobuilder/www/native-card.js
+  - custom_components/thermobuilder/www/live-data.module.js
+  - studio/vendor/**
+  - index.html
+queries:
+  - uses: security-extended
