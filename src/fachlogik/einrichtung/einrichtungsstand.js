@@ -10,7 +10,7 @@ const Einrichtungsstand=(()=>{
  ]);
  // Shared, read-only mapping for setup and room review. Distinguish the
  // owner of an opening from the room whose heat balance reports the issue.
- const prueftexte=Object.freeze({'radiator-plan-unconfirmed':'Kein Heizkörper erfasst: bewusst bestätigen, falls keiner vorgesehen ist','radiator-plan-conflict':'Heizkörper vorhanden trotz Auswahl kein Heizkörper','radiator-nominal-unconfirmed':'Heizkörper: QN bei 75/65/20 °C und Exponent n bestätigen','room-geometry-unconfirmed':'Raumkontur noch nicht bestätigt','room-geometry-invalid':'Raumgeometrie ungültig oder überlappt','object-geometry-unconfirmed':'Objektposition und Maße noch nicht bestätigt','object-geometry-invalid':'Objekt außerhalb Wand oder Raumhöhe','opening-geometry-unconfirmed':'Öffnungsposition noch nicht bestätigt','opening-geometry-invalid':'Öffnung außerhalb Wand oder Raumhöhe','opening-u-missing':'U-Wert der Öffnung fehlt','wall-input-missing':'Wandwerte nicht ausdrücklich eingetragen','wall-u-missing':'Wand-U-Wert fehlt','wall-conflict':'Widerspruch an Wand oder Öffnung','wall-geometry-conflict':'Wandanschluss oder Öffnungen geometrisch widersprüchlich','shared-wall-u-missing':'U-Wert auf beiden Wandseiten erforderlich','shared-wall-patches-unsupported':'Gemeinsame Wand mit Teilflächen noch nicht unterstützt','shared-wall-symbolic-gap':'Lichter Abstand zur Gegenwand fehlt','boundary-invalid':'Gegenseite nicht gültig','surface-u-missing':'U-Wert für Boden/Decke fehlt','reference-temperature-missing':'Referenztemperatur fehlt oder ist unbestätigt','balanced-reference-needs-full-model':'Bilanzierter Referenzbereich erfordert vollständige Modellprüfung','ventilation-missing':'Luftwechsel/Luftstrom fehlt','ventilation-invalid':'Lüftungsdaten ungültig','design-temperature-missing':'Norm-Raumtemperatur fehlt','outdoor-design-temperature-missing':'Norm-Außentemperatur fehlt'});
+ const prueftexte=Object.freeze({'radiator-plan-unconfirmed':'Kein Heizkörper erfasst: bewusst bestätigen, falls keiner vorgesehen ist','radiator-plan-conflict':'Heizkörper vorhanden trotz Auswahl kein Heizkörper','radiator-nominal-unconfirmed':'Heizkörper: QN bei 75/65/20 °C und Exponent n bestätigen','room-geometry-unconfirmed':'Raumkontur noch nicht bestätigt','room-geometry-invalid':'Raumgeometrie ungültig oder überlappt','object-geometry-unconfirmed':'Objektposition und Maße noch nicht bestätigt','object-geometry-invalid':'Objekt außerhalb Wand oder Raumhöhe','object-overlap-conflict':'Objekte überlappen sich','object-junction-conflict':'Öffnung überschneidet Wandanschluss','object-radiator-conflict':'Heizkörper kollidiert mit Raumkontur','object-radiator-overlap-conflict':'Heizkörperkörper überschneiden sich','opening-geometry-unconfirmed':'Öffnungsposition noch nicht bestätigt','opening-geometry-invalid':'Öffnung außerhalb Wand oder Raumhöhe','opening-u-missing':'U-Wert der Öffnung fehlt','wall-input-missing':'Wandwerte nicht ausdrücklich eingetragen','wall-u-missing':'Wand-U-Wert fehlt','wall-conflict':'Widerspruch an Wand oder Öffnung','wall-geometry-conflict':'Wandanschluss oder Öffnungen geometrisch widersprüchlich','shared-wall-u-missing':'U-Wert auf beiden Wandseiten erforderlich','shared-wall-patches-unsupported':'Gemeinsame Wand mit Teilflächen noch nicht unterstützt','shared-wall-symbolic-gap':'Lichter Abstand zur Gegenwand fehlt','boundary-invalid':'Gegenseite nicht gültig','surface-u-missing':'U-Wert für Boden/Decke fehlt','reference-temperature-missing':'Referenztemperatur fehlt oder ist unbestätigt','balanced-reference-needs-full-model':'Bilanzierter Referenzbereich erfordert vollständige Modellprüfung','ventilation-missing':'Luftwechsel/Luftstrom fehlt','ventilation-invalid':'Lüftungsdaten ungültig','design-temperature-missing':'Norm-Raumtemperatur fehlt','outdoor-design-temperature-missing':'Norm-Außentemperatur fehlt'});
  function pruefziel(modell,core,raum,problem){
   const {code,id}=problem,bauteil=modell.components.find(c=>c.id===id),wand=core.geometry(raum).walls.find(w=>w.id===id),flaeche=id==='ceil'||id==='floor',geometrie=/geometry|symbolic-gap/.test(code),name=bauteil?(bauteil.name||core.types[bauteil.type]?.label||bauteil.type):wand?'Wand '+(core.sides[wand.side]??wand.side)+' ('+core.fmt(wand.len,2)+' m)':id==='ceil'?'Decke':id==='floor'?'Boden':id===raum.id?raum.name:id;
   let ansicht='thermo',feld='rt',zielRaum=raum.id,wandId=null,bauteilId=null;
@@ -24,9 +24,78 @@ const Einrichtungsstand=(()=>{
   const eigentuemer=modell.rooms.find(r=>r.id===zielRaum);
   return {code,id,raumId:zielRaum,wandId,bauteilId,ansicht,feld,text:prueftexte[code]??code,zielName:name,raumName:eigentuemer?.name??raum.name};
  }
+ // Read-only, deterministic stage status. No badge or release is written to the project.
+ // HA and historic import data are supplied by their authoritative adapters, never inferred
+ // as a live measurement. The fallback treats unreviewed import messages as pending.
+ function beurteile(modell,core,optionen={}){
+  const ids=schritte.map(s=>s.id),stand=Object.fromEntries(ids.map(id=>[id,{status:'gruen',hinweise:[]}]));
+  const kontext=optionen.kontext??core.berechnungsKontext(modell),gesehen=new Set(),raeume=modell.rooms.filter(r=>!core.isSpecial(r));
+  const add=(stufe,schwere,code,raumId=null,bauteilId=null,wandId=null,text=prueftexte[code]??code)=>{
+   const key=JSON.stringify([stufe,code,raumId,bauteilId,wandId,code==='import-pruefung'?text:null]);if(gesehen.has(key))return;gesehen.add(key);
+   stand[stufe].hinweise.push({stufe,schwere,code,raumId,bauteilId,wandId,text});
+  };
+  if(!modell.name?.trim())add('gebaeude','gelb','projektname-fehlt',null,null,null,'Projektname fehlt.');
+  if(!modell.rooms.length)add('gebaeude','gelb','gebaeude-leer',null,null,null,'Noch keine Räume angelegt.');
+  try{core.pruefeNordausrichtung(modell);}catch{add('gebaeude','rot','nordrichtung-ungueltig',null,null,null,'Nordrichtung ist ungültig.');}
+  try{core.validiereAussenbereiche(modell);}catch{add('grundriss','rot','aussenbereiche-ungueltig',null,null,null,'Außenbereiche auf Überschneidungen oder ungültige Konturen prüfen.');}
+  const geometrieCodes=new Set(['room-geometry-invalid','room-geometry-unconfirmed','shared-wall-symbolic-gap']);
+  const objektCodes=new Set(['opening-geometry-invalid','opening-geometry-unconfirmed','object-geometry-invalid','object-geometry-unconfirmed','object-overlap-conflict','object-junction-conflict','object-radiator-conflict','object-radiator-overlap-conflict']);
+  const roteCodes=new Set(['room-geometry-invalid','opening-geometry-invalid','object-geometry-invalid','wall-geometry-conflict','wall-conflict','boundary-invalid','ventilation-invalid','radiator-plan-conflict','object-overlap-conflict','object-junction-conflict','object-radiator-conflict','object-radiator-overlap-conflict']);
+  const raumPruefungen=[];
+  for(const r of modell.rooms){
+   const thermischePruefung=core.roomThermalIssues(modell,r,kontext),geometrie=core.roomGeometryIssues(modell,r,false,thermischePruefung,kontext),objekt=core.isSpecial(r)?[]:core.roomObjectIssues(modell,r,thermischePruefung,kontext);
+   const freigabe=core.isSpecial(r)?null:core.raumFreigabeStatus(modell,r,thermischePruefung,kontext,objekt),probleme=freigabe?.issues??[],schluessel=p=>p.code+'|'+p.id;
+   const geometrieSchluessel=new Set(geometrie.map(schluessel)),objektSchluessel=new Set(objekt.map(schluessel));
+   const alle=[...new Map([...geometrie,...objekt,...probleme].map(p=>[schluessel(p),p])).values()];
+   for(const p of alle){
+    if(p.code==='reference-room')continue;
+    let stufe='thermo';
+    if(geometrieCodes.has(p.code)||p.code==='wall-geometry-conflict'&&geometrieSchluessel.has(schluessel(p)))stufe='grundriss';
+    else if(objektCodes.has(p.code)||p.code==='wall-geometry-conflict'&&objektSchluessel.has(schluessel(p)))stufe='objekte';
+    // Generic wall-conflict repeats the underlying geometry error; only report
+    // a separate thermal contradiction if an independently mismatched section exists.
+    if(p.code==='wall-conflict'&&alle.some(q=>q.code==='wall-geometry-conflict'&&q.id===p.id)){
+     const w=kontext.geometrie(r).walls.find(w=>w.id===p.id);
+     if(!w||!core.wallSections(modell,r,w,kontext).some(q=>q.conflict&&!q.geometryConflict))continue;
+    }
+    const c=modell.components.find(c=>c.id===p.id),w=!c&&kontext.geometrie(r).walls.find(w=>w.id===p.id);
+    add(stufe,roteCodes.has(p.code)?'rot':'gelb',p.code,c?.room??r.id,c?.id??null,w?.id??null);
+   }
+   if(!core.isSpecial(r)){
+    const f=freigabe;
+    if(!f.geometry)add('grundriss','gelb','geometrie-freigabe-offen',r.id,null,null,'Geometrie noch nicht freigegeben.');
+    if(f.objects!==true)add('objekte','gelb',f.legacy?'objektpruefung-legacy':'objekt-freigabe-offen',r.id,null,null,f.legacy?'Altes Prüfverfahren: Objektprüfung ausdrücklich umstellen.':'Objekte noch nicht freigegeben.');
+    if(!f.thermal)add('thermo','gelb','thermo-freigabe-offen',r.id,null,null,'Wärmedaten noch nicht freigegeben.');
+    raumPruefungen.push({raum:r,thermischePruefung,geometrie,objekt,freigabe});
+   }
+  }
+  if(!raeume.length)add('grundriss','gelb','keine-heizraeume',null,null,null,'Noch kein beheizter Raum.');
+  const importe=optionen.importPruefpunkte??modell.geometryImportIssues??[];
+  for(const p of importe){
+   if(p.severity==='info'||p.resolved===true||p.status==='resolved')continue;
+   const c=modell.components.find(c=>c.id===p.component),r=modell.rooms.find(r=>r.id===p.room);
+   add(c?'objekte':r?'grundriss':'gebaeude','gelb','import-pruefung',c?.room??r?.id??null,c?.id??null,p.wall??null,p.message??'Importhinweis überprüfen.');
+  }
+  for(const p of optionen.strukturPruefpunkte??[])if(ids.includes(p.stufe)&&['rot','gelb'].includes(p.schwere))add(p.stufe,p.schwere,p.code,p.raumId,p.bauteilId,p.wandId,p.text);
+  const ha=optionen.ha;
+  if(!ha||ha.status!=='nicht-vorgesehen'&&ha.status!=='vollstaendig')add('ha','gelb','ha-status-offen',null,null,null,'HA-Zuordnungen noch nicht vollständig geprüft.');
+  for(const p of ha?.hinweise??[])if(['rot','gelb'].includes(p.schwere))add('ha',p.schwere,p.code,p.raumId,p.bauteilId,p.wandId,p.text);
+  const status=s=>s.hinweise.some(p=>p.schwere==='rot')?'rot':s.hinweise.length?'gelb':'gruen';
+  // Upstream incomplete blocks later completion without falsely labelling it a new defect.
+  for(const [stufe,vorher] of [['grundriss','gebaeude'],['objekte','grundriss'],['thermo','objekte']]){
+   if(status(stand[vorher])!=='gruen')add(stufe,'gelb','vorstufe-offen',null,null,null,'Vorherigen Schritt abschließen.');
+  }
+  if(status(stand.thermo)==='gruen'&&!core.thermalExportReady(modell,optionen.designResult))add('thermo','rot','waermebilanz-ungueltig',null,null,null,'Freigegebene Wärmebilanz ist nicht vollständig berechenbar.');
+  // HA is optional for the design release. Expected HA roles can still keep the final review pending.
+  for(const id of ids.filter(id=>id!=='pruefung')){
+   for(const p of stand[id].hinweise)if(id!=='ha'||p.schwere==='rot'||ha?.pflicht===true)stand.pruefung.hinweise.push(p);
+  }
+  for(const id of ids)stand[id].status=status(stand[id]);
+  return {stand,raumPruefungen,kontext};
+ }
  function zeige(modell,core){
   const raeume=modell.rooms.filter(r=>!core.isSpecial(r)),ids=new Set(raeume.map(r=>r.id)),objekte=modell.components.filter(c=>ids.has(c.room)),geo=raeume.filter(r=>r.confirmed===true),obj=objekte.filter(c=>c.confirmed===true),sensoren=raeume.filter(r=>r.sensor||r.humiditySensor||r.thermostat).length;
-  const pruefungen=raeume.map(raum=>{const thermischePruefung=core.roomThermalIssues(modell,raum),freigabe=core.raumFreigabeStatus(modell,raum,thermischePruefung),probleme=freigabe.issues,geometrie=core.roomGeometryIssues(modell,raum,!!raum.review&&!core.usesObjectReview(raum),thermischePruefung),objekt=core.roomObjectIssues(modell,raum,thermischePruefung),schluessel=p=>p.code+'|'+p.id,vorher=new Set([...geometrie,...objekt].map(schluessel)),waerme=probleme.filter(p=>!vorher.has(schluessel(p)));return {raum,probleme,geometrie,objekt,waerme,freigabe};});
+  const kontext=core.berechnungsKontext(modell),pruefungen=raeume.map(raum=>{const thermischePruefung=core.roomThermalIssues(modell,raum,kontext),freigabe=core.raumFreigabeStatus(modell,raum,thermischePruefung,kontext),probleme=freigabe.issues,geometrie=core.roomGeometryIssues(modell,raum,!!raum.review&&!core.usesObjectReview(raum),thermischePruefung,kontext),objekt=core.roomObjectIssues(modell,raum,thermischePruefung,kontext),schluessel=p=>p.code+'|'+p.id,vorher=new Set([...geometrie,...objekt].map(schluessel)),waerme=probleme.filter(p=>!vorher.has(schluessel(p)));return {raum,probleme,geometrie,objekt,waerme,freigabe};});
   const thermo=pruefungen.filter(p=>!p.waerme.length).map(p=>p.raum),fertig=pruefungen.filter(p=>p.freigabe.released).map(p=>p.raum);
   const ersterOffenerRaum=liste=>raeume.find(r=>!liste.includes(r))?.id??raeume[0]?.id??null;
   const naechsterPunkt=bereich=>{for(const p of pruefungen){if(p[bereich].length)return pruefziel(modell,core,p.raum,p[bereich][0]);}return null;};
@@ -42,5 +111,5 @@ const Einrichtungsstand=(()=>{
   const stand={gebaeude:{text:raeume.length+' Räume vorhanden; Nordrichtung '+(Number.isFinite(modell.northAzimuthDegrees)?'festgelegt':'optional / unbekannt')+'.',ziel:raeume[0]?.id??null},grundriss:{text:geo.length+' von '+raeume.length+' Raumkonturen bestätigt.',ziel:geometriePunkt?.raumId??ersterOffenerRaum(geo),punkt:geometriePunkt},objekte:{text:obj.length+' von '+objekte.length+' Objektpositionen bestätigt.'+(objekte.length?'':' Keine Objekte erfasst; tatsächlichen Bestand prüfen.'),ziel:objektPunkt?.raumId??objekte.find(c=>c.confirmed!==true)?.room??raeume[0]?.id??null,punkt:objektPunkt},thermo:{text:thermo.length+' von '+raeume.length+' Räumen ohne offene Wärmedaten-Prüfpunkte (Geometrie und Objekte separat).',ziel:waermePunkt?.raumId??ersterOffenerRaum(thermo),punkt:waermePunkt},ha:{text:sensoren+' Räume mit mindestens einer Temperatur-/Feuchte-/Thermostat-Zuordnung. Weitere Rollen im Studio.',ziel:raeume[0]?.id??null},pruefung:{text:fertig.length+' von '+raeume.length+' Räumen vollständig freigegeben.',ziel:ersterOffenerRaum(fertig),punkt:geometriePunkt??objektPunkt??waermePunkt??sperrPunkt}};
   return {stand,empfohlen:!raeume.length?'gebaeude':ungeprueft?'grundriss':bauteileOffen?'objekte':thermoOffen?'thermo':'pruefung'};
  }
- return Object.freeze({schritte,zeige,pruefziel,prueftexte});
+ return Object.freeze({schritte,zeige,beurteile,pruefziel,prueftexte});
 })();

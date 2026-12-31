@@ -887,11 +887,32 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function validateRoomReview(r,version){if(!Object.hasOwn(r,'review'))return true;const v=r.review;if(version<10||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['geometry','objects','thermal','noRadiator'].includes(k))||Object.hasOwn(v,'noRadiator')&&typeof v.noRadiator!=='boolean'||typeof v.geometry!=='boolean'||typeof v.thermal!=='boolean'||!Object.hasOwn(v,'objects')&&v.thermal&&!v.geometry||Object.hasOwn(v,'objects')&&(version<12||typeof v.objects!=='boolean'))throw Error('Ungültige Raumfreigabe / Projektformat.');return true;}
  const usesObjectReview=r=>!!r.review&&Object.hasOwn(r.review,'objects');
- function roomGeometryIssues(model,r,legacy=false,knownIssues=null){
+ function roomGeometryIssues(model,r,legacy=false,knownIssues=null,kontext=null){
   const codes=new Set(['room-geometry-unconfirmed','room-geometry-invalid','shared-wall-symbolic-gap','reference-room',...(legacy?['opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict']:[])]);
-  const issues=(knownIssues??roomThermalIssues(model,r)).filter(i=>codes.has(i.code));
-  if(!legacy)for(const w of geometry(r).walls)if(wallSections(model,r,w).some(q=>q.geometryConflict))issues.push({code:'wall-geometry-conflict',id:w.id});
+  const issues=(knownIssues??roomThermalIssues(model,r,kontext)).filter(i=>codes.has(i.code));
+  if(!legacy)for(const w of (kontext?kontext.geometrie(r):geometry(r)).walls)if(wallSections(model,r,w,kontext).some(q=>q.geometryConflict))issues.push({code:'wall-geometry-conflict',id:w.id});
   return issues;
+ }
+ // Pairwise physical object conflicts apply even to previously confirmed objects.
+ // A radiator and a window occupy distinct depth planes; never compare their wall projections.
+ // Radiator/radiator bodies are oriented rectangles; require positive penetration in XY and Z.
+ function objektPaarKonflikte(model,r,g){
+  const valid=c=>{const w=g.walls.find(w=>w.id===c.wall);return w&&[c.offset,c.width,c.height,c.sill].every(Number.isFinite)&&c.width>0&&c.height>0;};
+  const objekte=model.components.filter(c=>c.room===r.id&&valid(c)),probleme=new Map();
+  const add=(code,c)=>probleme.set(code+'|'+c.id,{code,id:c.id});
+  const body=c=>{const w=g.walls.find(w=>w.id===c.wall),t=tangent(w),n=normal(w),{near,far}=radiatorFootprint(c),at=(x,d)=>[w.a[0]+x*t[0]-d*n[0],w.a[1]+x*t[1]-d*n[1]];return {axes:[t,n],corners:[at(c.offset,near),at(c.offset+c.width,near),at(c.offset+c.width,far),at(c.offset,far)]};};
+  const radiatoren=new Map(objekte.filter(c=>c.type==='radiator').map(c=>[c.id,body(c)]));
+  for(let i=0;i<objekte.length;i++)for(let j=i+1;j<objekte.length;j++){
+   const a=objekte[i],b=objekte[j];
+   if(overlapArea(a,b)>.000001){add('object-overlap-conflict',a);add('object-overlap-conflict',b);}
+   if(a.type!=='radiator'||b.type!=='radiator'||Math.min(a.sill+a.height,b.sill+b.height)-Math.max(a.sill,b.sill)<=.001)continue;
+   const x=radiatoren.get(a.id),y=radiatoren.get(b.id),ueberlappt=[...x.axes,...y.axes].every(axis=>{
+    const v=x.corners.map(p=>dot(p,axis)),w=y.corners.map(p=>dot(p,axis));
+    return Math.min(Math.max(...v),Math.max(...w))-Math.max(Math.min(...v),Math.min(...w))>.001;
+   });
+   if(ueberlappt){add('object-radiator-overlap-conflict',a);add('object-radiator-overlap-conflict',b);}
+  }
+  return [...probleme.values()];
  }
  function roomObjectIssues(model,r,knownIssues=null,kontext=null){
   const issues=(knownIssues??roomThermalIssues(model,r,kontext)).filter(i=>['opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict'].includes(i.code)),g=kontext?kontext.geometrie(r):geometry(r);
@@ -900,22 +921,20 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    if(c.confirmed!==true)issues.push({code:'object-geometry-unconfirmed',id:c.id});
    if(!w||![c.offset,c.width,c.height,c.sill].every(Number.isFinite)||c.width<=0||c.height<=0||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>r.h+.001)issues.push({code:'object-geometry-invalid',id:c.id});
   }
-  return issues;
+  return [...issues,...objektPaarKonflikte(model,r,g)];
  }
  // Explicit batch confirmation: only the selected room's own objects. No thermal approvals or import warning acknowledgements.
  function raumObjektSammelpruefung(modell,raum){
   const objekte=modell.components.filter(bauteil=>bauteil.room===raum.id),offen=objekte.filter(bauteil=>bauteil.confirmed!==true),probleme=new Map(),add=(code,id)=>probleme.set(code+'|'+id,{code,id});
   if(usesObjectReview(raum)?raum.review.objects:raum.review?.geometry||raum.review?.thermal)add('object-review-locked',raum.id);
-  if(!offen.length)return {anzahl:0,ids:[],probleme:[...probleme.values()]};
   for(const problem of roomObjectIssues(modell,raum))if(!problem.code.endsWith('-unconfirmed'))add(problem.code,problem.id);
   const waende=geometry(raum).walls;
   for(const bauteil of objekte){const wand=waende.find(wand=>wand.id===bauteil.wall);
    if(!wand||![bauteil.offset,bauteil.width,bauteil.height,bauteil.sill].every(Number.isFinite)||bauteil.width<=0||bauteil.height<=0||bauteil.offset<-.001||bauteil.offset+bauteil.width>wand.len+.001||bauteil.sill<0||bauteil.sill+bauteil.height>raum.h+.001){add('object-geometry-invalid',bauteil.id);continue;}
    if(junctionOverlap(modell,bauteil)>.001)add('object-junction-conflict',bauteil.id);
    if(bauteil.type==='radiator'&&radiatorCollision(modell,bauteil)>.000001)add('object-radiator-conflict',bauteil.id);
-   if(objekte.some(anderes=>anderes.id!==bauteil.id&&overlapArea(bauteil,anderes)>.000001))add('object-overlap-conflict',bauteil.id);
   }
-  if(!probleme.size){const kandidat=JSON.parse(JSON.stringify(modell)),ids=new Set(offen.map(bauteil=>bauteil.id));for(const bauteil of kandidat.components)if(ids.has(bauteil.id))bauteil.confirmed=true;try{assertRoomReviewLocks(kandidat,modell);}catch{add('object-review-locked',raum.id);}}
+  if(offen.length&&!probleme.size){const kandidat=JSON.parse(JSON.stringify(modell)),ids=new Set(offen.map(bauteil=>bauteil.id));for(const bauteil of kandidat.components)if(ids.has(bauteil.id))bauteil.confirmed=true;try{assertRoomReviewLocks(kandidat,modell);}catch{add('object-review-locked',raum.id);}}
   return {anzahl:offen.length,ids:offen.map(bauteil=>bauteil.id),probleme:[...probleme.values()]};
  }
  function bestaetigeRaumObjekte(modell,raum){
@@ -996,9 +1015,9 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   try{validateVentilation(r);const p=r.ventilation?.design;if(p?!positive(p.infiltration+p.window+p.mechanicalFlow):!positive(r.air))add('ventilation-missing',r.id);}catch{add('ventilation-invalid',r.id);}
   return [...issues.values()].sort((a,b)=>(a.code+'|'+a.id).localeCompare(b.code+'|'+b.id));
  }
- function roomReleaseIssues(model,r,knownIssues=null,kontext=null){
+ function roomReleaseIssues(model,r,knownIssues=null,kontext=null,knownObjects=null){
   const issues=[...(knownIssues??roomThermalIssues(model,r,kontext))],radiators=model.components.filter(c=>c.room===r.id&&c.type==='radiator');
-  if(usesObjectReview(r))for(const issue of roomObjectIssues(model,r,issues,kontext))if(!issues.some(v=>v.code===issue.code&&v.id===issue.id))issues.push(issue);
+  if(usesObjectReview(r))for(const issue of (knownObjects??roomObjectIssues(model,r,issues,kontext)))if(!issues.some(v=>v.code===issue.code&&v.id===issue.id))issues.push(issue);
   if(!radiators.length&&r.review?.noRadiator!==true)issues.push({code:'radiator-plan-unconfirmed',id:r.id});
   if(radiators.length&&r.review?.noRadiator===true)issues.push({code:'radiator-plan-conflict',id:r.id});
   for(const c of radiators){if(c.radiatorNominalConfirmed!==true||!Number.isFinite(c.qn)||c.qn<=0||!Number.isFinite(c.n)||c.n<.1||c.n>5||!heizkoerperReferenzPasst(c))issues.push({code:'radiator-nominal-unconfirmed',id:c.id});}
@@ -1006,8 +1025,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  // Canonical release status: all views use the same owned locks and issues.
  // A valid thermal lock alone is intentionally not a released heat load.
- function raumFreigabeStatus(model,r,knownPhysics=null,kontext=null){
-  const geometry=r.review?.geometry===true,objects=r.review?.objects,thermal=r.review?.thermal===true,legacy=!!r.review&&!usesObjectReview(r),issues=roomReleaseIssues(model,r,knownPhysics,kontext);
+ function raumFreigabeStatus(model,r,knownPhysics=null,kontext=null,knownObjects=null){
+  const geometry=r.review?.geometry===true,objects=r.review?.objects,thermal=r.review?.thermal===true,legacy=!!r.review&&!usesObjectReview(r),issues=roomReleaseIssues(model,r,knownPhysics,kontext,knownObjects);
   return {geometry,objects,thermal,legacy,issues,released:model.version>=10&&!isSpecial(r)&&geometry&&thermal&&(!usesObjectReview(r)||objects===true)&&!issues.length};
  }
  function thermalExportReady(model,designResult=null){if(model.version<10)return model.geometryOnly!==true;const result=designResult??calc(model,'design'),rooms=result.rooms.filter(x=>!isSpecial(x.r));return rooms.length>0&&rooms.every(x=>x.thermalReview?.released&&Number.isFinite(x.load));}

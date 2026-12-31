@@ -788,6 +788,43 @@ def room_geometry_issues(m,r,legacy=False,geos=None,rooms=None):
             if any(q.get('geometry_conflict') for q in wall_sections(r,w,rooms,geos)):issues.append({'code':'wall-geometry-conflict','id':w['id']})
     return issues
 
+def objekt_paar_konflikte(m,r,walls):
+    # Same pair rules and tolerances as Core.objektPaarKonflikte.
+    def valid(c):
+        return c['wall'] in by_wall and finite(c.get('offset'),c.get('width'),c.get('height'),c.get('sill')) and c['width']>0 and c['height']>0
+    by_wall={w['id']:w for w in walls}
+    objekte=[c for c in m['components'] if c['room']==r['id'] and valid(c)]
+    probleme={}
+    def add(code,c):
+        probleme[(code,c['id'])]={'code':code,'id':c['id']}
+    def interval(a,b,start,size):
+        return min(a[start]+a[size],b[start]+b[size])-max(a[start],b[start])
+    def exterior(c):
+        return c['type']=='shutter' and c.get('shutterVariant')=='vorbau'
+    def body(c):
+        w=by_wall[c['wall']]; t,n=w['tangent'],w['normal']
+        depth=c.get('visualDepth'); depth=depth if finite(depth) and .01<=depth<=2 else .13
+        center=c.get('visualWallOffset'); center=center if finite(center) and 0<=center<=.6 else .1
+        near,far=center-depth/2,center+depth/2
+        def at(x,d):
+            return [w['a'][k]+x*t[k]-d*n[k] for k in (0,1)]
+        return (t,n),[at(c['offset'],near),at(c['offset']+c['width'],near),at(c['offset']+c['width'],far),at(c['offset'],far)]
+    radiatoren={c['id']:body(c) for c in objekte if c['type']=='radiator'}
+    for i,a in enumerate(objekte):
+        for b in objekte[i+1:]:
+            z=interval(a,b,'sill','height')
+            if a['wall']==b['wall'] and a['type']!='radiator' and b['type']!='radiator' and exterior(a)==exterior(b) and max(0,interval(a,b,'offset','width'))*max(0,z)>.000001:
+                add('object-overlap-conflict',a);add('object-overlap-conflict',b)
+            if a['type']!='radiator' or b['type']!='radiator' or z<=.001:continue
+            axis_a,points_a=radiatoren[a['id']];axis_b,points_b=radiatoren[b['id']]
+            def penetrates(axis):
+                v=[dot(p,axis) for p in points_a];w=[dot(p,axis) for p in points_b]
+                return min(max(v),max(w))-max(min(v),min(w))>.001
+            if all(penetrates(axis) for axis in (*axis_a,*axis_b)):
+                add('object-radiator-overlap-conflict',a);add('object-radiator-overlap-conflict',b)
+    return list(probleme.values())
+
+
 def room_object_issues(m,r,geos=None,rooms=None,known_issues=None):
     geos=geos or {x['id']:geometry(x) for x in m['rooms']}
     rooms=rooms or {x['id']:x for x in m['rooms']}
@@ -798,7 +835,7 @@ def room_object_issues(m,r,geos=None,rooms=None,known_issues=None):
         w=next((w for w in walls if w['id']==c['wall']),None)
         if c.get('confirmed') is not True:issues.append({'code':'object-geometry-unconfirmed','id':c['id']})
         if not w or not finite(c.get('offset'),c.get('width'),c.get('height'),c.get('sill')) or c['width']<=0 or c['height']<=0 or c['offset']<-.001 or c['offset']+c['width']>w['length']+.001 or c['sill']<0 or c['sill']+c['height']>r['h']+.001:issues.append({'code':'object-geometry-invalid','id':c['id']})
-    return issues
+    return issues+objekt_paar_konflikte(m,r,walls)
 
 def assert_new_room_reviews(next_model,prior=None):
     old={r['id']:r.get('review',{}) for r in (prior or {}).get('rooms',[])}

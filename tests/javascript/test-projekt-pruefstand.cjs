@@ -1,0 +1,17 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const C=Function(fs.readFileSync('core.js','utf8')+';return Core')(),E=Function(fs.readFileSync('src/fachlogik/einrichtung/einrichtungsstand.js','utf8')+';return Einrichtungsstand')();
+const full=()=>{const m=JSON.parse(fs.readFileSync('docs/beispielhaus/Beispielhaus-Sonnenblick.json','utf8'));m.version=12;for(const r of m.rooms)r.review={geometry:true,objects:true,thermal:true};return m;};
+const status=(m,options={})=>E.beurteile(m,C,{ha:{status:'nicht-vorgesehen'},...options}).stand;
+const m=full(),before=JSON.stringify(m);
+assert(Object.values(status(m)).every(x=>x.status==='gruen'));assert.equal(JSON.stringify(m),before);
+const empty={...C.initial(),rooms:[],components:[]};assert.equal(status(empty).gebaeude.status,'gelb');assert.equal(status(empty).pruefung.status,'gelb');
+const r=m.rooms[0];r.review.geometry=false;let a=status(m);assert.equal(a.grundriss.status,'gelb');assert.equal(a.objekte.status,'gelb');assert.equal(a.thermo.status,'gelb');r.review.geometry=true;
+const overlapping={...r,id:'neutral-overlap',review:{...r.review}};m.rooms.push(overlapping);a=status(m);assert.equal(a.grundriss.status,'rot');assert.equal(a.pruefung.status,'rot');m.rooms.pop();
+const heater=m.components.find(c=>c.type==='radiator');m.components.push({...heater,id:'neutral-second-heater'});a=status(m);assert.equal(a.objekte.status,'rot');assert(a.objekte.hinweise.some(x=>x.code==='object-radiator-overlap-conflict'));assert.equal(a.pruefung.status,'rot');m.components.pop();
+const window=m.components.find(c=>c.type==='window');m.components.push({...window,id:'neutral-overlap-window'});a=status(m);assert.equal(a.objekte.status,'rot');assert(a.objekte.hinweise.some(x=>x.code==='object-overlap-conflict'));m.components.pop();
+const c=Object.values(r.walls)[0];const u=c.u;c.u=0;a=status(m);assert.notEqual(a.thermo.status,'gruen');c.u=u;
+a=status(m,{ha:{status:'ausstehend',pflicht:true}});assert.equal(a.ha.status,'gelb');assert.equal(a.thermo.status,'gruen');assert.equal(a.pruefung.status,'gelb');
+a=status(m,{ha:undefined});assert.equal(a.ha.status,'gelb');assert.equal(a.thermo.status,'gruen');
+a=status(m,{importPruefpunkte:[{room:r.id,severity:'error',message:'Historischer Importkonflikt'}]});assert.equal(a.grundriss.status,'gelb');assert.equal(a.pruefung.status,'gelb');
+a=status(m,{importPruefpunkte:[{room:r.id,severity:'error',resolved:true,message:'Historischer Importkonflikt'}]});assert.equal(a.grundriss.status,'gruen');
+console.log('PASS central six-stage status: complete/empty/locks/geometry/object collisions/U checks, optional and expected HA, historical import conflicts; no writes.');
