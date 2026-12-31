@@ -44,7 +44,7 @@ try{
  assert.deepEqual(await blick(a),await blick(b));assert.equal((await blick(a)).inside,0);
  for(const d of [a,b]){assert.equal(await d.run('frameDoc().querySelector("#view-options").open'),false);assert.equal(await d.run('frameDoc().querySelector("#overlay").value'),'none');assert.equal(await d.run('frameDoc().querySelector("#praesentation").getAttribute("aria-pressed")'),'true');assert.equal(await d.run('!!frameDoc().querySelector("[data-device-alert=unbound],[data-device-alert=offline]")'),false);assert.equal(await d.run('frameDoc().querySelector("#overlay option[value=co2]").disabled&&frameDoc().querySelector("#overlay option[value=humidity]").disabled'),true);}
  console.log('PASS fresh desktop and mobile default angle, outside view, compact settings, optional sensors and presentation');
- await kameraSetzen(a,35);await a.until('frameDoc().querySelector("#status").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,1);
+ await kameraSetzen(a,35);await a.until('frameDoc().querySelector("#start-perspektive-hinweis").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,1);
  const ziel=await blick(a);assert.ok(Math.abs(ziel.yaw-(145*Math.PI/180))<1e-8);assert.ok(Math.abs(ziel.pitch-48*Math.PI/180)<1e-8);
  await kameraSetzen(b,75);await b.until('frameDoc().querySelector("#start-perspektive-hinweis").textContent.includes("anderen Fenster")');assert.equal(schreibvorgaenge,1);
  assert.equal(await b.run('localStorage.getItem("thermobuilder-start-perspektive-v1")'),null);
@@ -58,7 +58,7 @@ try{
  assert.equal(schreibvorgaenge,1);assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
  // The same server profile preserves the camera while saving colors and room links.
  await a.run('(()=>{const d=frameDoc();d.querySelector("#view-options").open=true;d.querySelector("#temperatur-skala-oeffnen").click();const feld=d.querySelector("[data-skala=untereGrenze]");feld.value="16";feld.dispatchEvent(new d.defaultView.Event("input"));d.querySelector("#temperatur-skala-speichern").click();return true;})()');
- await a.until('frameDoc().querySelector("#status").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,2);assert.equal(profil.temperatureScale.untereGrenze,16);assert.equal(profil.camera.winkel,35);
+ await a.until('frameDoc().querySelector("#start-perspektive-hinweis").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,2);assert.equal(profil.temperatureScale.untereGrenze,16);assert.equal(profil.camera.winkel,35);
  await a.send('Page.reload');await a.ready();
  await a.run('(()=>{const d=frameDoc();d.querySelector("#view-options").open=true;d.querySelector("#temperatur-skala-oeffnen").click();return true;})()');
  assert.equal(await a.run('frameDoc().querySelector("[data-skala=untereGrenze]").value'),"16");
@@ -71,9 +71,9 @@ try{
  // A new document with assigned sensors exposes the corresponding controls.
  await a.send('Page.navigate',{url:origin+'/?messwerte=1'});await a.ready();await a.until('!frameDoc().querySelector("#feuchte-skala-oeffnen").hidden&&!frameDoc().querySelector("#co2-skala-oeffnen").hidden');
  await a.run('(()=>{const d=frameDoc();d.querySelector("#view-options").open=true;d.querySelector("#feuchte-skala-oeffnen").click();const e=d.querySelectorAll("[data-messskala-wert]")[0];e.value="25";e.dispatchEvent(new d.defaultView.Event("input"));d.querySelector("#messskala-speichern").click();return true;})()');
- await a.until('!frameDoc().querySelector("#feuchte-skala-oeffnen").disabled&&frameDoc().querySelector("#status").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,4);assert.equal(profil.humidityScale.anker[0][0],25);
+ await a.until('!frameDoc().querySelector("#feuchte-skala-oeffnen").disabled&&frameDoc().querySelector("#start-perspektive-hinweis").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,4);assert.equal(profil.humidityScale.anker[0][0],25);
  await a.run('(()=>{const d=frameDoc();d.querySelector("#co2-skala-oeffnen").click();const e=d.querySelectorAll("[data-messskala-wert]")[3];e.value="2200";e.dispatchEvent(new d.defaultView.Event("input"));d.querySelector("#messskala-speichern").click();return true;})()');
- await a.until('!frameDoc().querySelector("#co2-skala-oeffnen").disabled&&frameDoc().querySelector("#status").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,5);assert.equal(profil.co2Scale.anker[3][0],2200);assert.equal(profil.humidityScale.anker[0][0],25);assert.equal(profil.temperatureScale.untereGrenze,16);assert.equal(profil.camera.winkel,35);assert.equal(profil.thermostatLinks.demo,"/lovelace/room");
+ await a.until('!frameDoc().querySelector("#co2-skala-oeffnen").disabled&&frameDoc().querySelector("#start-perspektive-hinweis").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,5);assert.equal(profil.co2Scale.anker[3][0],2200);assert.equal(profil.humidityScale.anker[0][0],25);assert.equal(profil.temperatureScale.untereGrenze,16);assert.equal(profil.camera.winkel,35);assert.equal(profil.thermostatLinks.demo,"/lovelace/room");
  await a.send('Page.reload');await a.ready();await a.until('!frameDoc().querySelector("#co2-skala-oeffnen").hidden');
  await a.run('frameDoc().querySelector("#feuchte-skala-oeffnen").click();true');assert.equal(await a.run('frameDoc().querySelectorAll("[data-messskala-wert]")[0].value'),"25");
  await a.run('frameDoc().querySelector("#messskala-abbrechen").click();frameDoc().querySelector("#co2-skala-oeffnen").click();true');assert.equal(await a.run('frameDoc().querySelectorAll("[data-messskala-wert]")[3].value'),"2200");await a.run('frameDoc().querySelector("#messskala-abbrechen").click();true');assert.equal(schreibvorgaenge,5);
