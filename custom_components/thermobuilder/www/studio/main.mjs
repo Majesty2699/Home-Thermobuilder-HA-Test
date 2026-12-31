@@ -1,3 +1,4 @@
+import * as heizkoerperDaten from './model/heizung/heizkoerper-daten.mjs?v=1.1.65';
 import {erstelleAnsichtszustand,aendereAnsichtszustand,praesentationDarfLaufen} from './model/shared/ansicht-zustand.mjs?v=1.1.65';
 import {gebaeudeVorlagen,pruefeGebaeudeUmgebung,erstelleUmgebungsEditor} from './gebaeudekontext.mjs?v=1.1.65';
 import {tageslichtModell} from './tageslicht.mjs?v=1.1.65';
@@ -177,15 +178,15 @@ function renderRadiator(){
  const host=$('radiator-inspector'),c=model?.components.find(x=>x.id===selectedRadiator&&x.type==='radiator');
  host.hidden=!c||!radiatorModule||view!=='room';if(host.hidden)return;
  const room=model.rooms.find(r=>r.id===c.room),binding=bindings.radiators?.[c.id]??{};
- const values=snapshot?.radiators?.[c.id]??radiatorModule.normaliseRadiatorReadings(binding,{}, {connected:false});
+ const values=snapshot?.radiators?.[c.id]??heizkoerperDaten.normaliseRadiatorReadings(binding,{}, {connected:false});
  radiatorModule.renderRadiatorInspector(host,{component:c,room,Core,liveOnly:true,editable:false,haSave:ha,geometryOnly:model.geometryOnly===true,entityCatalog:catalog,areaId:matchingArea(room,roomAreas),manualBindings:!ha,values,bindings:binding,adaptive:true,expected:(bindings.expectedSensors??[]),roomTempC:snapshot?.live?.temps?.[c.room]??null,canPersistBindings:ha&&profileSupported&&!profilePending&&!roomBindingPending,onClose:()=>{selectedRadiator=null;render();},onOpenEditor:guard(()=>editComponentTarget(c.id)),onSave:patch=>{
-  const next=radiatorModule.applyStudioRadiatorNominal(model,c.id,patch);next.version=Math.max(next.version,Core.requiredProjectVersion(next));validateModel(next,Core,LiveData);
+  const next=heizkoerperDaten.applyStudioRadiatorNominal(model,c.id,patch);next.version=Math.max(next.version,Core.requiredProjectVersion(next));validateModel(next,Core,LiveData);
   if(ha){if(!real)throw Error('Zuerst diesen Grundriss im HA-Planeditor speichern.');if(nominalPending||nominalBlocked||profilePending||roomBindingPending||metadataPending)throw Error('Speicherung läuft oder Studio muss neu geladen werden.');return new Promise((resolve,reject)=>{const requestId=globalThis.crypto?.randomUUID?.()??('nominal-'+Date.now()+'-'+Math.random().toString(36).slice(2)),timer=setTimeout(()=>{if(nominalPending?.requestId===requestId){nominalPending=null;nominalBlocked=true;reject(Error('Speicherbestätigung fehlt. Studio neu laden; nicht erneut speichern.'));status('HA-Speicherbestätigung fehlt. Studio neu laden.','bad');}},30000);nominalPending={requestId,componentId:c.id,originModel:model,resolve,reject,timer};post('studio-save-radiator',{requestId,componentId:c.id,patch});renderRoomBindings();status('Heizkörper-Nenndaten werden im HA-Modell gespeichert.');});}
   model=next;render();status('Heizkörper-Nenndaten in Arbeitskopie übernommen. Plan sichern, um die Daten dauerhaft zu behalten.','good');
  },onBind:(row,{save=false}={})=>{
   if(ha&&(nominalPending||roomBindingPending))throw Error('Bitte die laufende HA-Speicherung abwarten.');
-  const next=structuredClone(bindings);next.radiators??={};const mapped=radiatorModule.validateRadiatorBinding(row);if(Object.keys(mapped).length)next.radiators[c.id]=mapped;else delete next.radiators[c.id];
-  radiatorModule.validateRadiatorBindings(next.radiators,model);
+  const next=structuredClone(bindings);next.radiators??={};const mapped=heizkoerperDaten.validateRadiatorBinding(row);if(Object.keys(mapped).length)next.radiators[c.id]=mapped;else delete next.radiators[c.id];
+  heizkoerperDaten.validateRadiatorBindings(next.radiators,model);
   if(!ha){bindings=next;render();status('Heizkörper-Sensorzuordnung nur in dieser Sitzung. Kein Home Assistant verbunden, keine Messwerte.','good');return;}
   if(save){if(!profileSupported||profilePending)throw Error('HA-Profil derzeit nicht speicherbar.');profilePending=true;post('studio-save-profile',{bindings:next});status('Heizkörperzuordnung wird in privatem HA-Profil gespeichert.');}
   else{activateBindings(next);post('studio-bindings',{bindings});render();status('Heizkörperzuordnung für diese HA-Sitzung übernommen. Keine Gerätesteuerung.','good');}

@@ -194,7 +194,7 @@ class ThermoBuilderPanel extends HTMLElement {
         const id=d.componentId,requestId=d.requestId;
         if(typeof id!=='string'||typeof requestId!=='string'||requestId.length>100||!this._studioModel||!Number.isSafeInteger(this._studioRevision)||this._studioNominalPending||this._studioSavePending||this._studioLoadingProfile){this._send('studio-radiator-error',{requestId,message:'Nenndaten können momentan nicht gespeichert werden.'});return;}
         this._studioNominalPending=true;this._studioNominalRequest=requestId;const generation=this._studioGeneration,revision=this._studioRevision;
-        try{const {applyStudioRadiatorNominal}=await import(asset('./studio/radiator-inspector.mjs'));
+        try{const {applyStudioRadiatorNominal}=await import(asset('./studio/model/heizung/heizkoerper-daten.mjs'));
           if(!this._studio||generation!==this._studioGeneration||this._hass?.user?.is_admin!==true)return;
           const next=applyStudioRadiatorNominal(this._studioModel,id,d.patch);
           const saved=await this._hass.callWS({type:'thermobuilder/save_model',revision,model:next});

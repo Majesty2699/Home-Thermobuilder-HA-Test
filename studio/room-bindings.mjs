@@ -1,7 +1,7 @@
 import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs';
 import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs';
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
-import {radiatorBindingFields,validateRadiatorBinding} from './radiator-inspector.mjs';
+import {radiatorBindingFields,validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs';
 const clean=x=>String(x??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 const validId=id=>typeof id==='string'&&id.length<=250&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&!id.startsWith('sensor.thermobuilder_');

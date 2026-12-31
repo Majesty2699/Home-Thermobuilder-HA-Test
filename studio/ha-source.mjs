@@ -5,7 +5,7 @@ import {configuredLeafContacts} from './pane-leaf.mjs';
 import {markerKinds,markerPosition,coverMembers} from './model.mjs';
 import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs';
 import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs';
-import {validateRadiatorBindings,normaliseRadiatorReadings} from './radiator-inspector.mjs';
+import {validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs';
 import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs';
 import {gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
