@@ -1,5 +1,5 @@
 /* Lokale astronomische Visualisierung, getrennt von HA-Speicherung und Wärmeberechnung. */
-import {getPosition,getMoonPosition,getMoonIllumination} from '../../vendor/suncalc-2.1.4/index.mjs?v=1.1.67';
+import {getPosition,getMoonPosition,getMoonIllumination} from '../../vendor/suncalc-2.1.4/index.mjs?v=1.1.68';
 const endlich=(wert,min,max)=>typeof wert==='number'&&Number.isFinite(wert)&&wert>=min&&wert<=max;
 const STUNDE=3600000,ABSTAND=600000;
 export function validiereHimmelsOrt(roh){if(!roh||!endlich(roh.latitude,-90,90)||!endlich(roh.longitude,-180,180)||typeof roh.timeZone!=='string'||roh.timeZone.length>80)return null;try{new Intl.DateTimeFormat('de-DE',{timeZone:roh.timeZone}).format(new Date(0));}catch{return null;}return {latitude:roh.latitude,longitude:roh.longitude,timeZone:roh.timeZone};}

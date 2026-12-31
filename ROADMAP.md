@@ -8,8 +8,8 @@ Ziel: Ein einfach bedienbarer 2D-/3D-Gebäudeplaner für die raumweise Heizlast,
 | --- | --- |
 | Stable | 1.0.0 – stabiler Planer wie 0.3.4 plus geprüftes Kanalmenü (einmaliger Backport) |
 | Beta | 1.1.0 – eingefrorener Dev-Stand 1.0.19; Praxistest ausstehend |
-| Development | 1.1.65, 1.1.66 und 1.1.67 – jeweils zehn Änderungen in getrennten lokalen Kandidaten; tatsächliche Browserabnahme, Vollgate und CI ausstehend |
-| HA-Test | 1.1.64 als Developer-Vorabversion veröffentlicht (vollständiges lokales Gate und GitHub-CI bestanden); praktische HA-Abnahme separat, installierte Version nicht automatisch voraussetzen. |
+| Development | 1.1.68 – zehn Änderungen und fünf zusätzliche Codeoptimierungen lokal umgesetzt; Vollgate und CI ausstehend |
+| HA-Test | 1.1.67 als Developer-Vorabversion veröffentlicht (141 lokale Prüfdateien und exakter GitHub-CI bestanden); praktische HA-Abnahme separat, installierte Version nicht automatisch voraussetzen. |
 
 ## Developer-Schwerpunkt 1.1.63 – Studio (30.12., 16:55–17:01)
 

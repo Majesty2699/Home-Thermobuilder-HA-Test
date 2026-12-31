@@ -1,6 +1,6 @@
-import {estimateRadiatorOutput} from '../shared/heizkoerper-leistung.mjs?v=1.1.67';
+import {estimateRadiatorOutput} from '../shared/heizkoerper-leistung.mjs?v=1.1.68';
 /* Heizkörper-Fachmodell: validierte Nenndaten, Zuordnungen und lesende Messwerte. Kein DOM oder Speicherzugriff. */
-import {normalisiereMesswert,messquelleValidieren,messquellenwert} from '../shared/messwerte.mjs?v=1.1.67';
+import {normalisiereMesswert,messquelleValidieren,messquellenwert} from '../shared/messwerte.mjs?v=1.1.68';
 const kinds=Object.freeze({'11':'Typ 11','21':'Typ 21 (manuell)','21S':'Typ 21 (Purmo 21S)','22':'Typ 22','33':'Typ 33',bath:'Badheizkörper (Katalog / manuell)',custom:'Individuell / unbekannt'});
 export const radiatorKinds=kinds;
 const badReihen=new Set(['flores2025','santoriniM2025']);export const passendeHeizkoerperReferenz=(kind,typ)=>typ===kind||kind==='bath'&&badReihen.has(typ);

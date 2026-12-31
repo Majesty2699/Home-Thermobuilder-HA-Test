@@ -102,3 +102,13 @@ Der gemeinsame SVG-/WebGL-Flächengenerator nutzt pro Aufruf einen lokalen Index
 - Kontakt-Messquelle gemeinsam in klassischem LiveData, Studio/Recorder und Zuordnungsvalidierung. Reale Abweichung malformed Polarität invertierte zuvor nur native Karten; acht gemeinsame Fälle für getrennte Zustände, korrekte und fehlerhafte Zuordnung, veraltete Entität und Offline/Unknown aus gebautem klassischen Modul, Studio und Archiv exakt gleich (a01c384).
 
 Zusätzlicher Startreihenfolgen-Fix: die HA-Karte wartet auf einen ersten Zustandsbestand, ohne einen fiktiven Offline- oder Wiederverfügbarkeitsvorfall zu erzeugen. Tatsächliche Nichtverfügbarkeit bleibt erkennbar. Kein sechster Architekturpunkt.
+
+## Developer 1.1.68: fünf zusätzliche Code-/Architekturoptimierungen
+
+- Importprüfung: aktueller fachlicher Befund, Ziel und Beschreibung als eine synchrone Projektion für Hauptansicht, Liste und Szene. 15 neutrale Prüfzeilen: 45 → 1 Geometrieabfragen, gleiche Markierungen; nach Modellbearbeitung neuer Befund (`a87e7b8`).
+- Kanonische Sensorrollenzuordnung: einmaliger Index je Raum anstelle wiederholter Durchläufe. 12 Räume: Bauteile 720 → 60, Marker 288 → 24 Eigentumsabfragen, identische Rollen (`122c22d`).
+- Gemeinsame konfigurationsbasierte Messansicht-Verfügbarkeit für Miniinfo, Dashboard und Szene. 8 Räume + Gesamtansicht: 153 → 17 Temperatur-Zugriffe, identische Verfügbarkeit bei fehlenden Livewerten (`653919e`).
+- Gemeinsame exportierte Ansichtsfeldliste und Messansicht-Arten: Panel-Transport nutzt Modellvertrag statt separater Whitelist. Kein zweiter HA-Datenspeicher; validierte, revisionsgebundene Änderungen ausschließlich am privaten Ansichtsprofil (`3a773c1`).
+- Wandgruppen-/Dicken-Vorschau nutzt denselben lokalen Kontakt-/Geometrie-Lesekontext wie Fachberechnung. 8 Räume, 32 Entscheidungen: 904 → 8 Geometrieabfragen, gleiche Ergebnisse, keine Zwischenspeicherung über Modelländerungen hinweg (`e36cedc`).
+
+Geometrie und Wärmedaten bleiben getrennt: Fenster-Geometrieoperationen schreiben keine fiktiven Ug-/Uf-/Ψ-Werte; die fachliche Freigabe und unabhängige Python-Validierung erkennen fehlende Werte (`ff6133e`). Planer-Ansichtsprofil nur lokal; Studio-Darstellungswunsch im bestehenden privaten HA-Profil, unabhängig von Szene und Präsentationsrotation. Keine Änderung der Projektsperren oder Sensorzuordnungen.

@@ -1,5 +1,26 @@
 # ThermoBuilder – Release Notes
 
+## 1.1.68 - Developer / Wandvorlagen, saubere Fensterdaten und dauerhafte Ansichten, 31.12.2026
+
+1. Historischer Heizkörper-Importhinweis zur fehlenden Montagehöhe wird anhand der aktuellen realen Objektmaße geprüft. Eingetragene Höhe und noch fehlende Bestätigung werden klar getrennt.
+2. Nach gültiger bestätigter Montagehöhe entfällt der dazugehörige offene Prüfpunkt, auch bei ausdrücklich bestätigter Bodenmontage. Historischer Importbericht bleibt erhalten; erneute ungültige oder unbestätigte Bearbeitung öffnet die Prüfung wieder.
+3. Studio zeigt Importmarkierungen nicht ungefragt in der Standardansicht. Bewusstes Prüfen markiert das genaue Objekt; die native Live-Karte zeigt keine veralteten Importhinweise als aktuelle Sensorstörungen.
+4. Fenster-Wärmedaten unterscheiden Rahmen-Uf, Glas-Ug, Randkoeffizient, pauschalen Uw und berechneten Gesamt-Uw; fehlende Glasmaße und Koeffizienten werden konkret benannt statt als scheinbar gültiger Nullwert angezeigt.
+5. Änderungen der Glas- und Rahmenmaße sowie Glasfelder in Objekte setzen keine erfundenen Wärmeparameter. Thermo berechnet Uw erst aus vollständigen Daten; ein positiver separat eingetragener pauschaler Uw bleibt beim einfachen Fenster als solcher erkennbar.
+6. Globale Wanddicken-Vorlagen in Thermo: getrennte Wandart, exakte Dicke und U-Wert, transparente Vorschau, bewusste Übernahme; bestehende Wandgruppen werden wiederverwendet.
+7. Ohne eindeutige passende Wanddicken-Vorlage bleibt der U-Wert ausdrücklich 0 und zur Prüfung offen. Geometrie- und Grenzänderungen aktualisieren automatisch nur die dafür vorgesehenen Wandseiten; individuelle, gemessene, materialbezogene und gesperrte Werte bleiben geschützt.
+8. Planungsprüfung unterscheidet einen tatsächlich fehlenden U-Wert von einem vorhandenen Wert mit noch unbestätigter Herkunft sowie einem Wert aus einer bekannten Vorlage. Fenster zeigen die konkrete thermische Lücke.
+9. Planer speichert bewusst gewählte Wärme-/Pfeil-, Maßlinien-, Einrast-, Raster-, Standardwandstärken- und 2D-/3D-Ansichtsoptionen im Browser. Vorübergehend deaktivierte Wärmepfeile behalten den Wunsch beim nächsten gültigen Rechenstand; kein Eingriff in Projektsperren.
+10. Studio speichert Darstellungsstil, Messansicht, Präsentation, Sonne/Mond, Importmarkierungen und schematische Geländerhöhe im privaten projektweiten HA-Ansichtsprofil für alle Geräte. Automatische Präsentationswechsel und temporär nicht verfügbare Messansichten überschreiben diese Auswahl nicht. Lokale Nutzung übernimmt ältere Browser-Einstellungen.
+
+### Zusätzlich: fünf Code-/Architekturoptimierungen
+
+1. Einmalige lesende Importprüfungsprojektion für Liste, Detailbeschreibung und 3D-Markierung, mit Raum-/Bauteilindex und lokaler Geometrie. Synthetischer Vergleich: 45 Geometrieabfragen auf eine bei 15 identischen Prüfzeilen; keine persistente Cache-Abhängigkeit.
+2. Kanonischer Raumobjektindex für alle Sensorrollen und nicht vorgesehene Rollen. Bei zwölf Test-Räumen 720 auf 60 Bauteil- und 288 auf 24 Marker-Zugehörigkeitsabfragen, identische Rollen und keine zusätzliche persistierte Beziehung.
+3. Eine lesende Messansicht-Verfügbarkeitsprojektion für Miniinfo, Dashboard und 3D, basierend auf demselben Objekt-/Sensorvertrag statt auf wiederholten Listenabfragen oder Livewerten. Acht Räume plus Gesamtansicht: 153 auf 17 Temperatur-Zugriffe bei identischer Verfügbarkeit.
+4. Studio-Ansichtsfeldnamen und erlaubte Messansichten aus einem gemeinsamen fachlichen Vertrag. Der HA-Paneltransport verwendet die exportierte Feldliste statt eigener doppelter Whitelist; unabhängige validierte revisionsgebundene Einstellungen und bestehende Modell-/Sensorschreibgrenzen bleiben gewahrt.
+5. Globaler Wandvorlagen-Lesekontext verwendet die vorhandenen Geometrie- und Kontaktprojektionen auch bei der Wandartenprüfung; kein langfristiger Cache und keine Verwendung bei schreibenden Geometriebefehlen. Neutraler Acht-Raum-Vergleich: 904 auf 8 Geometrieabfragen bei exakt gleichen 32 Wandentscheidungen.
+
 ## 1.1.67 - Developer / Geführter Einstieg, klare Prüfgrenzen und schnellere Berechnung, 31.12.2026
 
 1. Neutrales Beispielhaus Sonnenblick zusätzlich als Einrichtungsübung im Projektformat 12 bereitstellen: alle Freigaben offen, Modellannahmen und Geometrie unverändert, Schritt-für-Schritt-Anleitung und tatsächliche Importprüfung vorbereitet.
