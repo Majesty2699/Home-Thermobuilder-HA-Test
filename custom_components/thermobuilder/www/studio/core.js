@@ -1095,7 +1095,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }if(model.geometryOnly===true&&model.version<10){for(const row of out){row.total=row.load=row.power=null;row.details=row.details.map(d=>({...d,u:null,q:null,ref:null}));row.warnings.unshift('Nur Geometrie: thermische Eingaben fehlen / sind nicht freigegeben.');row.heatBalance=raumWaermebilanz(row);}return {rooms:out,outside,referenceTemps:Object.fromEntries(Object.keys(refTemps).map(k=>[k,null])),total:null,netTotal:null};}
  if(model.version>=10){
   for(const row of out){const physicsIssues=roomThermalIssues(model,row.r,kontext),{issues,released,emitterReady,fullyReleased}=raumFreigabeStatus(model,row.r,physicsIssues,kontext);
-   row.thermalReview={released,fullyReleased,emitterReady,issues,preliminaryLoad:design&&!physicsIssues.length&&Number.isFinite(row.load)?row.load:null};
+   const unberechenbar=design?row.details.filter(d=>!Number.isFinite(d.q)).map(d=>({id:d.c?.id??d.w?.id??d.id,name:d.name,grund:!Number.isFinite(row.T)?'Raumtemperatur fehlt':!Number.isFinite(d.ref)?'Gegentemperatur fehlt':!Number.isFinite(d.area)?'Fläche oder Luftstrom fehlt':!Number.isFinite(d.u)?'U-Wert oder Wärmeübergang fehlt':'Widerspruch in Fläche oder Eingaben'})):[];
+   row.thermalReview={released,fullyReleased,emitterReady,issues,unberechenbar,preliminaryLoad:design&&!physicsIssues.length&&Number.isFinite(row.load)?row.load:null};
    if(!released){row.total=row.load=row.power=null;row.details=row.details.map(d=>({...d,u:null,q:null,ref:null}));row.warnings.unshift('Raum: thermische Eingaben fehlen oder sind nicht freigegeben.');}
    else if(!emitterReady){row.power=null;row.warnings.push('Wärmebilanz freigegeben; Heizkörper-Nenndaten oder Heizkörperplanung separat prüfen.');}
    row.heatBalance=raumWaermebilanz(row);

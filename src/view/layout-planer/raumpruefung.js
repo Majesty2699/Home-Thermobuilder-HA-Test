@@ -14,7 +14,7 @@ function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,mode
   overview.innerHTML='<dt>Raumkontur</dt><dd>'+(r.confirmed?'Bestätigt':'Offen')+'</dd><dt>Wände</dt><dd>'+wallCount+' Segmente</dd><dt>Objektpositionen und Maße</dt><dd>'+scope.filter(c=>c.confirmed).length+' / '+scope.length+' bestätigt</dd><dt>Heizkörper-Nenndaten</dt><dd>'+radiatorScope.filter(c=>c.radiatorNominalConfirmed).length+' / '+radiatorScope.length+' bestätigt</dd><dt>Offene Geometrie / Objekte / Thermo</dt><dd>'+geomCount+' / '+objectCount+' / '+thermoCount+'</dd><dt>Widersprüche</dt><dd>'+conflictCount+'</dd>';row.insertBefore(overview,row.querySelector('.inspector-actions'));
   const sammelpruefung=Core.raumObjektSammelpruefung(model,r);
   if(sammelpruefung.anzahl){const sammelbereich=document.createElement('div');sammelbereich.className='rect';const sperrtexte={'object-review-locked':'Gesperrte Objektpositionen oder Gegenraum zuerst prüfen','object-junction-conflict':'Trennwand im Öffnungsbereich','object-radiator-conflict':'Heizkörper kollidiert mit einer Wand','object-overlap-conflict':'Objekte überlappen sich'};
-   sammelbereich.innerHTML='<button type="button" id="review-confirm-all-objects"'+(sammelpruefung.probleme.length?' disabled':'')+'>Alle '+sammelpruefung.anzahl+' offenen Objektpositionen bestätigen</button><p class="small">Bestätigt Position und Maße nur in diesem Raum. Keine Wärmedaten, Heizkörper-Nenndaten oder Importhinweise; Objektsperre separat.</p>'+(sammelpruefung.probleme.length?'<p class="small" role="status">Vor der Sammelbestätigung prüfen:</p><ul>'+sammelpruefung.probleme.map(x=>'<li>'+esc(sperrtexte[x.code]??labels[x.code]??x.code)+' · '+esc(issueTarget(x.id))+'</li>').join('')+'</ul>':'');row.insertBefore(sammelbereich,row.querySelector('.inspector-actions'));
+   sammelbereich.innerHTML='<button type="button" id="review-confirm-all-objects"'+(sammelpruefung.probleme.length?' disabled':'')+'>Alle '+sammelpruefung.anzahl+' offenen Objektpositionen bestätigen</button><p class="small">Bestätigt Position und Maße nur in diesem Raum. Keine Wärmedaten, Heizkörper-Nenndaten oder Importhinweise. Sind alle Positionen gültig bestätigt und ist die Geometrie gesperrt, wird auch die Objektsperre gesetzt.</p>'+(sammelpruefung.probleme.length?'<p class="small" role="status">Vor der Sammelbestätigung prüfen:</p><ul>'+sammelpruefung.probleme.map(x=>'<li>'+esc(sperrtexte[x.code]??labels[x.code]??x.code)+' · '+esc(issueTarget(x.id))+'</li>').join('')+'</ul>':'');row.insertBefore(sammelbereich,row.querySelector('.inspector-actions'));
    $('review-confirm-all-objects').onclick=()=>aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,'positionen-bestaetigen'),sammelpruefung.anzahl+' Objektpositionen im Raum bestätigt.');
   }
   const detail=row.querySelector('details');if(detail)detail.open=true;
@@ -35,10 +35,13 @@ function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,mode
   if(!radiators.length||r.review?.noRadiator){const noRad=document.createElement('label');noRad.className='small';noRad.innerHTML='<input type="checkbox" id="review-no-radiator" '+(r.review?.noRadiator?'checked ':'')+(thermal?'disabled ':'')+'> Kein Heizkörper vorgesehen';row.append(noRad);$('review-no-radiator').onchange=e=>aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,'kein-heizkoerper',e.target.checked),'Heizkörperplanung geändert.');}
   if(freigabe.released&&!freigabe.emitterReady){const p=document.createElement('p');p.className='small';p.textContent='Wärmebilanz freigegeben. Heizkörper-Nenndaten separat offen; Heizkörperleistung bleibt unbekannt.';row.append(p);}
   const preliminary=normErgebnisLesen().rooms.find(x=>x.r.id===r.id)?.thermalReview?.preliminaryLoad;if((!thermal||!geo||!legacy&&!objects)&&Number.isFinite(preliminary)){const p=document.createElement('p');p.className='small';p.textContent='Vorläufige berechenbare Heizlast: '+fmt(preliminary,0)+' W (nicht freigegeben).';row.append(p);}
-  $('review-geometry').disabled=!geo&&(legacy||geometryIssues.length>0);$('review-thermal').disabled=!thermal&&(legacy||!geo||!objects||freigabe.heatIssues.length>0);
-  const ausfuehren=(befehl,text)=>aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,befehl),text);
+  const geomSperrprobleme=geo?[]:raumModulSperrPruefung(Core,model,r,'geometry',p),objektSperrprobleme=objects?[]:raumModulSperrPruefung(Core,model,r,'objects',p),thermoSperrprobleme=thermal?[]:raumModulSperrPruefung(Core,model,r,'thermal',p,normErgebnisLesen());
+  $('review-geometry').disabled=!geo&&geomSperrprobleme.length>0;$('review-thermal').disabled=!thermal&&thermoSperrprobleme.length>0;
+  const meldung=document.createElement('p');meldung.className='small';meldung.id='review-lock-feedback';meldung.setAttribute?.('role','status');row.append(meldung);
+  const berechnungFehlt=thermoSperrprobleme.filter(x=>x.code==='waermebilanz-ungueltig');if(berechnungFehlt.length)meldung.textContent=berechnungFehlt.map(x=>x.text).join(' · ');
+  const ausfuehren=(befehl,text)=>{const ok=aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,befehl),text);const feedback=$('review-lock-feedback');if(feedback&&typeof ok==='boolean')feedback.textContent=ok?text:'Nicht übernommen: '+($('status')?.textContent||'Bitte Prüfbericht kontrollieren.');};
   if(legacy){$('review-migrate').onclick=()=>ausfuehren('pruefung-aktualisieren','Dreistufige Prüfung aktiviert. Objekte und Thermo neu prüfen; in HA zuerst speichern.');}
-  else {$('review-objects').disabled=!objects&&(!geo||objectIssues.length>0);$('review-objects').onclick=()=>ausfuehren(objects?'objekte-loesen':'objekte-sperren',objects?'Nur Objektsperre gelöst. In HA vor Änderungen speichern.':'Objekte bestätigt und gesperrt.');}
+  else {$('review-objects').disabled=!objects&&objektSperrprobleme.length>0;$('review-objects').onclick=()=>ausfuehren(objects?'objekte-loesen':'objekte-sperren',objects?'Nur Objektsperre gelöst. In HA vor Änderungen speichern.':'Objekte bestätigt und gesperrt.');}
   $('review-geometry').onclick=()=>ausfuehren(geo?'geometrie-loesen':'geometrie-sperren',geo?'Raumsperre gelöst. In HA vor weiteren Änderungen speichern.':'Raumgeometrie gesperrt.');
   $('review-thermal').onclick=()=>ausfuehren(thermal?'thermo-loesen':'thermo-sperren',thermal?'Wärmesperre gelöst. In HA vor weiteren Änderungen speichern.':'Raumwärmedaten bestätigt und gesperrt.');
  }
@@ -49,20 +52,20 @@ function erstelleRaumpruefungsAnsicht({document,core:Core,einrichtungsstand,mode
   const r=raumLesen(),model=modellLesen(),konfiguration={grundriss:['geometry','Geometrie','geometrie'],objekte:['objects','Objekte','objekte'],thermo:['thermal','Wärmedaten','thermo']}[ansicht];
   if(!konfiguration||!r||Core.isSpecial(r)||!root?.prepend||typeof document.createElement!=='function')return;
   const [feld,titel,befehl]=konfiguration,freigabe=r.review??{},gesperrt=freigabe[feld]===true,alt=!!r.review&&!Core.usesObjectReview(r),wartet=!gesperrt&&haSperre(r.id,feld);
-  let hinweis='';
-  if(alt)hinweis='Altes Prüfverfahren: zuerst in Prüfung & Freigabe auf drei unabhängige Bereiche umstellen.';
-  else if(wartet)hinweis='Entsperrung zuerst in HA speichern und Bestätigung abwarten.';
-  else if(!gesperrt){
-   const p=bewertungLesen()?.raumPruefungen.find(p=>p.raum.id===r.id);
-   if(feld==='geometry'&&(p?.geometrie??Core.roomGeometryIssues(model,r,false)).length)hinweis='Zuerst Wandgeometrie bestätigen und offene Geometrie-Prüfpunkte beheben.';
-   if(feld==='objects'&&(!freigabe.geometry||(p?.objekt??Core.roomObjectIssues(model,r)).length))hinweis='Zuerst Geometrie sperren und Objektpositionen bestätigen.';
-   if(feld==='thermal'&&(!freigabe.geometry||!freigabe.objects||(p?.freigabe.heatIssues??Core.roomHeatReleaseIssues(model,r)).length))hinweis='Zuerst Geometrie, Objekte und Wärmedaten vollständig prüfen.';
-  }
+  const p=bewertungLesen()?.raumPruefungen.find(p=>p.raum.id===r.id);
+  const probleme=gesperrt?[]:raumModulSperrPruefung(Core,model,r,feld,p,feld==='thermal'?normErgebnisLesen():null);
+  const hinweis=wartet?'Entsperrung zuerst in HA speichern und Bestätigung abwarten.':'';
+  const scope=model.components.filter(c=>c.room===r.id),batch=feld==='objects'&&!gesperrt&&!alt&&freigabe.geometry===true&&!wartet?Core.raumObjektSammelpruefung(model,r):null;
   const row=document.createElement('section');row.className='rect';row.id='module-room-lock';row.dataset.layoutOnly=ansicht;
-  row.innerHTML='<b>'+esc(r.name)+' · '+titel+'</b><p class="small">'+(gesperrt?'Gesperrt':'Offen')+'</p><button type="button" id="module-lock-'+feld+'"'+(hinweis?' disabled':'')+'>'+titel+(gesperrt?' entsperren':' sperren')+'</button>'+(hinweis?'<p class="small">'+esc(hinweis)+'</p><button type="button" id="module-lock-review">Prüfung öffnen</button>':'');
+  const ziel=problem=>einrichtungsstand.pruefziel(model,Core,r,problem);
+  const detail=probleme.map((problem,index)=>'<li>'+esc(problem.text??einrichtungsstand.prueftexte[problem.code]??problem.code)+' · '+esc(ziel(problem).zielName)+' <button type="button" data-module-pruefpunkt="'+index+'">Öffnen</button></li>').join('');
+  row.innerHTML='<b>'+esc(r.name)+' · '+titel+'</b><p class="small">'+(gesperrt?'Gesperrt':'Offen')+(feld==='objects'?' · '+scope.filter(c=>c.confirmed===true).length+' / '+scope.length+' Objekte bestätigt':'')+'</p><button type="button" id="module-lock-'+feld+'"'+(hinweis||probleme.length?' disabled':'')+'>'+titel+(gesperrt?' entsperren':' sperren')+'</button><p class="small" role="status" id="module-lock-feedback">'+esc(hinweis)+'</p>'+(batch?.anzahl?'<button type="button" id="module-confirm-all-objects"'+(batch.probleme.length?' disabled':'')+'>Alle '+batch.anzahl+' offenen Objektpositionen bestätigen</button>':'')+(probleme.length?'<details open><summary>'+probleme.length+' Sperrbedingungen offen</summary><ul>'+detail+'</ul></details><button type="button" id="module-lock-review">Vollständigen Prüfbericht öffnen</button>':'');
   root.prepend(row);
-  $('module-lock-'+feld).onclick=()=>aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,befehl+(gesperrt?'-loesen':'-sperren')),titel+(gesperrt?' entsperrt.':' gesperrt.'));
+  const ausfuehren=(aktion,text)=>{const ok=aendern(()=>raumpruefBefehl(Core,modellLesen(),r.id,aktion),text);const feedback=$('module-lock-feedback');if(feedback)feedback.textContent=ok?text:'Nicht übernommen: '+($('status')?.textContent||'Bitte Prüfbericht kontrollieren.');};
+  $('module-lock-'+feld).onclick=()=>ausfuehren(befehl+(gesperrt?'-loesen':'-sperren'),titel+(gesperrt?' entsperrt.':' gesperrt.'));
+  if($('module-confirm-all-objects'))$('module-confirm-all-objects').onclick=()=>ausfuehren('positionen-bestaetigen','Objektpositionen bestätigt; Freigabestatus aktualisiert.');
   if($('module-lock-review'))$('module-lock-review').onclick=()=>ansichtSetzen('pruefung');
+  for(const button of row.querySelectorAll('[data-module-pruefpunkt]'))button.onclick=()=>{const problem=probleme[Number(button.dataset.modulePruefpunkt)];const aktion={'geometrie-freigabe-offen':['grundriss','module-lock-geometry'],'objekt-freigabe-offen':['objekte','module-lock-objects'],'objektpruefung-legacy':['pruefung','review-migrate']}[problem.code];pruefpunktOeffnen(aktion?{...ziel(problem),ansicht:aktion[0],feld:aktion[1]}:ziel(problem));};
  }
  return Object.freeze({render,renderModulsperre});
 }

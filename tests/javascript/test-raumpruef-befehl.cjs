@@ -5,7 +5,7 @@ const ablehnen=(befehl,wert)=>{const vor=JSON.stringify(m);assert.throws(()=>B(C
 const ausfuehren=(befehl,wert)=>{const vor=clone(m);B(C,m,r.id,befehl,wert);C.assertRoomReviewLocks(m,vor);assert.equal(JSON.stringify(andere),nachbarVor)};
 ablehnen('geometrie-sperren');ablehnen('objekte-sperren');ablehnen('thermo-sperren');
 r.confirmed=true;ausfuehren('geometrie-sperren');assert.equal(r.review.geometry,true);ablehnen('geometrie-sperren');ablehnen('objekte-sperren');
-ausfuehren('positionen-bestaetigen');ausfuehren('objekte-sperren');assert.equal(r.review.objects,true);ausfuehren('thermo-sperren');assert.equal(r.review.thermal,true);assert.equal(C.raumFreigabeStatus(m,r).released,true);assert.equal(C.raumFreigabeStatus(m,r).fullyReleased,false);ablehnen('thermo-sperren');ausfuehren('thermo-loesen');
+ausfuehren('positionen-bestaetigen');assert.equal(r.review.objects,true);ablehnen('objekte-sperren');ausfuehren('thermo-sperren');assert.equal(r.review.thermal,true);assert.equal(C.raumFreigabeStatus(m,r).released,true);assert.equal(C.raumFreigabeStatus(m,r).fullyReleased,false);ablehnen('thermo-sperren');ausfuehren('thermo-loesen');
 for(const c of m.components.filter(c=>c.room===r.id&&c.type==='radiator'))c.radiatorNominalConfirmed=true;
 ausfuehren('thermo-sperren');assert.equal(r.review.thermal,true);ablehnen('kein-heizkoerper',true);
 ausfuehren('objekte-loesen');assert.deepEqual(clone(r.review),{geometry:true,objects:false,thermal:true});assert.equal(C.raumFreigabeStatus(m,r).released,false);
