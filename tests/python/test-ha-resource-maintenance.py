@@ -153,4 +153,5 @@ _manifest=_json.loads((_Path(__file__).resolve().parents[2]/'custom_components/t
 assert 'lovelace' in _manifest.get('after_dependencies',[])
 assert 'lovelace' not in _manifest.get('dependencies',[])
 assert _manifest['categories']==['climate','helpers.calculate_value']
+assert list(_manifest)==['domain','name']+sorted(k for k in _manifest if k not in ('domain','name'))
 print('PASS optional Lovelace dependency declared without a hard dependency; categories reflect the integration.')
