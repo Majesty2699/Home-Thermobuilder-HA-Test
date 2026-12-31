@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {ansichtsAckGueltig,validiereThermostatlinks,validiereThermostatpfad,ansichtsfeldValidieren,sichereHimmelsgroessen,validiereHimmelsgroessen,validiereStudioAnzeige,standardStudioAnzeige,lokaleStudioAnzeige,studioAnzeigeSchluessel,ansichtsFelder} from '../studio/model/shared/ansichtsprofil.mjs';
+import {ansichtsAckGueltig,validiereThermostatlinks,validiereThermostatpfad,ansichtsfeldValidieren,sichereHimmelsgroessen,validiereHimmelsgroessen,validiereStudioAnzeige,standardStudioAnzeige,lokaleStudioAnzeige,studioAnzeigeAusQuelle,studioAnzeigeSchluessel,ansichtsFelder} from '../studio/model/shared/ansichtsprofil.mjs';
 import {raumEreignisse,raumAktuelleHinweise} from '../studio/view/shared/raum-info.mjs';
 const core=Function(fs.readFileSync('core.js','utf8')+';return Core')();
 const modell=core.initial(),raum=modell.rooms[0].id;
@@ -41,3 +41,11 @@ for(const bad of [{...studioAnzeige,overlay:'foreign'},{...studioAnzeige,present
 const old={'thermobuilder-studio-ansicht-v1':'evening','thermobuilder-praesentation-v1':'aus','thermobuilder-himmelsbahn-v1':'aus'};const speicher={getItem:k=>old[k]??null};assert.deepEqual(lokaleStudioAnzeige(speicher),{...standardStudioAnzeige,theme:'evening',presentation:false,skyPaths:false});old[studioAnzeigeSchluessel]=JSON.stringify(studioAnzeige);assert.deepEqual(lokaleStudioAnzeige(speicher),studioAnzeige);
 const anzeigeErwartet={requestId:'neutral',profilRevision:2,feld:'studioDisplay',wert:studioAnzeige};assert.ok(ansichtsAckGueltig({...antwort,studioDisplay:studioAnzeige},anzeigeErwartet,{core,modell,revision:7}));assert.equal(ansichtsAckGueltig({...antwort,studioDisplay:{...studioAnzeige,overlay:'temperature'}},anzeigeErwartet,{core,modell,revision:7}),false);
 console.log('PASS explicit studio preferences, legacy migration, exact ACK and strict independent field validation');
+
+const fremderBrowser={getItem(){throw Error('HA darf nicht den Browser befragen');}};
+assert.deepEqual(studioAnzeigeAusQuelle(true,null,fremderBrowser),standardStudioAnzeige);
+assert.deepEqual(studioAnzeigeAusQuelle(true,{revision:0,camera:null},speicher),standardStudioAnzeige);
+assert.deepEqual(studioAnzeigeAusQuelle(true,{revision:2,studioDisplay:studioAnzeige},fremderBrowser),studioAnzeige);
+assert.deepEqual(studioAnzeigeAusQuelle(true,{revision:0},fremderBrowser),standardStudioAnzeige,'project switch without profile resets defaults');
+assert.deepEqual(studioAnzeigeAusQuelle(false,null,speicher),studioAnzeige,'standalone still restores local preferences');
+console.log('PASS HA project-scoped display preferences: empty profile resets and local storage never becomes HA default.');

@@ -33,6 +33,9 @@ export function validiereStudioAnzeige(roh){
 }
 export function sichereStudioAnzeige(roh){try{return validiereStudioAnzeige(roh);}catch{return {...standardStudioAnzeige};}}
 export function lokaleStudioAnzeige(speicher){try{const roh=speicher.getItem(studioAnzeigeSchluessel);if(roh!==null)return sichereStudioAnzeige(JSON.parse(roh));const theme=speicher.getItem('thermobuilder-studio-ansicht-v1');return {...standardStudioAnzeige,theme:studioAnzeigePruefer.theme(theme)?theme:'neon',presentation:speicher.getItem('thermobuilder-praesentation-v1')!=='aus',skyPaths:speicher.getItem('thermobuilder-himmelsbahn-v1')!=='aus'};}catch{return {...standardStudioAnzeige};}}
+// HA profiles are the sole source in HA, including an empty/new project profile.
+// Local preferences never leak into a Home Assistant project or another project.
+export function studioAnzeigeAusQuelle(ha,profil,speicher){return ha?sichereStudioAnzeige(profil?.studioDisplay):lokaleStudioAnzeige(speicher);}
 export const ansichtsFelder=Object.freeze(['camera','temperatureScale','humidityScale','co2Scale','skyIconSizes','thermostatLinks','studioDisplay','planerDisplay']);
 export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='camera'){const kamera=core.validiereStartPerspektive(wert);if(!kamera)throw Error('Ungültige Startperspektive');return kamera;}
