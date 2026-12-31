@@ -80,7 +80,7 @@ try{
  console.log('PASS independently saved HA humidity/CO2 profiles, reload, unchanged camera/temperature/room link');
  const alteProfil=structuredClone(profil);
  await a.run('(()=>{const d=frameDoc();d.querySelector("#theme").value="tageslauf";d.querySelector("#theme").dispatchEvent(new d.defaultView.Event("change"));d.querySelector("#sonnen-symbolgroesse").value="220";d.querySelector("#mond-symbolgroesse").value="60";d.querySelector("#himmelsgroessen-speichern").click();return true;})()');
- await a.until('!frameDoc().querySelector("#himmelsgroessen-speichern").disabled&&frameDoc().querySelector("#status").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,6);
+ await a.until('!frameDoc().querySelector("#himmelsgroessen-speichern").disabled&&frameDoc().querySelector("#start-perspektive-hinweis").textContent.includes("projektweit in HA gespeichert")');assert.equal(schreibvorgaenge,6);
  assert.deepEqual(profil.skyIconSizes,{sonne:220,mond:60});for(const [feld,wert] of Object.entries(alteProfil))if(feld!=='revision')assert.deepEqual(profil[feld],wert);
  await b.send('Page.navigate',{url:origin+'/?messwerte=1'});await b.ready();
  await b.run('(()=>{const d=frameDoc();d.querySelector("#theme").value="tageslauf";d.querySelector("#theme").dispatchEvent(new d.defaultView.Event("change"));return true;})()');
