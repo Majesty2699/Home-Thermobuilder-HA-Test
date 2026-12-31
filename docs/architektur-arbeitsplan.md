@@ -66,3 +66,14 @@ Der neue, reine Vorschau-Befehl in `src/fachlogik/grundriss/wandversatz.js` arbe
 ### Atomarer Abgleich neuer gemeinsamer Wandkontakte
 
 Bei einer neuen physischen gemeinsamen Wand mit unterschiedlichen U-Werten, Gruppen oder ausdrücklich hinterlegten unterschiedlichen Materialaufbauten wird eine getrennte Kandidatenvorschau erstellt. Die vorhandene Kontaktteilung in Core wird dabei innerhalb eines abgeschlossenen, nicht speicherbaren Zwischenschritts genutzt; die endgültige Auswertung prüft alle Wandgruppen, Maße, Prüfsperren, Bauteile und gemeinsamen Referenzen erneut. Die UI bietet nur die ausdrücklich vorhandenen Quellen, zeigt die tatsächliche Kontaktlänge und betroffenen Maße; Abbruch oder geänderter HA-Projektstand verwerfen die Auswahl vollständig. Übernommen werden nur die zwei abgegrenzten Kontaktflächen, nicht der Gruppen-U-Wert für das restliche Gebäude. Unterschiedliche Geschosshöhen, mehrere gleichzeitig uneindeutige Kontakte, fehlende physische Wandabstände, Teilflächen oder nicht lösbare Maß-/Importkonflikte bleiben bewusst einzeln zu prüfen.
+
+
+## Developer 1.1.66: fünf weitere zusätzliche Code-/Architekturoptimierungen
+
+- Native Wärmebilanz folgt ausschließlich Modell und den Eingaben für Core.calc. Im realen Kartenmodul-Test bleibt das Ergebnisobjekt bei bloßem Feuchtewechsel identisch; Temperaturänderung und Modellrevision erzwingen Neubewertung (ab29d8e).
+- HA-Snapshot über Objekt-IDs statt mehrfacher linearer Suche: neutraler Recorder-Test vorher elf Suchen in elf Aufnahmen, nachher keine erneute Suche pro Aufnahme; identische Quellzuordnung und Leistungseingaben (260add4).
+- Thermische Messquelle vereinheitlicht Raum-, Thermostat-, Solltemperatur und Feuchte zwischen Studio, LiveData und Python zusätzlich zur globalen Außentemperatur. Acht weitere gemeinsame Fälle inklusive Klima-Einheit und Feuchte 0 (8f8273c).
+- Ausdrücklich gespeicherte Attributquellen werden für Raumrollen und Lüftungs-Isttemperatur in derselben JS-Leseschnittstelle genutzt; das Backend verwendet das validierte aktuelle Projektprofil für Raum-Messwerte. Fünf weitere Referenzfälle, einschließlich nicht vorhandener Attribute und alter Sensorzuordnung; kein Ersatz durch state bei gültiger expliziter Quelle (167fae1). Native HA-Frontend/Backend-Praxis weiterhin getrennt.
+- Native Szenenaktualisierung und Aktivitätsanzeige entkoppelt: bloße Feuchteänderung 1 auf 0 Szenenaufrufe im Regressionstest, echte Unverfügbarkeit weiterhin sofort sichtbar, thermische/bauliche und Profiländerungen nicht unterdrückt (9613e78).
+
+Neutraler Dateiname thermische-messquelle.mjs beschreibt nun den erweiterten gemeinsamen Vertrag (1113382); die Umbenennung ist kein sechster Architekturpunkt.

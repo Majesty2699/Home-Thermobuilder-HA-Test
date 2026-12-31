@@ -13,6 +13,15 @@
 9. Einen frei gewählten Wandabschnitt samt Tür oder anderen vollständig darauf liegenden Objekten parallel nach innen oder außen versetzen; seitliche Anschlusswände, Kollisions-, Sperr- und Maßvorschau, offene Thermodaten und atomaren Undo berücksichtigen.
 10. Beim Verbinden von Wänden mit unterschiedlichen U-Werten, Gruppen oder Materialaufbauten den tatsächlichen Teilkontakt abgrenzen und die gemeinsame Quelle ausdrücklich in einer Vorschau auswählen; übrige Abschnitte und Gruppenmitglieder unverändert lassen.
 
+
+### Zusätzlich: fünf Code-/Architekturoptimierungen
+
+1. Native HA-Karten nutzen temperaturgebundene Wärmebilanz; reine Feuchte-, Status- und Kameraänderungen lösen keine erneute Wärmeberechnung aus.
+2. Objekt-IDs für Heizkörper, Räume, Geräte und Verbraucher indizieren statt linear je Recorder-Aufnahme suchen. Messquellen und Ergebnisse bleiben unverändert.
+3. Gemeinsame thermische Messquelle auch für Raum-Ist, Thermostat-Ist, Solltemperatur und Luftfeuchte; einheitliche Einheiten- und Verfügbarkeitsregeln.
+4. Explizit zugeordnete Messwertattribute für Raum und Lüftung über denselben Lesevertrag in Studio, Layout und kompakter Karte; Python-Backend berücksichtigt gespeicherte Raumprofile. Fehlende Attribute bleiben unbekannt.
+5. Native 3D-Szene nur bei tatsächlich veränderten visuellen Eingaben aufbauen; reine Feuchte-/Zeitstempeländerungen aktualisieren keine Geometrie, echte Warnungen und Kontakte weiterhin sofort.
+
 ## 1.1.65 - Developer / Entkoppelte Planung, geführte Einrichtung und Studio-Ansichtsprofile, 31.12.2026
 
 1. Globale Uf-/Ug-Vorgaben für Fenster und verglaste Balkontüren in Thermo: individuelle Übernahme, Vorschau einer bestehenden Mehrfachänderung, optionale Feldabweichungen, bestätigte Daten und unvermessene Pauschalwerte geschützt.
