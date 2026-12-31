@@ -78,9 +78,10 @@ try{
  await view('pruefung');assert.equal(await run(`document.getElementById('room-review').textContent.includes('Heizkörper-Nenndaten separat offen')`),true);
  console.log('PASS actual thermal lock and calculated passive heat load with unconfirmed emitter, separate planning warning and unknown radiator power.');
 
- // Verify real SVG layout and CSS in Chromium, including reduced-motion accessibility.
+ // Verify both explicit motion modes, independent of OS-level accessibility settings on the CI runner.
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  const estimate=await run(`(()=>{const m=Core.initial(),r=m.rooms[0];r.confirmed=true;for(const w of Core.geometry(r).walls)Core.setWallProperty(m,r,w,'u',1);m.components[0].confirmed=true;m.components[1].radiatorNominalConfirmed=true;m.version=10;r.review={geometry:true,thermal:true};const norm=Core.calc(m,'design'),live=Core.calc(m,'live',{temps:{},outside:3}),heizlastAnzeige=Core.raumHeizlastAnzeige(live,norm,'live');const host=document.createElement('div');host.id='neutral-estimate-test';document.body.append(host);for(const [kind,v] of [['plan',Core.planSVG(m,live,{},{heizlastAnzeige})],['iso',Core.isoSVG(m,live,{},{heizlastAnzeige})]]){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='neutral-estimate-'+kind;svg.setAttribute('viewBox',v.viewBox);svg.innerHTML=v.body;host.append(svg)}return [...host.querySelectorAll('.heat-estimate')].map(e=>({text:e.textContent,animation:getComputedStyle(e).animationName,source:e.dataset.heatValueSource}));})()`);
- assert.equal(estimate.length,2);assert(estimate.every(e=>e.text.startsWith('~')&&e.animation==='heat-estimate-pulse'&&e.source==='norm-ersatz'));
+ assert.equal(estimate.length,2);assert(estimate.every(e=>e.text.startsWith('~')&&e.animation==='heat-estimate-pulse'&&e.source==='norm-ersatz'),JSON.stringify(estimate));
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  assert.deepEqual(await run(`Array.from(document.querySelectorAll('#neutral-estimate-test .heat-estimate')).map(e=>getComputedStyle(e).animationName)`),['none','none']);
  await run(`document.getElementById('neutral-estimate-test').remove()`);
