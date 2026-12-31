@@ -129,7 +129,10 @@ function diskreterWechselLeser(map,descriptor,entitaet){
  };
 }
 function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verbunden=true) {
- const r=(id)=>id?get(id):null;
+ // A shared sensor can supply several roles and views. Cache only this exact frame;
+ // do not retain records across live snapshots or recorder timestamps (including null results).
+ const entitaetsDatensaetze=new Map();
+ const r=(id)=>{if(!id)return null;if(!entitaetsDatensaetze.has(id))entitaetsDatensaetze.set(id,get(id));return entitaetsDatensaetze.get(id);};
  const temperature=(id,attr='current_temperature',slot)=>{const s=r(id);const quelle=slot&&own(map.quellen,slot);if(quelle)return messquellenwert(s,quelle,id,'temperatur');if(!available(s))return null;const a=s.attributes,isClimate=id.startsWith('climate.');return tempC(isClimate?own(a,attr):s.state,isClimate?(own(a,'temperature_unit')??own(a,'unit_of_measurement')??defaultTemperatureUnit):own(a,'unit_of_measurement'));};
  const tempC=(raw,unit)=>normalisiereMesswert('temperatur',raw,unit);
  const measure=(id,rolle,slot)=>{const quelle=slot&&own(map.quellen,slot);return quelle?messquellenwert(r(id),quelle,id,rolle):numerischerEntitaetswert(r(id),rolle);};

@@ -192,3 +192,13 @@ test('sub-sample exact discrete light, cover, ventilation and climate changes; n
 });
 
 test('HA connected but incompatible unit versus real unavailability',()=>{const data=collectHASnapshot({...hass,states:{...states,'sensor.temp':mk('20',{unit_of_measurement:'W'})}},m,extras);assert.equal(data.live.temps.one,null);assert.equal(data.live.status.rooms.one.temps.pruefgrund,'daten');assert.equal(data.live.status.rooms.one.humidity.pruefgrund,'verbindung');const ausfall=collectHASnapshot({...hass,connected:false},m,extras);assert.equal(ausfall.live.status.rooms.one.temps.pruefgrund,'verbindung');});
+
+test('one normalized entity record per live snapshot across room, thermostat, target and device consumers',()=>{
+ let reads=0,current=21;const mapped={...states};
+ Object.defineProperty(mapped,'climate.test',{enumerable:true,get(){reads++;return mk('heat',{current_temperature:current,temperature:22});}});
+ const model={...m,rooms:[{...m.rooms[0],sensor:'climate.test'}]};
+ const first=collectHASnapshot({...hass,states:mapped},model,extras);
+ assert.equal(reads,1);assert.equal(first.live.temps.one,21);assert.equal(first.live.thermostats.one,21);assert.equal(first.live.targets.one,22);assert.equal(first.devices.find(row=>row.id==='climate.test').state,'heat');
+ current=24;const second=collectHASnapshot({...hass,states:mapped},model,extras);assert.equal(reads,2);assert.equal(second.live.temps.one,24);assert.equal(first.live.temps.one,21);
+ const offline=collectHASnapshot({...hass,states:mapped,connected:false},model,extras);assert.equal(reads,2);assert.equal(offline.live.temps.one,null);
+});
