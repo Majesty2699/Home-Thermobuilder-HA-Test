@@ -710,3 +710,5 @@ window.addEventListener('resize',()=>{for(const menu of compactMenus)if(menu.ope
 for(const menu of compactMenus){menu.addEventListener('toggle',()=>{if(menu.open){for(const other of compactMenus)if(other!==menu)other.open=false;placeCompactMenu(menu);}});menu.addEventListener('click',e=>{if(e.target.closest('.compact-options-panel button')&&e.target.id!=='start-perspektive-aktuell')menu.open=false;});menu.addEventListener('change',e=>{if(e.target.matches('select')&&!e.target.closest('.start-perspektive'))menu.open=false;});}
 document.addEventListener('pointerdown',e=>{for(const menu of compactMenus)if(menu.open&&!menu.contains(e.target))menu.open=false;});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const menu of compactMenus)if(menu.open){menu.open=false;menu.querySelector('summary').focus();}});
+
+document.addEventListener('click',event=>{const link=event.target?.closest?.('a[data-manufacturer-source]');if(!ha||!link||!event.isTrusted)return;event.preventDefault();post('manufacturer-source',{url:link.getAttribute('href')});});

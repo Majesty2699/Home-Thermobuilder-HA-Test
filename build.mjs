@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import vm from 'node:vm';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const get=async f=>{const quelle=new TextDecoder('utf-8',{fatal:true}).decode(await fs.readFile(path.join(root,f))).replace(/\r\n/g,'\n');if(/[\u251c\u252c][\u2500-\u257f\u0080-\u00ff]|\u00c3[\u0080-\u00bf]|\ufffd/.test(quelle))throw Error('Moeglicherweise falsch codierter UTF-8-Text: '+f);return quelle;};
 const [core,ui,card,template,templates,materials,liveRoh,trends,reports,projectStorage]=await Promise.all(['core.js','ui.js','ha-card.js','index-template.html','templates.js','materials.js','live-data.js','live-trends.js','reports.js','project-storage.js'].map(get));
@@ -31,4 +32,9 @@ const versioned=(source)=>source.replace(/(['"])(\.\.?\/[^'"?#\s]+\.(?:mjs|js|cs
 const nativeCard=card.replace(/(\/thermobuilder-assets\/(?:scene-3d\.mjs|studio\/(?:outdoor|room-bindings|statusmeldungen)\.mjs|panel\.js))(?:\?v=[^'"\s]+)?/g,'$1?v='+release);
 const haDir=path.join(root,'custom_components','thermobuilder','www');await fs.mkdir(haDir,{recursive:true});await fs.writeFile(path.join(haDir,'index.html'),rendered.replaceAll('studio/index.html#ha','studio/index.html?v='+release+'#ha'));await fs.writeFile(path.join(haDir,'live-data.module.js'),live+'\nexport {LiveData};\n');await fs.writeFile(path.join(haDir,'native-card.js'),[core,live,trends,'const THERMOPLAN_MODEL=null;',nativeCard].join('\n'));console.log('index.html, HA-Panel und native Dashboardkarte erstellt.');
 
+// Build the parent frame's exact manufacturer-source allowlist from the same authoritative catalog data.
+const quellenKontext=vm.createContext({});vm.runInContext(core+';this.Core=Core;',quellenKontext);
+const quellenCore=quellenKontext.Core,herstellerQuellen=[quellenCore.radiatorCatalogSource,quellenCore.badheizkoerperKatalogQuelle,quellenCore.eclipseValveSource,quellenCore.oventropAqQuelle,...Object.values(quellenCore.valveCatalog).flatMap(ref=>[ref.source,ref.pressureSource])];
+for(const quelle of herstellerQuellen){const url=new URL(quelle);if(url.protocol!=='https:'||url.username||url.password||url.search)throw Error('Ungültige Herstellerquelle im Katalog');}
+await fs.writeFile(path.join(haDir,'hersteller-quellen.mjs'),'/* Generated from the canonical Core catalog. */\nexport const herstellerQuellen=Object.freeze('+JSON.stringify([...new Set(herstellerQuellen)].sort())+');\n');
 const {studioFiles}=await import('./studio/serve.mjs');const studioDir=path.join(haDir,'studio');await fs.mkdir(studioDir,{recursive:true});for(const file of studioFiles){const ziel=path.join(studioDir,file);await fs.mkdir(path.dirname(ziel),{recursive:true});await fs.writeFile(ziel,/\.(?:mjs|html)$/.test(file)?versioned(await get('studio/'+file)):await get('studio/'+file));}await fs.writeFile(path.join(studioDir,'core.js'),core);await fs.writeFile(path.join(studioDir,'live-data.js'),live);
