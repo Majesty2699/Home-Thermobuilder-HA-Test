@@ -9,8 +9,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 _RELEASE = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z")
-RELEASE_API = "https://api.github.com/repos/Majesty2699/Home-Thermobuilder-HA-Test/releases"
-RELEASE_SEITE = "https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases/tag/"
+RELEASE_API = "https://api.github.com/repos/Majesty2699/Smarthome-Thermobuilder/releases"
+RELEASE_SEITE = "https://github.com/Majesty2699/Smarthome-Thermobuilder/releases/tag/"
 PRUEFABSTAND = 600
 MAX_SEITEN = 3
 MAX_ANTWORT = 2 * 1024 * 1024

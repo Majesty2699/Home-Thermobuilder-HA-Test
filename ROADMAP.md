@@ -383,7 +383,7 @@ Zielentscheidung vom 31.12.2026: ThermoBuilder wird unter GPL-3.0-only vollstän
 
 ## Umsetzung und GitHub
 
-- Die Roadmap zeigt **was** und in welcher groben Reihenfolge; [Issues](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues) verfolgen einzelne Aufgaben, Bugs und Akzeptanzkriterien.
+- Die Roadmap zeigt **was** und in welcher groben Reihenfolge; [Issues](https://github.com/Majesty2699/Smarthome-Thermobuilder/issues) verfolgen einzelne Aufgaben, Bugs und Akzeptanzkriterien.
 - Ein Issue pro eigenständiger Funktion oder Fehler. Empfohlene Labels: `feature`, `bug`, `geometry`, `thermal`, `home-assistant`, `ui`.
 - Meilensteine bündeln zusammengehörige Themen; Status: geplant → in Entwicklung → in Beta getestet → Stable.
 - Ab Dev 1.1.55 jeweils zehn eigenständige Roadmap-Punkte oder Fehlerkorrekturen pro Release bündeln. Kleine einzelne Entwicklungscommits bleiben möglich; Veröffentlichung erst nach zehn abgeschlossenen und einzeln geprüften Punkten sowie bestandener gemeinsamer Vollprüfung und CI. Keine künstliche Aufspaltung. Jeden veröffentlichen Stand mit Versionsnummer und Release Notes kennzeichnen. Bei jedem Beta-Release die README auf Beta und die Repository-Startseite auf Main aktualisieren (Versions-Badges, Funktionsvergleich, Vorschau bei sichtbaren Änderungen, bekannte Grenzen und Links); Stable-Programmcode dabei unverändert lassen.

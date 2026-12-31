@@ -1,5 +1,32 @@
 # ThermoBuilder – Release Notes
 
+## 1.2.1 - Developer / Struktur- und Fehlerkorrekturen, 31.12.2026
+
+15 einzeln geprüfte Code-, System- und Strukturkorrekturen; keine zusätzliche Produktfunktion. Beta 1.2.0 bleibt unverändert, Stable wurde nicht freigegeben.
+
+### Fehlerkorrekturen und gemeinsame Systemverträge
+
+1. Heizkörper-Katalogübernahme prüft exakte Referenzen vorab und erklärt fehlende oder unpassende Herstellerdaten, statt still zu scheitern. (#1, 56e8089; Heizkörper-Inspector und Browser)
+2. Raum- und Modulfreigaben verwenden dieselben Bedingungen. Die letzte gültige Objektbestätigung setzt die Objektsperre atomar; Fortschritt und Gründe stimmen mit der Prüfung überein. (#2, 8194022; HA und Browser)
+3. Innenwand, Türblatt und Zarge nutzen getrennte, projektweit gespeicherte Deckkraft; Außenansicht bleibt unverändert. (#3, 9b4b0ca; JS/Python, WebGL/SVG, getrennte Geräte)
+4. Türanschlag und Öffnungsrichtung lassen sich auch bei den bereits dargestellten Standardwerten explizit bestätigen, ohne Maße oder Thermodaten zu ändern. (#19, ba164f8; Browser/Undo)
+5. Einzelfenster können gezeichnete Glas-/Rahmenmaße nach ausdrücklicher Prüfung bestätigen; Uw wird aus belegten Uf/Ug/Ψg und Geometrie berechnet, nicht erfunden. (#12, 9b03cbb; Browser/Undo/Reload)
+6. Fehlende Live-Temperaturen können freigegebene Wärmepfeile mit Norm-Temperaturen ergänzen. Schätzwerte sind gelb und mit ~ markiert, tatsächliche Live-Werte sowie unbekannte Gesamtbilanzen bleiben unverändert. (#14, 6d55379; JS, WebGL/SVG, HA-Karte)
+7. Einheitlicher Projektnamen-Dateiname für normale lokale JSON-Exporte in Planer und Studio, mit Unicode-sicherer Bereinigung. (#18, a909032; JS und echter Browserdownload)
+8. Bei vollflächiger Verglasung wird ausschließlich numerisches Rundungsrauschen an Null geklemmt; echte Übergröße blockiert weiter. (#20, f43d9df; JS/Python, HA und Browser)
+9. Verwaiste Sensor-, CO₂-, Geräte-, Verbrauchs- und Markerzuordnungen werden nur aus der aktiven Projektion ausgeblendet. Unveränderte oder andere Profilspeicherungen erhalten sie für Undo, explizite Neuzuordnung hat Vorrang. (#9, db1bb6d/e4a7414/4b6fe17; Python/HA und Browser)
+
+### Konkrete Code- und Architekturoptimierungen
+
+10. Heizkörper-Inspector liest das bereits berechnete Normergebnis. Synthetischer Vergleich: drei vollständige Rechenaufrufe vorher, einer danach. (#4, 7e7cb9c)
+11. Berichtsfreigabe und Export nutzen dasselbe Normergebnis. Zwei Exporte verursachten zuvor zwei zusätzliche vollständige Berechnungen; danach keine. (#5, 7e7cb9c)
+12. Geometrievorschau bündelt Render- und Rechenarbeit einmal pro Bildschirmframe; Commit, Abbruch und Undo bleiben synchron. 30 Pointer-Bewegungen: vorher 30 Redraws, danach keiner vor dem Frame und ein Redraw im Frame. (#6, bf483cb; echter Touch)
+13. Wärmepfeile und 3D-Flächen verwenden gemeinsamen Wand-, Öffnungs- und Raumindex: im neutralen Referenzfall sechs auf vier Wandwertabfragen, identischer Pfeilinhalt; keine Messzeitbehauptung. (#7 Teilfix, 6669f82)
+14. HA-Studio lädt ausschließlich das zugehörige HA-Ansichtsprofil oder definierte Standards; lokale Auswahl bleibt im Standalone-Modus, kein vermischtes Projektprofil. (#11, c62d665; getrennte Browserprofile)
+15. Stabile private Projektidentität im revisionsgeschützten HA-Speicher, unabhängig von Raumanzahl und Namen. Beim Import explizit aktuelles oder getrenntes neues Projekt wählen. Neun Raumänderungen, getrennte Profile bei identischen Raum-IDs, Undo/Redo, Entwurfs-Reload und HA-Neustart geprüft; kein neues Projekt-JSON-Format. (#8, e4a7414/4b6fe17)
+
+**Zusätzliche Releasepflege (nicht zu den 15 gezählt):** verbindliche Release-Checkliste, projektweite begründete Prüfvorschläge, getrennte CodeQL-/OSV-/Datenschutz-/Gitleaks-Workflows sowie kanonische Repository-Links. Die globale Wahl zwischen pauschalem und detailliertem Fenster-Uw (#13), weitere Wandvorlagen/Geometrieprüfungen und der breitere Architektur-Sammelissue #7 bleiben offen. Modellrechnung nicht DIN-zertifiziert; keine produktive HA-Änderung oder automatische Beta-/Stable-Promotion.
+
 ## 1.1.69 - Developer / Systemstabilisierung und erste öffentliche Freigabevorbereitung, 31.12.2026
 
 15 eigenständige Code-, Struktur- und Systemkorrekturen; keine zusätzliche Produktfunktion:

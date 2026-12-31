@@ -50,7 +50,7 @@ Diese Liste gilt **für jeden** Beta- und Stable-Kandidaten vor Freigabe und unm
 - [ ] Exaktes vollständiges Developer-Gate und unveränderte Zielkandidatprüfung nach [Release-Quality](release-quality.md): JS, echte Browser, Update-Tests, Python, reproduzierbarer Build; keine übersprungenen Tests.
 - [ ] SHA256 des Build-Artefakts, vollständige Testzahlen, Zeit, langsamste Tests und konkrete Regressionsergebnisse dokumentieren.
 - [ ] Exakte GitHub-Quality-CI, offizielle HA-hassfest sowie [CodeQL, OSV, Datenschutz und Gitleaks](sicherheitspruefungen.md) geprüft; Analysebefunde und Marketplace-Validierung tatsächlich auswerten. Fehlende offizielle Katalogfreigabe klar als offen bezeichnen.
-- [ ] Alle getrackten Dateien, Dokumente, Bilder und Beispielmodelle datenschutzseitig scannen; keine echten Grundrisse, IPs, personenbezogenen Daten, Tokens, private Entitäten oder Backupdaten.
+- [ ] Alle getrackten Dateien, Archiv-Eintragsnamen, Download-Dateinamen, Screenshot-Beschriftungen, Dokumente, Bilder und Beispielmodelle datenschutzseitig scannen; keine echten Grundrisse, IPs, personenbezogenen Daten, Tokens, private Entitäten oder Backupdaten.
 - [ ] GPL-3.0, Copyright und unveränderte Drittanbieter-Lizenzen inklusive gegebenenfalls notwendiger Quellenarchiv-/Notice-Prüfsummen.
 - [ ] Beta/Stable-Promotionsvertrag, tatsächlicher Zielcommit, exakte Architekturassets und vorheriger öffentlicher Zustand stimmen überein.
 - [ ] Release-Notizen mit Installationslink, Updatehinweisen, Änderungen, Testergebnissen und bekannten Grenzen bereit; keine vorzeitige Veröffentlichung.

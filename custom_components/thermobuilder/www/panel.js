@@ -34,7 +34,7 @@ function releaseNoticeFor(data){
   const alt=data.installed.split('.').map(Number),neu=data.version.split('.').map(Number),index=neu.findIndex((wert,i)=>wert!==alt[i]);
   if(index<0||neu[index]<=alt[index])return null;
   const kanalVon=nummer=>nummer[2]?'developer':nummer[1]?'beta':'stable';if(kanalVon(alt)!==data.channel||kanalVon(neu)!==data.channel)return null;
-  const url='https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases/tag/'+data.version;if(data.url!==url)return null;
+  const url='https://github.com/Majesty2699/Smarthome-Thermobuilder/releases/tag/'+data.version;if(data.url!==url)return null;
   return {text:'ThermoBuilder '+data.version+' ('+kanal+') verfügbar. Im HA-Marketplace bei Bedarf „Informationen aktualisieren“.',url};
 }
 

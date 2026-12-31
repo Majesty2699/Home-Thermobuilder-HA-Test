@@ -59,7 +59,9 @@ export function privateContent(f,text){
    'tests/studio-app.browser.mjs':['light.fixture'],
    'tests/studio-room-bindings.test.mjs':['sensor.pressure','sensor.count','sensor.text','binary_sensor.leak'],
    'tests/studio-messwerte.test.mjs':['sensor.fixture'],
-   'tests/python/test-studio-bindings.py':['automation.fixture','schedule.fixture','switch.fixture']
+   'tests/python/test-studio-bindings.py':['automation.fixture','schedule.fixture','switch.fixture','sensor.co2_a','sensor.co2_b','binary_sensor.a','binary_sensor.b','sensor.load_b','sensor.rad_b'],
+   'tests/python/test-ha-frontend-registration.py':['sensor.co2_b'],
+   'tests/browser/test-ha-projektidentitaet-browser.mjs':['sensor.neutral_a']
  };
  if(developerOnly(f)&&Object.hasOwn(neuePruefentitaeten,f))for(const id of neuePruefentitaeten[f])neutral.add(id);
  if(f!=='tools/release-profile.mjs'){

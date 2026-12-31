@@ -18,11 +18,11 @@
     "http",
     "websocket_api"
   ],
-  "documentation": "https://github.com/Majesty2699/Home-Thermobuilder-HA-Test",
+  "documentation": "https://github.com/Majesty2699/Smarthome-Thermobuilder",
   "integration_type": "service",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues",
+  "issue_tracker": "https://github.com/Majesty2699/Smarthome-Thermobuilder/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.1.69"
+  "version": "1.2.1"
 }

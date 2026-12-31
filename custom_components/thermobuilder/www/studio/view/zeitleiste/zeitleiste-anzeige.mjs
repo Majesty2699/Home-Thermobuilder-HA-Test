@@ -1,5 +1,5 @@
 /* View: Zeitregler und Wiedergabe. Fachliche Archivvalidierung liegt im Model. */
-import {DAY_MS,MAX_GAP_MS,TIMELINE_SPANS,normalisiereZeitaufnahme,normalisiereArchiv,messungZumZeitpunkt,liveDiagnosen,sichtbarerZeitraum} from '../../model/archiv/zeitaufnahme.mjs?v=1.1.69';
+import {DAY_MS,MAX_GAP_MS,TIMELINE_SPANS,normalisiereZeitaufnahme,normalisiereArchiv,messungZumZeitpunkt,liveDiagnosen,sichtbarerZeitraum} from '../../model/archiv/zeitaufnahme.mjs?v=1.2.1';
 export function createTimeline({host,onChange,onEvent=()=>{}}){
  if(!host?.ownerDocument||typeof onChange!=='function')throw Error('Timeline host and callback required');
  const dokument=host.ownerDocument,root=dokument.createElement('section');root.className='tb-timeline';root.setAttribute('aria-label','24-Stunden-Zeitleiste');

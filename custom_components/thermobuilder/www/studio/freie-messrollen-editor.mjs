@@ -1,5 +1,5 @@
 /* View: freies Messrollenformular; nur ein privater Entwurf, kein HA-Aufruf. */
-import {freieMessrollenGrenze} from './freie-messrollen.mjs?v=1.1.69';
+import {freieMessrollenGrenze} from './freie-messrollen.mjs?v=1.2.1';
 export function zeigeMessrollenEditor(host,entwurf,modell,katalog){
  const freigegebeneEntitaeten=katalog.filter(eintrag=>['sensor','number','climate'].includes(eintrag.domain));
  const bereiche=[['building','Gebäude'],['room','Raum'],['component','Bauteil']];

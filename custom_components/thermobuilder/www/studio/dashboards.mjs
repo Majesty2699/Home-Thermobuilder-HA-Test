@@ -1,6 +1,6 @@
-import {messansichtUebersicht} from './model/shared/objekt-sensorrollen.mjs?v=1.1.69';
-import {heizenergieVerlauf} from './model/shared/heizenergie-verlauf.mjs?v=1.1.69';
-import {energyReport,energySelection,energyCounters,consumerReport,stateLabel,ansichtsdaten,aussenMessstatus} from './insights.mjs?v=1.1.69';
+import {messansichtUebersicht} from './model/shared/objekt-sensorrollen.mjs?v=1.2.1';
+import {heizenergieVerlauf} from './model/shared/heizenergie-verlauf.mjs?v=1.2.1';
+import {energyReport,energySelection,energyCounters,consumerReport,stateLabel,ansichtsdaten,aussenMessstatus} from './insights.mjs?v=1.2.1';
 const number = (v, unit = '', digits = 1) => Number.isFinite(v) ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:digits}).format(v) + (unit ? ' '+unit : '') : '—';
 const zeitMitDatum=wert=>Number.isSafeInteger(wert)?new Date(wert).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'Nicht verfügbar';
 const localTime = value => {if(value==null)return '—';const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'—';};

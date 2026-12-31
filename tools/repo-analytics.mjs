@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const API_VERSION='2026-03-10';
-const DEFAULT_REPO='Majesty2699/Home-Thermobuilder-HA-Test';
+const DEFAULT_REPO='Majesty2699/Smarthome-Thermobuilder';
 const headers={Accept:'application/vnd.github+json','X-GitHub-Api-Version':API_VERSION};
 const maxPages=100;
 const safeCount=v=>Number.isSafeInteger(v)&&v>=0?v:null;

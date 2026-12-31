@@ -1,11 +1,11 @@
-import {gueltigeLichtfarbe} from './messwerte.mjs?v=1.1.69';
-import {erstelleSzenenEingaben} from './view/shared/szenen-eingaben.mjs?v=1.1.69';
-import {tageslichtModell} from './tageslicht.mjs?v=1.1.69';
-import {erstelleHimmelsAnzeige} from './view/shared/himmelsverlauf-anzeige.mjs?v=1.1.69';
-import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs?v=1.1.69';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.1.69';
-import {nachbarGeschossFlaechen,gebaeudeUmgebungFlaechen} from './gebaeudekontext.mjs?v=1.1.69';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue,importPruefUebersicht} from './model.mjs?v=1.1.69';
+import {gueltigeLichtfarbe} from './messwerte.mjs?v=1.2.1';
+import {erstelleSzenenEingaben} from './view/shared/szenen-eingaben.mjs?v=1.2.1';
+import {tageslichtModell} from './tageslicht.mjs?v=1.2.1';
+import {erstelleHimmelsAnzeige} from './view/shared/himmelsverlauf-anzeige.mjs?v=1.2.1';
+import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs?v=1.2.1';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.2.1';
+import {nachbarGeschossFlaechen,gebaeudeUmgebungFlaechen} from './gebaeudekontext.mjs?v=1.2.1';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue,importPruefUebersicht} from './model.mjs?v=1.2.1';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -15,9 +15,9 @@ const fmt=(n,d=0)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFrac
 const roomId=s=>s.room??String(s.attrs??'').match(/(?:^|\s)data-room="([^"]+)"/)?.[1];
 // Lower floors never occlude the selected floor from the cutaway camera.
 const kontextBleibtImSchnitt=flaeche=>flaeche.points.every(punkt=>punkt[2]<=0);
-import {messwertFarben as colors,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.69';
-export {overlayLegends,overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.1.69';
-export {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.1.69';
+import {messwertFarben as colors,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.2.1';
+export {overlayLegends,overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.2.1';
+export {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.2.1';
 
 /** Resolve each explicitly bound blind to its physical opening, independently of heat calculation. */
 export function coverOverlay(model,snapshot={},previous={}){
@@ -309,7 +309,7 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.1.69')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.2.1')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',heatArrowAnimation:true,roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,onHeatArrowSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onBenutzerZoom:benutzerZoom,onViewChange:v=>{view={...view,...v};queueViewDraw();},onProjectionChange:zeichneHimmel,onError:err});

@@ -43,7 +43,7 @@ async function main(){
  // Neither the version notice nor its failure can generate a model save, start or reload.
  assert(calls.every(q=>q.type==='thermobuilder/frontend_version'));
  assert(!posts.some(p=>['save','saved','reload','restart'].includes(p.data.type)));
- const update={state:'available',installed:'1.1.9',version:'1.1.10',channel:'developer',url:'https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/releases/tag/1.1.10'};
+ const update={state:'available',installed:'1.1.9',version:'1.1.10',channel:'developer',url:'https://github.com/Majesty2699/Smarthome-Thermobuilder/releases/tag/1.1.10'};
  assert.match(releaseNotice(update).text,/1\.1\.10.*Developer.*Marketplace/);
  for(const invalid of [{...update,version:'1.1.2'},{...update,channel:'beta'},{...update,url:'https://neutral.invalid/'},{...update,state:'current'}])assert.equal(releaseNotice(invalid),null);
  assert.match(releaseNotice({...update,state:'unavailable'}).text,/nicht eindeutig verfügbar/);

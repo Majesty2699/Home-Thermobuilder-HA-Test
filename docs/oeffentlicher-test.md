@@ -8,7 +8,7 @@ Die erste öffentliche Stable-Ausgabe ist der reguläre Installationskanal. Das 
 2. [Installationsanleitung](ha-installation.md) und Projektformat beachten. Keine produktive Heizungsregelung allein auf Modellwerte stützen.
 3. Grundriss, Objekte und Wärmedaten schrittweise prüfen; ohne vollständige Daten kann keine vollständige Wärmebilanz entstehen. Wärmebedarfswerte sind Modellwerte, keine Messung oder zertifizierte DIN-Normberechnung.
 4. Live-Sensoren, Speichern, Neuladen und Darstellung auf verschiedenen Geräten ausprobieren. Fehlende Messwerte sind nicht mit 0 gleichzusetzen.
-5. Fehler mit Version, Gerät, Reproduktionsschritten, erwartetem und tatsächlichem Verhalten [als Issue melden](https://github.com/Majesty2699/Home-Thermobuilder-HA-Test/issues/new/choose). Persönliche Daten und Grundrisse gehören nicht in öffentliche Meldungen.
+5. Fehler mit Version, Gerät, Reproduktionsschritten, erwartetem und tatsächlichem Verhalten [als Issue melden](https://github.com/Majesty2699/Smarthome-Thermobuilder/issues/new/choose). Persönliche Daten und Grundrisse gehören nicht in öffentliche Meldungen.
 
 ## Wie Meldungen bearbeitet werden
 

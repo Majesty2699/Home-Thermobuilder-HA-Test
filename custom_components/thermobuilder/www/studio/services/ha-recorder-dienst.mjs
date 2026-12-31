@@ -1,5 +1,5 @@
 /* Begrenzte, ausdrücklich lesende Home-Assistant-Recorder-Schnittstelle. Keine View oder Modelländerung. */
-import {energieStatistikAuswerten} from '../model/shared/energie-statistik.mjs?v=1.1.69';
+import {energieStatistikAuswerten} from '../model/shared/energie-statistik.mjs?v=1.2.1';
 const own=(objekt,key)=>objekt&&Object.hasOwn(objekt,key)?objekt[key]:undefined;
 function pruefeZugriff(hass,ids,max=512){if(hass?.user?.is_admin!==true)throw Error('HA administrator required');if(typeof hass.callWS!=='function'||hass.connected===false||hass.connection?.connected===false)throw Error('Home Assistant nicht verfügbar');if(!Array.isArray(ids)||ids.length>max||ids.some(id=>typeof id!=='string'||id.length>255||!/^[a-z_]+\.[a-z0-9_]+$/.test(id)||id.startsWith('sensor.thermobuilder_')))throw Error('Ungültige Recorder-Leseliste');}
 export async function leseHaRecorderHistorie(hass,entityIds,start,end){pruefeZugriff(hass,entityIds);if(!Number.isFinite(start)||!Number.isFinite(end)||end<start||end-start>86400000)throw Error('Ungültiger Recorder-Zeitraum');if(!entityIds.length)return {};return hass.callWS({type:'history/history_during_period',start_time:new Date(start).toISOString(),end_time:new Date(end).toISOString(),entity_ids:entityIds,include_start_time_state:true,significant_changes_only:false,minimal_response:false,no_attributes:false});}
