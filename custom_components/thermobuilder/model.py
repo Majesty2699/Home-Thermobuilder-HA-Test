@@ -307,6 +307,7 @@ def heizkoerper_referenz_passt(heizkoerper):
     return abs(qn-soll_qn)<=1e-8 and abs(exponent-soll_n)<=1e-8
 
 def heizkoerper_nennwerte_freigegeben(heizkoerper):
+    if not isinstance(heizkoerper,dict) or heizkoerper.get("type")!="radiator":return False
     qn,exponent=heizkoerper.get("qn"),heizkoerper.get("n")
     return heizkoerper.get("radiatorNominalConfirmed") is True and finite(qn,exponent) and 0<qn<=100000 and .1<=exponent<=5 and heizkoerper_referenz_passt(heizkoerper)
 
@@ -339,6 +340,10 @@ def validate_heating(c):
             seen.add(row[0])
 
 
+def heizkoerper_luefter_freigegeben(heizkoerper):
+    f=heizkoerper.get("fanCurve",{})
+    return heizkoerper.get("type")=="radiator" and isinstance(f,dict) and f.get("enabled") is True and finite(f.get("extraQN"),f.get("n")) and 0<=f["extraQN"]<=100000 and .1<=f["n"]<=5 and isinstance(f.get("source"),str) and bool(f["source"].strip())
+
 def radiator_power(c,flow,ret,temp,include_fan=True):
     qn,n=c.get("qn",0),c.get("n",1)
     if not finite(flow,ret,temp,qn,n):return None
@@ -347,7 +352,7 @@ def radiator_power(c,flow,ret,temp,include_fan=True):
     if ret<=temp:return None
     d=((flow+ret)/2-temp)/50
     f=c.get("fanCurve",{})
-    return qn*d**n+(f["extraQN"]*d**f["n"] if include_fan and f.get("enabled") is True else 0)
+    return qn*d**n+(f["extraQN"]*d**f["n"] if include_fan is True and heizkoerper_luefter_freigegeben(c) else 0)
 
 
 def special(raum):
