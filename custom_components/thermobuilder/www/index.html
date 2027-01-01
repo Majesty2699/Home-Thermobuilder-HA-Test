@@ -4405,10 +4405,10 @@ const WanddickenEditor=(()=>{
 const MasskettenVorschau=(()=>{
  const exakt=wert=>Math.round(wert*1e6)/1e6,gleich=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  function erfassen(modell,core){
-  const raeume=new Map(),waende=new Map(),kontakte=new Map(),bauteile=new Map();
-  for(const raum of modell.rooms){const geo=core.geometry(raum);raeume.set(raum.id,{name:raum.name,area:exakt(geo.area),kontur:JSON.stringify([raum.rects,raum.points,raum.h]),bestaetigt:raum.confirmed===true,geometrie:raum.review?.geometry===true,objekte:raum.review?.objects===true,waerme:raum.review?.thermal===true});
-   for(const wand of geo.walls){const key=raum.id+'|'+wand.id,p=core.wallProps(modell,raum,wand);waende.set(key,{room:raum.id,id:wand.id,a:wand.a.map(exakt),b:wand.b.map(exakt),len:exakt(wand.len),dicke:exakt(p.thickness)});
-    for(const abschnitt of core.wallSections(modell,raum,wand)){const kontakt=abschnitt.contact;if(!kontakt)continue;const gegen=kontakt.r.id+'|'+kontakt.w.id;if(key>gegen)continue;const id=[key,gegen].join(' ↔ '),alt=kontakte.get(id)??{room:raum.id,neighbor:kontakt.r.id,len:0,area:0,konflikt:false};alt.len=exakt(alt.len+abschnitt.hi-abschnitt.lo);alt.area=exakt(alt.area+(abschnitt.hi-abschnitt.lo)*(abschnitt.z1-abschnitt.z0));alt.konflikt||=!!abschnitt.geometryConflict;kontakte.set(id,alt);}
+  const raeume=new Map(),waende=new Map(),kontakte=new Map(),bauteile=new Map(),kontext=core.berechnungsKontext(modell);
+  for(const raum of modell.rooms){const geo=kontext.geometrie(raum);raeume.set(raum.id,{name:raum.name,area:exakt(geo.area),kontur:JSON.stringify([raum.rects,raum.points,raum.h]),bestaetigt:raum.confirmed===true,geometrie:raum.review?.geometry===true,objekte:raum.review?.objects===true,waerme:raum.review?.thermal===true});
+   for(const wand of geo.walls){const key=raum.id+'|'+wand.id,p=core.wallProps(modell,raum,wand,kontext);waende.set(key,{room:raum.id,id:wand.id,a:wand.a.map(exakt),b:wand.b.map(exakt),len:exakt(wand.len),dicke:exakt(p.thickness)});
+    for(const abschnitt of core.wallSections(modell,raum,wand,kontext)){const kontakt=abschnitt.contact;if(!kontakt)continue;const gegen=kontakt.r.id+'|'+kontakt.w.id;if(key>gegen)continue;const id=[key,gegen].join(' ↔ '),alt=kontakte.get(id)??{room:raum.id,neighbor:kontakt.r.id,len:0,area:0,konflikt:false};alt.len=exakt(alt.len+abschnitt.hi-abschnitt.lo);alt.area=exakt(alt.area+(abschnitt.hi-abschnitt.lo)*(abschnitt.z1-abschnitt.z0));alt.konflikt||=!!abschnitt.geometryConflict;kontakte.set(id,alt);}
    }
   }
   for(const c of modell.components){const wand=waende.get(c.room+'|'+c.wall),anteil=wand?.len>0?c.offset/wand.len:null;const pos=anteil===null?null:wand.a.map((wert,i)=>exakt(wert+(wand.b[i]-wert)*anteil));bauteile.set(c.id,{room:c.room,name:c.name||c.type,wall:c.wall,pos,width:c.width,height:c.height,sill:c.sill,offset:c.offset});}

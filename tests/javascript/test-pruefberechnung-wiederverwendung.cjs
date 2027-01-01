@@ -25,3 +25,15 @@ const basis=C.initial();basis.version=12;basis.rooms[0].review={geometry:false,o
 const entwurf=JSON.parse(JSON.stringify(basis));entwurf.rooms[0].rects[0][0]+=.2;
 assert.match(ctx.M.text(ctx.M.pruefen(basis,entwurf,C),basis),/Objekte gesperrt/);
 console.log('PASS unified release status after independent unlock, legacy compatibility, exact setup count and object lock in the geometry preview.');
+
+// Both sides of a dimensional preview are independently indexed, never stale.
+{
+ const measured=Function('let g=0,c=0;'+quelle.replace('function geometry(room){','function geometry(room){g++;').replace('function wallContacts(model,r,w,geometrieLesen=geometry){','function wallContacts(model,r,w,geometrieLesen=geometry){c++;')+';return {C:Core,reset:()=>{g=0;c=0},counts:()=>[g,c]}')();
+ const prior=JSON.parse(JSON.stringify(haus)),candidate=JSON.parse(JSON.stringify(prior)),r=candidate.rooms[0];if(r.points)r.points=r.points.map(p=>[p[0]+.001,p[1]]);else r.rects=r.rects.map(q=>[q[0]+.001,q[1],q[2],q[3]]);
+ const a=JSON.stringify(prior),b=JSON.stringify(candidate),expected=ctx.M.pruefen(prior,candidate,C);
+ measured.reset();const actual=ctx.M.pruefen(prior,candidate,measured.C);assert.equal(JSON.stringify(actual),JSON.stringify(expected));assert.deepEqual(measured.counts(),[2*prior.rooms.length,2*prior.rooms.reduce((n,r)=>n+C.geometry(r).walls.length,0)]);
+ assert.equal(JSON.stringify(prior),a);assert.equal(JSON.stringify(candidate),b);
+ if(r.points)r.points=r.points.map(p=>[p[0]+.001,p[1]]);else r.rects=r.rects.map(q=>[q[0]+.001,q[1],q[2],q[3]]);
+ measured.reset();assert.notEqual(JSON.stringify(ctx.M.pruefen(prior,candidate,measured.C)),JSON.stringify(actual));assert.equal(measured.counts()[0],2*prior.rooms.length);
+ console.log('PASS measure preview: one geometry and one contact analysis per face for each of the two immutable states.');
+}
