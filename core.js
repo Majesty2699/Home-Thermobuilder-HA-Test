@@ -1547,27 +1547,56 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   for(const p of positions){if(Math.abs(p.a.offset-p.offset)>=.0005){p.a.offset=p.offset;p.a.confirmed=false;}}return members.map(a=>a.id);
  }
 
- function openingCluster(model,c){
- if(!joinableTypes.includes(c.type)||!isAutoGrouped(c))return [c];const peers=model.components.filter(x=>x.room===c.room&&x.wall===c.wall&&isAutoGrouped(x)&&joinableTypes.includes(x.type)),group=[c],seen=new Set([c.id]);
- for(let i=0;i<group.length;i++){const a=group[i];for(const b of peers){if(seen.has(b.id))continue;const touch=Math.abs(a.offset+a.width-b.offset)<=.001||Math.abs(b.offset+b.width-a.offset)<=.001,vertical=Math.min(a.sill+a.height,b.sill+b.height)-Math.max(a.sill,b.sill)>.001;if(touch&&vertical){seen.add(b.id);group.push(b);}}}
- return group.sort((a,b)=>a.offset-b.offset);
+ // One transient projection of all objects on a wall. It is local to a
+ // preview/read operation; no grouping state survives an object edit.
+ function wandGruppenKontext(bauteile){
+  const oeffnungen=bauteile.filter(x=>isAutoGrouped(x)&&joinableTypes.includes(x.type)),heizkoerper=bauteile.filter(x=>x.type==='radiator'&&isAutoGrouped(x));
+  const eigeneOeffnungen=new Set(oeffnungen),eindeutigeIds=new Set(oeffnungen.map(x=>x.id)).size===oeffnungen.length;
+  const gruppenJeOeffnung=new Map(),zuordnungJeHeizkoerper=new Map();let fenstergruppen=null;
+  const cluster=c=>{
+   if(!joinableTypes.includes(c.type)||!isAutoGrouped(c))return [c];
+   if(gruppenJeOeffnung.has(c))return gruppenJeOeffnung.get(c);
+   const group=[c],seen=new Set([c.id]);
+   for(let i=0;i<group.length;i++){const a=group[i];for(const b of oeffnungen){if(seen.has(b.id))continue;const touch=Math.abs(a.offset+a.width-b.offset)<=.001||Math.abs(b.offset+b.width-a.offset)<=.001,vertical=Math.min(a.sill+a.height,b.sill+b.height)-Math.max(a.sill,b.sill)>.001;if(touch&&vertical){seen.add(b.id);group.push(b);}}}
+   group.sort((a,b)=>a.offset-b.offset);gruppenJeOeffnung.set(c,group);
+   // For distinct offsets, every member has the same sorted connected group.
+   // Equal offsets retain the previous seed-specific stable ordering (including
+   // ties used for the radiator match); detached/snapshot seeds never alias an
+   // actual model object merely because their IDs happen to be equal.
+   if(eindeutigeIds&&eigeneOeffnungen.has(c)&&group.every((x,i)=>Number.isFinite(x.offset)&&(i===0||x.offset!==group[i-1].offset)))for(const x of group)gruppenJeOeffnung.set(x,group);
+   return group;
+  };
+  const gruppenMitFenster=()=>{
+   if(fenstergruppen===null){fenstergruppen=[];const seen=new Set();for(const a of oeffnungen){if(!['window','balcony'].includes(a.type)||seen.has(a.id))continue;const group=cluster(a);for(const x of group)seen.add(x.id);fenstergruppen.push(group);}}
+   return fenstergruppen;
+  };
+  const heizkoerperZuordnung=c=>{
+   if(c.type!=='radiator'||!isAutoGrouped(c))return [];
+   if(zuordnungJeHeizkoerper.has(c))return zuordnungJeHeizkoerper.get(c);
+   const matches=[];
+   for(const group of gruppenMitFenster()){
+    const windows=group.filter(x=>x.type==='window'&&c.sill+c.height<=x.sill+.001&&Math.min(x.offset+x.width,c.offset+c.width)-Math.max(x.offset,c.offset)>.001);
+    if(!windows.length||group.some(x=>x.type!=='window'&&Math.min(x.offset+x.width,c.offset+c.width)-Math.max(x.offset,c.offset)>.001&&Math.min(x.sill+x.height,c.sill+c.height)-Math.max(x.sill,c.sill)>.001))continue;
+    const left=Math.min(...group.map(x=>x.offset)),right=Math.max(...group.map(x=>x.offset+x.width)),center=c.offset+c.width/2,dist=Math.min(Math.abs(center-(left+right)/2),...windows.map(x=>Math.abs(center-x.offset-x.width/2)));
+    if(dist<=.045+1e-9)matches.push({group,dist});
+   }
+   const gruppe=matches.sort((a,b)=>a.dist-b.dist||a.group[0].id.localeCompare(b.group[0].id))[0]?.group??[];zuordnungJeHeizkoerper.set(c,gruppe);return gruppe;
+  };
+  const gruppe=c=>{
+   if(c.groupId)return bauteile.filter(a=>a.groupId===c.groupId).sort((a,b)=>a.offset-b.offset||a.id.localeCompare(b.id));if(c.groupDetached)return [c];
+   const group=c.type==='radiator'?heizkoerperZuordnung(c):cluster(c);
+   if(!group.length)return [c];if(!group.some(x=>x.type==='window'))return group;
+   const ids=new Set(group.map(x=>x.id)),radiators=heizkoerper.filter(x=>heizkoerperZuordnung(x).some(a=>ids.has(a.id)));
+   return [...group,...radiators].sort((a,b)=>a.offset-b.offset);
+  };
+  return {gruppe,cluster};
  }
- function radiatorAttachment(model,c){
- if(c.type!=='radiator'||!isAutoGrouped(c))return [];
- const peers=model.components.filter(x=>x.room===c.room&&x.wall===c.wall&&isAutoGrouped(x)&&['window','balcony'].includes(x.type)),seen=new Set(),matches=[];
- for(const a of peers){if(seen.has(a.id))continue;const group=openingCluster(model,a);for(const x of group)seen.add(x.id);
- const windows=group.filter(x=>x.type==='window'&&c.sill+c.height<=x.sill+.001&&Math.min(x.offset+x.width,c.offset+c.width)-Math.max(x.offset,c.offset)>.001);
- if(!windows.length||group.some(x=>x.type!=='window'&&Math.min(x.offset+x.width,c.offset+c.width)-Math.max(x.offset,c.offset)>.001&&Math.min(x.sill+x.height,c.sill+c.height)-Math.max(x.sill,c.sill)>.001))continue;
- const left=Math.min(...group.map(x=>x.offset)),right=Math.max(...group.map(x=>x.offset+x.width)),center=c.offset+c.width/2,dist=Math.min(Math.abs(center-(left+right)/2),...windows.map(x=>Math.abs(center-x.offset-x.width/2)));
- if(dist<=.045+1e-9)matches.push({group,dist});
- }return matches.sort((a,b)=>a.dist-b.dist||a.group[0].id.localeCompare(b.group[0].id))[0]?.group??[];
+ function openingCluster(model,c){
+  if(!joinableTypes.includes(c.type)||!isAutoGrouped(c))return [c];return wandGruppenKontext(model.components.filter(x=>x.room===c.room&&x.wall===c.wall)).cluster(c);
  }
  function openingGroup(model,c){
- if(c.groupId)return explicitGroup(model,c).sort((a,b)=>a.offset-b.offset||a.id.localeCompare(b.id));if(c.groupDetached)return [c];
-  const group=c.type==='radiator'?radiatorAttachment(model,c):openingCluster(model,c);
- if(!group.length)return [c];if(!group.some(x=>x.type==='window'))return group;
- const ids=new Set(group.map(x=>x.id)),radiators=model.components.filter(x=>x.type==='radiator'&&x.room===c.room&&x.wall===c.wall&&isAutoGrouped(x)&&radiatorAttachment(model,x).some(a=>ids.has(a.id)));
- return [...group,...radiators].sort((a,b)=>a.offset-b.offset);
+  if(!c.groupId&&(c.groupDetached||!joinableTypes.includes(c.type)&&c.type!=='radiator'))return [c];
+  return wandGruppenKontext(model.components.filter(x=>x.room===c.room&&x.wall===c.wall)).gruppe(c);
  }
  function fitShutterAbove(model,c){
   if(!['window','balcony'].includes(c.type))throw Error('Ein Fenster oder eine Balkontür auswählen.');
@@ -1662,11 +1691,11 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // unlocked explicit groups and auto-attached radiators. No geometry/width/sill changes.
  function wallDistributionGroups(model,r,w,filter='all'){
   if(!r||!w||!['all','windows','radiators'].includes(filter))throw Error('Ungültige Wand oder Bauteilauswahl.');
-  const peers=model.components.filter(c=>c.room===r.id&&c.wall===w.id),seeds=peers.filter(c=>filter==='all'?['window','balcony','radiator'].includes(c.type):filter==='windows'?['window','balcony'].includes(c.type):c.type==='radiator');
+  const peers=model.components.filter(c=>c.room===r.id&&c.wall===w.id),kontext=wandGruppenKontext(peers),seeds=peers.filter(c=>filter==='all'?['window','balcony','radiator'].includes(c.type):filter==='windows'?['window','balcony'].includes(c.type):c.type==='radiator');
   const seen=new Set(),groups=[];
   for(const seed of seeds){
    if(seen.has(seed.id))continue;
-   const members=[...new Map(openingGroup(model,seed).map(c=>[c.id,c])).values()];
+   const members=[...new Map(kontext.gruppe(seed).map(c=>[c.id,c])).values()];
    if(members.some(c=>seen.has(c.id)))throw Error('Mehrdeutige Bauteilgruppen. Bitte zuerst die feste Zuordnung prüfen.');
    for(const c of members)seen.add(c.id);
    const start=Math.min(...members.map(c=>c.offset)),end=Math.max(...members.map(c=>c.offset+c.width));
