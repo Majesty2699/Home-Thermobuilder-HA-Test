@@ -15,6 +15,7 @@ const TemplateTools=(()=>{
   // Do not round imported dimensions merely because a field was focused.
   if(Number.isFinite(original)&&Math.abs(n-original)<1e-8)return original;
   // Frame profiles and precise glass sizes are the existing detailed window measurements.
+  if(unit==='m'&&id==='wthickness')return Core.round(n,3);
   return unit==='m'&&!['cgw','cgh','rad-depth'].includes(id)?Core.round(n,2):n;
  }
  const safeTypes=new Set(['room','component']);

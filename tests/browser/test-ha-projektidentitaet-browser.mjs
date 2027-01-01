@@ -103,4 +103,18 @@ console.log('PASS actual editor: explicit project isolation, unchanged overlappi
 
 
 
+
+ // Authoritative neutral three-room T fixture for the exact HA edit path.
+ await run('(()=>{const m=Core.initial();m.version=12;m.components=[];const a=Core.freshRoom("Neutral A",0,0,4,6.2),b=Core.freshRoom("Neutral B",4.199,0,3,3),c=Core.freshRoom("Neutral C",4.199,3.2,3,3);a.id="demo";b.id="b";c.id="c";m.rooms=[a,b,c];for(const r of m.rooms)for(const w of Core.geometry(r).walls)r.walls[w.id]={u:1.5,boundary:"outside",neighborT:20,thickness:.2};a.walls.e0.thickness=b.walls.w0.thickness=.199;fixtureModel=m;modelRevision++;window.previous=frameDoc();frameDoc().defaultView.location.reload();return true;})()');
+ await until('frameDoc()!==previous&&frameDoc().querySelector("#plan [data-room=b]")&&frameDoc().querySelector("#ha-draft-text").textContent==="In HA gespeichert."','T fixture authoritative reload');
+ const beforeT=await run('({model:structuredClone(fixtureModel),revision:modelRevision,writes:wsCalls.filter(q=>q.type==="thermobuilder/save_model").length,views:wsCalls.filter(q=>q.type==="thermobuilder/save_view_profile").length,local:localStorage.getItem("thermoplan-project-v1")})');
+ await run('(()=>{const d=frameDoc();d.querySelector("[data-layout-workspace=grundriss]").click();d.querySelector("#inspector [data-wid=e0]").click();const e=d.querySelector("#wthickness");if(e.value!=="0.199")throw Error("actual mm missing");e.value="20 cm";e.dispatchEvent(new d.defaultView.Event("change",{bubbles:true}));return true;})()');
+ await until('frameDoc().querySelector("#mass-preview-dialog").open','T explicit mass preview');assert.equal(await run('modelRevision'),beforeT.revision);
+ await run('frameDoc().querySelector("#mass-preview-confirm").click();true');await until('sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")','T draft');assert.equal(await run('modelRevision'),beforeT.revision);
+ await run('frameDoc().querySelector("#update").click();true');await until('fixtureModel.rooms[0].walls.e0.thickness===.2&&frameDoc().querySelector("#ha-draft-text").textContent==="In HA gespeichert."','T revision ACK');
+ assert.equal(await run('modelRevision'),beforeT.revision+1);assert.equal(await run('wsCalls.filter(q=>q.type==="thermobuilder/save_model").length'),beforeT.writes+1);
+ assert.deepEqual(await run('fixtureModel.rooms[0].rects'),beforeT.model.rooms[0].rects);assert.deepEqual(await run('fixtureModel.rooms[1].rects'),[[4.2,0,2.999,3]]);assert.deepEqual(await run('fixtureModel.rooms[2].rects'),[[4.2,3.2,2.999,3]]);
+ assert.equal(await run('wsCalls.filter(q=>q.type==="thermobuilder/save_view_profile").length'),beforeT.views);assert.equal(await run('localStorage.getItem("thermoplan-project-v1")'),beforeT.local);
+ await run('window.previous=frameDoc();frameDoc().defaultView.location.reload();true');await until('frameDoc()!==previous&&frameDoc().querySelector("#ha-draft-text")?.textContent==="In HA gespeichert."','T authoritative reload');assert.equal(await run('fixtureModel.rooms[1].walls.w0.thickness'),.2);assert.deepEqual(errors,[]);
+ console.log('PASS actual HA panel T correction: explicit preview, exactly one revisioned model ACK, no local/view write, anchored face and both opposing contours saved.');
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-project-identity-'))await fs.rm(real,{recursive:true,force:true});}catch{}}

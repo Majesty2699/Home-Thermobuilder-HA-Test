@@ -33,3 +33,19 @@ try:domain.assert_room_review_locks(candidate,locked)
 except ValueError:pass
 else:raise AssertionError('Thermal material provenance changed under lock')
 print('PASS JS material wall template accepted by Python, independent legacy windows, invalid source/U and equal-U provenance edits under lock rejected.')
+
+# A geometry correction is accepted by the genuine HA model validator, not a
+# separate thermal or browser-local representation.
+geo=json.loads(subprocess.check_output(['node','tests/javascript/test-measure-constraints.cjs','--nennmass-fixture'],cwd=root,text=True).splitlines()[-1])
+old,new=geo['vorher'],geo['kandidat'];domain.validate(old);domain.validate(new)
+assert new['rooms'][0]['rects']==old['rooms'][0]['rects']
+assert new['rooms'][1]['rects']==[[4.2,0,2.999,3]] and new['rooms'][2]['rects']==[[4.2,3.2,2.999,3]]
+rooms={r['id']:r for r in new['rooms']};geos={r['id']:domain.geometry(r) for r in new['rooms']}
+w=next(w for w in geos['a'][1] if w['id']=='e0');s=domain.wall_sections(rooms['a'],w,rooms,geos)
+assert {x['contact']['id'] for x in s if x.get('contact')}=={'b','c'}
+assert all(not x.get('geometry_conflict',False) for x in s)
+locked=deepcopy(old);locked['rooms'][1]['review']=dict(geometry=True,objects=False,thermal=False);candidate=deepcopy(new);candidate['rooms'][1]['review']=locked['rooms'][1]['review']
+try:domain.assert_room_review_locks(candidate,locked)
+except ValueError:pass
+else:raise AssertionError('Locked T-junction geometry correction accepted')
+print('PASS JS T-junction correction accepted by Python with shared contact topology, exact geometry and thermal values; locked modification rejected.')

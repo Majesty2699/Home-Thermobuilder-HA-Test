@@ -62,3 +62,39 @@ console.log('PASS pure measure impact diff includes confirmed room, changed shar
 
 const anwenden=vm.runInNewContext(fs.readFileSync('src/fachlogik/grundriss/wandbewegung-anwenden.js','utf8')+';uebernehmeWandbewegung');{const modell=VorschauCore.initial(),r=modell.rooms[0],components=modell.components.map(c=>({id:c.id,wall:c.wall,offset:c.offset})),entwurf={ok:true,rid:r.id,rects:[[0,0,4.2,3]],walls:r.walls,components},vorher=JSON.stringify(modell);assert.throws(()=>anwenden(modell,{...entwurf,neighbors:[{...entwurf,rid:'missing'}]}));assert.equal(JSON.stringify(modell),vorher);const result=anwenden(modell,entwurf);assert.equal(modell.rooms[0].rects[0][2],4.2);assert.equal(result.raeume[0],r.id);assert.equal(modell.rooms[0].confirmed,false);}
 console.log('PASS isolated movement application validates all owners before mutation; explicit model and candidate contract');
+
+// A deliberately selected nominal wall thickness has priority within 1 mm:
+// fixed selected face, simultaneous opposite faces of a T connection, no
+// lost contacts, no silent lock bypass, no input model mutations.
+{
+ const C=VorschauCore,m=C.initial();m.version=12;m.components=[];
+ const a=C.freshRoom('Neutral A',0,0,4,6.2),b=C.freshRoom('Neutral B',4.199,0,3,3),c=C.freshRoom('Neutral C',4.199,3.2,3,3);
+ a.id='a';b.id='b';c.id='c';m.rooms=[a,b,c];
+ for(const r of m.rooms)for(const w of C.geometry(r).walls)r.walls[w.id]={u:1.5,boundary:'outside',neighborT:20,thickness:.2};
+ a.walls.e0.thickness=.199;b.walls.w0.thickness=.199;c.walls.w0.thickness=.2;
+ const clone=x=>JSON.parse(JSON.stringify(x)),alt=clone(m),raw=JSON.stringify(m),plan=C.wandnennmassKorrektur(m,'a','e0',.2);
+ assert.ok(plan.ok,plan.reason);assert.equal(JSON.stringify(m),raw);assert.equal(plan.verschoben,2);const n=plan.kandidat;
+ assert.deepEqual(clone(n.rooms[0].rects),clone(a.rects));assert.deepEqual(clone(n.rooms[1].rects),[[4.2,0,2.999,3]]);assert.deepEqual(clone(n.rooms[2].rects),[[4.2,3.2,2.999,3]]);
+ assert.equal(n.rooms[0].walls.e0.thickness,.2);assert.equal(n.rooms[1].walls.w0.thickness,.2);assert.equal(n.rooms[2].walls.w0.thickness,.2);
+ const w=C.geometry(n.rooms[0]).walls.find(w=>w.id==='e0');assert.ok(C.wallContacts(n,n.rooms[0],w).every(x=>Math.abs(x.gap-.2)<1e-8&&!x.thicknessConflict));assert.equal(C.wallContacts(n,n.rooms[0],w).length,2);
+ const b2=n.rooms[1],south=C.geometry(b2).walls.find(w=>w.id==='s0');assert.ok(C.wallContacts(n,b2,south).some(x=>x.r.id==='c'&&Math.abs(x.gap-.2)<1e-8)); // T cross arm retained
+ assert.ok(Vorschau.pruefen(m,n,C).betroffen.length>=3);
+ for(const lock of [
+  x=>x.geometryLocked=true,
+  x=>x.rooms[1].review={geometry:true,objects:false,thermal:false},
+  x=>x.rooms[1].walls.w0.constraints={thickness:.199},
+  x=>x.rooms[1].walls.n0.constraints={length:3}
+ ]){const x=clone(alt);lock(x);const before=JSON.stringify(x),p=C.wandnennmassKorrektur(x,'a','e0',.2);assert.ok(!p.ok,p.reason);assert.equal(JSON.stringify(x),before);}
+ assert.ok(!C.wandnennmassKorrektur(m,'a','e0',.201).ok);
+ const material=clone(alt),rho=.13+.13,u=Math.round(1/(rho+.199/2.3)*1e6)/1e6;
+ for(const [rid,wid] of [['a','e0'],['b','w0'],['c','w0']])material.rooms.find(r=>r.id===rid).walls[wid].u=u;
+ const pMat=material.rooms[1].walls.w0;pMat.uProvenance='derived';pMat.uThicknessLinked=true;pMat.uConstruction={kind:'wall',method:'layers',layers:[{name:'Neutral',cm:19.9,lambda:2.3}],ri:.13,re:.13,u};
+ const priorMaterial=JSON.stringify(material),matResult=C.wandnennmassKorrektur(material,'a','e0',.2);
+ assert.ok(!matResult.ok);assert.match(matResult.reason,/Material-U-Wert einseitig/);assert.equal(JSON.stringify(material),priorMaterial);
+
+ // No geometry movement needed when actual gap is the nominal value and only
+ // stored opposing thicknesses disagree by a millimetre.
+ const rein=clone(n);rein.rooms[1].walls.w0.thickness=.199;const fix=C.wandnennmassKorrektur(rein,'a','e0',.2);assert.ok(fix.ok,fix.reason);assert.equal(fix.verschoben,0);assert.equal(fix.kandidat.rooms[1].walls.w0.thickness,.2);assert.deepEqual(clone(fix.kandidat.rooms.map(r=>r.rects)),clone(rein.rooms.map(r=>r.rects)));
+ console.log('PASS explicit nominal thickness at T junction: two opposing faces corrected together by 1 mm, fixed anchor, all three contacts retained, larger deviations and locks rejected, read-only preview.');
+ if(process.argv.includes('--nennmass-fixture'))process.stdout.write(JSON.stringify({vorher:m,kandidat:n}));
+}
