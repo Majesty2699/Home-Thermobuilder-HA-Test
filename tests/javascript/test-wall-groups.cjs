@@ -61,3 +61,16 @@ console.log('PASS material defaults derive per-wall thickness U, share contact U
  assert.equal(C.classifyWallDefault({...m,rooms:[m.rooms[0],schraeg]},m.rooms[0],w(m.rooms[0],'e0')),'review','small angular discrepancy cannot be outside proof');
 }
 console.log('PASS near mismatched gap, partial and angled adjacency are explicit review proposals; actual full contact, exterior and existing inputs preserved');
+
+// Structural regression: one read-only analysis context, all real adjacent
+// faces once; new previews recalculate instead of sharing stale state.
+{
+ const model={...C.initial(),rooms:[mk('indexed-a',0,4,20),mk('indexed-b',4,4,18),mk('indexed-c',8,3,19)],components:[]};
+ const material={name:'Neutral',lambda:2.3,provenance:'derived'};
+ const berechnet=new Map(),klassifiziert=new Map();let contexts=0;
+ const kern={...C,berechnungsKontext(m){contexts++;return C.berechnungsKontext(m,r=>{berechnet.set(r.id,(berechnet.get(r.id)??0)+1);return C.geometry(r);});},wandGrenzVorschlag(m,r,w,k){const id=r.id+'|'+w.id;klassifiziert.set(id,(klassifiziert.get(id)??0)+1);assert.ok(k);return C.wandGrenzVorschlag(m,r,w,k);}};
+ const before=JSON.stringify(model),plan=V.vorschau(model,'inside',material,kern,M);assert.equal(contexts,1);assert.equal(berechnet.size,3);assert.ok([...berechnet.values()].every(n=>n===1));assert.ok([...klassifiziert.values()].every(n=>n===1));assert.deepEqual(clone(plan),clone(V.vorschau(model,'inside',material,C,M)));assert.equal(JSON.stringify(model),before);
+ assert.equal(plan.treffer.length,2);assert.ok(plan.treffer.every(i=>i.ids.length===2));
+ model.rooms[1].rects[0][0]=4.6;const modellPlan=V.vorschau(model,'inside',material,kern,M);assert.equal(contexts,2);assert.notDeepEqual(clone(modellPlan),clone(plan));
+ console.log('PASS wall material analysis: one geometry per room, one classification per wall per preview, shared faces once and recalculation after edit.');
+}
