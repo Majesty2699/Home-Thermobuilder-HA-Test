@@ -50,6 +50,8 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await keineAlarme('optional roles quiet after both loaded');
  await run('hass.states["sensor.temp"]={...hass.states["sensor.temp"],state:"unavailable"};panel._last="";panel._studioSentAt=0;panel._sendValues();true');
  await until('!!frameDoc().querySelector("[data-device-alert=offline][data-room=demo]")','assigned offline sensor must warn');
+ assert.equal(await run('!!frameDoc().querySelector("[data-room-label][data-room=demo]")'),false,'room name stays hidden when not selected');
+ assert.equal(await run('!!frameDoc().querySelector("[data-studio-marker=raumtemperatur-demo][data-device-alert=offline]")'),true,'offline indication independent of name label');
  await run('hass.states["sensor.temp"]={...hass.states["sensor.temp"],state:"20"};panel._last="";panel._studioSentAt=0;panel._sendValues();true');await until('!frameDoc().querySelector("[data-device-alert=offline][data-room=demo]")','real recovery clears warning');
  assert.equal(await run('wsCalls.filter(x=>x.type.startsWith("thermobuilder/save")||x.type.startsWith("thermobuilder/patch")).length'),0);assert.deepEqual(errors,[]);
  console.log('PASS profile-first and live-first from actual iframe navigation, no transient red, explicit expectation, optional roles, real offline/recovery and no writes.');
