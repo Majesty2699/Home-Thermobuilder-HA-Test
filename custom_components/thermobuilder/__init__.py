@@ -404,7 +404,11 @@ async def ws_studio_save(hass, connection, msg):
         waermequellen_geaendert = waerme_messquellen(sichtbar) != waerme_messquellen(bindings)
         revision = current_revision + 1
         updated = {**runtime.studio_profiles, scope: {"revision": revision, "bindings": gespeichert}}
-        await runtime.studio_store.async_save({"profiles": updated})
+        try:
+            await runtime.studio_store.async_save({"profiles": updated})
+        except Exception:
+            connection.send_error(msg["id"], "save_failed", "Zuordnungen nicht gespeichert. Entwurf behalten, Studio neu laden.")
+            return
         runtime.studio_profiles = updated
         connection.send_result(msg["id"], {"model_revision": runtime.revision,
                                             "profile_revision": revision, "bindings": bindings})

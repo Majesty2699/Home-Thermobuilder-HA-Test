@@ -488,3 +488,42 @@ async def test_profil_waermeaktualisierung():
 
 
 asyncio.run(test_profil_waermeaktualisierung())
+
+
+async def test_profil_speicherfehler():
+    hass,runtime,verbindung=neutraler_profillauf()
+    aktualisierungen=[]
+    async def refresh():
+        aktualisierungen.append(await runtime.update())
+    runtime.coordinator.async_request_refresh=refresh
+    quelle={"entitaet":"sensor.room","attribut":"alternative","einheit":"°C"}
+    bindings={"measurementSources":{"room|one|sensor":quelle}}
+    auftrag={"id":9,"model_revision":7,"profile_revision":0,"bindings":bindings}
+    await mod.ws_studio_save(hass,verbindung,auftrag)
+    assert verbindung.antworten[-1][2]["profile_revision"]==1 and len(aktualisierungen)==1
+    vorher=runtime.studio_profiles
+    gespeichert=Store.data[runtime.studio_store.key]
+    speichern=runtime.studio_store.async_save
+    fehleranzahl=[]
+    async def fehler(_wert):
+        fehleranzahl.append(1)
+        raise OSError("synthetic write failure")
+    runtime.studio_store.async_save=fehler
+    fehlgeschlagen={**auftrag,"id":10,"profile_revision":1,"bindings":{}}
+    antworten_vorher=len(verbindung.antworten)
+    await mod.ws_studio_save(hass,verbindung,fehlgeschlagen)
+    assert verbindung.antworten[antworten_vorher:]==[("error",10,"save_failed","Zuordnungen nicht gespeichert. Entwurf behalten, Studio neu laden.")]
+    assert len(fehleranzahl)==1 and len(aktualisierungen)==1
+    assert runtime.revision==7 and runtime.studio_profiles is vorher and Store.data[runtime.studio_store.key] is gespeichert
+    await mod.ws_studio_get(hass,verbindung,{"id":11})
+    assert verbindung.antworten[-1][2]["profile_revision"]==1
+    assert verbindung.antworten[-1][2]["bindings"]["measurementSources"]==bindings["measurementSources"]
+    runtime.studio_store.async_save=speichern
+    await mod.ws_studio_save(hass,verbindung,fehlgeschlagen)
+    assert verbindung.antworten[-1][2]["profile_revision"]==2 and len(aktualisierungen)==2
+    assert aktualisierungen[-1]["one"]["room_temperature"]==20
+    assert Store.data[runtime.studio_store.key]["profiles"]==runtime.studio_profiles
+    print("PASS failed profile write returns explicit save_failed, keeps revision/profile and allows manual retry with same revision.")
+
+
+asyncio.run(test_profil_speicherfehler())
