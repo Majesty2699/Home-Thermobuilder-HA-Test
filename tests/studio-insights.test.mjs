@@ -1,4 +1,8 @@
-import {heizenergieVerlauf} from '../studio/model/shared/heizenergie-verlauf.mjs';
+import {heizenergieVerlauf as heizenergieBerechnen} from '../studio/model/shared/heizenergie-verlauf.mjs';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const Core=vm.runInNewContext((await readFile(new URL('../core.js',import.meta.url),'utf8'))+'\nCore');
+const heizenergieVerlauf=(modell,aufnahmen,zeitpunkt,aktuell=null)=>heizenergieBerechnen(modell,aufnahmen,zeitpunkt,aktuell,Core);
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {energyReport,energySelection,consumerReport,observedEvents,recentEvents,activityMetric,stateLabel,energieStatistikAuswerten} from '../studio/insights.mjs';
@@ -78,6 +82,10 @@ test('thermal energy separates flow-derived and model estimates with common room
  assert.equal(heizenergieVerlauf(modell,[frame(at-960000),f1],at).raeume[0].wasserKWh,null);
  assert.equal(heizenergieVerlauf(modell,[f0,f1],at-1).raeume[0].wasserKWh,null);
  const ungeprueft=structuredClone(modell);ungeprueft.components[0].radiatorNominalConfirmed=false;assert.equal(heizenergieVerlauf(ungeprueft,[f0,f1],at).raeume[0].modellKWh,null);assert.ok(heizenergieVerlauf(ungeprueft,[f0,f1],at).raeume[0].wasserKWh>0);
+ const katalog=structuredClone(modell);Object.assign(katalog.components[0],{width:1,height:.6,radiatorKind:'22'});Core.applyRadiatorReference(katalog.components[0],'22');const freigegeben=heizenergieVerlauf(katalog,[f0,f1],at);assert.ok(freigegeben.geraete[0].modellKWh>0);
+ const veraltet=structuredClone(katalog);veraltet.components[0].radiatorReference.length=.9;const ungueltig=heizenergieVerlauf(veraltet,[f0,f1],at);assert.equal(ungueltig.geraete[0].modellKWh,null);assert.equal(ungueltig.geraete[0].modellW,null);assert.equal(ungueltig.geraete[0].modellMs,0);assert.equal(ungueltig.raeume[0].modellKWh,null);assert.equal(ungueltig.geraete[0].wasserKWh,freigegeben.geraete[0].wasserKWh);assert.equal(ungueltig.raeume[0].wasserKWh,freigegeben.raeume[0].wasserKWh);
+ assert.equal(heizenergieVerlauf(katalog,[f0,f1],at).geraete[0].modellKWh,freigegeben.geraete[0].modellKWh);
+
  const alt=structuredClone(f1);delete alt.radiatorSources;assert.equal(heizenergieVerlauf(modell,[f0,alt],at).raeume[0].wasserKWh,null);
  assert.equal(heizenergieVerlauf(modell,[],undefined).raeume[0].wasserW,null);
 });

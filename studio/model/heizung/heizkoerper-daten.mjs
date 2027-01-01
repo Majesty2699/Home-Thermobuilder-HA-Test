@@ -132,7 +132,7 @@ export const istKlimamodus=modus=>climateModes.has(modus);
  * Callers must never change input objects through this view. The derived envelope is immutable.
  * Recorded sources remain distinct from current assignments to prevent false historic energy.
  */
-export function heizkoerperAufnahme(bauteil,aufnahme,zuordnung=null){
+export function heizkoerperAufnahme(bauteil,aufnahme,zuordnung=null,Core){
  pruefeHeizkoerper(bauteil);
  const id=bauteil.id,bindings=validateRadiatorBinding(zuordnung??{});
  const values=aufnahme?.radiators?.[id]??normaliseRadiatorReadings(bindings,{}, {connected:false});
@@ -140,5 +140,5 @@ export function heizkoerperAufnahme(bauteil,aufnahme,zuordnung=null){
  return Object.freeze({id,component:bauteil,bindings:Object.freeze(bindings),values,roomTempC,
   zeitpunkt:Number.isFinite(aufnahme?.at)?aufnahme.at:null,
   messquellen:aufnahme?.radiatorSources?.[id]??null,
-  leistung:Object.freeze(estimateRadiatorOutput(bauteil,values,roomTempC))});
+  leistung:Object.freeze(estimateRadiatorOutput(bauteil,values,roomTempC,Core))});
 }

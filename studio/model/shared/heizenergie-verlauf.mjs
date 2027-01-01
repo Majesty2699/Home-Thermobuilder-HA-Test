@@ -21,7 +21,7 @@ function addiere(ausgabe,vorher,nachher,dauer){
    ausgabe[wert]=(ausgabe[wert]??0)+(a+b)*dauer/(2*STUNDEN_IN_MS*1000);ausgabe[zeit]+=dauer;
  }
 }
-export function heizenergieVerlauf(modell,aufnahmen,zeitpunkt,aktuell=null){
+export function heizenergieVerlauf(modell,aufnahmen,zeitpunkt,aktuell=null,Core){
  const heizkoerper=(modell?.components??[]).filter(bauteil=>bauteil.type==='radiator'),raeume=(modell?.rooms??[]).filter(raum=>!raum.kind||raum.kind==='heated');
  const frames=Number.isFinite(zeitpunkt)?(Array.isArray(aufnahmen)?aufnahmen:[]).filter(frame=>Number.isFinite(frame.at)&&frame.at>=zeitpunkt-TAG&&frame.at<=zeitpunkt&&!(aktuell?.at===zeitpunkt&&frame.at===zeitpunkt)):[];
  if(Number.isFinite(zeitpunkt)&&aktuell?.at===zeitpunkt)frames.push(aktuell);frames.sort((a,b)=>a.at-b.at);const letzte=frames.at(-1),referenzen=letzte?.radiatorSources??{},durchfluesse=durchflussBelegung(referenzen);
@@ -33,10 +33,10 @@ export function heizenergieVerlauf(modell,aufnahmen,zeitpunkt,aktuell=null){
  function leistungen(frame){
    const einzel=new Map(),belegung=frame===letzte?durchfluesse:durchflussBelegung(frame.radiatorSources);
    for(const geraet of geraete){
-     const hk=index.get(geraet.id),ref=referenzen[geraet.id],{messquellen:quelle,leistung}=heizkoerperAufnahme(hk,frame);
+     const hk=index.get(geraet.id),ref=referenzen[geraet.id],{messquellen:quelle,leistung}=heizkoerperAufnahme(hk,frame,null,Core);
      const wasser=!durchflussGeteilt(belegung,quelle?.flowRate)&&identisch(quelle,ref,wasserFelder)?leistung.waterW:null;
      // Passive model uses confirmed today's nominal data, and no room target or missing source.
-     const modell=hk.radiatorNominalConfirmed===true&&identisch(quelle,ref,modellFelder)?leistung.estimatedW:null;
+     const modell=identisch(quelle,ref,modellFelder)?leistung.estimatedW:null;
      einzel.set(geraet.id,{wasser,modell});
    }
    const raum=new Map();
