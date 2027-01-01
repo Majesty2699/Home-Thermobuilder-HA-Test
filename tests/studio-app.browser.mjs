@@ -77,9 +77,21 @@ try{
  assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'room','zooming in must retain focus');
  await send('Input.dispatchMouseEvent',{type:'mouseWheel',deltaX:0,deltaY:4000,...zoomPunkt});
  await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)>0');
+ // In WebGL too, a wheel event at the clamped home minimum before the
+ // focus animation's first frame expresses a real zoom-out, not no input.
+ await run('(()=>{const wheel=()=>document.querySelector("#scene-host canvas").dispatchEvent(new WheelEvent("wheel",{deltaY:4000,bubbles:true,cancelable:true}));wheel();document.querySelectorAll("#room-strip button")[1].click();wheel();return true;})()');
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)>0');
  // Verify same transition in real SVG fallback; lower level polygons must return.
  await run('window.zoomCanvas=document.querySelector("#scene-host canvas");zoomCanvas.dispatchEvent(new Event("webglcontextlost",{cancelable:true}));true');
  await warteZoom('document.querySelector("#scene-host").hidden&&!!document.querySelector("#scene-fallback [data-building-context]")');assert.equal(await run('document.querySelector("#scene-renderer-status").hidden'),false);assert.doesNotMatch(await run('document.querySelector("#status").textContent'),/WebGL momentan nicht verfügbar/);
+ // A rapid zoom-out just after selecting a room must work even when the previous
+ // home camera was already at its minimum scale. This is not a timing wait.
+ await run('(()=>{const wheel=()=>document.querySelector("#scene-fallback svg").dispatchEvent(new WheelEvent("wheel",{deltaY:4000,bubbles:true,cancelable:true}));wheel();document.querySelectorAll("#room-strip button")[1].click();wheel();return true;})()');
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&!!document.querySelector("#scene-fallback [data-building-context]")');
+ // The keyboard must respect explicit direction as well (not merely a
+ // decreasing clamped numeric difference).
+ await run('(()=>{const svg=document.querySelector("#scene-fallback svg");svg.dispatchEvent(new WheelEvent("wheel",{deltaY:4000,bubbles:true,cancelable:true}));document.querySelectorAll("#room-strip button")[1].click();svg.dispatchEvent(new KeyboardEvent("keydown",{key:"-",bubbles:true,cancelable:true}));return true;})()');
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&!!document.querySelector("#scene-fallback [data-building-context]")');
  await run('document.querySelectorAll("#room-strip button")[1].click();true');
  await warteZoom('document.querySelector("#main-grid").dataset.page==="room"&&!document.querySelector("#scene-fallback [data-building-context]")');await pause(450);
  await run('document.querySelector("#scene-fallback svg").dispatchEvent(new WheelEvent("wheel",{deltaY:4000,bubbles:true,cancelable:true}));true');

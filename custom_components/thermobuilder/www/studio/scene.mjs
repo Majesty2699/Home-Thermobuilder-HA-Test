@@ -272,7 +272,8 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
   function getPerspective(){const aktiv=renderer&&useWebGL?renderer.getView():view;return {yaw:aktiv.yaw,pitch:aktiv.pitch};}
   // Only an intentional zoom-out near the fit scale leaves the room. Camera
   // rotations, modest zoom changes and programmatic focus transitions do not.
-  function benutzerZoom(vorher,jetzt){if(current?.selectedRoom&&jetzt<vorher&&jetzt<=1.15){onRoomSelect(null);reset();return true;}return false;}
+  // Preserve user direction even at a clamped minimum, e.g. before the room-focus tween starts.
+  function benutzerZoom(vorher,jetzt,heraus=jetzt<vorher){if(current?.selectedRoom&&heraus&&jetzt<=1.15){onRoomSelect(null);reset();return true;}return false;}
   function reset(){
     focused=null;if(renderer&&useWebGL){renderer.resetView({animate:true});return;}
     tweenFallback(1,null);
@@ -303,10 +304,10 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
   });
   const end=(e,canceled=false)=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;if(!canceled&&!d.moved&&!d.pan){if(d.heatDetail&&d.heatRoom&&onHeatArrowSelect){lastClick=null;onHeatArrowSelect({room:d.heatRoom,detail:d.heatDetail});return;}if(d.idIssue&&onImportIssueSelect){lastClick=null;onImportIssueSelect(d.idIssue);return;}if(d.idComponent&&onComponentSelect){lastClick=null;onComponentSelect(d.idComponent,{part:d.componentPart});return;}if(roomActivation==='double'){const now=performance.now(),prior=lastClick;lastClick={id:d.idRoom,at:now,x:e.clientX,y:e.clientY};if(prior&&prior.id===d.idRoom&&now-prior.at<=420&&Math.hypot(e.clientX-prior.x,e.clientY-prior.y)<=24){lastClick=null;if(d.idRoom)focusRoom(d.idRoom);else reset();onRoomSelect(d.idRoom??null);}else onRoomPreview(d.idRoom);}else if(d.idRoom){focusRoom(d.idRoom);onRoomSelect(d.idRoom);}}};
   listen(svg,'pointerup',e=>end(e));listen(svg,'pointercancel',e=>end(e,true));listen(svg,'lostpointercapture',e=>end(e,true));
-  listen(svg,'wheel',e=>{e.preventDefault();if(fallbackTween){cancelAnimationFrame(fallbackTween);fallbackTween=0;}const vorher=view.zoom;view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?svg.clientHeight:1)*.0015),.8,8);if(!benutzerZoom(vorher,view.zoom))applyFallbackBox();},{passive:false});
+  listen(svg,'wheel',e=>{e.preventDefault();if(fallbackTween){cancelAnimationFrame(fallbackTween);fallbackTween=0;}const vorher=view.zoom;view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?svg.clientHeight:1)*.0015),.8,8);if(!benutzerZoom(vorher,view.zoom,e.deltaY>0))applyFallbackBox();},{passive:false});
   listen(svg,'keydown',e=>{const pfeil=e.target.closest?.('[data-heat-arrow]');if(pfeil&&onHeatArrowSelect&&['Enter',' '].includes(e.key)){e.preventDefault();onHeatArrowSelect({room:pfeil.getAttribute('data-heat-room'),detail:pfeil.getAttribute('data-heat-detail')});}});
   listen(svg,'dblclick',e=>{e.preventDefault();if(roomActivation!=='double')reset();});
-  listen(svg,'keydown',e=>{const moves={ArrowLeft:[.12,0],ArrowRight:[-.12,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(moves[e.key]){e.preventDefault();view.yaw+=moves[e.key][0];view.pitch=clamp(view.pitch+moves[e.key][1],.04,LIMIT);renderFallback();}else if(['+','=','-'].includes(e.key)){e.preventDefault();if(fallbackTween){cancelAnimationFrame(fallbackTween);fallbackTween=0;}const vorher=view.zoom;view.zoom=clamp(view.zoom*(e.key==='-'?1/1.17:1.17),.8,8);if(!benutzerZoom(vorher,view.zoom))applyFallbackBox();}else if(e.key==='Home'||e.key==='Escape'){e.preventDefault();reset();if(roomActivation==='double')onRoomSelect(null);}});
+  listen(svg,'keydown',e=>{const moves={ArrowLeft:[.12,0],ArrowRight:[-.12,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]};if(moves[e.key]){e.preventDefault();view.yaw+=moves[e.key][0];view.pitch=clamp(view.pitch+moves[e.key][1],.04,LIMIT);renderFallback();}else if(['+','=','-'].includes(e.key)){e.preventDefault();if(fallbackTween){cancelAnimationFrame(fallbackTween);fallbackTween=0;}const vorher=view.zoom;view.zoom=clamp(view.zoom*(e.key==='-'?1/1.17:1.17),.8,8);if(!benutzerZoom(vorher,view.zoom,e.key==='-'))applyFallbackBox();}else if(e.key==='Home'||e.key==='Escape'){e.preventDefault();reset();if(roomActivation==='double')onRoomSelect(null);}});
 
   async function init(){
     try{
