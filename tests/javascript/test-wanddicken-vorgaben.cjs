@@ -16,7 +16,6 @@ console.log('PASS exact thickness templates, zero unmatched, shared-wall consist
  const geo=r=>{reads++;return C.geometry(r);};const vorherCore={...C,berechnungsKontext:model=>({geometrie:geo,kontakte:(r,w)=>C.wallContacts(model,r,w,geo)})};const vorherPlan=V.vorschau(neutral,rows,vorherCore,{bestand:true});const vorher=reads;reads=0;
  const nachherCore={...C,berechnungsKontext:model=>C.berechnungsKontext(model,geo)};const nachher=V.vorschau(neutral,rows,nachherCore,{bestand:true});assert.deepEqual(cp(nachher),cp(vorherPlan));assert.deepEqual(cp(neutral),original);assert.equal(reads,8);assert.ok(vorher>reads*10);console.log('Wall preset preview geometry reads: '+vorher+' -> '+reads+'; same 32 physical wall choices, no model changes.');}
 
-if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify({model:noch,issues:Object.fromEntries(noch.rooms.map(r=>[r.id,C.roomThermalIssues(noch,r)]))}));
 
 // A one-millimetre manufacturing/measurement deviation is a nominal match,
 // not a geometry correction. Competing templates remain explicitly unresolved.
@@ -31,3 +30,5 @@ if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify({model
  const locked=cp(model);locked.rooms[0].review={geometry:true,objects:true,thermal:true};const lv=cp(locked);assert.throws(()=>V.anwenden(locked,[{kind:'outside',mm:200,u:2.9}],C),/gesperrt/i);assert.deepEqual(cp(locked),lv);
  console.log('PASS 199/200/201 mm uniquely match nominal 200, 202 stays open, ambiguous templates and locks protected, no geometry change.');
 }
+
+if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify({model:noch,issues:Object.fromEntries(noch.rooms.map(r=>[r.id,C.roomThermalIssues(noch,r)]))}));
