@@ -65,6 +65,9 @@ try{
  assert.equal(await run('document.querySelectorAll("#dashboard .td-device-groups [data-room]").length'),1);await run('document.querySelector("#fit").click();true');await pause(450);assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'room','fit preserves selected room');assert.match(await run('document.querySelector("#page-title").textContent'),/Wohnbereich/);
  await run('document.querySelector("#back-room").click();true');await pause(450);assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'home');
 
+ // Explicitly exercise the animated path regardless of the runner's OS accessibility preference.
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+ assert.equal(await run('matchMedia("(prefers-reduced-motion: reduce)").matches'),false);
  // A real user zoom-out is a navigation action, not merely a camera adjustment.
  const warteZoom=async(bedingung)=>{for(let i=0;i<60;i++){if(await run(bedingung))return;await pause(50);}throw Error('Zoom/Ansicht timeout: '+bedingung);};
  await run('document.querySelector("#gebaeudekontext").value="unten";document.querySelector("#gebaeudekontext").dispatchEvent(new Event("change"));true');
@@ -96,6 +99,16 @@ try{
  await warteZoom('document.querySelector("#main-grid").dataset.page==="room"&&!document.querySelector("#scene-fallback [data-building-context]")');await pause(450);
  await run('document.querySelector("#scene-fallback svg").dispatchEvent(new WheelEvent("wheel",{deltaY:4000,bubbles:true,cancelable:true}));true');
  await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&!!document.querySelector("#scene-fallback [data-building-context]")');
+ // With reduced motion the focus camera jumps to zoom 2 immediately, so a modest
+ // keyboard step must keep the room. Four real keyboard steps cross the exit threshold.
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+ assert.equal(await run('matchMedia("(prefers-reduced-motion: reduce)").matches'),true);
+ await run('document.querySelectorAll("#room-strip button")[1].click();document.querySelector("#scene-fallback svg").focus();true');
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="room"&&!document.querySelector("#scene-fallback [data-building-context]")');
+ for(let i=0;i<4;i++){await send('Input.dispatchKeyEvent',{type:'keyDown',key:'-',code:'Minus'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'-',code:'Minus'});if(i<3)assert.equal(await run('document.querySelector("#main-grid").dataset.page'),'room','moderate reduced-motion zoom retains focus');}
+ await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&!!document.querySelector("#scene-fallback [data-building-context]")');
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+ console.log('PASS reduced motion: modest actual keyboard steps retain focus; threshold exit returns house.');
  await run('zoomCanvas.dispatchEvent(new Event("webglcontextrestored"));true');await warteZoom('document.querySelector("#scene-renderer-status").hidden');
  await warteZoom('!document.querySelector("#scene-host").hidden&&Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)>0');
  await run('document.querySelector("#gebaeudekontext").value="aus";document.querySelector("#gebaeudekontext").dispatchEvent(new Event("change"));true');
