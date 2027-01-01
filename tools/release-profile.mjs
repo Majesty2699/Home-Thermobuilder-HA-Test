@@ -53,7 +53,7 @@ export function privateContent(f,text){
  if(developerOnly(f))for(const id of ['cover.test','sensor.private_fixture','sensor.attic','binary_sensor.demo_contact','fan.demo_vent','sensor.demo_direction','sensor.demo_air','sensor.invalid','sensor.thermobuilder_feedback','binary_sensor.demo_window','sensor.demo_dir','sensor.demo_t','sensor.wrong','fan.demo','sensor.room','climate.rad','sensor.hum','sensor.out','sensor.humidity','sensor.bad','sensor.empty','sensor.unknown','binary_sensor.win','fan.device','sensor.direction','sensor.air','sensor.missing','switch.foo','sensor.thermobuilder_loop','sensor.h','sensor.no','sensor.w','switch.x','climate.private_fixture','binary_sensor.demo','sensor.shaft','binary_sensor.private_fixture','sensor.neutral_temperature'])neutral.add(id);
  // Reviewed neutral 1.1.58 fixtures, restricted to their exact test files.
  const neuePruefentitaeten={
-   'tests/studio-ha-source.test.mjs':['automation.fixture','automation.unassigned','schedule.fixture','switch.fixture'],
+   'tests/studio-ha-source.test.mjs':['automation.fixture','automation.unassigned','schedule.fixture','switch.fixture','sensor.neutral_direction'],
    'tests/studio-dashboards.mjs':['automation.fixture','schedule.fixture'],
    'tests/studio-measurement-source.browser.mjs':['automation.fixture','schedule.fixture','sensor.pressure'],
    'tests/studio-app.browser.mjs':['light.fixture'],
@@ -61,7 +61,13 @@ export function privateContent(f,text){
    'tests/studio-messwerte.test.mjs':['sensor.fixture'],
    'tests/python/test-studio-bindings.py':['automation.fixture','schedule.fixture','switch.fixture','sensor.co2_a','sensor.co2_b','binary_sensor.a','binary_sensor.b','sensor.load_b','sensor.rad_b'],
    'tests/python/test-ha-frontend-registration.py':['sensor.co2_b'],
-   'tests/browser/test-ha-projektidentitaet-browser.mjs':['sensor.neutral_a']
+   'tests/browser/test-ha-projektidentitaet-browser.mjs':['sensor.neutral_a'],
+   // 1.2.3: explicitly reviewed synthetic sensor fixtures, exact files only.
+   'tests/javascript/test-aussentemperatur-quelle.cjs':['binary_sensor.neutral','climate.neutral','sensor.neutral_humidity','sensor.neutral_temp'],
+   'tests/python/test-berechnungskontext.py':['sensor.neutral'],
+   'tests/python/test-c20-live.py':['climate.neutral','sensor.neutral_humidity','sensor.neutral_temp'],
+   'tests/python/test-ha-model.py':['climate.neutral','sensor.neutral','sensor.thermobuilder_neutral','switch.neutral'],
+   'tests/studio-sonderzonenformate.test.mjs':['climate.neutral','sensor.neutral','sensor.thermobuilder_neutral','switch.neutral']
  };
  if(developerOnly(f)&&Object.hasOwn(neuePruefentitaeten,f))for(const id of neuePruefentitaeten[f])neutral.add(id);
  if(f!=='tools/release-profile.mjs'){
