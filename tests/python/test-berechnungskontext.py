@@ -61,3 +61,18 @@ vorlage=copy.deepcopy(modell);r=vorlage['rooms'][0];r['walls']['e0'].pop('u');vo
 assert next(s for s in k.abschnitte(r,w,.8) if s.get('contact'))['u']==.8
 assert next(s for s in k.abschnitte(r,w,1) if s.get('contact'))['u']==1
 print('PASS backend context: one index scan, 48 physical wall projections, 96 opening projections; model unchanged, actual edit, missing live data, balance and mirror-conflict separation.')
+
+# HA's independent lock signature comparison shares one old and one new projection.
+# A save of an unrelated project name must not recompute the walls per module.
+alt=copy.deepcopy(modell);nachher=copy.deepcopy(alt);nachher['name']='Neutral umbenannt'
+for k in zaehler:zaehler[k]=0
+mod.assert_room_review_locks(nachher,alt)
+assert zaehler=={'geometry':24,'wandkontakte':96,'wall_sections':96,'section_openings':0,'objektscans':4,'objektbesuche':96},zaehler
+for aendern in (lambda m:m['rooms'][0].update(h=2.7),lambda m:m['components'][0].update(width=.5),lambda m:m['rooms'][0]['walls']['n0'].update(u=2.2)):
+    n=copy.deepcopy(alt);aendern(n);vor=json.dumps(n,sort_keys=True)
+    try:mod.assert_room_review_locks(n,alt)
+    except ValueError:pass
+    else:raise AssertionError('Locked change passed')
+    assert json.dumps(n,sort_keys=True)==vor
+n=copy.deepcopy(alt);n['rooms'][0]['sensor']='sensor.neutral';mod.assert_room_review_locks(n,alt)
+print('PASS backend lock signatures: 24 geometries, 96 contact and wall projections, 4 object scans; same accepted/rejected scopes.')

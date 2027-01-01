@@ -813,19 +813,20 @@ def validate_thermal_areas(m):
 
 # Format 10 proposal, shared with the JS core. An engineering input check, not a norm certificate.
 # Local model comparison, not a persisted hash. Explicit unlock must be its own transaction.
-def room_review_shape(m,r,scope,rooms=None,geos=None):
-    rooms=rooms or {x['id']:x for x in m['rooms']};geos=geos or {x['id']:geometry(x) for x in m['rooms']}
+def room_review_shape(m,r,scope,rooms=None,geos=None,kontext=None):
+    kontext=kontext or BerechnungsKontext(m,geos,rooms)
+    geos,rooms=kontext.geometrien,kontext.raeume
     pick=lambda o,keys:{k:o[k] for k in keys.split() if k in o}
     def keyed(o,keys):return [[k,v] for k,x in sorted(o.items()) if (v:=pick(x,keys))]
     def ordered(seq):return sorted(seq,key=lambda x:json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=False))
-    rid=r['id'];_,walls=geos[rid];components=sorted((c for c in m['components'] if c['room']==rid),key=lambda c:c['id']);boundaries=[]
+    rid=r['id'];_,walls=geos[rid];components=sorted(kontext.bauteile(r),key=lambda c:c['id']);boundaries=[]
     gruppen_material=[]
     if scope in ('thermal','thermalLegacy'):
         material={g['id']:g['material'] for g in m.get('wallGroups',[]) if 'material' in g}
         if material:
             ids={p.get('wallGroup') for p in r['walls'].values()}
             for w in walls:
-                for q in wall_sections(r,w,rooms,geos):
+                for q in kontext.abschnitte(r,w):
                     c=q.get('contact')
                     if c:ids.add(c['walls'].get(q['wall']['id'],{}).get('wallGroup'))
             gruppen_material=[[id,material[id]] for id in sorted(ids.intersection(material))]
@@ -836,14 +837,14 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
         def thermo(c):return dict(pick(c,thermo_keys),**fenster_wert_signatur(m,c),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None)
         gegen_objekte={};gegen_thermo={};kontakt_daten={}
         for w in walls:
-            for abschnitt in wall_sections(r,w,rooms,geos):
+            for abschnitt in kontext.abschnitte(r,w):
                 gegner=abschnitt.get('contact')
                 if not gegner:continue
                 gegenwand=abschnitt['wall'];eigenschaften=gegner['walls'].get(gegenwand['id'],{})
                 daten=[gegner['id'],gegner.get('temp'),pick(eigenschaften,'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup')]
                 kontakt_daten[json.dumps(daten,sort_keys=True,ensure_ascii=False)]=daten
-                for c in m['components']:
-                    if c['room']!=gegner['id'] or c['wall']!=gegenwand['id'] or not heat_opening(c) or min(abschnitt['hi'],gegenwand['lo']+c['offset']+c['width'])-max(abschnitt['lo'],gegenwand['lo']+c['offset'])<=.0005 or min(abschnitt['z1'],c['sill']+c['height'])-max(abschnitt['z0'],c['sill'])<=.0005:continue
+                for c in kontext.bauteile(gegner,gegenwand):
+                    if not heat_opening(c) or min(abschnitt['hi'],gegenwand['lo']+c['offset']+c['width'])-max(abschnitt['lo'],gegenwand['lo']+c['offset'])<=.0005 or min(abschnitt['z1'],c['sill']+c['height'])-max(abschnitt['z0'],c['sill'])<=.0005:continue
                     objekt_daten=objekt(c);objekt_daten.pop('wall',None);objekt_daten.pop('offset',None);objekt_daten['position']=[gegenwand['lo']+c['offset'],gegenwand['lo']+c['offset']+c['width']]
                     gegen_objekte[c['id']]=objekt_daten;gegen_thermo[c['id']]=thermo(c)
         if scope=='objects':return {'components':[objekt(c) for c in components],'sharedOpenings':ordered(list(gegen_objekte.values()))}
@@ -853,13 +854,13 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
         return {'references':references,'gruppenMaterial':gruppen_material,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'sharedContacts':ordered(list(kontakt_daten.values())),'sharedOpenings':ordered(list(gegen_thermo.values())),'components':[thermo(c) for c in components]}
     for w in walls:
         out=[]
-        for q in wall_sections(r,w,rooms,geos):
+        for q in kontext.abschnitte(r,w):
             c=q.get('contact')
             if scope in ('geometry','geometryOnly','objects'):
                 def physical(rr,ww):
                     result=[]
-                    for x in m['components']:
-                        if x['room']!=rr['id'] or x['wall']!=ww['id'] or not heat_opening(x):continue
+                    for x in kontext.bauteile(rr,ww):
+                        if not heat_opening(x):continue
                         lo=max(q['lo'],ww['lo']+x['offset']);hi=min(q['hi'],ww['lo']+x['offset']+x['width']);z0=max(q['z0'],x['sill']);z1=min(q['z1'],x['sill']+x['height'])
                         if hi-lo>.0005 and z1-z0>.0005:result.append([x['id'],x['type'],lo,hi,z0,z1])
                     return result
@@ -870,11 +871,11 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
                 else:
                     base.append(ordered(physical(r,w)+(physical(c,q['wall']) if c else [])))
                     if scope=='objects':
-                        other=[dict(pick(x,'id type width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'),position=[q['wall']['lo']+x['offset'],q['wall']['lo']+x['offset']+x['width']],panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in x['panes']] if 'panes' in x else None) for x in m['components'] if c and x['room']==c['id'] and x['wall']==q['wall']['id'] and heat_opening(x) and any(t[0]==x['id'] for t in physical(c,q['wall']))]
+                        other=[dict(pick(x,'id type width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'),position=[q['wall']['lo']+x['offset'],q['wall']['lo']+x['offset']+x['width']],panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in x['panes']] if 'panes' in x else None) for x in (kontext.bauteile(c,q['wall']) if c else []) if heat_opening(x) and any(t[0]==x['id'] for t in physical(c,q['wall']))]
                         base.append(ordered(other))
                     out.append(base)
             else:
-                op,_=section_openings(m,r,w,q)
+                op,_=kontext.oeffnungen(r,w,q)
                 out.append([q['lo'],q['hi'],q['z0'],q['z1'],q.get('u'),c['walls'].get(q['wall']['id'],{}).get('u') if c else None,c.get('temp') if c else None,ordered([[x['id'],x['area'],bauteil_uwert(m,x),*fenster_wert_signatur(m,x).values()] for x in op])])
         boundaries.append([w['id'],out])
     if scope=='geometryOnly':return {'room':pick(r,'points rects h kind confirmed'),'walls':keyed(r['walls'],'thickness'),'boundaries':boundaries}
@@ -1133,13 +1134,14 @@ def assert_room_review_locks(next_model,prior):
     locked=[r for r in old_rooms.values() if r.get('review',{}).get('geometry') or r.get('review',{}).get('thermal') or r.get('review',{}).get('objects')]
     if not locked:return
     old_geos={r['id']:geometry(r) for r in old_rooms.values()};new_geos={r['id']:geometry(r) for r in new_rooms.values()}
+    alt_kontext=BerechnungsKontext(prior,old_geos,old_rooms);neu_kontext=BerechnungsKontext(next_model,new_geos,new_rooms)
     for old in locked:
         r=new_rooms.get(old['id']);review=old.get('review',{})
         if r is None or 'review' not in r:raise ValueError('Gesperrter Raum muss zuerst ausdrücklich freigegeben werden.')
         for stage in ('geometry','objects','thermal'):
             if review.get(stage) is not True:continue
             scope='geometryOnly' if stage=='geometry' and uses_object_review(old) else 'thermalLegacy' if stage=='thermal' and not uses_object_review(old) else stage
-            vorher=room_review_shape(prior,old,scope,old_rooms,old_geos);nachher=room_review_shape(next_model,r,scope,new_rooms,new_geos)
+            vorher=room_review_shape(prior,old,scope,old_rooms,old_geos,alt_kontext);nachher=room_review_shape(next_model,r,scope,new_rooms,new_geos,neu_kontext)
             if scope=='thermal':
                 for c in vorher.get('components',[]):
                     if c['id'] in erneut_pruefen and c.get('radiatorNominalConfirmed') is True:
