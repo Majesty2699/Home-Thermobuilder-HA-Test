@@ -1,5 +1,33 @@
 # ThermoBuilder – Release Notes
 
+## 1.2.3 - Developer / Struktur- und Fehlerkorrekturen, 01.01.2027
+
+15 eigenständige Produktkorrekturen, darunter sechs instrumentierte Code-/Architekturoptimierungen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert; keine neue stabile Freigabe. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.
+
+### Neun Fehlerkorrekturen und gemeinsame Systemverträge
+
+1. Objektbestätigung, Raumfreigabe und HA-Speicherprüfung verwenden dieselbe physische Prüfung bestätigter Heizkörperkörper und Wandanschlüsse. Bereits gespeicherte fehlerhafte Positionen bleiben sichtbar, blockieren aber die irrtümliche Freigabe; keine automatische Lageänderung. (#26, 32762dd)
+2. HA-Ansichten lesen bei fehlendem/ungültigem Ansichtsprofil ausschließlich neutrale Standards. Kamera, Temperatur-/Feuchte-/CO₂-Skalen, Himmelsgrößen und Thermostatlinks stammen nicht mehr aus einem anderen Projekt oder lokalem Browserzustand; normale Revisionen behalten die bewusst gewählte Ansicht. (#29, d902db5)
+3. Studio-Hausübersicht zeigt keine dauerhaften Raumnamen, auch beim Zoomen. Ein Klick zeigt einen kompakten, bildschirmgrößenstabilen Namen; Doppelklick fokussiert Raum und Detailansicht. Echte Sensorwarnungen bleiben als unabhängige kompakte Symbole erhalten, auch ohne Raumnamen. WebGL und SVG. (#30, ddd2d47/67e5bfa)
+4. Schacht/Kamin werden in allen unterstützten Projektformaten ab 2 statt nur in einer früheren Versionsliste akzeptiert. HA, Planer und Studio nutzen denselben Mindestversionsvertrag; Referenzräume bleiben ohne eigene Heizlast. (#46, f1973fa)
+5. Live-Daten haben einen einheitlichen Zeitstempelvertrag für Planer, native Karte, Studio und HA-Backend: maximal fünf Sekunden Vorlauf tolerieren, darüber ein konkreter Zeitfehler statt eines scheinbar gültigen Werts. Recorder bleibt strikt zeitgebunden. (#36, ee80cf6)
+6. Lüftungsrichtung erhält in allen Ansichten eine gemeinsame Klassifikation: gemessene Richtung, ausdrücklich festgelegte manuelle Richtung, ungültige Quelle oder nicht verknüpft. Kein gültiger Status bei gleichzeitig fehlender Richtung. (#37, 0b143bb)
+7. Excel-/PDF-Berichte verwenden in Wärmeflächen und Fenster/Kästen exakt den aktiven Fenster-U-Wert (pauschal, detailliert oder Legacy). Inaktive Detailwerte erscheinen nicht als gültige pauschale Berechnung. (cd1206f)
+8. Modellimport und HA prüfen dieselben thermischen Entitätsrollen, Domänen, Längen und reservierten Quellen; nicht zugeordnete optionale Felder bleiben erlaubt, falsch zugeordnete Sensoren werden vor der Speicherung abgewiesen. (#48, 79d87ff)
+9. Heizkurve und hydraulische Auslegung verwenden die gemeinsame Heizkörperfreigabe. Veraltete Maße/Bauartreferenzen, unbestätigte Nenndaten oder widersprüchliche Heizkörperplanung ergeben keine Vor-/Rücklauf- oder Ventilempfehlung. Gebäude-Heizlast bleibt davon getrennt; Berichte geben keine nicht freigegebene Heizkörperleistung aus. (d52963e)
+
+### Sechs konkret belegte Code-/Architekturoptimierungen
+
+10. 2D-Zeichnung und 3D verwenden denselben kurzlebigen Renderkontext. Zwölf Räume, 24 Objekte: 1400 → 24 Geometrieaufrufe, 125 → 49 Kontaktabfragen, 45 → 31 Wandwertabfragen und 23 → 1 Fenstergruppenprojektion; 84 SVG-Ausgaben bytegleich. (4b146a8)
+11. Kanonischer Wandabschnitt-/Eigenschaft-/Öffnungskontext für Berechnung, Freigabe und Rendern. Zwölf-Raum-Fall: 114 → 48 Abschnitte, 102 → 48 Wandwertprojektionen, 130 → 96 Öffnungen. Vergleich von 20 vollständigen Auslegungs-, Simulations- und Liveberechnungen einschließlich fehlender Messungen; neue Geometrie nach Edit. (1878b6c)
+12. Sammelprüfung neu bestätigter Raum-Module: zwölf Räume, 36 neue Freigaben. JS-Geometrie 984 → 24, Kontakte/Abschnitte 240 → 96; Python-Geometrie 588 → 24. Gleiche Freigabeentscheidungen, keine Geometriearbeit ohne neue Bestätigung. (4ad7f50)
+13. Globale Grundriss- und Maßsperren nutzen gemeinsamen Geometrie- und Raumkontext. Bei zwölf Räumen gesamte Sperrprüfung 2136 → 24 Geometrien und 192 → 96 Kontakte, identische Signaturen und Ablehnungen. (e7edddd)
+14. HA-Wärmeberechnung und Freigabe teilen einen bedarfsweise erstellten Objekt- und Wandkontext. Zwölf Räume, 24 Objekte: 180 → 48 Kontaktberechnungen, 144 → 48 Abschnitte, 164 → 96 Öffnungen, 504 → 1 Gesamtscan der Objekte. Bilanzreferenz: 276 → 48 Kontakte und 736 → 1 Gesamtscan. 18 vollständige Vergleichsberechnungen bytegleich. (d19d8de)
+15. HA-Sperrsignaturen lesen getrennte, gemeinsame Kurzzeitkontexte für alten/neuen Modellstand. Zwölf Räume, 36 bestehende Sperren: 288 → 96 Kontakt-/Abschnittsberechnungen, 210 → 4 Gesamtobjektscans; 30 identische Sperrentscheidungen und Fehlerdetails. (a1247b3)
+
+Zusätzliche Prüfpflege, nicht als Produktpunkt gezählt: Studio-Performancetest wartet auf den tatsächlichen gerenderten Zustand statt fixer Wartezeit (#28); die wahlweise Raumnamensicht und Browser-Modulladepfade wurden mit bestehenden Tests und zusätzlichen Prüfungen abgesichert. Die Aufrufmessungen sind keine pauschalen FPS-/Laufzeitversprechen. Die Heizlastrechnung bleibt ein Modell gemäß dokumentierten Annahmen, nicht DIN-zertifiziert. #7 bleibt Sammelissue für die fortlaufende Strukturarbeit. Weitere Auditbefunde werden einzeln und mit reproduzierbaren Ursachen dokumentiert; nur tatsächlich veröffentlichte und geprüfte Fixes schließen die passenden Issues.
+
+
 ## 1.2.2 - Developer / Struktur- und Fehlerkorrekturen, 01.01.2027
 
 15 eigenständige Korrekturen und Optimierungen. Beta 1.2.0 bleibt unverändert; Stable wurde nicht freigegeben. Projektformat 13 ist eine ausdrücklich bestätigte, optional erforderliche Erweiterung; bisherige Fensterlogik bleibt ohne neue Wahl bestehen. Keine automatische Produktivmigration oder Gerätesteuerung.

@@ -1,6 +1,6 @@
-import {KontaktMessquelle} from './kontakt-messquelle.mjs?v=1.2.2';
-import {messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.2.2';
-import {radiatorBindingFields} from '../heizung/heizkoerper-daten.mjs?v=1.2.2';
+import {KontaktMessquelle} from './kontakt-messquelle.mjs?v=1.2.3';
+import {messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.2.3';
+import {radiatorBindingFields} from '../heizung/heizkoerper-daten.mjs?v=1.2.3';
 /* Kanonische, lesende Objekt-/Sensorrollen. Keine GUI, Empfehlungen oder Schreibbefehle. */
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 export function slotKey(slot){return [slot.scope,slot.object,slot.field].join('|');}
