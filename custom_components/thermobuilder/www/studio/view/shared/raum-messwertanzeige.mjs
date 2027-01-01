@@ -1,8 +1,8 @@
 /* Gemeinsame, rein darstellungsbezogene Messwertklassifikation. Kein Renderer, Netzwerk oder Speicher. */
-import {standardTemperaturSkala,temperaturFarbe,temperaturLegende} from '../../temperatur-farbskala.mjs?v=1.2.1';
-import {messwertSkalenDefinitionen,messwertSkalenFarbe,messwertSkalenLegende} from '../../model/shared/messwert-farbskala.mjs?v=1.2.1';
-import {leafState} from '../../pane-leaf.mjs?v=1.2.1';
-import {activityMetric} from '../../insights.mjs?v=1.2.1';
+import {standardTemperaturSkala,temperaturFarbe,temperaturLegende} from '../../temperatur-farbskala.mjs?v=1.2.2';
+import {messwertSkalenDefinitionen,messwertSkalenFarbe,messwertSkalenLegende} from '../../model/shared/messwert-farbskala.mjs?v=1.2.2';
+import {leafState} from '../../pane-leaf.mjs?v=1.2.2';
+import {activityMetric} from '../../insights.mjs?v=1.2.2';
 const finite=wert=>typeof wert==='number'&&Number.isFinite(wert),fmt=(wert,stellen=0)=>wert.toLocaleString('de-DE',{minimumFractionDigits:stellen,maximumFractionDigits:stellen});
 export const messwertFarben=Object.freeze({invalid:'#ff647c',unbound:'#8799a6'});const colors=messwertFarben;
 function reading(raw,binding,status,min,max) {

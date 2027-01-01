@@ -33,3 +33,10 @@ Die fertige [Beispielhaus-Datei](beispielhaus/Beispielhaus-Sonnenblick.json) ist
 ![Studio-Tageslicht am fiktiven Beispielhaus, simulierte Messwerte](beispielhaus/studio-tageslicht.png)
 
 Die Beispielbilder zeigen den echten Renderer der früheren Demo-Version. Kurze Bildschirmaufnahmen der neuen geführten Einrichtung und des Grundrissaufbaus folgen nach der Browser-Abnahme dieser Version.
+
+### Wanddicken und Fensterwerte (Developer 1.2.2, Format 13 optional)
+
+- In **Grundriss** Wandstärken millimetergenau eingeben (z. B. 199 mm). Bei einer ausdrücklich gewünschten Korrektur um maximal 1 mm bleibt die ausgewählte Wandfläche fest. Die Maßvorschau zeigt alle betroffenen Räume und Anschlüsse; bei Konflikten keine stillschweigende Anpassung.
+- In **Thermo → Globale Wanddicken-Vorlagen** vorhandene Dicken ermitteln, je eindeutiges Nennmaß U direkt eingeben oder aus Material und λ berechnen, Herkunft prüfen, Vorschau übernehmen. Unbekannte oder mehrdeutige Werte bleiben offen.
+- Bei **Vorhandene Wand-U-Werte prüfen** bekannte Bestandswerte auswählen; ein Bestandswert ist kein Messnachweis.
+- Unter der globalen Fenster-Wertmethode pauschal Uw oder Detail Ug/Uf/Ψg wählen. Nur die aktive Methode wird verwendet; fehlende Glas-/Rahmenmaße ausdrücklich ergänzen oder gezeichnete Vorgaben bewusst übernehmen. Formatwechsel nur nach Bestätigung. Alte Versionen können Format 13 nicht zuverlässig lesen; die aktuelle Beta 1.2.0 bleibt bei ihrem bisherigen Format.

@@ -1,6 +1,6 @@
 /* Datenmodell: validierte Archivmessungen und zeitliche Abfrage. Keine DOM-, API- oder Speicherabhängigkeit. */
-import {gueltigeLichtfarbe,messwertEinheiten} from '../shared/messwerte.mjs?v=1.2.1';
-import {energyCounters as counterTypes} from '../shared/energie-zaehlerrollen.mjs?v=1.2.1';
+import {gueltigeLichtfarbe,messwertEinheiten} from '../shared/messwerte.mjs?v=1.2.2';
+import {energyCounters as counterTypes} from '../shared/energie-zaehlerrollen.mjs?v=1.2.2';
 // Independent, read-only timeline. No network, HA calls, or storage.
 export const DAY_MS=86_400_000, MAX_GAP_MS=15*60_000;
 const maxFrames=2880, maxBytes=8*1024*1024;

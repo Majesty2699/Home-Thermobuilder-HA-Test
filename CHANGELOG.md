@@ -1,5 +1,32 @@
 # ThermoBuilder – Release Notes
 
+## 1.2.2 - Developer / Struktur- und Fehlerkorrekturen, 01.01.2027
+
+15 eigenständige Korrekturen und Optimierungen. Beta 1.2.0 bleibt unverändert; Stable wurde nicht freigegeben. Projektformat 13 ist eine ausdrücklich bestätigte, optional erforderliche Erweiterung; bisherige Fensterlogik bleibt ohne neue Wahl bestehen. Keine automatische Produktivmigration oder Gerätesteuerung.
+
+### Fehlerkorrekturen und gemeinsame Systemverträge
+
+1. Global wahlweise pauschaler Uw oder detaillierte Fensterwerte aus Ug/Uf/Ψg; nur aktive Methode wird geprüft und berechnet, andere Werte bleiben erhalten. Unvollständige Koeffizienten bleiben unbekannt. (#13, 7ced9b6/e04069d/fc1fbef/4761290)
+2. Individuelle Gebäudeumgebung folgt dem revisionsgeschützten HA-Projektansichtsprofil über Geräte hinweg. Browser-Altwerte nur auf ausdrückliche Auswahl, ohne heimliche Übernahme. (#10, d2f42a0)
+3. Konturpunkt bleibt beim stationären Maus-/Touchklick an der angeklickten Position, auch wenn sich die SVG-Transformation zwischen Klickbeginn und -ende ändert. (#21, aabbb89)
+4. Fenster-Glasmaße und Rahmenbreiten unterscheiden gezeichnete Vorgaben von tatsächlich gespeicherten Werten; teilweise eingegebene Maße werden nicht automatisch übernommen. (#22, 0500215)
+5. Wärmestromansicht: neutrale Böden, volle transparente Wände/Türen, Orange = Verlust, Blau = Zufluss; gelbe Schätzmarkierung getrennt. Wärmeberechnung und unbekannte Live-Gesamtbilanzen unverändert. (b559d46)
+6. WebGL-Ersatzansicht zeigt eine eigene Warnung innerhalb der Szene, überschreibt nicht den HA-Speicherstatus und verschiebt keine Touch-Ziele. (df05f66/e1ca372)
+7. Vorhandene freie positive Wand-U-Werte können gemeinsam geprüft und explizit als Bestand, Herstellerangabe oder Messwert bestätigt werden. Keine erfundene Herkunft, keine Änderung an U oder Geometrie, unabhängige Fenster-Methode. (#15, e2e94fa)
+8. Geführte Nennwanddicken-Vorlagen anhand vorhandener gemessener/eingetragener Dicken; direkter U oder Material/λ mit transparenter Widerstandsformel, Herkunft nur an der Vorlage, Schutz individueller Werte. (#16, 63dc700)
+9. Eindeutige Nennmaß-Zuordnung ±1 mm ohne automatische Maßänderung. Bei ausdrücklicher 1-mm-Geometriekorrektur bleibt ausgewählte Fläche fest, gegenüberliegende Konturen einschließlich T-Anschluss werden gemeinsam geprüft; konkrete Meldung bei Konflikt oder Sperre, atomare Vorschau/Undo. (#17, 4cc803f/3f7e3b8)
+10. Herauszoomen am Kameralimit beendet die Raumansicht auch unmittelbar vor Beginn der Fokusanimation. Tatsächliche Richtung statt Vergleich geklemmter Zahlenwerte; WebGL, SVG, Tastatur. (3345fa3)
+
+### Fünf konkret belegte Code-/Architekturoptimierungen
+
+11. Wandmaterial-Vorschau: gemeinsamer Geometrie-/Kontaktkontext und bestehende physische Wandflächen. Im neutralen 6-Raum-Test 561 → 6 Geometrieaufrufe, 83 → 24 Kontaktabfragen, identischer Plan. (ead94a3)
+12. Wandgruppenvalidierung: einmalige ID- und Geometrieindizes. 12 Räume, 48 Mitgliedswände: 576 → 12 Geometrieaufrufe, identische Konfliktmeldungen. (78203e2)
+13. Maßvorschau: ein Kontext pro unverändertem Vorher-/Nachher-Zustand. Beispielhaus 6 Räume: 732 → 12 Geometrieaufrufe, 144 → 48 Kontaktberechnungen, identische Maßdifferenz. (870e4d4)
+14. Modul-Sperrprüfung: gemeinsame Kontexte für Geometrie, Objekte und Thermo, ohne Abhängigkeit der Sperren untereinander. 6-Raum-Test: 1236 → 12 Geometrieaufrufe und 240 → 48 Kontaktberechnungen, unveränderte Signaturen und Fehler. (b1b0d16)
+15. Ein kanonischer, bedarfsweise erstellter Raum-/Wandobjektindex für Wärmeberechnung, Validierung und 3D ohne neue gespeicherte Beziehungen. Im neutralen Beispiel mit 20 Objekten ganze Objektarray-Filterungen bei Wärmeberechnung 211 → 0 (4220 → 0 Filterprädikats-Aufrufe; stattdessen ein Indexdurchlauf und gezielte lokale Abfragen), bei der Sperrprüfung des Kandidaten 50 → 0. Wärmebilanz und 3D-Flächen identisch. (00498ff)
+
+Die instrumentierten Aufrufzahlen sind keine pauschalen Laufzeit- oder FPS-Versprechen. Umfassende neutrale Browser- und JS/Python-Tests belegen die Korrekturen; die Modellrechnung bleibt eine Näherung, keine DIN-zertifizierte Heizlast. #7 bleibt Sammelissue für weitere Architekturarbeit; neue Bugreports werden bis zum tatsächlich veröffentlichten, geprüften Fix offen gehalten.
+
 ## 1.2.1 - Developer / Struktur- und Fehlerkorrekturen, 31.12.2026
 
 15 einzeln geprüfte Code-, System- und Strukturkorrekturen; keine zusätzliche Produktfunktion. Beta 1.2.0 bleibt unverändert, Stable wurde nicht freigegeben.

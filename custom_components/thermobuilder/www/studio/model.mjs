@@ -1,7 +1,7 @@
-import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.2.1';
+import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.2.2';
 const {importKontext,importPruefstatus,offeneImportPruefpunkte}=ImportPruefung;
 export {importPruefstatus,offeneImportPruefpunkte};
-import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.1';
+import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.2';
 /** Physical marker positions are stored as integer centimetres from the room's upper-left bounding origin. */
 export const markerKinds=Object.freeze({light:'Leuchte',sensor:'Messsensor',switch:'Schalter / Steckdose',fan:'Lüfter',cover:'Rollladen / Cover',window:'Fensterkontakt',door:'Türkontakt',climate:'Thermostat',consumer:'Elektroverbraucher'});
 const positiveCm=v=>Number.isSafeInteger(v)&&v>=0&&v<=100000;

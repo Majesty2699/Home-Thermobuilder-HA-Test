@@ -1,7 +1,7 @@
 /* Outdoor display only. Domain validation and import have their own entry points. */
-import {validateOutdoorAreas,aussenbereichBezeichnungen} from './model/gebaeude/aussenbereiche.mjs?v=1.2.1';
-export {OUTDOOR_LIMIT,validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.1';
-export {importOutdoorAreas} from './services/aussenbereich-import.mjs?v=1.2.1'; // compatibility
+import {validateOutdoorAreas,aussenbereichBezeichnungen} from './model/gebaeude/aussenbereiche.mjs?v=1.2.2';
+export {OUTDOOR_LIMIT,validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.2';
+export {importOutdoorAreas} from './services/aussenbereich-import.mjs?v=1.2.2'; // compatibility
 export const outdoorTypes=Object.freeze({
  balcony:Object.freeze({label:aussenbereichBezeichnungen.balcony,fill:'#718997',stroke:'#324d60',neon:'#417b91',neonEdge:'#78cad9'}),
  terrace:Object.freeze({label:aussenbereichBezeichnungen.terrace,fill:'#ac9274',stroke:'#6f5c48',neon:'#8a7652',neonEdge:'#e5b97c'}),

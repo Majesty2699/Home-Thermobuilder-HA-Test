@@ -1,13 +1,13 @@
-import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.1';
-import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.2.1';
-import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.2.1';
-import {configuredLeafContacts} from './pane-leaf.mjs?v=1.2.1';
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.2.1';
-import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.1';
-import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs?v=1.2.1';
-import {validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs?v=1.2.1';
-import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.2.1';
-import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.2.1';
+import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.2';
+import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.2.2';
+import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.2.2';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.2.2';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.2.2';
+import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.2';
+import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs?v=1.2.2';
+import {validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs?v=1.2.2';
+import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.2.2';
+import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.2.2';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
