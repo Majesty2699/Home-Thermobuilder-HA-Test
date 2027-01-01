@@ -97,3 +97,16 @@ console.log('PASS near mismatched gap, partial and angled adjacency are explicit
  C.setWallProperty(model,model.rooms[0],w(model.rooms[0],'e0'),'u',3);assert.ok(!model.rooms[0].walls.e0.uProvenance&&!model.rooms[1].walls.w0.uProvenance);
  console.log('PASS provenance review uses physical wall faces without new relationships, independent format 13, preserves heat and geometry, rejects locks/conflict, invalidation on U change.');
 }
+
+// Validation reads geometry exactly once per room, even with many group members.
+// Instrument the actual kernel function without changing production exports.
+{
+ const source=fs.readFileSync('core.js','utf8'),instrumented=Function('let aufrufe=0;'+source.replace('function geometry(room){','function geometry(room){aufrufe++;')+';return {C:Core,reset:()=>aufrufe=0,count:()=>aufrufe}')(),kern=instrumented.C;
+ const model=kern.initial();model.version=6;model.components=[];model.rooms=Array.from({length:12},(_,i)=>{const r=kern.freshRoom('Neutral '+i,4*i,0,4,3);r.id='r'+i;for(const w of kern.geometry(r).walls)r.walls[w.id]={u:1.5,boundary:'outside',neighborT:20,wallGroup:'wg-neutral'};return r;});model.wallGroups=[{id:'wg-neutral',name:'Neutral',u:1.5}];
+ const vor=clone(model);instrumented.reset();kern.assertWallGroups(model);assert.equal(instrumented.count(),12);assert.deepEqual(model,vor);
+ // A new validation must not reuse stale geometry or hide invalid shared faces.
+ model.rooms[1].walls.w0.u=1.6;assert.throws(()=>kern.assertWallGroups(model),/abweichenden U-Wert|weicht vom Gruppenwert/);
+ model.rooms[1].walls.w0.u=1.5;model.rooms[1].walls.w0.wallGroup='wg-other';model.wallGroups.push({id:'wg-other',name:'Neutral 2',u:1.5});assert.throws(()=>kern.assertWallGroups(model),/verschiedenen Wandgruppen/);
+ model.rooms[1].rects[0][0]=4.6;instrumented.reset();kern.assertWallGroups(model);assert.equal(instrumented.count(),12);
+ console.log('PASS group validation: 12 room geometries for 48 members, fresh context after change, consistent conflicts and read-only input.');
+}
