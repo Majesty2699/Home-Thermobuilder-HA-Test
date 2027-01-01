@@ -1,3 +1,4 @@
+import {LueftungsMessquelle} from './model/shared/lueftungs-messquelle.mjs';
 import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs';
 import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs';
 import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs';
@@ -125,7 +126,7 @@ function diskreterWechselLeser(map,descriptor,entitaet){
      wechsel.marker={id,kind,status,reading,...(lightOn!=null?{lightOn}:{}),...(lightColor?{lightColor}:{}),...(lightKelvin!=null?{lightKelvin}:{}),...(kind==='cover'?{coverPosition:coverPosition??null}:{})};
    }
    if(lueftung&&descriptor.kind==='fan'){const running=kontaktOffen(record);wechsel.lueftung={id:lueftung.id,art:'betrieb',status:running===null?'invalid':'valid',running};}
-   if(lueftung&&descriptor.kind==='ventDirection'){const direction=available(record)&&['supply','exhaust'].includes(record.state)?record.state:null;wechsel.lueftung={id:lueftung.id,art:'richtung',directionStatus:direction===null?'invalid':'valid',direction};}
+   if(lueftung&&descriptor.kind==='ventDirection'){const richtung=LueftungsMessquelle.richtung(true,available(record)?record.state:null);wechsel.lueftung={id:lueftung.id,art:'richtung',...richtung};}
    return Object.keys(wechsel).length?wechsel:null;
  };
 }
@@ -145,10 +146,10 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verb
  const status=(id,v)=>!id?'unbound':v===null?'invalid':'valid';
  for(const c of map.components){
    if(c.type!=='ventilation'){const v=binary(c.contact,c.invertiert);const leaves=Object.fromEntries((c.leaves??[]).map(l=>{const open=binary(l.entity,l.invertiert);return [l.id,{...messstatus(l.entity,open),open}];}));live.components[c.id]={...messstatus(c.contact,v),open:v,...(Object.keys(leaves).length?{leaves}:{})};continue;}
-   const running=binary(c.run),ds=r(c.dir),direction=c.dirMapped?(available(ds)&&['supply','exhaust'].includes(ds.state)?ds.state:null):c.defaultDir;
-   const temperatureValue=valid(temperature(c.temp,'current_temperature','component|'+c.id+'|ventTempSensor'),-50,80),tempStatus=status(c.temp,temperatureValue),directionStatus=c.dirMapped?status(c.dir,direction):direction?'valid':'unbound';
+   const running=binary(c.run),ds=r(c.dir),richtung=LueftungsMessquelle.richtung(c.dirMapped,available(ds)?ds.state:null,c.defaultDir);
+   const temperatureValue=valid(temperature(c.temp,'current_temperature','component|'+c.id+'|ventTempSensor'),-50,80),tempStatus=status(c.temp,temperatureValue);
    const st=status(c.run,running);
-   live.components[c.id]={...messstatus(c.run,running),running:st==='valid'?running:null,direction,directionStatus,temperature:temperatureValue,tempStatus};
+   live.components[c.id]={...messstatus(c.run,running),running:st==='valid'?running:null,...richtung,temperature:temperatureValue,tempStatus};
  }
  const energy={};
  for(const k of energyKeys){energy[k]=numerischerEntitaetswert(r(map.energy[k]),k==='priceEurKWh'?'strompreis':'leistung',['solarW','houseW'].includes(k)?{min:0}:{});}

@@ -8,7 +8,8 @@ const [core,ui,card,template,templates,materials,liveRoh,trends,reports,projectS
 const aussenTemperaturQuelle=await get('studio/model/shared/thermische-messquelle.mjs');
 const classicExport='export {ThermischeMessquelle};';if(!aussenTemperaturQuelle.trimEnd().endsWith(classicExport))throw Error('Aussentemperaturquelle: klassischer Export fehlt.');
 const kontaktMessquelle=await get('studio/model/shared/kontakt-messquelle.mjs'),kontaktExport='export {KontaktMessquelle};';if(!kontaktMessquelle.trimEnd().endsWith(kontaktExport))throw Error('Kontaktmessquelle: klassischer Export fehlt.');
-const live=aussenTemperaturQuelle.trimEnd().slice(0,-classicExport.length)+'\n'+kontaktMessquelle.trimEnd().slice(0,-kontaktExport.length)+'\n'+liveRoh;
+const lueftungsMessquelle=await get('studio/model/shared/lueftungs-messquelle.mjs'),lueftungsExport='export {LueftungsMessquelle};';if(!lueftungsMessquelle.trimEnd().endsWith(lueftungsExport))throw Error('Lüftungsmessquelle: klassischer Export fehlt.');
+const live=aussenTemperaturQuelle.trimEnd().slice(0,-classicExport.length)+'\n'+kontaktMessquelle.trimEnd().slice(0,-kontaktExport.length)+'\n'+lueftungsMessquelle.trimEnd().slice(0,-lueftungsExport.length)+'\n'+liveRoh;
 const transfer=await get('studio/transfer.js');
 const projektDateinameQuelle=await get('studio/model/shared/projekt-dateiname.mjs'),projektDateinameExport='export {projektDateiname};';if(!projektDateinameQuelle.trimEnd().endsWith(projektDateinameExport))throw Error('Projekt-Dateiname: klassischer Export fehlt.');
 const projektDateinameKlassisch=projektDateinameQuelle.trimEnd().slice(0,-projektDateinameExport.length);

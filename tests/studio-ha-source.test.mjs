@@ -233,3 +233,22 @@ test('same exact contact source contract in classic, Studio live and recorder',a
   assert.equal(classic.open??null,erwartet);assert.equal(live.open??null,erwartet);assert.equal(archive.frames[0].live.components.neutral.open??null,erwartet);assert.equal(classic.status,live.status);assert.equal(live.status,archive.frames[0].live.components.neutral.status);
  }
 });
+
+test('ventilation direction uses identical manual, unbound and measured status in every view',async()=>{
+ const {LiveData}=await import('../custom_components/thermobuilder/www/live-data.module.js');
+ const start=Date.UTC(2026,1,1,12),end=start+60000;
+ for(const [standard,gebunden,gemessen,erwartet] of [
+  [undefined,false,null,[null,'unbound']],['unknown',false,null,[null,'unbound']],
+  ['supply',false,null,['supply','valid']],['exhaust',false,null,['exhaust','valid']],
+  ['exhaust',true,'supply',['supply','valid']],['supply',true,'exhaust',['exhaust','valid']],
+  ['supply',true,'unknown',[null,'invalid']],['exhaust',true,'unavailable',[null,'invalid']],['supply',true,null,[null,'invalid']],
+ ]){
+  const c={id:'vent',room:'one',type:'ventilation',ventStatus:'fan.test',...(standard===undefined?{}:{ventDirection:standard}),...(gebunden?{ventDirectionSensor:'sensor.neutral_direction'}:{})},modell={...m,components:[c]};
+  const states={'fan.test':mk('on'),...(gemessen===null?{}:{'sensor.neutral_direction':mk(gemessen)})};
+  const source={...hass,states};
+  const archiv=await requestHAHistory({...source,callWS:async()=>({'fan.test':[{s:'on',lu:start/1000}],...(gemessen===null?{}:{'sensor.neutral_direction':[{s:gemessen,lu:start/1000}]})})},modell,{},{start,end,now:end});
+  for(const ansicht of [LiveData.collect(source,LiveData.mapping(modell)),collectHASnapshot(source,modell).live,normalizeHistory(archiv,{now:end}).frames.at(-1).live]){
+   const q=ansicht.components.vent;assert.deepEqual([q.direction,q.directionStatus],erwartet);assert.equal(q.status,'valid');assert.equal(q.running,true);
+  }
+ }
+});
