@@ -2195,7 +2195,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
 
  // Explicit, persisted CAD constraints. Values are metres or undirected degrees relative to the X axis.
  const wallAngle=w=>round(((Math.atan2(w.b[1]-w.a[1],w.b[0]-w.a[0])*180/Math.PI)%180+180)%180,4)%180;
- const wallMeasurements=(model,r,w)=>{const props=wallProps(model,r,w);return {length:w.len,angle:wallAngle(w),thickness:props.thickness??(props.boundary==='outside'?.30:.15)};};
+ const wallMeasurements=(model,r,w,kontext=null)=>{const props=wallProps(model,r,w,kontext);return {length:w.len,angle:wallAngle(w),thickness:props.thickness??(props.boundary==='outside'?.30:.15)};};
  const constraintLabels={length:'Wandlänge',angle:'Wandwinkel',thickness:'Wandstärke',start:'Abstand zum Wandanfang',end:'Abstand zum Wandende',width:'Bauteilbreite'};
  const hasConstraints=o=>o&&Object.keys(o).length>0;
  function setWallConstraint(model,r,w,key,enabled){
@@ -2210,20 +2210,20 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(Object.keys(locks).length)c.distanceConstraints=locks;else delete c.distanceConstraints;
  }
  // A project-wide editing guard, independent of individual dimension locks.
- function geometrySignature(model){return JSON.stringify({raeume:[...model.rooms].sort((a,b)=>a.id.localeCompare(b.id)).map(r=>[r.id,r.h,zoneKind(r),r.points??null,r.rects??null,geometry(r).walls.map(w=>[w.id,wallMeasurements(model,r,w).thickness])]),aussen:[...(model.outdoorAreas??[])].sort((links,rechts)=>links.id.localeCompare(rechts.id)).map(flaeche=>[flaeche.id,flaeche.type,flaeche.points,flaeche.elevation??null,flaeche.thickness??null])});}
+ function geometrySignature(model){const kontext=berechnungsKontext(model);return JSON.stringify({raeume:[...model.rooms].sort((a,b)=>a.id.localeCompare(b.id)).map(r=>[r.id,r.h,zoneKind(r),r.points??null,r.rects??null,kontext.geometrie(r).walls.map(w=>[w.id,wallMeasurements(model,r,w,kontext).thickness])]),aussen:[...(model.outdoorAreas??[])].sort((links,rechts)=>links.id.localeCompare(rechts.id)).map(flaeche=>[flaeche.id,flaeche.type,flaeche.points,flaeche.elevation??null,flaeche.thickness??null])});}
  function assertGeometryLock(model,previous){if(previous.geometryLocked===true&&geometrySignature(model)!==geometrySignature(previous))throw Error('Grundriss gesperrt. Zum Ändern von Räumen oder Wandmaßen zuerst die Grundriss-Sperre lösen.');}
  function assertConstraints(model){
-  assertGroupWidths(model);
+  assertGroupWidths(model);const kontext=berechnungsKontext(model),raeume=new Map(model.rooms.map(r=>[r.id,r]));
   const check=(locks,values,keys,name)=>{if(locks===undefined)return;if(!locks||typeof locks!=='object'||Array.isArray(locks))throw Error('Ungültige Maß-Sperren: '+name);
    for(const [k,v] of Object.entries(locks)){if(!keys.includes(k)||!Number.isFinite(v)||v<0||(k==='angle'&&v>=180))throw Error('Ungültiger Sperrwert: '+name);
     const actual=values[k],diff=k==='angle'?Math.min(Math.abs(v-actual),180-Math.abs(v-actual)):Math.abs(v-actual);
     if(!Number.isFinite(actual)||diff>(k==='angle'?.01:.00055))throw Error('Maßkonflikt: '+name+' – '+constraintLabels[k]+' ist auf '+fmt(v,k==='angle'?2:3)+(k==='angle'?'°':' m')+' gesperrt. Sperre zuerst lösen.');}
   };
-  for(const r of model.rooms){let ws;for(const [wid,p] of Object.entries(r.walls??{})){if(p?.constraints===undefined)continue;ws??=geometry(r).walls;const w=ws.find(a=>a.id===wid);
+  for(const r of model.rooms){let ws;for(const [wid,p] of Object.entries(r.walls??{})){if(p?.constraints===undefined)continue;ws??=kontext.geometrie(r).walls;const w=ws.find(a=>a.id===wid);
     if(!w&&hasConstraints(p.constraints))throw Error('Maßkonflikt: Gesperrte Wand '+r.name+' / '+wid+' würde verschwinden.');
-    check(p.constraints,w?wallMeasurements(model,r,w):{},['length','angle','thickness'],r.name+' / '+wid);}
+    check(p.constraints,w?wallMeasurements(model,r,w,kontext):{},['length','angle','thickness'],r.name+' / '+wid);}
   }
-  for(const c of model.components){if(c.distanceConstraints===undefined)continue;const r=model.rooms.find(x=>x.id===c.room),w=r&&geometry(r).walls.find(x=>x.id===c.wall);if(!w&&hasConstraints(c.distanceConstraints))throw Error('Maßkonflikt: Gesperrtes Bauteil hat keine gültige Wand.');
+  for(const c of model.components){if(c.distanceConstraints===undefined)continue;const r=raeume.get(c.room),w=r&&kontext.geometrie(r).walls.find(x=>x.id===c.wall);if(!w&&hasConstraints(c.distanceConstraints))throw Error('Maßkonflikt: Gesperrtes Bauteil hat keine gültige Wand.');
    check(c.distanceConstraints,w?componentGaps(w,c):{},['start','end','width'],types[c.type]?.label??c.id);}
   return model;
  }
