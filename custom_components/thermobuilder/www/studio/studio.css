@@ -242,3 +242,6 @@ body{display:flex;flex-direction:column;overflow:hidden}
 @media(prefers-reduced-motion:reduce){.studio-offener-fluegel{animation:none;filter:brightness(1.18)}}
 
 .studio-animation-pause .studio-offener-fluegel{animation-play-state:paused}
+
+/* Rendererhinweis ist unabhängig vom Speicher- und HA-Status. */
+.scene-renderer-status{margin:4px 12px 0;padding:5px 8px;border:1px solid #765530;border-radius:8px;color:#ffd3a0;background:#3e2e1b;font-size:12px;overflow-wrap:anywhere}

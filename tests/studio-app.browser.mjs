@@ -79,12 +79,12 @@ try{
  await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)>0');
  // Verify same transition in real SVG fallback; lower level polygons must return.
  await run('window.zoomCanvas=document.querySelector("#scene-host canvas");zoomCanvas.dispatchEvent(new Event("webglcontextlost",{cancelable:true}));true');
- await warteZoom('document.querySelector("#scene-host").hidden&&!!document.querySelector("#scene-fallback [data-building-context]")');
+ await warteZoom('document.querySelector("#scene-host").hidden&&!!document.querySelector("#scene-fallback [data-building-context]")');assert.equal(await run('document.querySelector("#scene-renderer-status").hidden'),false);assert.doesNotMatch(await run('document.querySelector("#status").textContent'),/WebGL momentan nicht verfügbar/);
  await run('document.querySelectorAll("#room-strip button")[1].click();true');
  await warteZoom('document.querySelector("#main-grid").dataset.page==="room"&&!document.querySelector("#scene-fallback [data-building-context]")');await pause(450);
  await run('document.querySelector("#scene-fallback svg").dispatchEvent(new WheelEvent("wheel",{deltaY:4000,bubbles:true,cancelable:true}));true');
  await warteZoom('document.querySelector("#main-grid").dataset.page==="home"&&!!document.querySelector("#scene-fallback [data-building-context]")');
- await run('zoomCanvas.dispatchEvent(new Event("webglcontextrestored"));true');
+ await run('zoomCanvas.dispatchEvent(new Event("webglcontextrestored"));true');await warteZoom('document.querySelector("#scene-renderer-status").hidden');
  await warteZoom('!document.querySelector("#scene-host").hidden&&Number(document.querySelector("#scene-host [data-scene-style]").dataset.buildingContextCount)>0');
  await run('document.querySelector("#gebaeudekontext").value="aus";document.querySelector("#gebaeudekontext").dispatchEvent(new Event("change"));true');
  console.log('PASS room zoom-out restores building overview and lower storey in actual WebGL and SVG; zoom-in retains room focus.');

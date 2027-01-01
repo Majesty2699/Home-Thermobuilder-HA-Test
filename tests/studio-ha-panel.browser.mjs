@@ -182,6 +182,7 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await run('frameDoc().querySelector("#studio-open").click();true');
  await until('!!frameDoc()?.querySelector("#source-badge")?.textContent.includes("HA")','Studio return after radiator editor');
  await until('frameDoc().querySelector("#status")?.textContent.includes("Gespeichertes HA-Zuordnungsprofil geladen")','profile not loaded after returning to studio');
+ await until('(!frameDoc().querySelector("#scene-renderer-status").hidden&& !frameDoc().querySelector("#scene-fallback").hidden)|| (!!frameDoc().querySelector("#scene-host canvas")&&frameDoc().querySelector("#scene-fallback").hidden&&frameDoc().querySelector("#scene-renderer-status").hidden)','renderer has not settled');assert.match(await run('frameDoc().querySelector("#status").textContent'),/Gespeichertes HA-Zuordnungsprofil geladen/,'renderer state is separate from unchanged HA profile status');
  assert.equal(await run('wsCalls.filter(x=>x.type==="thermobuilder/save_model").length'),3);
 
  await run('(async()=>{await import("/thermobuilder-assets/native-card.js");const dashboard=document.createElement("thermobuilder-dashboard-card");dashboard.setConfig({});dashboard.hass=hass;document.body.append(dashboard);window.dashboard=dashboard;return true})()');
@@ -193,6 +194,7 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await until('fixtureModel.components[0].confirmed===true&&fixtureModel.geometryImportIssues[0].severity==="warning"&&frameDoc().querySelector("#status").textContent.includes("gespeichert")','position confirmation not saved');
  await run('frameDoc().querySelector("#studio-open").click();true');await until('!!frameDoc()?.querySelector("#source-badge")?.textContent.includes("HA")','Studio return after issue focus');
  await until('frameDoc().querySelector("#status")?.textContent.includes("Gespeichertes HA-Zuordnungsprofil geladen")','profile not loaded after returning to studio');
+ await until('(!frameDoc().querySelector("#scene-renderer-status").hidden&& !frameDoc().querySelector("#scene-fallback").hidden)|| (!!frameDoc().querySelector("#scene-host canvas")&&frameDoc().querySelector("#scene-fallback").hidden&&frameDoc().querySelector("#scene-renderer-status").hidden)','renderer has not settled');assert.match(await run('frameDoc().querySelector("#status").textContent'),/Gespeichertes HA-Zuordnungsprofil geladen/,'renderer state is separate from unchanged HA profile status');
  await run('frameDoc().querySelector("#project-rename").click();true');
  const renameFits='(()=>{const d=frameDoc(),m=d.querySelector("#rename-dialog"),b=m.getBoundingClientRect(),parts=[m.querySelector("header h2"),m.querySelector("#rename-close"),m.querySelector("#rename-input"),m.querySelector("#rename-save")];return m.open&&m.scrollWidth<=m.clientWidth+1&&b.left>=0&&b.right<=d.defaultView.innerWidth+1&&parts.every(p=>{const r=p.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1&&r.width>0})})()';
  assert.ok(await run(renameFits),'desktop rename dialog clipped');

@@ -81,7 +81,7 @@ export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visible
  });
 }
 /** Create a responsive 3D viewport with a functional local SVG fallback. No HA write APIs. */
-export function createStudioScene({host,fallback,core,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onError=()=>{},rendererFactory=null}={}){
+export function createStudioScene({host,fallback,core,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onError=()=>{},onRendererMode=()=>{},rendererFactory=null}={}){
   if(!host||!fallback||!core)throw Error('Studio-Szene: Ziel, Ersatzansicht und Thermomodell erforderlich.');
   const doc=host.ownerDocument,svg=fallback.namespaceURI===NS?fallback:doc.createElementNS(NS,'svg');
   const ownsSvg=svg!==fallback;if(ownsSvg)fallback.append(svg);
@@ -95,7 +95,8 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   const hostDisplay=host.style.display,fallbackDisplay=fallback.style.display; const setVisible=gl=>{useWebGL=gl;host.hidden=!gl;fallback.hidden=gl;host.style.display=gl?hostDisplay:'none';fallback.style.display=gl?'none':fallbackDisplay||'block';svg.style.display=gl?'none':'block';/* Inactive render paths must not retain old interactive markers. Recovery redraws from current model. */if(gl){svg.replaceChildren();}else if(renderer){try{renderer.setRoomLabels([]);}catch{}}};
   setVisible(false);
   const notify=e=>{try{onError(e instanceof Error?e:new Error(String(e)));}catch{}};
-  const err=e=>{if(disposed)return;failed=true;setVisible(false);renderFallback();notify(e);};
+  const rendererModus=modus=>{try{onRendererMode(modus);}catch{}};
+  const err=e=>{if(disposed)return;failed=true;setVisible(false);renderFallback();rendererModus('fallback');notify(e);};
   function rows(){return current?.result?.rooms||[];}
   function metricMap(){return new Map(rows().map(row=>[String(row.r.id),current.messansichtenProRaum?.[row.r.id]&&!current.messansichtenProRaum[row.r.id].includes(current.overlay)?{status:'none',value:null,text:'',color:null}:studioRoomMetric(row,current.snapshot,current.overlay,current.model,current.temperaturSkala,current.messwertSkalen)]));}
   function compactMetric(m,overlay){if(!m?.text)return '';if(overlay==='heat')return m.text;if(overlay==='energy'&&finite(m.value))return fmt(m.value)+' W';if(overlay==='sensors')return m.status==='invalid'?'Störung':m.status==='unbound'?'Sensor fehlt':'OK';if(m.status==='invalid')return 'Offline';if(m.status==='unbound')return 'Nicht verknüpft';if(overlay==='lighting')return m.text.split(' · ')[0];if(overlay==='openings')return m.text.split(' · ')[0];if(overlay==='ventilation')return m.text.split(' · ')[0];return m.text.split(' · ')[0];}
@@ -314,10 +315,10 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',heatArrowAnimation:true,roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,onHeatArrowSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onBenutzerZoom:benutzerZoom,onViewChange:v=>{view={...view,...v};queueViewDraw();},onProjectionChange:zeichneHimmel,onError:err});
       if(!renderer?.setSurfaces)throw Error('WebGL-Szene nicht verfügbar.');
-      renderer.setView({yaw:view.yaw,pitch:view.pitch});draw(fitPending);fitPending=false;
+      renderer.setView({yaw:view.yaw,pitch:view.pitch});draw(fitPending);fitPending=false;if(useWebGL)rendererModus('webgl');
       if(focused)focusRoom(focused);
       if(renderer.canvas)listen(renderer.canvas,'webglcontextrestored',()=>{
-        if(disposed||!failed)return;failed=false;setVisible(true);renderer.resize();draw(true);
+        if(disposed||!failed)return;failed=false;setVisible(true);renderer.resize();draw(true);if(useWebGL)rendererModus('webgl');
       });
     }catch(e){err(e);}
   }
