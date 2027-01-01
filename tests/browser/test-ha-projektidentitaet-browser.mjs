@@ -63,4 +63,19 @@ console.log('PASS actual editor: explicit project isolation, unchanged overlappi
  assert.deepEqual(errors,[]);
  console.log('PASS actual HA panel window method: explicit migration, exactly one revisioned model ACK, profile/identity and browser local storage unchanged, reload retrieves saved method.');
 
+ // When the drawing proposes dimensions, the HA editor must not persist a half-entered pair or an implicit placeholder.
+ const beforeGeometry=await run('({model:structuredClone(fixtureModel),revision:modelRevision,writes:wsCalls.filter(q=>q.type==="thermobuilder/save_model").length})');
+ await run('(()=>{const d=frameDoc();d.querySelector("[data-layout-workspace=objekte]").click();d.querySelector("#plan [data-comp=demo-window]").dispatchEvent(new d.defaultView.MouseEvent("click",{bubbles:true,button:0}));d.querySelector("#edit-glass").click();return true;})()');
+ assert.equal(await run('frameDoc().querySelector("#cgw").value'),'');assert.match(await run('frameDoc().querySelector("#cgw").placeholder'),/Vorgabe/);
+ const trueGeometry=await run('Core.windowGeometry(fixtureModel.components.find(c=>c.id==="demo-window"))');
+ const setGlass=(id,value)=>run('(()=>{const d=frameDoc(),e=d.getElementById('+JSON.stringify(id)+');e.value='+JSON.stringify(String(value))+';e.dispatchEvent(new d.defaultView.Event("change",{bubbles:true}));return true;})()');
+ await setGlass('cgw',trueGeometry.gw);assert.equal(await run('sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")'),null);assert.equal(await run('modelRevision'),beforeGeometry.revision);
+ await setGlass('cgh',trueGeometry.gh);await until('sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")','complete explicitly entered dimensions draft');
+ await run('frameDoc().querySelector("#update").click();true');await until('modelRevision==='+String(beforeGeometry.revision+1)+'&&frameDoc().querySelector("#ha-draft-text").textContent==="In HA gespeichert."','complete glass geometry ACK');
+ const savedGeometry=await run('fixtureModel.components.find(c=>c.id==="demo-window")');assert.ok(Math.abs(savedGeometry.glassW-trueGeometry.gw)<1e-8&&Math.abs(savedGeometry.glassH-trueGeometry.gh)<1e-8);assert.equal(await run('wsCalls.filter(q=>q.type==="thermobuilder/save_model").length'),beforeGeometry.writes+1);
+ await run('window.previous=frameDoc();frameDoc().defaultView.location.reload();true');await until('frameDoc()!==previous&&frameDoc().querySelector("#ha-draft-text")?.textContent==="In HA gespeichert."','reload complete measured values');
+ await run('(()=>{const d=frameDoc();d.querySelector("[data-layout-workspace=objekte]").click();d.querySelector("#plan [data-comp=demo-window]").dispatchEvent(new d.defaultView.MouseEvent("click",{bubbles:true,button:0}));d.querySelector("#edit-glass").click();return true;})()');assert.ok(Math.abs(Number(await run('frameDoc().querySelector("#cgw").value'))-trueGeometry.gw)<1e-8);assert.equal(await run('frameDoc().querySelector("#cgw").placeholder'),'');
+ console.log('PASS actual HA panel: no save of one unconfirmed measure, exactly one ACK for complete pair, authoritative reload displays stored value.');
+
+
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-project-identity-'))await fs.rm(real,{recursive:true,force:true});}catch{}}

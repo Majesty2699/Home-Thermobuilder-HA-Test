@@ -49,10 +49,37 @@ try{
  assert.equal(await run('document.querySelector("#cpsi").valueAsNumber'),.03);assert.deepEqual(await read(),partial);
  console.log('PASS Ψg is a separate thermal edge field, not a frame property, original value preserved.');
  // Enter the actual measured glass dimensions in Objekte. Geometry must not invent Ug.
- await click('[data-layout-workspace=objekte]');await click('#edit-glass');await select('cgw','0.9');await select('cgh','1.1');assert.equal((await aktuellesFenster()).ug,undefined);assert.equal((await aktuellesFenster()).uf,6.9);assert.equal((await aktuellesFenster()).psi,.03);
+ await click('[data-layout-workspace=objekte]');await click('#edit-glass');
+ assert.equal(await run('document.querySelector("#cgw").value'), '');assert.equal(await run('document.querySelector("#cgh").value'), '');assert.match(await run('document.querySelector("#cgw").placeholder'),/Vorgabe/);assert.match(await run('document.querySelector("#cga").placeholder'),/Vorgabe/);
+ const vorMass=await read();await select('cgw','0.9');assert.deepEqual(await read(),vorMass);assert.match(await run('document.querySelector("#fenster-mass-entwurf").textContent'),/Noch nichts gespeichert/);
+ await clickRaw('#window-glasmasse-bestaetigen');assert.deepEqual(await read(),vorMass);assert.match(await run('document.querySelector("#fenster-mass-entwurf").textContent'),/Eingabe vervollständigen/);
+ await select('cgh','1.1');assert.ok(Math.abs((await aktuellesFenster()).glassW-.9)<1e-8);assert.ok(Math.abs((await aktuellesFenster()).glassH-1.1)<1e-8);assert.equal((await aktuellesFenster()).ug,undefined);assert.equal((await aktuellesFenster()).uf,6.9);assert.equal((await aktuellesFenster()).psi,.03);
  await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
  await click('[data-layout-workspace=thermo]');await click('#plan [data-comp=demo-window]');await click('#edit-glass');assert.equal(await run('document.querySelector("#cug").value'),'');assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/nicht berechenbar/);await select('cug','2.1');assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/Berechneter U-Wert/);assert.equal((await aktuellesFenster()).ug,2.1);assert.equal((await aktuellesFenster()).uf,6.9);const expected=(.9*1.1*2.1+(1.2*1.4-.9*1.1)*6.9+2*(.9+1.1)*.03)/(1.2*1.4);assert.ok(Math.abs(await run('Core.fensterThermoStatus(JSON.parse(localStorage.getItem("thermoplan-project-v1")).components[0]).uw')-expected)<1e-8);
  console.log('PASS frame-only value is incomplete, measured glass and entered Ug activate exact whole-window calculation.');
+
+ // Enter exactly the same numbers as the provisional drawing. Since the values were
+ // blank, this is a real explicit input, and only the complete pair is saved.
+ const schematisch=await run(`(()=>{const m=Core.initial(),c=m.components[0];Object.assign(c,{u:0,uf:7,ug:2.9,psi:.02});localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));return m;})()`);
+ await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
+ await click('[data-layout-workspace=objekte]');await click('#plan [data-comp=demo-window]');await click('#edit-glass');
+ const zeichnung=await run('Core.windowGeometry(JSON.parse(localStorage.getItem("thermoplan-project-v1")).components[0])');
+ await select('cgw',String(zeichnung.gw));assert.deepEqual(await read(),schematisch);await select('cgh',String(zeichnung.gh));const exact=await aktuellesFenster();assert.ok(Math.abs(exact.glassW-zeichnung.gw)<1e-8&&Math.abs(exact.glassH-zeichnung.gh)<1e-8);
+ assert.ok(await run('Core.fensterThermoStatus(JSON.parse(localStorage.getItem("thermoplan-project-v1")).components[0]).freigabefaehig'));
+ await clickRaw('#undo');assert.deepEqual(await read(),schematisch);await clickRaw('#redo');assert.deepEqual(await aktuellesFenster(),exact);
+ await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
+ await click('[data-layout-workspace=objekte]');await click('#plan [data-comp=demo-window]');await click('#edit-glass');assert.ok(Math.abs(Number(await run('document.querySelector("#cgw").value'))-zeichnung.gw)<1e-8);assert.equal(await run('document.querySelector("#cgw").placeholder'),'');
+ console.log('PASS schematic placeholders are not entered values; exact matching typed pair is stored once, undo/redo and reload preserve the real values.');
+
+ await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(schematisch))+');true');await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
+ await click('[data-layout-workspace=objekte]');await click('#plan [data-comp=demo-window]');await click('#edit-frame');
+ for(const id of ['cfl','cfr','cft','cfb']){assert.equal(await run('document.getElementById('+JSON.stringify(id)+').value'),'');assert.match(await run('document.getElementById('+JSON.stringify(id)+').placeholder'),/Vorgabe/);}
+ for(const [id,v] of [['cfl',70],['cfr',80],['cft',90]]){await select(id,String(v));assert.deepEqual(await read(),schematisch);}
+ await select('cfb','100');const gespeichertRahmen=await aktuellesFenster();assert.ok(Math.abs(gespeichertRahmen.glassW-1.05)<1e-8&&Math.abs(gespeichertRahmen.glassH-1.21)<1e-8);
+ assert.ok(Math.abs(gespeichertRahmen.glassLeft-.07)<1e-8&&Math.abs(gespeichertRahmen.glassBottom-.1)<1e-8);
+ console.log('PASS four explicit frame measurements saved together; incomplete drafts do not supply invented frame dimensions.');
+
+
  await run(`(()=>{const m=Core.initial();m.components[0].u=0;localStorage.setItem('thermoplan-project-v1',JSON.stringify(m));return true;})()`);await send('Page.reload',{ignoreCache:true});for(let i=0;i<60;i++){if(await run('!!document.querySelector("#plan [data-comp=demo-window]")'))break;await pause(100);}
  await click('[data-layout-workspace=objekte]');await click('#plan [data-comp=demo-window]');await click('#pane-enable');const multi=await aktuellesFenster();assert.equal(multi.panes.length,1);for(const feld of ['ug','uf','psi'])assert.equal(Object.hasOwn(multi,feld),false);await click('[data-layout-workspace=thermo]');assert.equal(await run('document.querySelector("#cuf").value'),'');assert.match(await run('document.querySelector("#window-thermal-status").textContent'),/Ψ Glasfeld/);assert.match(await run('document.querySelector("[data-effective-u]").textContent'),/nicht berechenbar/);console.log('PASS real multipane geometry creation never supplies fictitious thermal coefficients.');
 
