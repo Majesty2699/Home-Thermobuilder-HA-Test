@@ -16,3 +16,26 @@ assert.equal(bytes.readUInt32LE(0),0x04034b50);assert.equal(bytes.readUInt32LE(b
 assert.match(pdf.toString('ascii'),/^%PDF-1.4/);const offset=Number(pdf.toString('ascii').match(/startxref\n(\d+)/)[1]);assert.equal(pdf.subarray(offset,offset+4).toString(),'xref');assert.ok(Number(pdf.toString('ascii').match(/\/Count (\d+)/)[1])>=7);
 if(process.argv[2]){fs.mkdirSync(process.argv[2],{recursive:true});fs.writeFileSync(path.join(process.argv[2],'report.xlsx'),bytes);fs.writeFileSync(path.join(process.argv[2],'report.pdf'),pdf);}
 console.log('PASS report data design/sim/live & missing data, patch and radiator details, privacy, XLSX inline strings and PDF xref/pages.');
+
+// Both report surfaces must consume the active project-window method, not
+// recompute an inactive detailed Uw when a global scalar method is selected.
+const fensterModell=JSON.parse(fs.readFileSync('tests/referenzfaelle/vollfenster-rundung.fixture','utf8')),fenster=fensterModell.components[0];
+Object.assign(fenster,{glassW:2.4,glassH:2.3,uf:1.8,ug:.8,psi:.02});fensterModell.rooms[0].review.thermal=true;
+const detailUw=C.windowBreakdown(fenster).U;assert.ok(Math.abs(detailUw-fenster.u)>.1);
+for(const fensterMethode of ['pauschal','detail','legacy']){
+ const projekt=JSON.parse(JSON.stringify(fensterModell));if(fensterMethode!=='legacy'){projekt.version=13;projekt.windowThermalMode=fensterMethode;}
+ const original=JSON.stringify(projekt),wert=C.bauteilUwert(projekt,projekt.components[0]);assert.equal(wert,fensterMethode==='pauschal'?1.3:detailUw);
+ for(const [modus,liveDaten] of [['design',{}],['sim',{}],['live',{outside:5,temps:{demo:20}}]]){
+  const bericht=R.designSnapshot(projekt,modus,liveDaten,'1.2.2',now),flaeche=bericht.sheets[2].rows.find(row=>row[1].startsWith('Fenster')),detail=bericht.sheets[3].rows[0];
+  assert.equal(flaeche[7],wert);assert.equal(detail[14],wert);
+  if(fensterMethode==='pauschal'){
+   assert.equal(detail[2],'Pauschal-Uw');assert.ok(detail.slice(5,14).every(x=>x===null));assert.match(detail[15],/Detailwerte nicht aktiv/);assert.match(flaeche[13],/Pauschal-Uw/);
+  }else{assert.match(detail[2],/Glasscheibe/);assert.match(flaeche[13],/Glas\/Platte\/Rahmen/);}
+  const xlsxDaten=Buffer.from(R.xlsx(bericht)),pdfDaten=Buffer.from(R.pdf(bericht));assert.ok(xlsxDaten.includes(Buffer.from(fensterMethode==='pauschal'?'Pauschal-Uw':'Glasscheibe')));assert.match(pdfDaten.toString('ascii'),/^%PDF-1.4/);
+ }
+ assert.equal(JSON.stringify(projekt),original);
+}
+const fehlendeDetailwerte=JSON.parse(JSON.stringify(fensterModell));fehlendeDetailwerte.version=13;fehlendeDetailwerte.windowThermalMode='pauschal';
+C.enableWindowPanes(fehlendeDetailwerte.components[0]);C.setWindowPaneMaterial(fehlendeDetailwerte.components[0],0,'panel',undefined,undefined,'pauschal');
+assert.equal(R.designSnapshot(fehlendeDetailwerte).sheets[3].rows[0][14],1.3);
+console.log('PASS report active scalar/detail/legacy Uw, inactive detail fields, actual XLSX/PDF generation and immutable input.');

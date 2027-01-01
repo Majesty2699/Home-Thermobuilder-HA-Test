@@ -5603,6 +5603,18 @@ const Reports=(()=>{
    const currById=new Map(current.rooms.map(r=>[r.r.id,r]));
    const roomLabel=new Map(norm.rooms.map((rr,i)=>[rr.r.id,(i+1)+'. '+clean(rr.r.name)]));
    const partLabel=new Map(model.components.map((c,i)=>[c.id,Core.types[c.type]?.label+' '+(i+1)]));
+   const fenstermodus=Core.fensterWertMethode(model),fensterQuellen=new Map();
+   function fensterBerichtsquelle(c){
+     if(!c||!['window','balcony'].includes(c.type))return null;
+     if(!fensterQuellen.has(c.id)){
+       const status=Core.fensterThermoStatus(c,fenstermodus),detail=status.detail,uw=finite(Core.bauteilUwert(model,c));
+       const annahme=detail?'Glas/Platte/Rahmen/Randverbund; ganze Öffnung'+(status.freigabefaehig?'':' – Detailwerte nicht vollständig geprüft'):
+        fenstermodus==='detail'?'Detailmodell unvollständig; kein aktiver Uw':
+        (fenstermodus==='pauschal'?'Pauschal-Uw; Detailwerte nicht aktiv':'Keine aktiven detaillierten Glas-/Rahmendaten')+'; '+construction(c.uConstruction,uw);
+       fensterQuellen.set(c.id,{detail,uw,annahme,teil:fenstermodus==='detail'&&!detail?'Detailmodell offen':'Pauschal-Uw'});
+     }
+     return fensterQuellen.get(c.id);
+   }
       for(const nr of norm.rooms){
      const rr=currById.get(nr.r.id),r=nr.r,room=roomLabel.get(r.id),g=nr.g,status=[...new Set([...nr.warnings,...rr.warnings])].join(' · ');
      const shape=r.points?'Polygon':r.rects?.length>1?'Zusammengesetzte Fläche':'Rechteck';
@@ -5619,7 +5631,7 @@ const Reports=(()=>{
        const h=component?component.height:patch?patch.height:section?section.z1-section.z0:d.w?r.h:null;
        const label=component?partLabel.get(component.id)??d.name:d.name;
        const record=component?.uConstruction??(d.w?r.walls[d.w.id]?.uConstruction:d.id.startsWith('ceil')?r.ceilConstruction:d.id.startsWith('floor')?r.floorConstruction:null);
-       const material=unit==='m²'?patch?'Eigener U-Wert Teilfläche':component&&Core.windowBreakdown(component)?'Glas/Platte/Rahmen/Randverbund':component&&Core.shutterBreakdown(component)?'Widerstandsmodell Rollladenkasten':construction(record,d.u):'Lüftungsansatz im Modell';
+       const material=unit==='m²'?patch?'Eigener U-Wert Teilfläche':fensterBerichtsquelle(component)?.annahme??(component&&Core.shutterBreakdown(component)?'Widerstandsmodell Rollladenkasten':construction(record,d.u)):'Lüftungsansatz im Modell';
        surfaceRows.push([room,label,roomWall,unit,finite(w),finite(h),finite(d.area),finite(d.u),clean(thermalRef(model,rr,d)),finite(n?.ref),finite(d.ref),finite(n?.q),finite(d.q),material,Number.isFinite(d.q)&&Number.isFinite(n?.q)?(component&&!component.confirmed?'Position vorläufig':'Berechnet'):'Fehlende/ungültige Angaben']);
      }
      for(const c of model.components.filter(c=>c.room===r.id)){
@@ -5628,9 +5640,9 @@ const Reports=(()=>{
          const f=c.fanCurve,fan=f?.enabled?f.extraQN:0,fanSource=f?.enabled?(f.source||'Quelle fehlt – unbestätigt'):'Deaktiviert';
          heaterRows.push([room,partLabel.get(c.id),c.wall,c.width,c.height,finite(c.qn),finite(c.n),source,fan,f?.enabled?finite(f.n):null,fanSource,finite(Core.radiatorPower(c,model.flow,model.return,nr.T)),finite(Core.radiatorPower(c,model.flow,model.return,rr.T)),finite(hd.load),finite(hd.spread),finite(hd.designFlow),finite(hd.feasibleSpread),finite(hd.adjustedFlow),c.hydraulic?.valve??'',c.hydraulic?.mode==='flow'?'Durchflussbegrenzung':'kv',finite(c.hydraulic?.dpKPa),finite(v?.requiredKv??v?.kv),v?.setting??'',finite(v?.flow),finite(v?.min),finite(v?.max),statusNames[hd.status]??hd.status,valveStatus(v),c.confirmed?'Position bestätigt':'Position vorläufig']);
        }else if(['window','balcony'].includes(c.type)){
-         const b=Core.windowBreakdown(c);
-         if(b)for(const [i,p] of b.panes.entries())windowRows.push([room,partLabel.get(c.id),(Core.opaquePane(p)?'Opake Platte ':'Glasscheibe ')+(i+1),c.width,c.height,p.width,p.height,p.area,Core.opaquePane(p)?p.up:p.ug,Core.opaquePane(p)?p.panelPsi:p.psi,p.length,finite(c.uf),b.Ag,b.Af,b.U,'Glas/Platte/Rahmen/Randverbund; ganze Öffnung',b.Ap]);
-         else windowRows.push([room,partLabel.get(c.id),'Pauschal-Uw',c.width,c.height,null,null,null,null,null,null,null,null,null,finite(c.u),'Keine detaillierten Glas-/Rahmendaten; '+construction(c.uConstruction,c.u)]);
+         const quelle=fensterBerichtsquelle(c),b=quelle.detail;
+         if(b)for(const [i,p] of b.panes.entries())windowRows.push([room,partLabel.get(c.id),(Core.opaquePane(p)?'Opake Platte ':'Glasscheibe ')+(i+1),c.width,c.height,p.width,p.height,p.area,Core.opaquePane(p)?p.up:p.ug,Core.opaquePane(p)?p.panelPsi:p.psi,p.length,finite(c.uf),b.Ag,b.Af,quelle.uw,quelle.annahme,b.Ap]);
+         else windowRows.push([room,partLabel.get(c.id),quelle.teil,c.width,c.height,null,null,null,null,null,null,null,null,null,quelle.uw,quelle.annahme]);
        }else if(c.type==='shutter'){
          const b=Core.shutterBreakdown(c),variant=Core.shutterVariants[c.shutterVariant]??'Rollladenkasten';if(Core.exteriorShutter(c))windowRows.push([room,partLabel.get(c.id),variant,c.width,c.height,null,null,null,null,null,null,null,null,null,null,'Außerhalb der thermischen Hülle; kein zusätzlicher Wärmeverlust und kein Wandabzug.']);else if(b)windowRows.push([room,partLabel.get(c.id),variant,c.width,c.height,null,null,null,null,null,null,null,null,null,b.U,'R Material '+fx(b.rMaterial,3)+'; Rsi '+fx(b.rsi,3)+'; Rse '+fx(b.rse,3)+' m²K/W']);else if(c.shutterVariant)windowRows.push([room,partLabel.get(c.id),variant,c.width,c.height,null,null,null,null,null,null,null,null,null,finite(c.u),'Pauschal-U, separat vermessene Kastenfläche ersetzt Wandfläche; '+construction(c.uConstruction,c.u)]);
        }
