@@ -16,11 +16,15 @@ try{
  const demoScreenshot='docs/beispielhaus/studio-tageslauf-himmel.png';fs.mkdirSync(path.dirname(path.join(tmp,demoScreenshot)),{recursive:true});fs.copyFileSync(path.join(root,demoScreenshot),path.join(tmp,demoScreenshot));
  put('core.js','// neutral');const html='Version 1.0.0';const assets=['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js','custom_components/thermobuilder/www/hersteller-quellen.mjs'];
  for(const f of assets)put(f,html);put('custom_components/thermobuilder/manifest.json','{"version":"1.0.0"}');
- put('build.mjs','import fs from "node:fs"; for(const f of '+JSON.stringify(assets)+')fs.writeFileSync(f,"Version 1.0.0");');
+ const katalog='custom_components/thermobuilder/heizkoerper-katalog.json',katalogInhalt='{"platten":{},"bad":{}}\n';put(katalog,katalogInhalt);
+ put('build.mjs','import fs from "node:fs"; for(const f of '+JSON.stringify(assets)+')fs.writeFileSync(f,"Version 1.0.0");fs.writeFileSync('+JSON.stringify(katalog)+','+JSON.stringify(katalogInhalt)+');');
  for(let i=0;i<20;i++)put('test-fake-'+i+'.cjs','// stub only for testing gate orchestration');
  put('tools/test-repo-analytics.mjs','// stub');
  for(const f of ['test-startup-update.mjs','test-server-update.mjs','test-server-restart.mjs','test-server-channels.mjs'])put(f,'// stub');
  put('.gitignore','data/\n');commit('neutral fixture');gate(true,'TEILPRÜFUNG');
+ // A generated catalogue must exist and agree byte-for-byte with the build.
+ git('rm',katalog);commit('missing generated radiator catalogue');gate(false,'heizkoerper-katalog.json');put(katalog,katalogInhalt);commit('restore generated radiator catalogue');
+ put(katalog,'{"platten":{"neutral":{}},"bad":{}}\n');commit('stale generated radiator catalogue');gate(false,'nicht aktuell/reproduzierbar');put(katalog,katalogInhalt);commit('restore reproducible radiator catalogue');
  // Pin enforcement must reject tamper in both vendor and public image before tests.
  fs.appendFileSync(path.join(tmp,suncalcFiles[0]),'\n// tamper');commit('modified astronomy vendor');gate(false,'SunCalc vendor SHA-256 mismatch');fs.copyFileSync(path.join(root,suncalcFiles[0]),path.join(tmp,suncalcFiles[0]));commit('restore exact astronomy vendor');
  fs.appendFileSync(fontDest,Buffer.from([1]));commit('modified font source');gate(false,'Corresponding third-party source archive missing or SHA-256 mismatch');fs.copyFileSync(path.join(root,fontSource),fontDest);commit('restore exact font source');
