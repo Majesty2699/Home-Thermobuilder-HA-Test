@@ -4,7 +4,7 @@ const Einrichtungsstand=(()=>{
   {id:'gebaeude',titel:'Gebäude',ansicht:'gebaeude',hilfe:'Projekt laden oder mit einem Raum beginnen. Zeichne die Wohnung nach ihren lichten Innenmaßen. Die Nordrichtung ist für Sonne und Mond wichtig, für die Heizlast aber optional.'},
   {id:'grundriss',titel:'Grundriss',ansicht:'grundriss',hilfe:'Zeichne jeden Raum rechteckig oder als freie Kontur. Prüfe Wandstärken und lichte Maße, bevor du mit Fenstern und Türen beginnst.'},
   {id:'objekte',titel:'Objekte',ansicht:'objekte',hilfe:'Platziere Fenster, Türen und Heizkörper an den richtigen Wänden. Überprüfe Größe und Position. Ein nicht vorhandenes Objekt muss nicht angelegt werden.'},
-  {id:'thermo',titel:'Thermo',ansicht:'thermo',hilfe:'Ergänze Raumtemperatur, Bauteil-U-Werte und Heizkörper-Nennleistung. Nutze globale Vorgaben für gleichartige Bauteile. Schätzwerte bleiben als solche erkennbar.'},
+  {id:'thermo',titel:'Thermo',ansicht:'thermo',hilfe:'Ergänze Raumtemperatur, Bauteil-U-Werte und Heizkörper-Nennleistung. Ermittle die Wanddicken unter den globalen Thermo-Vorgaben und trage je Nennmaß den U-Wert ein oder berechne ihn aus Material und λ. Schätzwerte bleiben als solche erkennbar.'},
   {id:'ha',titel:'Home Assistant',ansicht:'ha',optional:true,hilfe:'Ordne vorhandene Temperatur-, Feuchte- oder Kontaktsensoren den passenden Räumen oder Bauteilen zu. Du brauchst keine Sensoren, um eine rechnerische Heizlast zu bestimmen.'},
   {id:'pruefung',titel:'Prüfung & Freigabe',ansicht:'pruefung',hilfe:'Prüfe offene Hinweise Raum für Raum. Bestätige nur tatsächlich geprüfte Eingaben. Der Assistent führt auch zu den noch offenen Sperren, ohne sie selbst zu setzen. Freigegebene Räume werden berechnet; fehlende Werte bleiben unbekannt.'}
  ]);

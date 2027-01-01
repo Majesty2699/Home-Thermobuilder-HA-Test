@@ -16,6 +16,7 @@ function offenePlanungsangaben(fachmodell, modell, raum) {
   if(!raum.review?.thermal&&eigenschaften?.boundary!=='adiabatic'){
    const u=eigenschaften?.u,gruppe=eigenschaften?.wallGroup&&fachmodell.wallGroup(modell,eigenschaften.wallGroup);
    if(!(Number.isFinite(u)&&u>0))hinweis(wand.id,'wu','thermo',gruppe?.id===fachmodell.wanddickenOffenId?'U-Wert fehlt (0): keine passende Wanddicken-Vorlage oder Wandgrenze prüfen.':'U-Wert fehlt: kein positiver U-Wert hinterlegt.');
+   else if(gruppe?.material?.provenance==='estimated')hinweis(wand.id,'wu','thermo','U-Wert '+fachmodell.fmt(u,3)+' W/(m²K) vorhanden · Material/λ der Nennmaßvorlage geschätzt.');
    else if(!gruppe&&(!eigenschaften.uProvenance||eigenschaften.uProvenance==='estimated'))hinweis(wand.id,'wu','thermo','U-Wert '+fachmodell.fmt(u,3)+' W/(m²K) vorhanden · Herkunft noch nicht bestätigt.');
   }
  }

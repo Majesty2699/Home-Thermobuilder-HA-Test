@@ -400,7 +400,7 @@ def validate_wall_groups(m):
         raise ValueError("Wall groups require model format 6, maximum 50 groups")
     known={};names=set()
     for g in groups:
-        if not isinstance(g,dict) or set(g)!={"id","name","u"} or not isinstance(g["id"],str) or not re.fullmatch(r"wg-[A-Za-z0-9_-]{1,60}",g["id"]):
+        if not isinstance(g,dict) or set(g) not in ({"id","name","u"},{"id","name","u","material"}) or not isinstance(g["id"],str) or not re.fullmatch(r"wg-[A-Za-z0-9_-]{1,60}",g["id"]):
             raise ValueError("Invalid wall group identifier")
         name=g["name"]
         if not isinstance(name,str) or not name.strip() or name.strip()!=name or len(name.encode("utf-16-le"))//2>100 or any(ord(c)<32 for c in name) or g["id"] in known or name in names or not finite(g["u"]) or not 0<=g["u"]<=20:
@@ -411,6 +411,14 @@ def validate_wall_groups(m):
             else:
                 match=re.fullmatch(r"wg-standard-dicke-(inside|outside|neighbor)-([0-9]+)",g["id"])
                 if not match or not 10<=int(match.group(2))<=3000 or str(int(match.group(2)))!=match.group(2) or g["u"]<=0:raise ValueError("Invalid wall thickness template")
+        if "material" in g:
+            match=re.fullmatch(r"wg-standard-dicke-(inside|outside|neighbor)-([0-9]+)",g["id"])
+            material=g["material"]
+            if m["version"]<13 or not match or not isinstance(material,dict) or set(material)!={"name","lambda","provenance"} or not isinstance(material["name"],str) or not material["name"].strip() or material["name"].strip()!=material["name"] or len(material["name"].encode("utf-16-le"))//2>80 or not finite(material["lambda"]) or not .001<=material["lambda"]<=500 or material["provenance"] not in ("derived","estimated"):
+                raise ValueError("Invalid material wall thickness template")
+            rsi,rse=.13,.04 if match.group(1)=="outside" else .13
+            u=math.floor(1/(rsi+int(match.group(2))/1000/material["lambda"]+rse)*1e6+.5)/1e6
+            if not 0<u<=20 or abs(g["u"]-u)>1e-8:raise ValueError("Invalid material wall thickness U-value")
         known[g["id"]]=g;names.add(name)
     if any(key.startswith("wg-standard-dicke-") for key in known) and "wg-standard-dicke-offen" not in known:raise ValueError("Missing unmatched wall thickness group")
     rooms={r["id"]:r for r in m["rooms"]};geos={rid:geometry(r) for rid,r in rooms.items()}
@@ -778,6 +786,16 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
     def keyed(o,keys):return [[k,v] for k,x in sorted(o.items()) if (v:=pick(x,keys))]
     def ordered(seq):return sorted(seq,key=lambda x:json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=False))
     rid=r['id'];_,walls=geos[rid];components=sorted((c for c in m['components'] if c['room']==rid),key=lambda c:c['id']);boundaries=[]
+    gruppen_material=[]
+    if scope in ('thermal','thermalLegacy'):
+        material={g['id']:g['material'] for g in m.get('wallGroups',[]) if 'material' in g}
+        if material:
+            ids={p.get('wallGroup') for p in r['walls'].values()}
+            for w in walls:
+                for q in wall_sections(r,w,rooms,geos):
+                    c=q.get('contact')
+                    if c:ids.add(c['walls'].get(q['wall']['id'],{}).get('wallGroup'))
+            gruppen_material=[[id,material[id]] for id in sorted(ids.intersection(material))]
     if uses_object_review(r) and scope in ('objects','thermal'):
         objekt_keys='id type wall offset width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings thermostatMount radiatorKind distanceConstraints groupId groupLocked groupDetached groupWidthConstraint'
         thermo_keys='id u ug uf psi uConstruction shutterThermal qn n radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'
@@ -799,7 +817,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
         reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
         zones={x['id']:x for x in m.get('thermalZones',[])}
         references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
-        return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'sharedContacts':ordered(list(kontakt_daten.values())),'sharedOpenings':ordered(list(gegen_thermo.values())),'components':[thermo(c) for c in components]}
+        return {'references':references,'gruppenMaterial':gruppen_material,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'sharedContacts':ordered(list(kontakt_daten.values())),'sharedOpenings':ordered(list(gegen_thermo.values())),'components':[thermo(c) for c in components]}
     for w in walls:
         out=[]
         for q in wall_sections(r,w,rooms,geos):
@@ -832,7 +850,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None):
     reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
     zones={x['id']:x for x in m.get('thermalZones',[])}
     references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
-    return {'references':references,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),**fenster_wert_signatur(m,c),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
+    return {'references':references,'gruppenMaterial':gruppen_material,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),**fenster_wert_signatur(m,c),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
 
 
 # Explicit creation of a review lock must satisfy the same deterministic gates

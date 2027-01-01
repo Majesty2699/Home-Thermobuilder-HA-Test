@@ -29,7 +29,7 @@ const PruefVorschlaege=(()=>{
      try{
       if(wandplan===null)wandplan=wandvorgaben.vorschau(modell,wandvorgaben.vorlagen(modell),core);
       const x=wandplan.treffer.find(a=>a.u>0&&a.seiten.some(([rid,wid])=>rid===p.raum.id&&wid===problem.id));
-      if(x&&x.seiten.every(([rid])=>offen(raeume.get(rid))))add({schluessel:'wand:'+x.raum+':'+x.wand,art:'wand',raumId:x.raum,zielId:x.wand,gruppe:x.gruppe,u:x.u,seiten:x.seiten,text:'Globale Wanddicken-Vorlage · '+x.mm+' mm · U '+core.fmt(x.u,3)+' W/(m²K). Betroffene Räume: '+[...new Set(x.seiten.map(([rid])=>raeume.get(rid)?.name))].join(', ')+'. Material und Wandart vor Übernahme prüfen.'});
+      if(x&&x.seiten.every(([rid])=>offen(raeume.get(rid))))add({schluessel:'wand:'+x.raum+':'+x.wand,art:'wand',raumId:x.raum,zielId:x.wand,gruppe:x.gruppe,u:x.u,seiten:x.seiten,...(x.material?{material:x.material}:{}),text:'Globale Wanddicken-Vorlage · '+(x.nennmass??x.mm)+' mm · U '+core.fmt(x.u,3)+' W/(m²K)'+(x.material?' · '+x.material.name+' / λ '+core.fmt(x.material.lambda,3)+' ('+(x.material.provenance==='estimated'?'geschätzt':'belegt')+')':'')+'. Betroffene Räume: '+[...new Set(x.seiten.map(([rid])=>raeume.get(rid)?.name))].join(', ')+'. Material und Wandart vor Übernahme prüfen.'});
      }catch{}
     }
     if(problem.code==='opening-u-missing'&&c&&['window','balcony'].includes(c.type)&&fenstervorgaben&&modell.windowThermalDefaults&&core.fensterWertMethode(modell)!=='pauschal'){

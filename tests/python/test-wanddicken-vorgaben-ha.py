@@ -15,3 +15,21 @@ for changed in (0,-1):
     try:domain.validate(bad);raise AssertionError('malformed group accepted')
     except ValueError:pass
 print('PASS exact JS wall thickness group definitions and HA validation; shared U and missing-template zero issues agree.')
+
+from copy import deepcopy
+material=fixture['materialFixture'];domain.validate(material)
+g=next(g for g in material['wallGroups'] if g['id']=='wg-standard-dicke-outside-250')
+assert abs(g['u']-1/(.13+.25/2.3+.04))<5e-7
+assert material['rooms'][0]['walls']['n0']['u']==g['u'] and domain.fenster_wert_methode(material)=='legacy'
+for change in (lambda x:x.update(version=12),lambda x:next(g for g in x['wallGroups'] if 'material' in g)['material'].update({'lambda':3}),lambda x:next(g for g in x['wallGroups'] if 'material' in g)['material'].update(provenance='measured'),lambda x:next(g for g in x['wallGroups'] if 'material' in g)['material'].update(name=' ')):
+    bad=deepcopy(material);change(bad)
+    try:domain.validate(bad)
+    except ValueError:pass
+    else:raise AssertionError('Malformed material template accepted')
+locked=deepcopy(material);locked['rooms'][0]['review']=dict(geometry=True,objects=True,thermal=True)
+candidate=deepcopy(locked);next(g for g in candidate['wallGroups'] if 'material' in g)['material']['provenance']='derived'
+domain.validate(candidate)
+try:domain.assert_room_review_locks(candidate,locked)
+except ValueError:pass
+else:raise AssertionError('Thermal material provenance changed under lock')
+print('PASS JS material wall template accepted by Python, independent legacy windows, invalid source/U and equal-U provenance edits under lock rejected.')

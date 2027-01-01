@@ -31,4 +31,21 @@ console.log('PASS exact thickness templates, zero unmatched, shared-wall consist
  console.log('PASS 199/200/201 mm uniquely match nominal 200, 202 stays open, ambiguous templates and locks protected, no geometry change.');
 }
 
-if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify({model:noch,issues:Object.fromEntries(noch.rooms.map(r=>[r.id,C.roomThermalIssues(noch,r)]))}));
+const materialFixture=(()=>{
+ const model=C.initial(),r=model.rooms[0];model.version=12;model.components=[];
+ for(const w of C.geometry(r).walls)r.walls[w.id]={u:0,boundary:'outside',neighborT:20,thickness:w.id==='n0'?.25:.2};
+ const alt=cp(model),material={name:'Neutraler Beton',lambda:2.3,provenance:'estimated'},rows=[{kind:'outside',mm:250,material},{kind:'outside',mm:200,u:1.9}];
+ assert.deepEqual(cp(V.erfasseWanddicken(model,C)),[{kind:'outside',mm:200,anzahl:3},{kind:'outside',mm:250,anzahl:1}]);assert.deepEqual(cp(model),alt);
+ const plan=V.vorschau(model,rows,C,{bestand:true}),u=C.wanddickenMaterialU('outside',250,material);assert.ok(Math.abs(u-1/(.13+.25/2.3+.04))<5e-7);
+ assert.equal(plan.treffer.find(x=>x.wand==='n0').u,u);assert.match(plan.treffer.find(x=>x.wand==='n0').grund,/geschätzt/);assert.deepEqual(cp(model),alt);
+ V.anwenden(model,rows,C,{bestand:true});assert.equal(model.version,13);assert.equal(C.validiereFensterWertMethode(model),'legacy');assert.equal(C.geometrySignature(model),C.geometrySignature(alt));assert.equal(model.rooms[0].walls.n0.u,u);assert.equal(model.rooms[0].walls.e0.u,1.9);
+ const group=model.wallGroups.find(g=>g.id==='wg-standard-dicke-outside-250');assert.deepEqual(cp(group.material),material);assert.deepEqual(cp(V.vorlagen(model).find(x=>x.mm===250)),{kind:'outside',mm:250,u,material});
+ const lock=cp(model);lock.rooms[0].review={geometry:true,objects:true,thermal:true};const lv=cp(lock);
+ assert.throws(()=>V.anwenden(lock,[{kind:'outside',mm:250,material:{...material,provenance:'derived'}},rows[1]],C),/gesperrt/i);assert.deepEqual(lock,lv);
+ const other=cp(lock);other.wallGroups.find(g=>g.id===group.id).material.provenance='derived';assert.throws(()=>C.assertRoomReviewLocks(other,lock),/Wärmedaten/);
+ for(const aendern of [m=>m.version=12,m=>m.wallGroups.find(g=>g.id===group.id).material.lambda=3,m=>m.wallGroups.find(g=>g.id===group.id).material.name=' ',m=>m.wallGroups.find(g=>g.id===group.id).material.provenance='measured']){const fehler=cp(model);aendern(fehler);assert.throws(()=>C.assertWallGroups(fehler));}
+ assert.throws(()=>V.anwenden(model,[{kind:'outside',mm:250,material:{...material,lambda:0}}],C));assert.deepEqual(cp(model.rooms[0].walls.n0),cp({u,boundary:'outside',neighborT:20,thickness:.25,wallGroup:group.id}));
+ console.log('PASS detected recorded thicknesses, direct or material-derived U, explicit source, nominal calculation, lock same-U provenance, strict validation and unchanged geometry.');
+ return model;
+})();
+if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify({materialFixture,model:noch,issues:Object.fromEntries(noch.rooms.map(r=>[r.id,C.roomThermalIssues(noch,r)]))}));

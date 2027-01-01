@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';import fs from 'node:fs/promises';import
 const root=path.resolve('custom_components/thermobuilder/www');const version=JSON.parse(await fs.readFile(path.join(root,'..','manifest.json'),'utf8')).version;
 const page=`<!doctype html><meta charset="utf-8"><script src="/thermobuilder-assets/studio/core.js"></script><script type="module">
 import '/thermobuilder-assets/panel.js?v=${version}';
-const model=Core.initial();model.name='Muster A';model.rooms[0].walls.n0={u:1.2,boundary:'outside',neighborT:20};window.fixtureModel=structuredClone(model);window.modelRevision=1;window.projectId='a'.repeat(64);window.wsCalls=[];
+const model=Core.initial();model.name='Muster A';model.rooms[0].walls.n0={u:1.2,boundary:'outside',neighborT:20};model.rooms[0].walls.e0={u:0,boundary:'outside',neighborT:20,thickness:.20};Core.upgradeProjectVersion(model);window.fixtureModel=structuredClone(model);window.modelRevision=1;window.projectId='a'.repeat(64);window.wsCalls=[];
 const defaults={heat:true,arrows:false,measure:true,snap:true,gridMode:'free',gridCm:5,joinThickness:15,view:'both',side:'inside',temperatureMode:'design'};
 window.profiles={[projectId]:{revision:3,camera:null,planerDisplay:{...defaults,temperatureMode:'live',arrows:true}}};window.bindings={[projectId]:{profile_revision:1,bindings:{co2:{demo:'sensor.neutral_a'}}}};window.known=new Set([projectId]);
 window.hass={user:{id:'neutral-admin',is_admin:true},config:{unit_system:{temperature:'°C'}},states:{},callWS:async q=>{wsCalls.push(q);
@@ -88,6 +88,18 @@ console.log('PASS actual editor: explicit project isolation, unchanged overlappi
  await run('window.previous=frameDoc();frameDoc().defaultView.location.reload();true');await until('frameDoc()!==previous&&frameDoc().querySelector("#ha-draft-text")?.textContent==="In HA gespeichert."','authoritative provenance reload');
  await run('frameDoc().querySelector("#wh-vorschau").click();true');assert.equal(await run('frameDoc().querySelectorAll("#wh-liste select").length'),0);assert.deepEqual(errors,[]);
  console.log('PASS actual HA panel: one revisioned model ACK for explicitly confirmed provenance, no view or local write, known value and window method unchanged, reload excludes confirmed source.');
+ const beforeWanddicke=await run('({model:structuredClone(fixtureModel),revision:modelRevision,writes:wsCalls.filter(q=>q.type==="thermobuilder/save_model").length,views:wsCalls.filter(q=>q.type==="thermobuilder/save_view_profile").length,local:localStorage.getItem("thermoplan-project-v1")})');
+ await run('(()=>{const d=frameDoc();d.querySelector("[data-layout-workspace=thermo]").click();d.querySelector("#layout-thermo-global").open=true;d.querySelector("#wanddicken-vorgaben").open=true;d.querySelector("#wd-erkennen").click();const r=[...d.querySelectorAll("[data-wd-zeile]")].find(r=>r.querySelector("[data-wd=cm]").valueAsNumber===20);const f=k=>r.querySelector("[data-wd="+k+"]");f("method").value="material";f("name").value="Neutraler Baustoff";f("lambda").value="2.3";f("method").dispatchEvent(new d.defaultView.Event("change",{bubbles:true}));d.querySelector("#wd-vorschau").click();return true;})()');
+ assert.equal(await run('modelRevision'),beforeWanddicke.revision);
+ await run('frameDoc().querySelector("#wd-anwenden").click();true');await until('sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")','material template draft');assert.equal(await run('modelRevision'),beforeWanddicke.revision);
+ await run('frameDoc().querySelector("#update").click();true');await until('fixtureModel.wallGroups?.some(g=>g.material?.name==="Neutraler Baustoff")&&frameDoc().querySelector("#ha-draft-text").textContent==="In HA gespeichert."','material template ACK');
+ assert.equal(await run('modelRevision'),beforeWanddicke.revision+1);assert.equal(await run('wsCalls.filter(q=>q.type==="thermobuilder/save_model").length'),beforeWanddicke.writes+1);
+ assert.equal(await run('fixtureModel.rooms[0].walls.e0.thickness'),.2);assert.ok(Math.abs(await run('fixtureModel.rooms[0].walls.e0.u')-1/(.13+.2/2.3+.04))<5e-7);
+ assert.deepEqual(await run('fixtureModel.rooms[0].walls.n0'),beforeWanddicke.model.rooms[0].walls.n0);
+ assert.equal(await run('fixtureModel.windowThermalMode'),'pauschal');assert.deepEqual(await run('fixtureModel.components'),beforeWanddicke.model.components);assert.equal(await run('wsCalls.filter(q=>q.type==="thermobuilder/save_view_profile").length'),beforeWanddicke.views);assert.equal(await run('localStorage.getItem("thermoplan-project-v1")'),beforeWanddicke.local);
+ await run('window.previous=frameDoc();frameDoc().defaultView.location.reload();true');await until('frameDoc()!==previous&&frameDoc().querySelector("#ha-draft-text")?.textContent==="In HA gespeichert."','material template reload');assert.equal(await run('frameDoc().querySelector("[data-wd=lambda]").valueAsNumber'),2.3);assert.deepEqual(errors,[]);
+ console.log('PASS actual HA panel guided material template: one revisioned model ACK, geometry and independent window mode unchanged, no view/local write, source reload.');
+
 
 
 
