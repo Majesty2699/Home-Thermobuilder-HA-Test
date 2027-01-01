@@ -17,3 +17,17 @@ console.log('PASS exact thickness templates, zero unmatched, shared-wall consist
  const nachherCore={...C,berechnungsKontext:model=>C.berechnungsKontext(model,geo)};const nachher=V.vorschau(neutral,rows,nachherCore,{bestand:true});assert.deepEqual(cp(nachher),cp(vorherPlan));assert.deepEqual(cp(neutral),original);assert.equal(reads,8);assert.ok(vorher>reads*10);console.log('Wall preset preview geometry reads: '+vorher+' -> '+reads+'; same 32 physical wall choices, no model changes.');}
 
 if(process.argv.includes('--fixture'))process.stdout.write(JSON.stringify({model:noch,issues:Object.fromEntries(noch.rooms.map(r=>[r.id,C.roomThermalIssues(noch,r)]))}));
+
+// A one-millimetre manufacturing/measurement deviation is a nominal match,
+// not a geometry correction. Competing templates remain explicitly unresolved.
+{
+ const model=C.initial(),r=model.rooms[0];model.version=12;model.components=[];
+ for(const w of C.geometry(r).walls)r.walls[w.id]={u:0,boundary:'outside',neighborT:20,thickness:{n0:.199,e0:.200,s0:.201,w0:.202}[w.id]};
+ const vor=cp(model),rows=[{kind:'outside',mm:200,u:2.88}],plan=V.vorschau(model,rows,C,{bestand:true});
+ assert.deepEqual(cp(model),vor);assert.equal(plan.treffer.filter(x=>x.u===2.88).length,3);assert.equal(plan.treffer.find(x=>x.wand==='n0').nennmass,200);assert.equal(plan.treffer.find(x=>x.wand==='w0').u,0);
+ const ambiguous=V.vorschau(model,[...rows,{kind:'outside',mm:199,u:2.9}],C,{bestand:true});
+ assert.equal(ambiguous.treffer.find(x=>x.wand==='n0').u,0);assert.match(ambiguous.treffer.find(x=>x.wand==='e0').grund,/Mehrere passende/);
+ V.anwenden(model,rows,C,{bestand:true});assert.equal(C.geometrySignature(model),C.geometrySignature(vor));assert.equal(model.rooms[0].walls.n0.thickness,.199);assert.equal(model.rooms[0].walls.s0.thickness,.201);
+ const locked=cp(model);locked.rooms[0].review={geometry:true,objects:true,thermal:true};const lv=cp(locked);assert.throws(()=>V.anwenden(locked,[{kind:'outside',mm:200,u:2.9}],C),/gesperrt/i);assert.deepEqual(cp(locked),lv);
+ console.log('PASS 199/200/201 mm uniquely match nominal 200, 202 stays open, ambiguous templates and locks protected, no geometry change.');
+}

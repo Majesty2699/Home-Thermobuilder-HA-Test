@@ -1,8 +1,8 @@
-/* Exact thickness presets reuse existing wall-group definitions and physical
+/* Nominal thickness presets reuse existing wall-group definitions and physical
  * membership. The 0-U group explicitly represents a missing usable template. */
 const WanddickenVorgaben=(()=>{
  const kategorien={inside:'Innenwand',outside:'Außenwand',neighbor:'Nachbar / Referenz'},prefix='wg-standard-dicke-',offenId=prefix+'offen';
- const kopie=x=>JSON.parse(JSON.stringify(x));
+ const kopie=x=>JSON.parse(JSON.stringify(x)),nennmassToleranzMm=1,eps=1e-8;
  const id=(kind,mm)=>prefix+kind+'-'+mm;
  const istVorlage=gruppe=>typeof gruppe==='string'&&/^wg-standard-dicke-(?:offen|(?:inside|outside|neighbor)-[0-9]+)$/.test(gruppe);
  function pruefe(roh){
@@ -21,11 +21,14 @@ const WanddickenVorgaben=(()=>{
    if(sperre){geschuetzt.push({...base,grund:'Wärmedaten gesperrt oder Referenzraum'});continue;}
    const eigentuemer=props.some(p=>{if(!p)return false;if(p.uConstruction||p.patches?.length||p.uThicknessLinked||p.uMaterialGroup||p.uProvenance)return true;if(p.wallGroup){if(istVorlage(p.wallGroup))return false;return !(bestand&&Object.values(core.standardWallGroupIds).includes(p.wallGroup));}return !bestand&&Number.isFinite(p.u)&&p.u>0;});
    if(eigentuemer){geschuetzt.push({...base,grund:'Individuelle U-Werte, Materialien oder Gruppen geschützt'});continue;}
-   const arten=faces.map(a=>core.wandGrenzVorschlag(modell,a.r,a.w,kontext)),kind=arten[0].kind,dicken=props.map(p=>p?.thickness).filter(Number.isFinite),mm=dicken.length?Math.round(dicken[0]*1000):null;
-   const eindeutigeDicke=mm!==null&&dicken.every(d=>Math.abs(d*1000-mm)<.00001),eindeutigeArt=kind!=='review'&&arten.every(a=>a.kind===kind);
-   const gruppe=eindeutigeArt&&eindeutigeDicke&&definitionen.has(id(kind,mm))?definitionen.get(id(kind,mm)):definitionen.get(offenId);
-   const grund=gruppe.u>0?'Passende Wanddicken-Vorlage':!eindeutigeArt?'Wandgrenze / Kontakt prüfen':!eindeutigeDicke?'Wanddicke fehlt oder widerspricht':'Keine passende Vorlage';
-   treffer.push({...base,kind,mm,u:gruppe.u,gruppe:gruppe.id,grund});
+   const arten=faces.map(a=>core.wandGrenzVorschlag(modell,a.r,a.w,kontext)),kind=arten[0].kind,dicken=props.map(p=>p?.thickness).filter(Number.isFinite).map(d=>d*1000),mm=dicken.length?Math.round(dicken[0]*1e6)/1e6:null;
+   // A nominated template must fit every recorded face, not just the first.
+   // An ambiguous nearby template never silently wins, even with an exact match.
+   const eindeutigeDicke=mm!==null&&Math.max(...dicken)-Math.min(...dicken)<=nennmassToleranzMm+eps,eindeutigeArt=kind!=='review'&&arten.every(a=>a.kind===kind);
+   const moeglich=eindeutigeArt&&eindeutigeDicke?rows.filter(v=>v.kind===kind&&dicken.every(d=>Math.abs(d-v.mm)<=nennmassToleranzMm+eps)):[];
+   const nennmass=moeglich.length===1?moeglich[0].mm:null,gruppe=nennmass!==null?definitionen.get(id(kind,nennmass)):definitionen.get(offenId);
+   const grund=gruppe.u>0?(dicken.every(d=>Math.abs(d-nennmass)<=eps)?'Passende Wanddicken-Vorlage':'Nennmaß '+nennmass+' mm (±1 mm); tatsächliche Wanddicke unverändert'):!eindeutigeArt?'Wandgrenze / Kontakt prüfen':!eindeutigeDicke?'Wanddicke fehlt oder widerspricht':moeglich.length>1?'Mehrere passende Nennmaße: Vorlage eindeutig festlegen':'Keine passende Vorlage innerhalb ±1 mm';
+   treffer.push({...base,kind,mm,u:gruppe.u,gruppe:gruppe.id,grund,...(nennmass!==null?{nennmass}:{})});
   }
   // Removing or changing a template used by a protected face cannot silently rewrite it.
   const blockiert=[];for(const item of geschuetzt)for(const [rid,wid] of item.seiten){const p=modell.rooms.find(r=>r.id===rid)?.walls?.[wid];if(!istVorlage(p?.wallGroup))continue;const alt=altgruppen.get(p.wallGroup),neu=definitionen.get(p.wallGroup);if(!alt||!neu||alt.u!==neu.u)blockiert.push({...item,grund:'Vorlage enthält gesperrte / geschützte Wandwerte; zuerst ausdrücklich prüfen.'});}
