@@ -15,7 +15,7 @@ class ThermoplanCard extends HTMLElement {
   if(this._native&&!this._model&&this._connected&&hass?.user?.is_admin&&Date.now()-(this._lastLoad||0)>5000)this._loadModel();
   this._refresh();
  }
- _clearModel(){this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._focus=null;this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
+ _clearModel(){this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._room=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._cut=false;this._interiorMode='auto';this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
  _startPerspektiveAnwenden(profil){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;let p=Core.startPerspektiveStandard;try{p=Core.startPerspektiveAusQuelle(this._native,profil,this._native?null:localStorage);}catch{}const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}
 
  _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs");}
@@ -27,11 +27,20 @@ class ThermoplanCard extends HTMLElement {
    if(generation!==this._generation||!this._connected||!this._hass?.user?.is_admin||user!==this._hass.user.id)return;
    if(!response?.model){this._clearModel();this._error='Noch kein Projekt gespeichert. Öffne ThermoBuilder und speichere dein Modell in HA.';this._render();return;}
    const projekt=typeof response.project_id==='string'&&response.project_id?response.project_id:null;
-   if(projekt&&this._projectId&&projekt!==this._projectId)this._clearModel();
-   if(projekt)this._projectId=projekt;
+   // Known project identities must never share view state; legacy responses without
+   // an identity may only retain state on compatible geometry.
+   if(this._model&&projekt!==this._projectId)this._clearModel();
+   this._projectId=projekt;
    const profil=Number.isSafeInteger(response.view_profile?.revision)&&response.view_profile.revision>=0?response.view_profile:null;
    const darstellung=profil?.studioDisplay,deckkraft=(wert,standard)=>Number.isInteger(wert)&&wert>=10&&wert<=100&&wert%10===0?wert:standard,neu={wallOpacity:deckkraft(darstellung?.wallOpacity,20),doorOpacity:deckkraft(darstellung?.doorOpacity,30)},ansichtGeaendert=JSON.stringify(neu)!==JSON.stringify(this._studioDeckkraft);this._studioDeckkraft=neu;
-   if(this._revision!==response.revision||!this._model){this._modellKontextCache=null;this._waermeCache=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._model=response.model;this._startPerspektiveAnwenden(response.view_profile);this._revision=response.revision;this._room=this._model.rooms.some(r=>r.id===this._room)?this._room:this._model.rooms[0]?.id;this._focus=null;this._zoom=1;this._pan=[0,0];this._needs3DFit=true;this._signature='';this._events=null;this._feed=[];this._previousLive=null;this._liveData={};this._error=null;this._refresh(true);}else if(ansichtGeaendert)this._refresh(true);
+   if(this._revision!==response.revision||!this._model){
+    // Compare canonical geometry only when a model revision arrives, never for
+    // individual sensor snapshots. A rename or thermal edit is not a new camera.
+    const geometrieKompatibel=this._model&&Core.geometrySignature(this._model)===Core.geometrySignature(response.model)&&JSON.stringify(Core.modelBounds(this._model))===JSON.stringify(Core.modelBounds(response.model));
+    const fokusVorhanden=!this._focus||response.model.rooms.some(raum=>raum.id===this._focus);
+    if(!geometrieKompatibel||!fokusVorhanden){this._stopAnimation();this._pointers.clear();this._resume3DView=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._needs3DFit=true;}
+    this._modellKontextCache=null;this._waermeCache=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._model=response.model;this._startPerspektiveAnwenden(response.view_profile);this._revision=response.revision;this._room=this._model.rooms.some(r=>r.id===this._room)?this._room:this._model.rooms[0]?.id;this._signature='';this._events=null;this._feed=[];this._previousLive=null;this._liveData={};this._error=null;this._refresh(true);
+   }else if(ansichtGeaendert)this._refresh(true);
    // Identical optional/required sensor semantics to the full Studio. Do not flag unbound objects while the profile is unknown.
    try{
     const [profil,regeln]=await Promise.all([this._hass.callWS({type:'thermobuilder/get_studio_bindings'}),this._loadSensorExpectations()]);
