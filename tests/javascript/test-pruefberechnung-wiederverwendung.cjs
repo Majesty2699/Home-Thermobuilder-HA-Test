@@ -37,3 +37,17 @@ console.log('PASS unified release status after independent unlock, legacy compat
  measured.reset();assert.notEqual(JSON.stringify(ctx.M.pruefen(prior,candidate,measured.C)),JSON.stringify(actual));assert.equal(measured.counts()[0],2*prior.rooms.length);
  console.log('PASS measure preview: one geometry and one contact analysis per face for each of the two immutable states.');
 }
+
+// Room lock comparison uses one independent context per immutable model,
+// not a fresh geometry/contact scan for every lock scope and room.
+{
+ const measured=Function('let g=0,c=0;'+quelle.replace('function geometry(room){','function geometry(room){g++;').replace('function wallContacts(model,r,w,geometrieLesen=geometry){','function wallContacts(model,r,w,geometrieLesen=geometry){c++;')+';return {C:Core,reset:()=>{g=0;c=0},counts:()=>[g,c]}')();
+ const m=JSON.parse(JSON.stringify(fertig));m.version=12;for(const r of m.rooms)r.review.objects=true;
+ const candidate=JSON.parse(JSON.stringify(m));candidate.name='Neutraler Name';
+ const vor=JSON.stringify(m),nach=JSON.stringify(candidate),walls=m.rooms.reduce((n,r)=>n+C.geometry(r).walls.length,0);
+ measured.reset();measured.C.assertRoomReviewLocks(candidate,m);assert.deepEqual(measured.counts(),[2*m.rooms.length,2*walls]);assert.equal(JSON.stringify(m),vor);assert.equal(JSON.stringify(candidate),nach);
+ const wrong=JSON.parse(nach);wrong.rooms[0].walls[Object.keys(wrong.rooms[0].walls)[0]].u+=.1;
+ assert.throws(()=>measured.C.assertRoomReviewLocks(wrong,m),/Gesperrte Wärmedaten/);
+ measured.reset();measured.C.assertRoomReviewLocks(candidate,m);assert.deepEqual(measured.counts(),[2*m.rooms.length,2*walls]);
+ console.log('PASS geometry/object/thermal lock signatures share fresh per-model context; retained scope, conflict detection and read-only input.');
+}

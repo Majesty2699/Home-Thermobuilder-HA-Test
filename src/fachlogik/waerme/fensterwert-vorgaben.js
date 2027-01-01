@@ -44,9 +44,10 @@ const FensterwertVorgaben=(()=>{
  function methodenVorschau(modell,modus,core){
   const kandidat=methodenKandidat(modell,modus,core),betroffen=[],gesperrt=[],offen=[];
   if(core.fensterWertMethode(modell)===modus)return {modus,betroffen,gesperrt,offen,unveraendert:true};
+  const altKontext=core.berechnungsKontext(modell),neuKontext=core.berechnungsKontext(kandidat);
   for(let i=0;i<modell.rooms.length;i++){
    const raum=modell.rooms[i],scope=core.usesObjectReview(raum)?'thermal':'thermalLegacy';
-   if(JSON.stringify(core.roomReviewShape(modell,raum,scope))!==JSON.stringify(core.roomReviewShape(kandidat,kandidat.rooms[i],scope))){
+   if(JSON.stringify(core.roomReviewShape(modell,raum,scope,altKontext))!==JSON.stringify(core.roomReviewShape(kandidat,kandidat.rooms[i],scope,neuKontext))){
     const eintrag={id:raum.id,name:raum.name};betroffen.push(eintrag);if(raum.review?.thermal===true)gesperrt.push(eintrag);
    }
   }
