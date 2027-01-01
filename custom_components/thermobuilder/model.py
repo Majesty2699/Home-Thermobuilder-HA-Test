@@ -4,6 +4,10 @@ import base64
 import binascii
 import json
 import re
+from pathlib import Path
+
+# Generated from the canonical Core catalog by build.mjs; immutable release data.
+HEIZKOERPER_KATALOG = json.loads(Path(__file__).with_name("heizkoerper-katalog.json").read_text(encoding="utf-8"))
 
 KINDS={"window","balcony","door","shutter","radiator","ventilation"}
 ID=re.compile(r"^[A-Za-z0-9_-]{1,80}$")
@@ -275,9 +279,36 @@ def validate(m):
 def heizkoerper_referenz_passt(heizkoerper):
     referenz=heizkoerper.get("radiatorReference") or heizkoerper.get("badheizkoerperReferenz")
     if not referenz:return True
+    hoehe,breite=heizkoerper.get("height"),heizkoerper.get("width")
+    qn,exponent=heizkoerper.get("qn"),heizkoerper.get("n")
+    if not isinstance(referenz,dict) or not finite(hoehe,breite,qn,exponent,referenz.get("height"),referenz.get("length")) or abs(referenz["height"]-hoehe)>1e-8 or abs(referenz["length"]-breite)>1e-8:return False
+    typ=referenz.get("type")
+    if not isinstance(typ,str):return False
+    badreihe=HEIZKOERPER_KATALOG["bad"].get(typ)
+    referenztyp="bath" if badreihe is not None else typ
     bauart=heizkoerper.get("radiatorKind")
-    referenztyp="bath" if "badheizkoerperReferenz" in heizkoerper else referenz["type"]
-    return abs(referenz["height"]-heizkoerper["height"])<=1e-8 and abs(referenz["length"]-heizkoerper["width"])<=1e-8 and (bauart in (None,"custom",referenztyp) or bauart=="21" and referenztyp=="21S")
+    if not (bauart in (None,"custom",referenztyp) or bauart=="21" and referenztyp=="21S"):return False
+    hoehe_mm=math.floor(hoehe*1000+.5)
+    if abs(hoehe*1000-hoehe_mm)>.001:return False
+    if badreihe is not None:
+        breite_mm=math.floor(breite*1000+.5)
+        if abs(breite*1000-breite_mm)>.001:return False
+        daten=badreihe.get(str(hoehe_mm),{}).get(str(breite_mm))
+        if daten is None:return False
+        soll_qn,soll_n=daten
+    else:
+        daten=HEIZKOERPER_KATALOG["platten"].get(typ,{}).get(str(hoehe_mm))
+        if daten is None or not .4<=breite<=(2 if typ=="10" and hoehe_mm==900 else 3):return False
+        cent=daten[0]*breite*100
+        # JS Math.round for the positive power value (ties towards +infinity).
+        ganz=math.floor(cent)
+        soll_qn=(ganz+(cent-ganz>=.5))/100
+        soll_n=daten[1]
+    return abs(qn-soll_qn)<=1e-8 and abs(exponent-soll_n)<=1e-8
+
+def heizkoerper_nennwerte_freigegeben(heizkoerper):
+    qn,exponent=heizkoerper.get("qn"),heizkoerper.get("n")
+    return heizkoerper.get("radiatorNominalConfirmed") is True and finite(qn,exponent) and 0<qn<=100000 and .1<=exponent<=5 and heizkoerper_referenz_passt(heizkoerper)
 
 def validate_heating(c):
     if "thermostatMount" in c:
@@ -1174,7 +1205,7 @@ def heizkoerper_pruefpunkte(r, radiators):
     if not radiators and not no_radiator:issues.append({'code':'radiator-plan-unconfirmed','id':r['id']})
     if radiators and no_radiator:issues.append({'code':'radiator-plan-conflict','id':r['id']})
     for c in radiators:
-        if c.get('radiatorNominalConfirmed') is not True or not finite(c.get('qn'),c.get('n')) or c['qn']<=0 or not .1<=c['n']<=5 or not heizkoerper_referenz_passt(c):issues.append({'code':'radiator-nominal-unconfirmed','id':c['id']})
+        if not heizkoerper_nennwerte_freigegeben(c):issues.append({'code':'radiator-nominal-unconfirmed','id':c['id']})
     return issues
 
 def ist_heizkoerper_pruefpunkt(issue):

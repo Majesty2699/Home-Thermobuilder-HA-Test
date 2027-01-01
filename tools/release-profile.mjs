@@ -12,7 +12,7 @@ export const publicBrandHashes=Object.freeze({"custom_components/thermobuilder/b
 // Exakt geprüftes, rein synthetisches README-Beispiel. Keine Freigabe beliebiger JSON-/Bilddateien.
 export const publicDemoHashes=Object.freeze({'docs/beispielhaus/Beispielhaus-Sonnenblick-Uebung.json':'a324bd1253821a8c2c0916127e91c0f07bdbe344645a8b2cf695fbb06551a3bb','docs/beispielhaus/Beispielhaus-Sonnenblick.json':'92269a8a4f06da0d6c002c838e9f10010b76f460398903fc9b16a2018b8e6751','docs/beispielhaus/studio-neon.png':'b9756be81531b4a1f3d3e8e6a4141764c51078f9f2c4ea1bc5a10716c2d4db6e','docs/beispielhaus/studio-tageslicht.png':'45a4ed4c30801bba7c13231fb61eb929f51a13c04a79455b4530f074b0f096a9','docs/beispielhaus/studio-feuchte.png':'3e6de2ef30dc53cadeb6241737cecd8b0fbdca3310a980df9a2a14ec49d98777','docs/beispielhaus/studio-waermestroeme.png':'6145079bb91da6fe72d600516929449b2fe8b9f59dad362796acb4d164441fbc','docs/beispielhaus/studio-tageslauf-himmel.png':'e951e3b46ee4bb0beebcff0a39395fdcc93cd8dfd8ba557fbcf7177c45351348'});
 export const suncalcHashes=Object.freeze(Object.fromEntries(['studio/vendor/suncalc-2.1.4/','custom_components/thermobuilder/www/studio/vendor/suncalc-2.1.4/'].flatMap(p=>[[p+'index.mjs','c6d9b43a0ff321751f5c8bb8149328036b3114ab538682ca9e94d72c1a30dd7c'],[p+'LICENSE','e8881f5d09f1f3c5e0e6ad4c2120521bad1079246a2af84d756af8ab1a53da3c']])));
-export const generated=new Set(['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js']);
+export const generated=new Set(['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js','custom_components/thermobuilder/heizkoerper-katalog.json']);
 export function developerOnly(f){
  return f.startsWith('tests/') || /^(?:(?:tools|tests\/(?:javascript|python|browser|integration|update))\/)?test[-_][^/]+\.(?:cjs|mjs|py)$/.test(f) ||
    /^tests\/studio-.*\.mjs$/.test(f) ||
@@ -31,7 +31,7 @@ export function privatePath(f){
  if(f.startsWith(vendorPrefix)||Object.hasOwn(thirdPartySourceHashes,f))return false;
  if(f.startsWith('custom_components/thermobuilder/third_party_sources/'))return true;
  if(/\.(?:pem|pfx|key|kdbx|xlsx|csv|zip|pdf|png|jpe?g|webp|log|bundle)$/i.test(f))return true;
- return /\.json$/i.test(f)&&!['package.json','package-lock.json','hacs.json','custom_components/thermobuilder/manifest.json','custom_components/thermobuilder/translations/de.json','custom_components/thermobuilder/translations/en.json'].includes(f);
+ return /\.json$/i.test(f)&&!['package.json','package-lock.json','hacs.json','custom_components/thermobuilder/manifest.json','custom_components/thermobuilder/heizkoerper-katalog.json','custom_components/thermobuilder/translations/de.json','custom_components/thermobuilder/translations/en.json'].includes(f);
 }
 export function privateContent(f,text){
  if(isVendor(f))return [];
