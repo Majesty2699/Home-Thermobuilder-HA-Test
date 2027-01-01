@@ -1073,10 +1073,18 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   kontext??=berechnungsKontext(model);
   const issues=[...(knownIssues??roomThermalIssues(model,r,kontext))],radiators=bauteileLesen(model,r,null,kontext).filter(c=>c.type==='radiator');
   if(usesObjectReview(r))for(const issue of (knownObjects??roomObjectIssues(model,r,issues,kontext)))if(!issues.some(v=>v.code===issue.code&&v.id===issue.id))issues.push(issue);
+  issues.push(...heizkoerperPruefpunkte(r,radiators));
+  return issues.sort((a,b)=>(a.code+'|'+a.id).localeCompare(b.code+'|'+b.id));
+ }
+ // Emitter readiness is a pure projection of the room and its actual radiators.
+ // Geometry/heat loss release, hydraulic sizing and the inverse characteristic
+ // all use these same conditions; no old reference is silently reused.
+ function heizkoerperPruefpunkte(r,radiators){
+  const issues=[];
   if(!radiators.length&&r.review?.noRadiator!==true)issues.push({code:'radiator-plan-unconfirmed',id:r.id});
   if(radiators.length&&r.review?.noRadiator===true)issues.push({code:'radiator-plan-conflict',id:r.id});
   for(const c of radiators){if(c.radiatorNominalConfirmed!==true||!Number.isFinite(c.qn)||c.qn<=0||!Number.isFinite(c.n)||c.n<.1||c.n>5||!heizkoerperReferenzPasst(c))issues.push({code:'radiator-nominal-unconfirmed',id:c.id});}
-  return issues.sort((a,b)=>(a.code+'|'+a.id).localeCompare(b.code+'|'+b.id));
+  return issues;
  }
  // Building heat losses are independent of emitter sizing. All geometry, opening and physical data checks remain mandatory.
  const istHeizkoerperPruefpunkt=issue=>['radiator-plan-unconfirmed','radiator-plan-conflict','radiator-nominal-unconfirmed'].includes(issue.code);
@@ -1323,7 +1331,10 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    const d=model.flow-model.return;
    if(!roomResult||!Number.isFinite(roomResult.load))return {status:'missing-load'};
    if(!Number.isFinite(d)||d<=0||model.return<=roomResult.T)return {status:'invalid-temperatures'};
-   const rs=model.components.filter(x=>x.type==='radiator'&&x.room===c.room),p=rs.map(x=>radiatorPower(x,model.flow,model.return,roomResult.T));
+   const rs=model.components.filter(x=>x.type==='radiator'&&x.room===c.room),raum=model.rooms?.find(r=>r.id===c.room)??roomResult.r??{id:c.room},pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raum,rs):[];
+   if(pruefpunkte.length||model.version>=10&&roomResult.thermalReview?.emitterReady===false)return roomResult.load===0?{status:'off',load:0,designFlow:0,spread:d,total:null}:{status:'unconfirmed-emitter',issues:pruefpunkte.length?pruefpunkte:(roomResult.thermalReview.issues??[]).filter(istHeizkoerperPruefpunkt)};
+   const p=rs.map(x=>radiatorPower(x,model.flow,model.return,roomResult.T));
+   if(!p.every(Number.isFinite))return {status:'no-capacity'};
    const total=p.reduce((a,b)=>a+b,0),own=p[rs.findIndex(x=>x.id===c.id)];
    if(roomResult.load===0)return {status:'off',load:0,designFlow:0,spread:d,total};
    if(!(total>0)||!(own>0))return {status:'no-capacity'};
@@ -1346,13 +1357,14 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function heiztemperaturAusRaumlast(model,raumlast,optionen){
    const {ruecklaufArt,spreizung,ruecklauf,maxVorlauf=90}=optionen??{},berechnet=ruecklaufArt==='spread';
    if(!['spread','fixed'].includes(ruecklaufArt)||!heatingNumber(maxVorlauf,10,150)||(berechnet?!heatingNumber(spreizung,.1,60):!heatingNumber(ruecklauf,0,150)))return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
-   const heated=(raumlast?.rooms??[]).filter(x=>!isSpecial(x.r)),rows=[],heizkoerper=new Map();
+   const heated=(raumlast?.rooms??[]).filter(x=>!isSpecial(x.r)),rows=[],heizkoerper=new Map(),raeume=new Map((model.rooms??[]).map(r=>[r.id,r]));
    for(const bauteil of model.components??[])if(bauteil.type==='radiator'){if(!heizkoerper.has(bauteil.room))heizkoerper.set(bauteil.room,[]);heizkoerper.get(bauteil.room).push(bauteil);}
    for(const r of heated){
      if(!Number.isFinite(r.load)||!Number.isFinite(r.T)){rows.push({name:r.r.name,status:'unknown',load:null});continue;}
      if(r.load<=1e-8){rows.push({name:r.r.name,status:'off',load:0,flow:null});continue;}
      const cs=heizkoerper.get(r.r.id)??[];
-     if(cs.some(c=>!heatingNumber(c.qn,0,1000000)||!heatingNumber(c.n,.1,5)||model.version>=10&&c.radiatorNominalConfirmed!==true)){rows.push({name:r.r.name,status:'unknown',load:r.load});continue;}
+     const pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raeume.get(r.r.id)??r.r,cs):[];
+     if(pruefpunkte.length||model.version>=10&&r.thermalReview?.emitterReady===false||cs.some(c=>!heatingNumber(c.qn,0,1000000)||!heatingNumber(c.n,.1,5))){rows.push({name:r.r.name,status:'unknown',load:r.load,...(pruefpunkte.length?{issues:pruefpunkte}:{})});continue;}
      const low=berechnet?r.T+spreizung+.1:ruecklauf+.1,ret=t=>berechnet?t-spreizung:ruecklauf;
      const capacity=t=>cs.reduce((sum,c)=>sum+radiatorPower(c,t,ret(t),r.T),0);
      if(!cs.length||low>maxVorlauf||!berechnet&&ruecklauf<r.T+.1||capacity(maxVorlauf)<r.load-1e-7){rows.push({name:r.r.name,status:'insufficient',load:r.load,maxPower:low>maxVorlauf||!berechnet&&ruecklauf<r.T+.1?0:capacity(maxVorlauf)});continue;}

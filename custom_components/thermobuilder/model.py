@@ -335,6 +335,7 @@ def heiztemperatur_aus_raumlast(m, raumlast, optionen):
         return ergebnis("invalid", [])
     heated = [r for r in raumlast.get("rooms", []) if not special(r["r"])]
     heizkoerper = {}
+    raeume = {raum["id"]:raum for raum in m.get("rooms", [])}
     for c in m.get("components", []):
         if c.get("type") == "radiator":
             heizkoerper.setdefault(c.get("room"), []).append(c)
@@ -348,8 +349,9 @@ def heiztemperatur_aus_raumlast(m, raumlast, optionen):
             rows.append({"name": name, "status": "off", "load": 0, "flow": None})
             continue
         cs = heizkoerper.get(r["r"]["id"], [])
-        if any(not gueltig(c.get("qn"), 0, 1000000) or not gueltig(c.get("n"), .1, 5) or m.get("version", 1) >= 10 and c.get("radiatorNominalConfirmed") is not True for c in cs):
-            rows.append({"name": name, "status": "unknown", "load": load})
+        pruefpunkte=heizkoerper_pruefpunkte(raeume.get(r["r"]["id"],r["r"]),cs) if m.get("version",1)>=10 else []
+        if pruefpunkte or (m.get("version", 1) >= 10 and r.get("thermalReview", {}).get("emitterReady") is False) or any(not gueltig(c.get("qn"), 0, 1000000) or not gueltig(c.get("n"), .1, 5) for c in cs):
+            rows.append({"name": name, "status": "unknown", "load": load, **({"issues":pruefpunkte} if pruefpunkte else {})})
             continue
         low = temp + spreizung + .1 if berechnet else ruecklauf + .1
         def capacity(t):
@@ -1163,13 +1165,17 @@ def room_release_issues(m,r,geos=None,rooms=None,known_issues=None,kontext=None)
         for issue in room_object_issues(m,r,geos,rooms,issues,kontext):
             if issue not in issues:issues.append(issue)
     radiators=[c for c in kontext.bauteile(r) if c['type']=='radiator']
+    issues.extend(heizkoerper_pruefpunkte(r,radiators))
+    return sorted(issues,key=lambda x:(x['code'],x['id']))
+
+def heizkoerper_pruefpunkte(r, radiators):
+    issues=[]
     no_radiator=r.get('review',{}).get('noRadiator') is True
     if not radiators and not no_radiator:issues.append({'code':'radiator-plan-unconfirmed','id':r['id']})
     if radiators and no_radiator:issues.append({'code':'radiator-plan-conflict','id':r['id']})
     for c in radiators:
-        ref=c.get('radiatorReference') or c.get('badheizkoerperReferenz')
         if c.get('radiatorNominalConfirmed') is not True or not finite(c.get('qn'),c.get('n')) or c['qn']<=0 or not .1<=c['n']<=5 or not heizkoerper_referenz_passt(c):issues.append({'code':'radiator-nominal-unconfirmed','id':c['id']})
-    return sorted(issues,key=lambda x:(x['code'],x['id']))
+    return issues
 
 def ist_heizkoerper_pruefpunkt(issue):
     return issue['code'] in ('radiator-plan-unconfirmed','radiator-plan-conflict','radiator-nominal-unconfirmed')

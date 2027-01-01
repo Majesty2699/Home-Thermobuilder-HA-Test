@@ -164,3 +164,37 @@ print(json.dumps([test(c) for c in data]))`],{input:JSON.stringify(cases),encodi
  assert.equal(Core.raumHeizlastAnzeige(live,norm,'manual')[a.id].quelle,'fehlend');
  console.log('PASS labelled design estimate only, live balance untouched, partial arrows, missing review, zero and sensor recovery.');
 }
+
+// A released building heat balance is not permission to recommend hydraulic
+// settings or supply temperature using stale, contradictory emitter data.
+{
+ const m=ready(),r=m.rooms[0],rad=m.components[1];
+ m.version=12;r.review={geometry:true,objects:true,thermal:true};Core.setRadiatorKind(rad,'22');Core.applyRadiatorReference(rad,'22');rad.confirmed=true;m.flow=75;m.return=65;rad.hydraulic=Core.eclipseValve();rad.hydraulic.dpKPa=20;
+ const norm=Core.calc(m,'design'),basis=norm.rooms[0],kurve=Core.heatCurve(m,m.outside,10);
+ assert(basis.thermalReview.emitterReady&&basis.thermalReview.released);assert.equal(kurve.status,'ok');assert.equal(Core.hydraulicDesign(m,basis,rad).status,'ok');
+ const Report=Function('Core',fs.readFileSync('reports.js','utf8')+';return Reports')(Core);
+ const prueffaelle=[];
+ for(const aendern of [
+  n=>{n.components[1].radiatorReference.length=.9;},
+  n=>{n.components[1].radiatorNominalConfirmed=false;},
+  n=>{n.components[1].qn=0;},
+  n=>{n.rooms[0].review.noRadiator=true;},
+  n=>{n.components[1].radiatorKind='10';},
+ ]){
+  const n=clone(m);aendern(n);const vorher=JSON.stringify(n),erg=Core.calc(n,'design'),row=erg.rooms[0],c=n.components[1];
+  assert.equal(row.load,basis.load);assert.equal(row.thermalReview.released,true);assert.equal(row.thermalReview.emitterReady,false);assert.equal(row.power,null);
+  for(const [art,opt] of [['Spreizung',{ruecklaufArt:'spread',spreizung:10,maxVorlauf:90}],['Fest',{ruecklaufArt:'fixed',ruecklauf:45,maxVorlauf:90}]]){
+   const q=Core.heiztemperaturAusRaumlast(n,erg,opt);assert.equal(q.status,'infeasible',art);assert.equal(q.flow,null);assert.equal(q.return,null);assert(q.rooms[0].issues.length);
+   // Supplying an old, previously valid load result cannot bypass current emitter checks.
+   const stale=Core.heiztemperaturAusRaumlast(n,norm,opt);assert.equal(stale.status,'infeasible');prueffaelle.push({model:n,result:{total:erg.total,rooms:[{r:row.r,T:row.T,load:row.load,thermalReview:row.thermalReview}]},opt,expected:q});
+  }
+  assert.equal(Core.heatCurve(n,n.outside,10).flow,null);
+  for(const rr of [row,basis]){const hd=Core.hydraulicDesign(n,rr,c);assert.equal(hd.status,'unconfirmed-emitter');assert(hd.issues.length);assert.equal(hd.designFlow,undefined);assert.equal(hd.valve,undefined);}
+  const bericht=Report.designSnapshot(n,'design'),hk=bericht.sheets[4].rows[0];assert.equal(hk[11],null);assert.equal(hk[12],null);assert.equal(hk[15],null);assert.match(hk[26],/nicht bestätigt/);
+  assert.equal(JSON.stringify(n),vorher);
+ }
+ const parity=spawnSync(process.env.PYTHON||'python',['-c',`import importlib.util,json,sys\nspec=importlib.util.spec_from_file_location('neutral_model','custom_components/thermobuilder/model.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);data=json.load(sys.stdin);print(json.dumps([m.heiztemperatur_aus_raumlast(x['model'],x['result'],x['opt']) for x in data]))`],{input:JSON.stringify(prueffaelle),encoding:'utf8'});assert.equal(parity.status,0,parity.stderr);for(const [i,result] of JSON.parse(parity.stdout).entries())assert.deepEqual(result,prueffaelle[i].expected);
+ const ohne=clone(m);ohne.components=ohne.components.filter(c=>c.type!=='radiator');ohne.rooms[0].review.noRadiator=true;assert.equal(Core.heatCurve(ohne,ohne.outside,10).rooms[0].status,'insufficient');delete ohne.rooms[0].review.noRadiator;assert.equal(Core.heatCurve(ohne,ohne.outside,10).rooms[0].status,'unknown');
+ assert.equal(Core.calc(m,'design').rooms[0].load,basis.load);assert.equal(Core.heatCurve(m,m.outside,10).flow,kurve.flow);
+ console.log('PASS release, hydraulic and inverse emitter readiness: stale reference, stale load result, confirmation, zero QN, type change, no-heater conflict, 10 JS/Python inverse cases and reports.');
+}

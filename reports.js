@@ -5,7 +5,7 @@ const Reports=(()=>{
  const fx=(v,n=2)=>Number.isFinite(v)?Core.fmt(v,n):'–';
  const round=v=>Number.isFinite(v)?Math.round(v*1e8)/1e8:null;
  const modes={design:'Norm-Heizlast (stationäre Auslegung)',sim:'Simulation (manuelle Isttemperaturen)',live:'HA-Live (berechnet aus verfügbaren Sensorwerten)'};
- const statusNames={'ok':'Ausreichend',insufficient:'Heizkörperleistung nicht ausreichend','missing-load':'Heizlast unbekannt','invalid-temperatures':'Unplausibler Vor-/Rücklauf','no-capacity':'Keine verfügbare Heizkörperleistung',off:'Kein Heizbedarf'};
+ const statusNames={'ok':'Ausreichend',insufficient:'Heizkörperleistung nicht ausreichend','missing-load':'Heizlast unbekannt','invalid-temperatures':'Unplausibler Vor-/Rücklauf','no-capacity':'Keine verfügbare Heizkörperleistung','unconfirmed-emitter':'Heizkörper-Nenndaten oder Katalogreferenz nicht bestätigt',off:'Kein Heizbedarf'};
  function construction(record,u){
    if(!record||typeof record!=='object')return 'Manuell/Standard, Quelle nicht erfasst';
    const active=Number.isFinite(record.u)&&Number.isFinite(u)&&Math.abs(record.u-u)<1e-5;
@@ -91,7 +91,7 @@ const Reports=(()=>{
        if(c.type==='radiator'){
          const hd=Core.hydraulicDesign(model,nr,c),v=hd.valve,ref=c.radiatorReference,source=ref?'Purmo Compact 2016 Typ '+ref.type+(Math.abs(ref.height-c.height)>1e-8||Math.abs(ref.length-c.width)>1e-8?' (Maße geändert, neu übernehmen)':''):'Manuelle QN/Eingabe – Quelle prüfen';
          const f=c.fanCurve,fan=f?.enabled?f.extraQN:0,fanSource=f?.enabled?(f.source||'Quelle fehlt – unbestätigt'):'Deaktiviert';
-         heaterRows.push([room,partLabel.get(c.id),c.wall,c.width,c.height,finite(c.qn),finite(c.n),source,fan,f?.enabled?finite(f.n):null,fanSource,finite(Core.radiatorPower(c,model.flow,model.return,nr.T)),finite(Core.radiatorPower(c,model.flow,model.return,rr.T)),finite(hd.load),finite(hd.spread),finite(hd.designFlow),finite(hd.feasibleSpread),finite(hd.adjustedFlow),c.hydraulic?.valve??'',c.hydraulic?.mode==='flow'?'Durchflussbegrenzung':'kv',finite(c.hydraulic?.dpKPa),finite(v?.requiredKv??v?.kv),v?.setting??'',finite(v?.flow),finite(v?.min),finite(v?.max),statusNames[hd.status]??hd.status,valveStatus(v),c.confirmed?'Position bestätigt':'Position vorläufig']);
+         heaterRows.push([room,partLabel.get(c.id),c.wall,c.width,c.height,finite(c.qn),finite(c.n),source,fan,f?.enabled?finite(f.n):null,fanSource,nr.thermalReview?.emitterReady===false?null:finite(Core.radiatorPower(c,model.flow,model.return,nr.T)),rr.thermalReview?.emitterReady===false?null:finite(Core.radiatorPower(c,model.flow,model.return,rr.T)),finite(hd.load),finite(hd.spread),finite(hd.designFlow),finite(hd.feasibleSpread),finite(hd.adjustedFlow),c.hydraulic?.valve??'',c.hydraulic?.mode==='flow'?'Durchflussbegrenzung':'kv',finite(c.hydraulic?.dpKPa),finite(v?.requiredKv??v?.kv),v?.setting??'',finite(v?.flow),finite(v?.min),finite(v?.max),statusNames[hd.status]??hd.status,valveStatus(v),c.confirmed?'Position bestätigt':'Position vorläufig']);
        }else if(['window','balcony'].includes(c.type)){
          const quelle=fensterBerichtsquelle(c),b=quelle.detail;
          if(b)for(const [i,p] of b.panes.entries())windowRows.push([room,partLabel.get(c.id),(Core.opaquePane(p)?'Opake Platte ':'Glasscheibe ')+(i+1),c.width,c.height,p.width,p.height,p.area,Core.opaquePane(p)?p.up:p.ug,Core.opaquePane(p)?p.panelPsi:p.psi,p.length,finite(c.uf),b.Ag,b.Af,quelle.uw,quelle.annahme,b.Ap]);
