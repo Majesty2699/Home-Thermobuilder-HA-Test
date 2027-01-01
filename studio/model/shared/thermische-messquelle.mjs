@@ -6,6 +6,11 @@ const ThermischeMessquelle=(()=>{
  const zukunftstoleranzMs=5000,zeitfehlerText='Messzeitpunkt liegt zu weit in der Zukunft';
  const zeitstempel=wert=>typeof wert==='number'&&Number.isFinite(wert)?(Math.abs(wert)<1e12?wert*1000:wert):typeof wert==='string'?Date.parse(wert):NaN;
  const liveZeitfehler=(datensatz,jetzt)=>{const zeit=zeitstempel(datensatz?.lu??datensatz?.last_updated??datensatz?.lc??datensatz?.last_changed);return Number.isFinite(zeit)&&Number.isFinite(jetzt)&&zeit>jetzt+zukunftstoleranzMs;};
+ function projektQuellenValidieren(modell){
+  const pruefe=(wert,art)=>{if(wert!==undefined&&wert!==''&&!entitaetGueltig(wert,art))throw Error('Ungültige HA-Entität ('+art+').');};
+  pruefe(modell.outsideSensor,'outsideTemperature');
+  for(const raum of modell.rooms)for(const [feld,art] of [['sensor','temperature'],['thermostat','temperature'],['targetSensor','temperature'],['humiditySensor','humidity']])pruefe(raum[feld],art);
+ }
  const ergebnis=(status,reason,value=null,pruefgrund)=>({status,reason,value,...(pruefgrund?{pruefgrund}:{})});
  function lesen(entitaet,datensatz,temperaturEinheit,{verbunden=true,art='outsideTemperature',attribut='current_temperature',quelle=null}={}){
   if(!entitaet)return ergebnis('unbound','Nicht verknüpft');
@@ -30,6 +35,6 @@ const ThermischeMessquelle=(()=>{
   if(celsius< -80||celsius>80)return ergebnis('invalid','Temperatur außerhalb −80…80 °C',null,'daten');
   return ergebnis('valid','Verfügbar',celsius);
  }
- return Object.freeze({lesen,entitaetGueltig,zeitstempel,liveZeitfehler,zukunftstoleranzMs,zeitfehlerText});
+ return Object.freeze({lesen,entitaetGueltig,projektQuellenValidieren,zeitstempel,liveZeitfehler,zukunftstoleranzMs,zeitfehlerText});
 })();
 export {ThermischeMessquelle};

@@ -181,14 +181,18 @@ def validate(m):
         if not finite(value) or not lo<=value<=hi:raise ValueError("Invalid "+key)
     def ident(value):
         if not isinstance(value,str) or not ID.fullmatch(value):raise ValueError("Invalid identifier")
-    def entity(value,outside=False):
-        if value and (not isinstance(value,str) or not (OUTSIDE_ENTITY if outside else ENTITY).fullmatch(value) or value.startswith("sensor.thermobuilder_")):raise ValueError("Invalid temperature entity")
+    def entity(value,kind="temperature"):
+        if value == "":
+            return
+        if not isinstance(value,str) or len(value)>255 or not (OUTSIDE_ENTITY if kind=="outsideTemperature" else ENTITY).fullmatch(value) or value.startswith("sensor.thermobuilder_") or (kind=="humidity" and not value.startswith("sensor.")):
+            raise ValueError("Invalid temperature entity")
     seen=set()
     for r in rooms:
         ident(r["id"])
         if r["id"] in seen or r["id"]=="__total__" or not isinstance(r.get("name"),str) or len(r["name"])>200:raise ValueError("Invalid room")
-        seen.add(r["id"]); entity(r.get("sensor"));entity(r.get("thermostat"));entity(r.get("targetSensor"));entity(r.get("humiditySensor"))
-        if r.get("humiditySensor") and not r["humiditySensor"].startswith("sensor."):raise ValueError("Invalid humidity entity")
+        seen.add(r["id"])
+        for feld,art in (("sensor","temperature"),("thermostat","temperature"),("targetSensor","temperature"),("humiditySensor","humidity")):
+            entity(r.get(feld,""),art)
         if "points" in r:
             if m["version"]<3 or not valid_polygon(r["points"]):raise ValueError("Invalid polygon or project format")
         else:
@@ -242,7 +246,7 @@ def validate(m):
         if m["version"]<8 and "doorMount" in c:
             raise ValueError("Door mounting requires model format 8")
     for k,lo,hi in [("outside",-80,70),("currentOutside",-80,70),("flow",0,150),("return",0,150)]:num(m,k,lo,hi)
-    entity(m.get("outsideSensor"),outside=True)
+    entity(m.get("outsideSensor",""),"outsideTemperature")
     outdoor = m.get("outdoorAreas",[])
     if not isinstance(outdoor,list) or len(outdoor)>100 or (outdoor and m["version"]<5):
         raise ValueError("Invalid outdoor areas")

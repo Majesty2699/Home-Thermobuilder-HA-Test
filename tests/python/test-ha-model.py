@@ -159,3 +159,23 @@ for kind in ("shaft", "chimney"):
             except ValueError:pass
             else:raise AssertionError(f"Unzulässiges Sonderzonenformat {version}")
 print("PASS: shaft/chimney in supported formats 2–13; reference is never heated.")
+
+# The project import contract agrees with the actual HA temperature readers.
+for feld in ("outsideSensor","sensor","thermostat","targetSensor","humiditySensor"):
+    for wert,gueltig in [
+        ("",True),("sensor.neutral",True),("climate.neutral",feld!="humiditySensor"),
+        ("weather.neutral",feld=="outsideSensor"),("switch.neutral",False),
+        ("sensor.thermobuilder_neutral",False),("sensor."+"a"*248,True),("sensor."+"a"*249,False),
+        (None,False),(False,False),(0,False),("SENSOR.neutral",False),("sensor.a-b",False)
+    ]:
+        projekt=copy.deepcopy(fixture["model"]);projekt["version"]=13
+        objekt=projekt if feld=="outsideSensor" else projekt["rooms"][0];objekt[feld]=wert
+        vorher=json.dumps(projekt)
+        if gueltig:assert mod.validate(projekt) is projekt
+        else:
+            try:mod.validate(projekt)
+            except ValueError as fehler:assert "Invalid temperature entity" in str(fehler),str(fehler)
+            else:raise AssertionError(f"Unzulässige Zuordnung {feld}: {wert!r}")
+        assert json.dumps(projekt)==vorher
+    del objekt[feld];assert mod.validate(projekt) is projekt
+print("PASS: 70 thermal entity import cases, same optional fields, domains and length as browser.")

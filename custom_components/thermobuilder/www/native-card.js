@@ -2797,6 +2797,11 @@ const ThermischeMessquelle=(()=>{
  const zukunftstoleranzMs=5000,zeitfehlerText='Messzeitpunkt liegt zu weit in der Zukunft';
  const zeitstempel=wert=>typeof wert==='number'&&Number.isFinite(wert)?(Math.abs(wert)<1e12?wert*1000:wert):typeof wert==='string'?Date.parse(wert):NaN;
  const liveZeitfehler=(datensatz,jetzt)=>{const zeit=zeitstempel(datensatz?.lu??datensatz?.last_updated??datensatz?.lc??datensatz?.last_changed);return Number.isFinite(zeit)&&Number.isFinite(jetzt)&&zeit>jetzt+zukunftstoleranzMs;};
+ function projektQuellenValidieren(modell){
+  const pruefe=(wert,art)=>{if(wert!==undefined&&wert!==''&&!entitaetGueltig(wert,art))throw Error('Ungültige HA-Entität ('+art+').');};
+  pruefe(modell.outsideSensor,'outsideTemperature');
+  for(const raum of modell.rooms)for(const [feld,art] of [['sensor','temperature'],['thermostat','temperature'],['targetSensor','temperature'],['humiditySensor','humidity']])pruefe(raum[feld],art);
+ }
  const ergebnis=(status,reason,value=null,pruefgrund)=>({status,reason,value,...(pruefgrund?{pruefgrund}:{})});
  function lesen(entitaet,datensatz,temperaturEinheit,{verbunden=true,art='outsideTemperature',attribut='current_temperature',quelle=null}={}){
   if(!entitaet)return ergebnis('unbound','Nicht verknüpft');
@@ -2821,7 +2826,7 @@ const ThermischeMessquelle=(()=>{
   if(celsius< -80||celsius>80)return ergebnis('invalid','Temperatur außerhalb −80…80 °C',null,'daten');
   return ergebnis('valid','Verfügbar',celsius);
  }
- return Object.freeze({lesen,entitaetGueltig,zeitstempel,liveZeitfehler,zukunftstoleranzMs,zeitfehlerText});
+ return Object.freeze({lesen,entitaetGueltig,projektQuellenValidieren,zeitstempel,liveZeitfehler,zukunftstoleranzMs,zeitfehlerText});
 })();
 
 /* One contact state and polarity contract for classic, Studio and recorder readings. */
@@ -2897,11 +2902,7 @@ const LiveData=(()=>{
    if(hass?.user?.is_admin!==true)return [];
    return Object.entries(hass.states||{}).filter(([id])=>Object.keys(domains).some(k=>validEntity(id,k))).sort(([a],[b])=>Number(b.startsWith('weather.'))-Number(a.startsWith('weather.'))).slice(0,4000).map(([id,s])=>({id,name:String(s?.attributes?.friendly_name||id).slice(0,120),unit:String((id.startsWith('weather.')?s?.attributes?.temperature_unit:s?.attributes?.unit_of_measurement)||'').slice(0,10),deviceClass:String(s?.attributes?.device_class||'').slice(0,40)}));
  }
- function assertMapping(model){
-   const check=(v,k)=>{if(v!==undefined&&v!==''&&!validEntity(v,k))throw Error('Ungültige HA-Entität ('+k+').');};
-   check(model.outsideSensor,'outsideTemperature');
-   for(const r of model.rooms){check(r.sensor,'temperature');check(r.thermostat,'temperature');check(r.targetSensor,'temperature');check(r.humiditySensor,'humidity');}
- }
+ const assertMapping=ThermischeMessquelle.projektQuellenValidieren;
  function statusMarkup(s,label,esc){
    const status=s?.status??'unbound',color=s?.deviceAlert==='not-intended'?'#8799a6':s?.deviceAlert==='warning'||s?.pruefgrund==='daten'?'#ffd16a':['invalid','unbound'].includes(status)?'#ff5368':'#7cdbad';
    return '<span style="color:'+color+'" title="'+esc(s?.reason||'Nicht verknüpft')+'">'+esc(label)+': '+esc(s?.reason||'Nicht verknüpft')+'</span>';
