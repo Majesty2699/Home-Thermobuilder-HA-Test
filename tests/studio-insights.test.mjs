@@ -62,6 +62,19 @@ test('thermal energy separates flow-derived and model estimates with common room
  const missing=structuredClone(f1);missing.radiators.b.flowRate={status:'invalid',value:null};const luecke=heizenergieVerlauf(modell,[f0,missing],at);assert.equal(luecke.raeume[0].wasserKWh,null);assert.ok(luecke.geraete[0].wasserKWh>0);assert.equal(luecke.geraete[1].wasserKWh,null);
  const doppelt=structuredClone(f1);doppelt.radiatorSources.b.flowRate=doppelt.radiatorSources.a.flowRate;const dupe=heizenergieVerlauf(modell,[f0,doppelt],at);assert.ok(dupe.geraete.every(g=>g.doppelteQuelle&&g.wasserKWh===null));assert.equal(dupe.raeume[0].wasserKWh,null);
  const gewechselt=structuredClone(f1);gewechselt.radiatorSources.a.supply=quelle('new_supply');assert.equal(heizenergieVerlauf(modell,[f0,gewechselt],at).geraete[0].wasserKWh,null);
+ // Two earlier frames sharing a flow source cannot establish separate water energy.
+ const geteilt=zeit=>{const f=frame(zeit);f.radiatorSources.b.flowRate={...f.radiatorSources.a.flowRate,unit:'l/min'};return f;};
+ const frueher=[geteilt(at-600000),geteilt(at-300000),frame(at)];
+ const konflikt=heizenergieVerlauf(modell,frueher,at);
+ assert.ok(konflikt.geraete.every(g=>!g.doppelteQuelle&&g.wasserKWh===null&&g.wasserMs===0&&g.wasserW>0));assert.equal(konflikt.raeume[0].wasserKWh,null);assert.ok(konflikt.raeume[0].modellKWh>0);
+ const wiederGueltig=heizenergieVerlauf(modell,[geteilt(at-900000),geteilt(at-600000),frame(at-300000),frame(at)],at);
+ assert.ok(Math.abs(wiederGueltig.geraete[0].wasserKWh-.0484583333)<1e-8);assert.ok(Math.abs(wiederGueltig.raeume[0].wasserKWh-.145375)<1e-8);assert.equal(wiederGueltig.raeume[0].wasserMs,300000);assert.equal(wiederGueltig.geraete[1].wasserMs,300000);
+ // The other source owner may no longer be present in today's model.
+ const entfernt={...modell,components:[modell.components[0]]};assert.equal(heizenergieVerlauf(entfernt,frueher,at).geraete[0].wasserKWh,null);
+ // Two different attributes of the same HA entity are distinct flow measurements.
+ const separat=zeit=>{const f=frame(zeit);f.radiatorSources.b.flowRate={...f.radiatorSources.a.flowRate,attribute:'other'};return f;};
+ const getrennt=heizenergieVerlauf(modell,[separat(at-600000),separat(at)],at);assert.equal(getrennt.raeume[0].wasserMs,600000);assert.ok(Math.abs(getrennt.raeume[0].wasserKWh-.29075)<1e-8);
+
  assert.equal(heizenergieVerlauf(modell,[frame(at-960000),f1],at).raeume[0].wasserKWh,null);
  assert.equal(heizenergieVerlauf(modell,[f0,f1],at-1).raeume[0].wasserKWh,null);
  const ungeprueft=structuredClone(modell);ungeprueft.components[0].radiatorNominalConfirmed=false;assert.equal(heizenergieVerlauf(ungeprueft,[f0,f1],at).raeume[0].modellKWh,null);assert.ok(heizenergieVerlauf(ungeprueft,[f0,f1],at).raeume[0].wasserKWh>0);
