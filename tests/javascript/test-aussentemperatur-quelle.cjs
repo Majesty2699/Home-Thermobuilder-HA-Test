@@ -26,3 +26,21 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  console.log('PASS 13 common room, thermostat, target and humidity source fixtures.');
  console.log('PASS 12 common fixtures for HA card/Layout, Studio live and recorder: same source, value and status; no substitute weather reading.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+;(async()=>{
+ const {LiveData}=await import('../../custom_components/thermobuilder/www/live-data.module.js');
+ const {collectHASnapshot}=await import('../../studio/ha-source.mjs');
+ const jetzt=Date.UTC(2026,1,1,12),model={outsideSensor:'weather.neutral',rooms:[{id:'raum',sensor:'sensor.neutral_temp',thermostat:'climate.neutral',humiditySensor:'sensor.neutral_humidity'}],components:[{id:'fenster',type:'window',room:'raum',contactSensor:'binary_sensor.neutral'}]};
+ const zustaende={'weather.neutral':{state:'cloudy',attributes:{temperature:5,temperature_unit:'°C'}},'sensor.neutral_temp':{state:'19',attributes:{unit_of_measurement:'°C'}},'climate.neutral':{state:'heat',attributes:{current_temperature:20,temperature:21,temperature_unit:'°C'}},'sensor.neutral_humidity':{state:'53',attributes:{unit_of_measurement:'%'}},'binary_sensor.neutral':{state:'on',attributes:{}}};
+ const vorher=Date.now;Date.now=()=>jetzt;
+ try{
+  for(const [stamp,gueltig,feld] of [[-60000,true,'last_updated'],[0,true,'last_updated'],[2000,true,'last_updated'],[5000,true,'last_updated'],[5001,false,'last_updated'],[60000,false,'last_changed'],[null,true,'last_updated'],['ungueltig',true,'last_updated']]){
+   const states=Object.fromEntries(Object.entries(zustaende).map(([id,z])=>[id,{...z,...(stamp===null?{}:{[feld]:typeof stamp==='number'?new Date(jetzt+stamp).toISOString():stamp})}]));
+   const hass={user:{is_admin:true},states},karte=LiveData.collect(hass,LiveData.mapping(model)),studio=collectHASnapshot(hass,model).live;
+   for(const [f,v] of [['temps',19],['thermostats',20],['targets',21],['humidity',53]])for(const lesung of [karte,studio]){assert.equal(lesung[f].raum,gueltig?v:null);assert.equal(lesung.status.rooms.raum[f].status,gueltig?'valid':'invalid');if(!gueltig){assert.equal(lesung.status.rooms.raum[f].pruefgrund,'daten');assert.match(lesung.status.rooms.raum[f].reason,/Zukunft/);}}
+   for(const lesung of [karte,studio]){assert.equal(lesung.outside,gueltig?5:null);assert.equal(lesung.status.outside.status,gueltig?'valid':'invalid');assert.equal(lesung.components.fenster.status,gueltig?'valid':'invalid');if(!gueltig)assert.match(lesung.status.outside.reason,/Zukunft/);}
+   if(gueltig)assert.equal(karte.components.fenster.open,true);else assert.equal(studio.components.fenster.open,null);
+  }
+ }finally{Date.now=vorher;}
+ console.log('PASS 8 identical clock-skew cases including 5000/5001ms limits in generated native card/Layout and Studio.');
+})().catch(err=>{console.error(err);process.exitCode=1;});

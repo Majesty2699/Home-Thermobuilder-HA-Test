@@ -17,7 +17,7 @@ const own=(o,k)=>o&&Object.hasOwn(o,k)?o[k]:undefined;
 const nachId=eintraege=>{const index=new Map();for(const eintrag of eintraege??[])if(eintrag&&!index.has(eintrag.id))index.set(eintrag.id,eintrag);return index;};
 const num=x=>messzahl(x)??NaN;
 const valid=(v,min=-Infinity,max=Infinity)=>Number.isFinite(v)&&v>=min&&v<=max?v:null;
-const timestamp=v=>typeof v==='number'&&Number.isFinite(v)?(Math.abs(v)<1e12?v*1000:v):typeof v==='string'?Date.parse(v):NaN;
+const timestamp=ThermischeMessquelle.zeitstempel;
 const energyKeys=['solarW','gridW','batteryW','houseW','priceEurKWh'];
 const temperatureDomains=['sensor','climate'];
 const deviceKinds={light:['light'],cover:['cover'],climate:['climate'],fan:['fan'],switch:['switch'],window:['binary_sensor'],door:['binary_sensor'],contact:['binary_sensor'],sensor:['sensor'],binary_sensor:['binary_sensor'],schedule:['schedule'],automation:['automation']};
@@ -138,7 +138,7 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verb
  const tempC=(raw,unit)=>normalisiereMesswert('temperatur',raw,unit);
  const measure=(id,rolle,slot)=>{const quelle=slot&&own(map.quellen,slot);return rolle==='feuchte'?ThermischeMessquelle.lesen(id,r(id),defaultTemperatureUnit,{art:'humidity',quelle,verbunden}).value:quelle?messquellenwert(r(id),quelle,id,rolle):numerischerEntitaetswert(r(id),rolle);};
  const aussenLesung=ThermischeMessquelle.lesen(map.outside,r(map.outside),defaultTemperatureUnit,{verbunden});const aussenTemperatur=aussenLesung.value;
- const messstatus=(entitaet,wert)=>{if(!entitaet)return {status:'unbound'};if(wert!==null)return {status:'valid'};return available(r(entitaet))?{status:'invalid',pruefgrund:'daten',reason:'Messwert, Einheit oder Zuordnung prüfen'}:{status:'invalid',pruefgrund:'verbindung',reason:'HA-Zustand nicht verfügbar'};};
+ const messstatus=(entitaet,wert)=>{if(!entitaet)return {status:'unbound'};if(wert!==null)return {status:'valid'};if(r(entitaet)?.zeitfehler===true)return {status:'invalid',pruefgrund:'daten',reason:ThermischeMessquelle.zeitfehlerText};return available(r(entitaet))?{status:'invalid',pruefgrund:'daten',reason:'Messwert, Einheit oder Zuordnung prüfen'}:{status:'invalid',pruefgrund:'verbindung',reason:'HA-Zustand nicht verfügbar'};};
  const live={outside:aussenTemperatur,temps:{},thermostats:{},targets:{},humidity:{},components:{},status:{outside:aussenLesung,rooms:{}}}, co2={};
  for(const room of map.rooms){live.temps[room.id]=temperature(room.sensor,'current_temperature','room|'+room.id+'|sensor');live.thermostats[room.id]=temperature(room.thermostat,'current_temperature','room|'+room.id+'|thermostat');live.targets[room.id]=temperature(room.target,'temperature','room|'+room.id+'|targetSensor');live.humidity[room.id]=measure(room.humidity,'feuchte','room|'+room.id+'|humiditySensor');co2[room.id]=measure(room.co2,'co2','profile|'+room.id+'|co2');if(!room.co2)delete co2[room.id];live.status.rooms[room.id]=Object.fromEntries([['temps',room.sensor],['thermostats',room.thermostat],['targets',room.target],['humidity',room.humidity]].map(([k,id])=>[k,messstatus(id,live[k][room.id])]));}
  const binary=(id,invertiert=false)=>kontaktOffen(r(id),invertiert);
@@ -176,7 +176,7 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verb
 export function collectHASnapshot(hass,thermalModel,extraBindings={},diagnosen={}) {
  if(!admin(hass))throw new Error('HA administrator required');
  const at=Date.now(),m=mapping(thermalModel,extraBindings),connected=hass?.connected!==false&&hass?.connection?.connected!==false;
- const aktuell=snapshot(id=>{if(!connected)return null;const q=normalize(own(hass.states,id),at);return q&&q.at<=at+5000?q:null;},m,at,hass?.config?.unit_system?.temperature,true,connected);if(connected){const zugeordnet=Object.fromEntries(m.ids.filter(id=>Array.isArray(own(diagnosen,id))&&diagnosen[id].length).map(id=>[id,diagnosen[id]]));if(Object.keys(zugeordnet).length)aktuell.live.geraeteDiagnosen=zugeordnet;for(const marker of aktuell.markers){const eintrag=m.markers.find(wert=>wert.id===marker.id);if(eintrag?.device&&zugeordnet[eintrag.device])marker.diagnosen=zugeordnet[eintrag.device];}}return aktuell;
+ const aktuell=snapshot(id=>{if(!connected)return null;const roh=own(hass.states,id),q=normalize(roh,at);return q&&ThermischeMessquelle.liveZeitfehler(roh,at)?{state:'unavailable',attributes:{},at:q.at,zeitfehler:true}:q;},m,at,hass?.config?.unit_system?.temperature,true,connected);if(connected){const zugeordnet=Object.fromEntries(m.ids.filter(id=>Array.isArray(own(diagnosen,id))&&diagnosen[id].length).map(id=>[id,diagnosen[id]]));if(Object.keys(zugeordnet).length)aktuell.live.geraeteDiagnosen=zugeordnet;for(const marker of aktuell.markers){const eintrag=m.markers.find(wert=>wert.id===marker.id);if(eintrag?.device&&zugeordnet[eintrag.device])marker.diagnosen=zugeordnet[eintrag.device];}}return aktuell;
 }
 export async function requestHAHistory(hass,thermalModel,extraBindings={},opts={}) {
  if(!admin(hass))throw new Error('HA administrator required');

@@ -2,12 +2,17 @@
  * Temperatur- und Feuchte-Messrollen. Keine Ersatzquelle, HA-Aufrufe oder GUI. */
 const ThermischeMessquelle=(()=>{
  const entitaetGueltig=(entitaet,art='outsideTemperature')=>typeof entitaet==='string'&&entitaet.length<=255&&/^(sensor|climate|weather)\.[a-z0-9_]+$/.test(entitaet)&&!entitaet.startsWith('sensor.thermobuilder_')&&(art==='outsideTemperature'||art==='temperature'&&!entitaet.startsWith('weather.')||art==='humidity'&&entitaet.startsWith('sensor.'));
+ // Live views share the same 5-second tolerance for HA/client clock skew.
+ const zukunftstoleranzMs=5000,zeitfehlerText='Messzeitpunkt liegt zu weit in der Zukunft';
+ const zeitstempel=wert=>typeof wert==='number'&&Number.isFinite(wert)?(Math.abs(wert)<1e12?wert*1000:wert):typeof wert==='string'?Date.parse(wert):NaN;
+ const liveZeitfehler=(datensatz,jetzt)=>{const zeit=zeitstempel(datensatz?.lu??datensatz?.last_updated??datensatz?.lc??datensatz?.last_changed);return Number.isFinite(zeit)&&Number.isFinite(jetzt)&&zeit>jetzt+zukunftstoleranzMs;};
  const ergebnis=(status,reason,value=null,pruefgrund)=>({status,reason,value,...(pruefgrund?{pruefgrund}:{})});
  function lesen(entitaet,datensatz,temperaturEinheit,{verbunden=true,art='outsideTemperature',attribut='current_temperature',quelle=null}={}){
   if(!entitaet)return ergebnis('unbound','Nicht verknüpft');
   if(!entitaetGueltig(entitaet,art))return ergebnis('invalid','Unpassender Entitätstyp',null,'daten');
   if(!verbunden)return ergebnis('invalid','HA-Verbindung unterbrochen',null,'verbindung');
   if(!datensatz)return ergebnis('invalid','Entität nicht vorhanden',null,'verbindung');
+  if(datensatz.zeitfehler===true)return ergebnis('invalid',zeitfehlerText,null,'daten');
   if(['unavailable','offline','unknown',''].includes(datensatz.state))return ergebnis('invalid',['unavailable','offline'].includes(datensatz.state)?'Offline / unavailable':'Zustand unbekannt',null,'verbindung');
   const attribute=datensatz.attributes??{},wetter=entitaet.startsWith('weather.'),klima=entitaet.startsWith('climate.');
   const einheiten=art==='humidity'?['%']:['°C','C','celsius','°F','F','fahrenheit'];
@@ -25,6 +30,6 @@ const ThermischeMessquelle=(()=>{
   if(celsius< -80||celsius>80)return ergebnis('invalid','Temperatur außerhalb −80…80 °C',null,'daten');
   return ergebnis('valid','Verfügbar',celsius);
  }
- return Object.freeze({lesen,entitaetGueltig});
+ return Object.freeze({lesen,entitaetGueltig,zeitstempel,liveZeitfehler,zukunftstoleranzMs,zeitfehlerText});
 })();
 export {ThermischeMessquelle};

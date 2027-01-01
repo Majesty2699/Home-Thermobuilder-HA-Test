@@ -40,3 +40,23 @@ for fall in json.loads((p.parents[2]/'tests/referenzfaelle/raum-messquelle.fixtu
     assert resultat['status']==fall['status'],fall['name']
     assert (resultat['value'] is None if fall['value'] is None else math.isclose(resultat['value'],fall['value'],abs_tol=1e-8)),fall['name']
 print('PASS 13 common room, thermostat, target and humidity source fixtures.')
+
+# State.last_updated in Home Assistant is an aware datetime. Keep the same
+# 5-second tolerance as the browser and do not invent timestamps for old data.
+from datetime import datetime, timedelta, timezone
+jetzt=datetime(2026,2,1,12,tzinfo=timezone.utc)
+for versatz,gueltig,feld in [(-60000,True,"last_updated"),(0,True,"last_updated"),(2000,True,"last_updated"),(5000,True,"last_updated"),(5001,False,"last_updated"),(60000,False,"last_changed"),(None,True,"last_updated"),("ungueltig",True,"last_updated")]:
+    for entitaet,zustand,attribute,kind,erwartet in [
+        ("sensor.neutral_temp","19",{"unit_of_measurement":"°C"},"temperature",19),
+        ("weather.neutral","cloudy",{"temperature":5,"temperature_unit":"°C"},"outsideTemperature",5),
+        ("sensor.neutral_humidity","53",{"unit_of_measurement":"%"},"humidity",53),
+        ("climate.neutral","heat",{"current_temperature":20,"temperature_unit":"°C"},"temperature",20),
+    ]:
+        st=N(state=zustand,attributes=attribute)
+        if versatz is not None:setattr(st,feld,jetzt+timedelta(milliseconds=versatz) if isinstance(versatz,int) else versatz)
+        h.states[entitaet]=st
+        lesung=mod.measurement(h,entitaet,kind,jetzt=jetzt)
+        assert lesung["status"]==("valid" if gueltig else "invalid"),lesung
+        assert lesung["value"]==(erwartet if gueltig else None),lesung
+        if not gueltig:assert "Zukunft" in lesung["reason"],lesung
+print("PASS: Python HA state timestamp parity, five-second boundary and missing timestamp.")

@@ -1,11 +1,15 @@
 """Read-only, bounded interpretation of HA temperature and humidity states."""
 import math
 import re
+from datetime import datetime, timezone
 
 ENTITY = re.compile(r"^(sensor|climate)\.[a-z0-9_]+$")
 OUTSIDE_ENTITY = re.compile(r"^(sensor|climate|weather)\.[a-z0-9_]+$")
 
-def measurement(hass, entity, kind="temperature", attribute="current_temperature", source=None):
+ZUKUNFTSTOLERANZ_S = 5
+ZEITFEHLER_TEXT = "Messzeitpunkt liegt zu weit in der Zukunft"
+
+def measurement(hass, entity, kind="temperature", attribute="current_temperature", source=None, jetzt=None):
     def result(status, reason, value=None):
         return {"status": status, "reason": reason, "value": value}
     if not entity:
@@ -15,6 +19,11 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
     state = hass.states.get(entity)
     if state is None:
         return result("invalid", "Entität nicht vorhanden")
+    zeitpunkt = getattr(state, "last_updated", None) or getattr(state, "last_changed", None)
+    if isinstance(zeitpunkt, datetime) and zeitpunkt.tzinfo is not None:
+        vergleich = jetzt if jetzt is not None else datetime.now(timezone.utc)
+        if (zeitpunkt - vergleich).total_seconds() > ZUKUNFTSTOLERANZ_S:
+            return result("invalid", ZEITFEHLER_TEXT)
     if state.state in ("unknown","unavailable","offline",""):
         return result("invalid", "Offline / unavailable" if state.state in ("unavailable","offline") else "Zustand unbekannt")
     climate=entity.startswith("climate.")
@@ -49,6 +58,9 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
     return result("valid","Verfügbar",n)
 
 def gather(hass, model, bindings=None):
+    jetzt = datetime.now(timezone.utc)
+    def lesen(*args, **kwargs):
+        return measurement(*args, **kwargs, jetzt=jetzt)
     sources = (bindings or {}).get('measurementSources', {})
     if not isinstance(sources, dict):
         sources = {}
@@ -59,16 +71,16 @@ def gather(hass, model, bindings=None):
         def source(field):
             return sources.get(f"room|{rid}|{field}")
         reading = {
-            "temps": measurement(hass,r.get("sensor"),source=source("sensor")),
-            "thermostats": measurement(hass,therm,source=source("thermostat")),
-            "targets": measurement(hass,r.get("targetSensor") or (therm if therm.startswith("climate.") else ""),attribute="temperature",source=source("targetSensor") if r.get("targetSensor") else None),
-            "humidity": measurement(hass,r.get("humiditySensor"),kind="humidity",source=source("humiditySensor")),
+            "temps": lesen(hass,r.get("sensor"),source=source("sensor")),
+            "thermostats": lesen(hass,therm,source=source("thermostat")),
+            "targets": lesen(hass,r.get("targetSensor") or (therm if therm.startswith("climate.") else ""),attribute="temperature",source=source("targetSensor") if r.get("targetSensor") else None),
+            "humidity": lesen(hass,r.get("humiditySensor"),kind="humidity",source=source("humiditySensor")),
         }
         statuses[rid]=reading
         for key,d in (("temps",temps),("thermostats",thermostats),("targets",targets),("humidity",humidity)):
             d[rid]=reading[key]["value"]
     for z in model.get("thermalZones",[]):
         if z["mode"]=="sensor":
-            temps[z["id"]]=measurement(hass,z.get("sensor"))["value"]
-    outside=measurement(hass,model.get("outsideSensor"),kind="outsideTemperature")
+            temps[z["id"]]=lesen(hass,z.get("sensor"))["value"]
+    outside=lesen(hass,model.get("outsideSensor"),kind="outsideTemperature")
     return temps,thermostats,targets,humidity,statuses,outside
