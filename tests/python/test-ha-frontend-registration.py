@@ -527,3 +527,70 @@ async def test_profil_speicherfehler():
 
 
 asyncio.run(test_profil_speicherfehler())
+
+
+async def test_profil_und_projektrevision_im_executor():
+    hass,runtime,verbindung=neutraler_profillauf()
+    gestartet=asyncio.Event()
+    freigabe=asyncio.Event()
+    berechnungen=[]
+    aktualisierungen=[]
+    async def executor(fn, *args):
+        if fn is mod.calculate:
+            berechnungen.append((args[0],args[1]))
+            if not gestartet.is_set():
+                gestartet.set()
+                await freigabe.wait()
+        return fn(*args)
+    async def refresh():
+        # The real coordinator queues/debounces a new refresh during a running
+        # update. This fake records the request; the blocked update owns the result.
+        assert not runtime.lock.locked()
+        aktualisierungen.append(runtime.revision)
+    hass.async_add_executor_job=executor
+    runtime.coordinator.async_request_refresh=refresh
+
+    async def starte_update():
+        gestartet.clear()
+        freigabe.clear()
+        berechnungen.clear()
+        task=asyncio.create_task(runtime.update())
+        await asyncio.wait_for(gestartet.wait(),timeout=3)
+        return task
+
+    task=await starte_update()
+    altmodell=runtime.model
+    neues_projekt="b"*64
+    neuer_raum=neutraler_waermeraum("two")
+    await mod.ws_save(hass,verbindung,{"id":12,"revision":7,"model":neuer_raum,"project_target":"new:"+neues_projekt})
+    assert verbindung.antworten[-1][:2]==("result",12)
+    assert verbindung.antworten[-1][2]["revision"]==8 and runtime.revision==8
+    assert mod.projektkontext(runtime)["active"]==neues_projekt and aktualisierungen==[8]
+    freigabe.set()
+    resultat=await asyncio.wait_for(task,timeout=3)
+    assert set(resultat)=={"two","__total__"} and len(berechnungen)==2
+    assert berechnungen[0][0] is altmodell and berechnungen[1][0] is runtime.model
+    assert resultat==await runtime.update()
+
+    task=await starte_update()
+    quelle={"entitaet":"sensor.room","attribut":"alternative","einheit":"°C"}
+    bindings={"measurementSources":{"room|two|sensor":quelle}}
+    await mod.ws_studio_save(hass,verbindung,{"id":13,"model_revision":8,"profile_revision":0,"bindings":bindings})
+    assert verbindung.antworten[-1][2]["profile_revision"]==1 and aktualisierungen==[8,8]
+    freigabe.set()
+    resultat=await asyncio.wait_for(task,timeout=3)
+    assert resultat["two"]["room_temperature"]==25 and len(berechnungen)==2
+    assert [temperaturen["two"] for _,temperaturen in berechnungen]==[20,25]
+    assert resultat==await runtime.update()
+
+    task=await starte_update()
+    weitere={**bindings,"consumers":[{"id":"load","room":"two","label":"Neutral","power":"sensor.w"}]}
+    await mod.ws_studio_save(hass,verbindung,{"id":14,"model_revision":8,"profile_revision":1,"bindings":weitere})
+    assert verbindung.antworten[-1][2]["profile_revision"]==2 and aktualisierungen==[8,8]
+    freigabe.set()
+    assert await asyncio.wait_for(task,timeout=3)==resultat
+    assert len(berechnungen)==1
+    print("PASS blocked executor retries old-project and changed-thermal-source snapshots; stable/display-only snapshots do not recalculate.")
+
+
+asyncio.run(test_profil_und_projektrevision_im_executor())

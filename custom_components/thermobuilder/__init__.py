@@ -55,22 +55,40 @@ class Runtime:
             always_update=False,  # Equal calculated snapshots do not notify HA entities.
         )
 
-    async def update(self):
-        if self.model is None:
-            return {}
-        model = self.model
-        profile = self.studio_profiles.get(profil_schluessel(self, "bindings"))
+    @staticmethod
+    def _berechnungsbindungen(profile, model):
         try:
-            bindings = validate_bindings(profile["bindings"], model, strict_locations=False) if profile else None
+            return validate_bindings(profile["bindings"], model, strict_locations=False) if profile else None
         except (ValueError, TypeError, KeyError):
-            bindings = None
-        temps, thermostat, targets, humidity, statuses, outside = gather(self.hass, model, bindings)
-        result = await self.hass.async_add_executor_job(calculate, model, temps, thermostat, outside["value"])
-        for rid, state in result.items():
-            if rid in statuses:
-                state.update(target_temperature=targets[rid], humidity=humidity[rid], temperature_status={k:v["status"] for k,v in statuses[rid].items()})
-            state["outdoor_temperature_status"] = outside["status"]
-        return result
+            return None
+
+    async def update(self):
+        while True:
+            # All inputs are read on the HA event loop before dispatching the
+            # pure calculation. Saves replace these snapshots atomically.
+            model, revision = self.model, self.revision
+            if model is None:
+                return {}
+            scope = profil_schluessel(self, "bindings")
+            profile = self.studio_profiles.get(scope)
+            bindings = self._berechnungsbindungen(profile, model)
+            temps, thermostat, targets, humidity, statuses, outside = gather(self.hass, model, bindings)
+            result = await self.hass.async_add_executor_job(calculate, model, temps, thermostat, outside["value"])
+            # The executor may have outlived a project or source-profile save.
+            # Never publish old room IDs/values as the current project. Retry
+            # the calculation on the new snapshot, without locking saves.
+            if model is not self.model or revision != self.revision or scope != profil_schluessel(self, "bindings"):
+                continue
+            aktuelles_profil = self.studio_profiles.get(scope)
+            if aktuelles_profil is not profile:
+                aktuelle_bindungen = self._berechnungsbindungen(aktuelles_profil, model)
+                if waerme_messquellen(aktuelle_bindungen) != waerme_messquellen(bindings):
+                    continue
+            for rid, state in result.items():
+                if rid in statuses:
+                    state.update(target_temperature=targets[rid], humidity=humidity[rid], temperature_status={k:v["status"] for k,v in statuses[rid].items()})
+                state["outdoor_temperature_status"] = outside["status"]
+            return result
 
 async def async_setup(hass: HomeAssistant, config):
     hass.data[DOMAIN] = {}
