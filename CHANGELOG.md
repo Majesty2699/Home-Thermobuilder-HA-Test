@@ -25,6 +25,8 @@
 14. Wandverteilung: einmalige lokale Gruppierungsprojektion. 20 Räume/100 Öffnungen: 11 → 1 globale Scans, 1100 → 100 Objektbesuche; gemischte/gesperrte/entsperrte Gruppen 7 → 1 Scans und 63 → 9 Besuche. 3313 identische Vergleichsergebnisse und Fehler; keine Modellmutation, frische Änderungen berücksichtigt. (#96, a082b79)
 15. Native HA-Karte: unveränderte Ereignisse aktualisieren nicht das DOM und rufen nicht erneut den Wärme-Cache auf. 100 gleichwertige Mess-Snapshots mit neuen Zeitstempeln: 99 → 0 Aktivitäts-Neuaufbauten und Cachezugriffe; Szenenneuaufbauten unverändert 0. Gleiches Ereignis-Markup, echte Ausfälle/Schließung/Erholung weiterhin angezeigt. (#111, d490184)
 
+**Zusätzliche Release-Regressionskorrektur (#132, nicht zu den 15 Auditpunkten gezählt):** Studio-WebGL und SVG erkennen Doppelklicks anhand des tatsächlichen Pointer-Eingabezeitstempels statt der verzögerten Handler-Verarbeitung. Der bisherige 420-ms-Grenzwert bleibt unverändert. Zwei reale Chromium-Eingaben mit 120 ms Abstand trotz 600 ms Verarbeitungsstau öffnen Raumdetails; zwei 550 ms getrennte Einzelklicks bleiben Vorschau. Die fehlgeschlagene GitHub-Abnahme (Run 53212836654) war damit als tatsächlicher Bedienfehler reproduzierbar.
+
 Die instrumentierten Aufrufzahlen sind keine pauschalen FPS-/Laufzeitversprechen. Modellierte Heizlast bleibt eine Näherung, keine DIN-zertifizierte Berechnung. Die vollständige Release-Prüfung umfasst weiterhin echte Browser, JavaScript/Python, Update-Kanal, Datenschutz, reproduzierbaren Build und die sechs GitHub-Workflows. Nur tatsächlich veröffentlichte und geprüfte Fixes schließen ihre passenden Issues; #7 bleibt als übergeordnetes Strukturthema offen.
 
 
