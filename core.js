@@ -1449,9 +1449,9 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  return zones.sort((a,b)=>a.lo-b.lo||a.hi-b.hi).reduce((out,z)=>{const a=out.at(-1);if(a&&z.lo<=a.hi+.0005){a.hi=Math.max(a.hi,z.hi);return out;}out.push({...z});return out;},[]);
  }
  function junctionOverlap(model,c,kontext=null){if(!isOpening(c))return 0;const r=model.rooms.find(r=>r.id===c.room),w=r&&(kontext?kontext.geometrie(r):geometry(r)).walls.find(w=>w.id===c.wall);return w?wallJunctions(model,r,w,kontext).reduce((sum,z)=>sum+Math.max(0,Math.min(c.offset+c.width,z.hi)-Math.max(c.offset,z.lo)),0):0;}
- function assertJunctionEdits(model,previous,changedIds=null){
+ function assertJunctionEdits(model,previous,changedIds=null,kontextVorher=berechnungsKontext(previous),kontextNachher=berechnungsKontext(model)){
  const old=new Map(previous.components.map(c=>[c.id,c])),ids=changedIds&&new Set(changedIds);
- for(const c of model.components){if(!isOpening(c)||ids&&!ids.has(c.id))continue;const prior=old.get(c.id),before=prior?junctionOverlap(previous,prior):0,after=junctionOverlap(model,c);if(after>Math.max(.001,before+.001))throw Error(types[c.type].label+' – quer anschließende Trennwand liegt im Öffnungsbereich. Abstand oder Wandmaß korrigieren.');}
+ for(const c of model.components){if(!isOpening(c)||ids&&!ids.has(c.id))continue;const prior=old.get(c.id),before=prior?junctionOverlap(previous,prior,kontextVorher):0,after=junctionOverlap(model,c,kontextNachher);if(after>Math.max(.001,before+.001))throw Error(types[c.type].label+' – quer anschließende Trennwand liegt im Öffnungsbereich. Abstand oder Wandmaß korrigieren.');}
  }
  // A radiator is a body, not a line/opening. visualWallOffset is the
  // centre plane's measured inward distance (NeoPlan import convention).
@@ -1498,10 +1498,10 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   for(let i=0;i<xs.length;i++){const x=xs[i],y=xs[i+1];if(ok(x))ranges.push([x,x]);if(y!==undefined&&ok((x+y)/2))ranges.push([x,y]);}
   return ranges.sort((a,b)=>a[0]-b[0]).reduce((out,q)=>{const a=out.at(-1);if(a&&q[0]<=a[1]+eps)a[1]=Math.max(a[1],q[1]);else out.push(q);return out;},[]);
  }
- function assertRadiatorEdits(model,previous,changedIds=null){
+ function assertRadiatorEdits(model,previous,changedIds=null,kontextVorher=berechnungsKontext(previous),kontextNachher=berechnungsKontext(model)){
   const old=new Map(previous.components.map(c=>[c.id,c])),ids=changedIds&&new Set(changedIds),shape=m=>JSON.stringify(m.rooms.map(r=>[r.id,r.points??r.rects,r.h,Object.entries(r.walls??{}).map(([k,v])=>[k,v.thickness])])),geometryChanged=shape(model)!==shape(previous);
   for(const c of model.components){if(c.type!=='radiator'||ids&&!ids.has(c.id))continue;const prior=old.get(c.id);if(prior&&!geometryChanged&&['room','wall','offset','width','sill','height','visualDepth','visualWallOffset'].every(k=>prior[k]===c[k]))continue;
-   const before=prior?radiatorCollision(previous,prior):0,after=radiatorCollision(model,c);
+   const before=prior?radiatorCollision(previous,prior,kontextVorher):0,after=radiatorCollision(model,c,kontextNachher);
    if(after>Math.max(.000001,before+.000001))throw Error('Heizkörper kollidiert mit einer Nachbarwand. Breite, Tiefe oder Wandabstand korrigieren.');
   }
  }
@@ -1519,10 +1519,17 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  return {lo:chosen[0],hi:chosen[1],limited:wanted<chosen[0]-.0005||wanted>chosen[1]+.0005,radiator:members.some(a=>a.type==='radiator')};
  }
  function assertComponentEdits(model,previous,changedIds){
-  assertJunctionEdits(model,previous,changedIds);assertRadiatorEdits(model,previous,changedIds);const ids=new Set(changedIds),old=new Map(previous.components.map(c=>[c.id,c]));
-  for(const a of model.components){if(!ids.has(a.id))continue;const r=model.rooms.find(x=>x.id===a.room),w=r&&geometry(r).walls.find(x=>x.id===a.wall);
+  // Both states are read-only during validation. Their geometry and wall
+  // projections must remain separate even if room/component IDs are unchanged.
+  const kontextVorher=berechnungsKontext(previous),kontextNachher=berechnungsKontext(model);
+  assertJunctionEdits(model,previous,changedIds,kontextVorher,kontextNachher);assertRadiatorEdits(model,previous,changedIds,kontextVorher,kontextNachher);const ids=new Set(changedIds),old=new Map(previous.components.map(c=>[c.id,c]));
+  for(const a of model.components){if(!ids.has(a.id))continue;const r=model.rooms.find(x=>x.id===a.room),w=r&&kontextNachher.geometrie(r).walls.find(x=>x.id===a.wall);
    if(!w||a.offset<-.0005||a.offset+a.width>w.len+.0005||a.sill<0||a.sill+a.height>r.h+.0005)throw Error('Bauteil passt nicht in die Wand. Maße oder Abstand korrigieren.');
-   for(const b of model.components){if(a.id===b.id)continue;const area=overlapArea(a,b),oldA=old.get(a.id),oldB=old.get(b.id),was=oldA&&oldB?overlapArea(oldA,oldB):0;if(area>Math.max(.000001,was+.000001))throw Error('Bauteile würden sich überlappen.');}
+   // An overlap can only increase on the current room/wall. Old-only peers
+   // have zero current overlap; the original ID pair still determines the
+   // old overlap for every new peer, including a wall/room reassignment.
+   const oldA=old.get(a.id);
+   for(const b of kontextNachher.bauteile(r,w)){if(a.id===b.id)continue;const area=overlapArea(a,b),oldB=old.get(b.id),was=oldA&&oldB?overlapArea(oldA,oldB):0;if(area>Math.max(.000001,was+.000001))throw Error('Bauteile würden sich überlappen.');}
   }
  }
  function offsetMembers(model,c,w,wanted,{all=true}={}){
