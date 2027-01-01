@@ -114,3 +114,6 @@ for(const r of ersatzModell.rooms)for(const w of C.geometry(r).walls){C.setWallP
 const verbunden=C.calc(ersatzModell,'live',{temps:{demo:23},outside:5}),verbundenNorm=C.calc(ersatzModell),verbundenOption={waermestromSchaetzungen:C.waermestromSchaetzungen(verbunden,verbundenNorm)};
 const weg=C.heatFlowArrows(ersatzModell,verbunden,{room:'demo'},verbundenOption).filter(x=>x.room==='demo'&&x.wall==='e0'),hin=C.heatFlowArrows(ersatzModell,verbunden,{room:'neutral-b'},verbundenOption).filter(x=>x.room==='neutral-b'&&x.wall==='w0');assert.equal(weg.length,1);assert.equal(hin.length,1);close(weg[0].q,30);close(hin[0].q,-30);assert.equal(weg[0].quelle,'norm-ersatz');assert.equal(hin[0].quelle,'norm-ersatz');assert.ok(deltas(weg[0])[0]>0&&deltas(hin[0])[0]>0);assert.equal(verbunden.netTotal,null);
 console.log('PASS reciprocal shared wall estimates agree and are shown once per viewpoint, actual net remains unknown.');
+
+assert.equal(weg[0].farbe,'#d87529');assert.equal(hin[0].farbe,'#2583c4');
+assert.match(C.isoSVG(ersatzModell,ohneAussen,{},ersatzOptionen).body,/data-heat-estimate-marker="true"/);

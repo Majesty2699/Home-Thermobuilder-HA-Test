@@ -75,7 +75,7 @@ export const overlayLegends={
  temperature:[['#68a9ed','< 18 °C'],['#67e2c4','18–24 °C'],['#ff9569','> 24 °C']],
  humidity:messwertSkalenLegende('humidity'),
  co2:messwertSkalenLegende('co2'),
- heat:[['#ff965b','Modellierter Verlust'],['#62bde8','Modellierter Zufluss']],
+ heat:[['#d87529','Modellierter Verlust'],['#2583c4','Modellierter Zufluss'],['#f1bb3f','Norm-Ersatz / geschätzt (~)']],
  activity:[[tones.active,'Aktiv'],[tones.idle,'Inaktiv']],
  energy:[[tones.active,'< 100 W'],[tones.light,'100–500 W'],[tones.warm,'≥ 500 W'],[tones.idle,'0 W / nur kWh']],
  lighting:[[tones.light,'Licht an'],[tones.idle,'Licht aus']],
@@ -87,7 +87,7 @@ export function overlayLegend(overlay,skala=standardTemperaturSkala,weitereSkale
 /** Model values are deliberately not substituted for missing sensor readings. */
 export function studioRoomMetric(row,snapshot={},overlay='heat',model={},skala=standardTemperaturSkala,weitereSkalen={}) {
   const r=row.r||{},id=r.id,l=snapshot.live||{},s=l.status?.rooms?.[id]||{};
-  if(overlay==='heat')return finite(row.load)?{status:'model',value:row.load,text:fmt(row.load)+' W (Modell)',color:row.load<0?'#62bde8':row.load>0?'#ff965b':'#9bc7bf'}:{status:'invalid',value:null,text:'Modellwert fehlt',color:colors.invalid};
+  if(overlay==='heat')return finite(row.load)?{status:'model',value:row.load,text:fmt(row.load)+' W (Modell)',color:null}:{status:'invalid',value:null,text:'Modellwert fehlt',color:null};
   if(overlay==='activity'){const a=activityMetric(snapshot,id,model);return {status:a.known?'valid':a.unknown?'invalid':'unbound',value:a.known?a.active:null,text:a.known?a.active+' aktive Zustände'+(a.unknown?' · '+a.unknown+' unbekannt':''):a.unknown?'Zustand unbekannt':'Keine Zustandsdaten',color:a.known?(a.active?'#67e2c4':'#718da6'):a.unknown?colors.invalid:colors.unbound};}
  if(overlay==='lighting')return lightMetric(snapshot,id);
  if(overlay==='openings')return openingMetric(snapshot,id,model);
