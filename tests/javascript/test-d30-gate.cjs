@@ -14,7 +14,7 @@ try{
  const licenseFiles=['LICENSE','custom_components/thermobuilder/LICENSE'];for(const f of licenseFiles){const dest=path.join(tmp,f);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(root,f),dest);}
  const fontSource='custom_components/thermobuilder/third_party_sources/liberation-fonts-1.07.4.orig.tar.gz',fontDest=path.join(tmp,fontSource);fs.mkdirSync(path.dirname(fontDest),{recursive:true});fs.copyFileSync(path.join(root,fontSource),fontDest);
  const demoScreenshot='docs/beispielhaus/studio-tageslauf-himmel.png';fs.mkdirSync(path.dirname(path.join(tmp,demoScreenshot)),{recursive:true});fs.copyFileSync(path.join(root,demoScreenshot),path.join(tmp,demoScreenshot));
- put('core.js','// neutral');const html='Version 1.0.0';const assets=['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js'];
+ put('core.js','// neutral');const html='Version 1.0.0';const assets=['index.html','custom_components/thermobuilder/www/index.html','custom_components/thermobuilder/www/live-data.module.js','custom_components/thermobuilder/www/native-card.js','custom_components/thermobuilder/www/hersteller-quellen.mjs'];
  for(const f of assets)put(f,html);put('custom_components/thermobuilder/manifest.json','{"version":"1.0.0"}');
  put('build.mjs','import fs from "node:fs"; for(const f of '+JSON.stringify(assets)+')fs.writeFileSync(f,"Version 1.0.0");');
  for(let i=0;i<20;i++)put('test-fake-'+i+'.cjs','// stub only for testing gate orchestration');
