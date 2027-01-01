@@ -1,8 +1,8 @@
 import {PlanerAnsichtsvertrag} from './planer-ansichtsvertrag.mjs';
 import {validiereGebaeudeKontext} from '../gebaeude/umgebung.mjs';
 /** Independent private view preferences, never planning data. */
-import {validiereMesswertSkala} from './messwert-farbskala.mjs';
-import {validiereTemperaturSkala} from '../../temperatur-farbskala.mjs';
+import {validiereMesswertSkala,sichereMesswertSkala} from './messwert-farbskala.mjs';
+import {validiereTemperaturSkala,sichereTemperaturSkala} from '../../temperatur-farbskala.mjs';
 import {messansichtArten} from './ansicht-zustand.mjs';
 
 export function validiereThermostatpfad(pfad){
@@ -42,6 +42,15 @@ export function lokaleStudioAnzeige(speicher){try{const roh=speicher.getItem(stu
 // HA profiles are the sole source in HA, including an empty/new project profile.
 // Local preferences never leak into a Home Assistant project or another project.
 export function studioAnzeigeAusQuelle(ha,profil,speicher){return ha?sichereStudioAnzeige(profil?.studioDisplay):lokaleStudioAnzeige(speicher);}
+// A missing/invalid HA profile is an empty authoritative profile, not a local fallback.
+export function haAnsichtsdaten(roh,core,modell){
+ const revision=roh&&Number.isSafeInteger(roh.revision)&&roh.revision>=0?roh.revision:null;
+ const profil=revision===null?null:roh;
+ let thermostatLinks={};try{if(modell)thermostatLinks=validiereThermostatlinks(profil?.thermostatLinks??{},modell);}catch{}
+ return {revision,camera:core.startPerspektiveAusQuelle(true,profil),
+  temperatureScale:sichereTemperaturSkala(profil?.temperatureScale),humidityScale:sichereMesswertSkala('humidity',profil?.humidityScale),co2Scale:sichereMesswertSkala('co2',profil?.co2Scale),
+  skyIconSizes:sichereHimmelsgroessen(profil?.skyIconSizes),thermostatLinks,studioDisplay:studioAnzeigeAusQuelle(true,profil)};
+}
 export const ansichtsFelder=Object.freeze(['camera','temperatureScale','humidityScale','co2Scale','skyIconSizes','thermostatLinks','studioDisplay','planerDisplay','buildingContext']);
 export function ansichtsfeldValidieren(feld,wert,{core,modell}={}){
  if(feld==='camera'){const kamera=core.validiereStartPerspektive(wert);if(!kamera)throw Error('Ungültige Startperspektive');return kamera;}

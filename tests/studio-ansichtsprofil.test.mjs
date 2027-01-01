@@ -64,3 +64,18 @@ assert.equal(ansichtsAckGueltig({...antwort,buildingContext:{modus:'aus',umgebun
 assert.deepEqual(ansichtsfeldValidieren('buildingContext',{modus:'aus',umgebung}),{modus:'aus',umgebung},'hidden retained');
 for(const invalid of [{modus:'hochhaus',umgebung:null},{modus:'mehrfamilienhaus',umgebung},{modus:'aus',umgebung:{...umgebung,eigenesGeschoss:5}},{modus:'aus',umgebung:{...umgebung,umgebung:[{...umgebung.umgebung[0],x:501}]}},{modus:'aus',umgebung:{...umgebung,extra:'discard'}},{modus:'aus',umgebung:{...umgebung,umgebung:[{...umgebung.umgebung[0],extra:'discard'}]}}])assert.throws(()=>ansichtsfeldValidieren('buildingContext',invalid));
 console.log('PASS bounded project building context with strict ACK, retained hidden scene and validation; no model fields.');
+
+// A revisioned HA profile owns every view field, not just studioDisplay.
+const {haAnsichtsdaten}=await import('../studio/model/shared/ansichtsprofil.mjs');
+const {standardTemperaturSkala}=await import('../studio/temperatur-farbskala.mjs');
+const {sichereMesswertSkala}=await import('../studio/model/shared/messwert-farbskala.mjs');
+const neutral={revision:null,camera:core.startPerspektiveStandard,temperatureScale:standardTemperaturSkala,humidityScale:sichereMesswertSkala('humidity'),co2Scale:sichereMesswertSkala('co2'),skyIconSizes:{sonne:100,mond:100},thermostatLinks:{},studioDisplay:standardStudioAnzeige};
+const kamera={modus:'plan',winkel:80,neigung:60},profilAlle={revision:2,camera:kamera,temperatureScale:skala,humidityScale:{anker:[[25,'#123456'],[50,'#234567'],[80,'#345678']]},co2Scale:{anker:[[400,'#123456'],[800,'#234567'],[1300,'#345678'],[2300,'#456789']]},skyIconSizes:symbole,thermostatLinks:links,studioDisplay:studioAnzeige};
+assert.deepEqual(haAnsichtsdaten(profilAlle,core,modell),profilAlle);
+for(const profil of [null,undefined,{...profilAlle,revision:-1},{...profilAlle,revision:'2'},{...profilAlle,revision:1.5}])assert.deepEqual(haAnsichtsdaten(profil,core,modell),neutral);
+assert.deepEqual(haAnsichtsdaten({revision:0},core,modell),{...neutral,revision:0});
+assert.deepEqual(haAnsichtsdaten({...profilAlle,thermostatLinks:{foreign:'/lovelace/room'}},core,modell).thermostatLinks,{});
+assert.deepEqual(core.startPerspektiveAusQuelle(true,null,fremderBrowser),core.startPerspektiveStandard);
+assert.deepEqual(core.startPerspektiveAusQuelle(true,profilAlle,fremderBrowser),kamera);
+assert.deepEqual(core.startPerspektiveAusQuelle(false,null,{getItem:()=>JSON.stringify(kamera)}),kamera);
+console.log('PASS complete HA profile authority: every field uses valid revision or neutral default; isolated local camera remains available only standalone.');

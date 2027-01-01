@@ -10,14 +10,15 @@ import {standardTemperaturSkala,sichereTemperaturSkala,validiereTemperaturSkala}
 import {temperaturSkalaEditor} from './temperatur-skala-editor.mjs?v=1.2.2';
 import {sichereMesswertSkala} from './model/shared/messwert-farbskala.mjs?v=1.2.2';
 import {erstelleMesswertSkalaEditor} from './view/shared/messwert-skala-editor.mjs?v=1.2.2';
-import {ansichtsfeldValidieren,ansichtsAckGueltig,validiereThermostatpfad,validiereThermostatlinks,standardHimmelsgroessen,sichereHimmelsgroessen,studioAnzeigeSchluessel,standardStudioAnzeige,validiereStudioAnzeige,studioAnzeigeAusQuelle} from './model/shared/ansichtsprofil.mjs?v=1.2.2';
+import {ansichtsfeldValidieren,ansichtsAckGueltig,validiereThermostatpfad,haAnsichtsdaten,standardHimmelsgroessen,sichereHimmelsgroessen,studioAnzeigeSchluessel,standardStudioAnzeige,validiereStudioAnzeige,studioAnzeigeAusQuelle} from './model/shared/ansichtsprofil.mjs?v=1.2.2';
 import {raumEreignisse,raumAktuelleHinweise} from './view/shared/raum-info.mjs?v=1.2.2';
 import {zeichneStudioDetailbereiche} from './view/shared/detail-render-ablauf.mjs?v=1.2.2';
+const $=id=>document.getElementById(id),ha=window.parent!==window&&location.hash==='#ha';
 const skalenSpeicherschluessel='thermobuilder-temperatur-skala-v1';
-let temperaturSkala={...standardTemperaturSkala},temperaturVorschau=null;try{temperaturSkala=sichereTemperaturSkala(JSON.parse(localStorage.getItem(skalenSpeicherschluessel)));}catch{}
+let temperaturSkala={...standardTemperaturSkala},temperaturVorschau=null;try{if(!ha)temperaturSkala=sichereTemperaturSkala(JSON.parse(localStorage.getItem(skalenSpeicherschluessel)));}catch{}
 const messwertSkalenSchluessel={humidity:'thermobuilder-feuchte-skala-v1',co2:'thermobuilder-co2-skala-v1'};
 const messwertSkalen={humidity:sichereMesswertSkala('humidity'),co2:sichereMesswertSkala('co2')},messwertVorschau={};
-for(const [art,schluessel] of Object.entries(messwertSkalenSchluessel)){try{messwertSkalen[art]=sichereMesswertSkala(art,JSON.parse(localStorage.getItem(schluessel)));}catch{}}
+for(const [art,schluessel] of Object.entries(messwertSkalenSchluessel)){try{if(!ha)messwertSkalen[art]=sichereMesswertSkala(art,JSON.parse(localStorage.getItem(schluessel)));}catch{}}
 const aktiveMesswertSkalen=()=>({...messwertSkalen,...messwertVorschau});
 
 import {zeigeProfilTransfer} from './zuordnungsprofil-editor.mjs?v=1.2.2';
@@ -33,7 +34,6 @@ import {createTimeline,normalizeHistory} from './timeline.mjs?v=1.2.2';
 import {renderDashboard} from './dashboards.mjs?v=1.2.2';
 import {createDemo} from './demo.mjs?v=1.2.2';
 import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue,offeneImportPruefpunkte,importPruefUebersicht} from './model.mjs?v=1.2.2';
-const $=id=>document.getElementById(id),ha=window.parent!==window&&location.hash==='#ha';
 let studioAnzeige={...standardStudioAnzeige};try{studioAnzeige=studioAnzeigeAusQuelle(ha,null,localStorage);}catch{}
 let studioAnzeigePending=false,messansichtWartet=true;
 let himmelsOrt=null,himmelsbahnAktiv=studioAnzeige.skyPaths;
@@ -504,11 +504,11 @@ function bindeRaumNavigation(knopf,aktion){
 bindeRaumNavigation($('back-home'),()=>navigate('overview'));bindeRaumNavigation($('back-room'),()=>navigate('overview'));
 // Startperspektive nur auf ausdrückliche Auswahl bzw. Modellstart anwenden. Live-Renderings verändern sie nicht.
 let startPerspektive=Core.startPerspektiveStandard,ansichtProfilRevision=null,ansichtSpeicherung=null,ansichtBlockiert=false,thermostatLinks={};
-try{startPerspektive=Core.validiereStartPerspektive(JSON.parse(localStorage.getItem(Core.startPerspektiveSpeicher)))??Core.startPerspektiveStandard;}catch{}
+try{if(!ha)startPerspektive=Core.startPerspektiveAusQuelle(false,null,localStorage);}catch{}
 const richtungsWinkel={nord:0,ost:90,sued:180,west:270};
 function startPerspektiveFelder(p){$('start-perspektive-modus').value=p.modus==='kompass'?(Object.keys(richtungsWinkel).find(k=>richtungsWinkel[k]===p.winkel)??'kompass'):p.modus;$('start-perspektive-winkel').value=p.winkel;$('start-perspektive-neigung').value=p.neigung;startPerspektiveFeldsicht();}
 function startPerspektiveFeldsicht(){const modus=$('start-perspektive-modus').value;$('start-perspektive-winkel-label').hidden=!['kompass','plan'].includes(modus);$('start-perspektive-neigung-label').hidden=modus==='standard';}
-function startPerspektiveAnwenden(){const kamera=Core.startPerspektiveKamera(startPerspektive,model?.northAzimuthDegrees);scene.setPerspective(kamera);$('start-perspektive-hinweis').textContent=kamera.nordFehlt?'Nordrichtung fehlt. Bis zur Ausrichtung Standardblick.':ansichtProfilRevision!==null?'Projektweit für alle Geräte in HA.':'Nur Ansichtspräferenz dieses Browsers.';}
+function startPerspektiveAnwenden(){const kamera=Core.startPerspektiveKamera(startPerspektive,model?.northAzimuthDegrees);scene.setPerspective(kamera);$('start-perspektive-hinweis').textContent=ha&&ansichtProfilRevision===null?'HA-Ansichtsprofil fehlt. Standardansicht, nicht gespeichert.':kamera.nordFehlt?'Nordrichtung fehlt. Bis zur Ausrichtung Standardblick.':ha?'Projektweit für alle Geräte in HA.':'Nur Ansichtspräferenz dieses Browsers.';}
 $('start-perspektive-modus').onchange=startPerspektiveFeldsicht;
 $('start-perspektive-aktuell').onclick=()=>{const p=Core.startPerspektiveAusKamera(scene.getPerspective(),model?.northAzimuthDegrees);if(p)startPerspektiveFelder(p);};
 function ansichtsSpeicherStatus(text,fehler=false){$('start-perspektive-hinweis').textContent=text;status(text,fehler?'bad':'good');}
@@ -715,7 +715,11 @@ if(ha){
  if(d.type==='studio-himmelsort'){himmelsOrt=validiereHimmelsOrt(d.ort);render();}
  if(d.type==='studio-view-saved'&&ansichtSpeicherung?.requestId===d.requestId){const erwartet=ansichtSpeicherung;clearTimeout(erwartet.timer);ansichtSpeicherung=null;if(!ansichtsAckGueltig(d,erwartet,{core:Core,modell:model,revision:studioModelRevision})){ansichtBlockiert=true;ansichtKnopfStatus();ansichtsSpeicherStatus('Speicherbestätigung nicht eindeutig. Studio neu laden.',true);}else{ansichtProfilRevision=d.revision;ansichtBlockiert=false;ansichtKnopfStatus();if(erwartet.feld!=='studioDisplay')ansichtsfeldAnwenden(erwartet.feld,erwartet.wert);ansichtsSpeicherStatus('Ansicht projektweit in HA gespeichert.');studioAnzeigeSpeichern();}}
  if(d.type==='studio-view-error'&&ansichtSpeicherung?.requestId===d.requestId){clearTimeout(ansichtSpeicherung.timer);ansichtSpeicherung=null;ansichtBlockiert=true;ansichtKnopfStatus();ansichtsSpeicherStatus(d.message??'Ansicht nicht gespeichert. Studio neu laden.',true);}
- if(d.type==='studio-model'){if(ansichtSpeicherung){clearTimeout(ansichtSpeicherung.timer);ansichtSpeicherung=null;}ansichtBlockiert=false;studioAnzeigePending=false;const profil=d.view_profile;ansichtProfilRevision=profil&&Number.isSafeInteger(profil.revision)&&profil.revision>=0?profil.revision:null;studioAnzeige=studioAnzeigeAusQuelle(true,ansichtProfilRevision===null?null:profil);studioAnzeigeFelderAnwenden();if(ansichtProfilRevision!==null){startPerspektive=Core.validiereStartPerspektive(profil.camera)??Core.startPerspektiveStandard;startPerspektiveFelder(startPerspektive);temperaturSkala=sichereTemperaturSkala(profil.temperatureScale);messwertSkalen.humidity=sichereMesswertSkala('humidity',profil.humidityScale);messwertSkalen.co2=sichereMesswertSkala('co2',profil.co2Scale);himmelsgroessen=sichereHimmelsgroessen(profil.skyIconSizes);himmelsgroessenFelder();delete messwertVorschau.humidity;delete messwertVorschau.co2;try{thermostatLinks=validiereThermostatlinks(profil.thermostatLinks??{},d.model);}catch{thermostatLinks={};}}ansichtKnopfStatus();studioModelRevision=d.revision;roomBindingPending=null;roomBindingUI.clear();if(d.model)setModel(d.model,{isReal:true,ansichtsProfil:ansichtProfilRevision===null?null:profil});else status('Noch kein gespeichertes HA-Projekt. Bitte zuerst im Plan-Editor speichern.');}
+ if(d.type==='studio-model'){if(ansichtSpeicherung){clearTimeout(ansichtSpeicherung.timer);ansichtSpeicherung=null;}ansichtBlockiert=false;studioAnzeigePending=false;const profil=d.view_profile,daten=haAnsichtsdaten(profil,Core,d.model);ansichtProfilRevision=daten.revision;studioAnzeige=daten.studioDisplay;studioAnzeigeFelderAnwenden();
+  // New authoritative profile invalidates every draft and every preference from the prior model.
+  for(const id of ['temperatur-skala-dialog','messskala-dialog'])if($(id).open)$(id).close();temperaturVorschau=null;delete messwertVorschau.humidity;delete messwertVorschau.co2;
+  startPerspektive=daten.camera;startPerspektiveFelder(startPerspektive);temperaturSkala=daten.temperatureScale;messwertSkalen.humidity=daten.humidityScale;messwertSkalen.co2=daten.co2Scale;himmelsgroessen=daten.skyIconSizes;himmelsgroessenFelder();thermostatLinks=daten.thermostatLinks;delete $('raum-thermostat-pfad').dataset.raum;
+  ansichtKnopfStatus();studioModelRevision=d.revision;roomBindingPending=null;roomBindingUI.clear();if(d.model)setModel(d.model,{isReal:true,ansichtsProfil:ansichtProfilRevision===null?null:profil});else status('Noch kein gespeichertes HA-Projekt. Bitte zuerst im Plan-Editor speichern.');}
  if(d.type==='studio-profile'&&model){$('ha-config').disabled=false;profileState=d.supported===true?'ready':'error';profileSupported=d.supported===true;profileSaved=!!d.bindings;activateBindings(d.bindings??(d.supported===true?sensorVorgabenOptional():{}));bindingProfileInfo();if(profileSaved)status('Gespeichertes HA-Zuordnungsprofil geladen.','good');render();}
  if(d.type==='studio-profile-saved'&&model){const draft=roomBindingUI.get(selectedRoom);if(draft)delete draft.nameDraft;for(const state of roomBindingUI.values())if(state.sourceSavePending){state.sourceDirty=false;state.sourceSavePending=false;state.sourceKey=undefined;}profilePending=false;profileState='ready';profileSupported=true;profileSaved=true;if(d.unchanged===true)bindings=structuredClone(d.bindings??{});else activateBindings(d.bindings);bindingProfileInfo();$('bindings-dialog').close();render();status(d.unchanged===true?'Zuordnungen bereits unverändert gespeichert.':'Zuordnungen dauerhaft im privaten HA-Profil gespeichert. Keine Gerätesteuerung.','good');}
  if(d.type==='studio-profile-error'){for(const state of roomBindingUI.values())state.sourceSavePending=false;profilePending=false;render();bindingProfileInfo(d.message??'Profil konnte nicht gespeichert werden.');status(d.message??'Profil nicht gespeichert.','bad');}
