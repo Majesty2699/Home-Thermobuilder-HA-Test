@@ -89,3 +89,18 @@ test('canonical outside status never substitutes the separately assigned weather
  assert.equal(aussenMessstatus(model,frame,true).quelle,null);assert.match(aussenMessstatus(model,frame,true).hinweis,/Archivzeitpunkt/);assert.equal(aussenMessstatus(model,{live:{outside:0,status:{outside:{status:'valid'}}}}).wert,0);
  assert.equal(aussenMessstatus(model,{live:{outside:8,status:{outside:{status:'invalid'}}}}).wert,null);assert.equal(aussenMessstatus(model,null).kurz,'Kein Messwert');
 });
+test('heat energy assigns each device to its room once (50 rooms, 500 heaters)',()=>{
+ const rooms=Array.from({length:50},(_,i)=>({id:'r'+i,name:'Raum '+i})),components=Array.from({length:500},(_,i)=>({id:'h'+i,room:rooms[i%50].id,type:'radiator',qn:1000,n:1.3,radiatorNominalConfirmed:true}));
+ const modell={rooms:[...rooms,{id:'empty',name:'Leer'},{id:'out',kind:'unheated'}],components},vorher=JSON.stringify(modell);
+ // Instrument only the created device projection (not model-component filters).
+ // The old two filters per room made 100 full passes / 50,000 visits.
+ let scans=0,visits=0,indexBesuche=0;
+ const filter=Array.prototype.filter,push=Array.prototype.push,geraet=x=>x&&Object.hasOwn(x,'doppelteQuelle')&&Object.hasOwn(x,'wasserW');
+ Array.prototype.filter=function(fn,thisArg){if(this.length===500&&geraet(this[0])){scans++;return filter.call(this,(...a)=>{visits++;return fn.apply(thisArg,a);});}return filter.call(this,fn,thisArg);};
+ Array.prototype.push=function(...items){indexBesuche+=items.filter(geraet).length;return push.apply(this,items);};
+ let q;try{q=heizenergieVerlauf(modell,[],undefined);}finally{Array.prototype.filter=filter;Array.prototype.push=push;}
+ assert.equal(scans,0);assert.equal(visits,0);assert.equal(indexBesuche,500);assert.equal(JSON.stringify(modell),vorher);
+ assert.deepEqual(q.raeume.map(r=>[r.id,r.anzahl,r.wasserKWh,r.modellKWh]),rooms.map(r=>[r.id,10,null,null]));
+ assert.deepEqual(q.geraete.map(g=>[g.id,g.room,g.wasserW,g.modellW]),components.map(c=>[c.id,c.room,null,null]));
+ console.log('PASS room grouping: 100 full filters / 50,000 visits eliminated; one index pass / 500 insertions.');
+});
