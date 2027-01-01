@@ -98,7 +98,7 @@ class ThermoplanCard extends HTMLElement {
    else add('part:'+c.id,c.room,label,c.type==='door'?'door':'window',s.open?'open':'closed');
   }
   for(const [id,x] of next){
-   const old=prev.get(id);if(old&&old.state===x.state&&old.kind===x.kind&&old.source===x.source&&old.reason===x.reason&&old.pruefgrund===x.pruefgrund)continue;
+   const old=prev.get(id);if(x.state==='pending')continue;if(old&&old.state===x.state&&old.kind===x.kind&&old.source===x.source&&old.reason===x.reason&&old.pruefgrund===x.pruefgrund)continue;
    let text='',severity='info',icon='mdi:information-outline';
    if(x.state==='invalid'&&x.pruefgrund==='daten'){text='Messdaten prüfen'+(x.reason?' · '+x.reason:'');severity='warning';icon='mdi:alert-outline';}
    else if(x.state==='invalid'){text=(id==='outside'?'HA-Entität nicht verfügbar':'Nicht verfügbar')+(x.reason?' · '+(id==='outside'&&x.reason==='Offline / unavailable'?'HA-Zustand: unavailable':x.reason):'');severity='error';icon='mdi:alert-circle-outline';}
@@ -211,12 +211,12 @@ class ThermoplanCard extends HTMLElement {
  _renderScene(animate){
   const s=this._scene;if(!s||!this._model)return;const m=this._model,live=this._live(),res=this._waermeErgebnis();
   this._renderHeatBalance(res);
-  this._waermestromSchaetzungen=null;if(this._heat&&live.status?.outside?.status!=='pending'&&res.rooms.some(row=>row.thermalReview?.released&&row.details.some(d=>!Number.isFinite(d.q)&&d.area>0))){
+  this._waermestromSchaetzungen=null;if(this._heat&&(!this._native||this._profileReady)&&live.status?.outside?.status!=='pending'&&res.rooms.some(row=>row.thermalReview?.released&&row.details.some(d=>!Number.isFinite(d.q)&&d.area>0))){
    if(this._normWaermeCache?.modell!==m)this._normWaermeCache={modell:m,ergebnis:Core.calc(m,'design')};
    if(this._schaetzCache?.ergebnis!==res)this._schaetzCache={ergebnis:res,werte:Core.waermestromSchaetzungen(res,this._normWaermeCache.ergebnis)};
    this._waermestromSchaetzungen=this._schaetzCache.werte;
   }
-  const hinweis=this.shadowRoot.getElementById('heat-note');if(hinweis){hinweis.hidden=!this._heat;hinweis.textContent='Berechnete Wärmeströme: Orange = Verlust, Blau = Zufluss.'+(live.status?.outside?.status==='pending'?' HA-Messdaten werden geladen; Außenwand- und Fensterströme warten auf gültige Werte.':!Number.isFinite(live.outside)?' Außentemperatur fehlt.':'')+(this._waermestromSchaetzungen?.size?' Gelb ~ = Norm-Ersatz für fehlende Temperatur; übrige Live-Werte vorrangig. Keine Messung.':!Number.isFinite(live.outside)&&live.status?.outside?.status!=='pending'?' Flächenströme ohne belegte Referenz werden nicht angezeigt.':'');}
+  const hinweis=this.shadowRoot.getElementById('heat-note');if(hinweis){hinweis.hidden=!this._heat;hinweis.textContent='Berechnete Wärmeströme: Orange = Verlust, Blau = Zufluss.'+(live.status?.outside?.status==='pending'?' HA-Messdaten werden geladen; Außenwand- und Fensterströme warten auf gültige Werte.':!Number.isFinite(live.outside)?' Außentemperatur fehlt.':'')+(this._native&&!this._profileReady?' Sensorprofil wird geladen; nur eindeutig belegte Wärmeflüsse werden angezeigt.':'')+(this._waermestromSchaetzungen?.size?' Gelb ~ = Norm-Ersatz für fehlende Temperatur; übrige Live-Werte vorrangig. Keine Messung.':!Number.isFinite(live.outside)&&live.status?.outside?.status!=='pending'?' Flächenströme ohne belegte Referenz werden nicht angezeigt.':'');}
   const surfaces=[],arrows=[];const optionen={waermestromSchaetzungen:this._waermestromSchaetzungen,onSurface:this._renderer?a=>surfaces.push(a):null,onHeatArrow:this._renderer?a=>arrows.push(a):null,dashboard:true,studioInnenwandDeckkraft:this._native?this._studioDeckkraft?.wallOpacity:undefined,studioInnentuerDeckkraft:this._native?this._studioDeckkraft?.doorOpacity:undefined,dashboardStyle:this._renderer?'architectural':this._appearance,compactLabels:true,heatDetails:true,labels:false,studioProfileReady:!this._native||this._profileReady,studioNotIntended:this._native?this._notIntended:[],heat:this._heat,arrows:this._heat,live,previousLive:this._previousLive,reducedMotion:typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches,cut:this._cut,outside:!this._cut,yaw:this._yaw,pitch:this._pitch};
   const selektion={room:this._focus??undefined},reduktion=optionen.reducedMotion,k=Core.clamp((this._zoom-1.10)/.85,0,1),innen=this._interiorMode==='innen'?1:this._interiorMode==='aussen'?0:this._focus?1:reduktion?(k>=.5?1:0):k*k*(3-2*k);
   let scene=null;const automatisch=this._renderer?.setCutawayMode?Core.automatischeSchnittFlaechen(m,res,selektion,optionen):null;this._dynamicExterior=!!automatisch;

@@ -18,12 +18,16 @@ const LiveData=(()=>{
    return invalid('Unpassender Messtyp');
  }
  function mapping(m){
-   return {outsideSensor:m?.outsideSensor||'',rooms:[...(m?.rooms||[]).map(r=>({id:r.id,sensor:r.sensor,thermostat:r.thermostat,targetSensor:r.targetSensor,humiditySensor:r.humiditySensor})),...(m?.thermalZones||[]).filter(z=>z.mode==='sensor').map(z=>({id:z.id,sensor:z.sensor}))],components:(m?.components||[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)).map(c=>({id:c.id,type:c.type,contactSensor:c.contactSensor,...(c.panes?.some(p=>p.leaf)?{panes:c.panes.filter(p=>p.leaf).map(p=>({leaf:{id:p.leaf.id,contactSensor:p.leaf.contactSensor}}))}:{}),ventStatus:c.ventStatus,ventDirectionSensor:c.ventDirectionSensor,ventDirection:c.ventDirection,ventTempSensor:c.ventTempSensor}))};
+   return {outsideSensor:m?.outsideSensor||'',rooms:[...(m?.rooms||[]).map(r=>({id:r.id,sensor:r.sensor,thermostat:r.thermostat,targetSensor:r.targetSensor,humiditySensor:r.humiditySensor})),...(m?.thermalZones||[]).filter(z=>z.mode==='sensor').map(z=>({id:z.id,sensor:z.sensor,profilUnabhaengig:true}))],components:(m?.components||[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)).map(c=>({id:c.id,type:c.type,contactSensor:c.contactSensor,...(c.panes?.some(p=>p.leaf)?{panes:c.panes.filter(p=>p.leaf).map(p=>({leaf:{id:p.leaf.id,contactSensor:p.leaf.contactSensor}}))}:{}),ventStatus:c.ventStatus,ventDirectionSensor:c.ventDirectionSensor,ventDirection:c.ventDirection,ventTempSensor:c.ventTempSensor}))};
  }
  const keyOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id);
  function mappedIds(m){const ids=new Set(),scan=obj=>{if(typeof obj==='string'&&Object.keys(domains).some(k=>validEntity(obj,k)))ids.add(obj);else if(obj&&typeof obj==='object')Object.values(obj).forEach(scan);};scan(m);return ids;}
  function collect(hass,m,kontaktProfil={},diagnosen={},zugeordneteEntitaeten=null){
    const jetzt=Date.now(),lesen=(id,kind,attribut,quelle)=>read(hass,id,kind,attribut,quelle,jetzt);
+   // A null binding profile means the explicit attribute source is not known
+   // yet. Only roles covered by the profile need to wait; outside temperature,
+   // thermal-reference zones and the implicit climate target have no such override.
+   const profilLesen=(id,kind,attribut,quelle,unabhaengig=false)=>id&&kontaktProfil===null&&!unabhaengig?{status:'pending',reason:'Sensorprofil wird geladen',value:null}:lesen(id,kind,attribut,quelle);
    const data={outside:null,temps:Object.create(null),thermostats:Object.create(null),targets:Object.create(null),humidity:Object.create(null),components:Object.create(null),status:{outside:null,rooms:Object.create(null)},sampleTimes:{temps:Object.create(null),thermostats:Object.create(null),targets:Object.create(null),humidity:Object.create(null)}};
    const erwartung=kontaktProfil?.expectationMode==='optional'?{expectationMode:'optional',expectedSensors:kontaktProfil.expectedSensors??[]}:{notIntended:kontaktProfil?.notIntended??[]};data.sensorErwartungen=erwartung;
    const optional=schluessel=>erwartung.expectationMode==='optional'?!erwartung.expectedSensors.includes(schluessel):erwartung.notIntended.includes(schluessel);
@@ -31,7 +35,7 @@ const LiveData=(()=>{
    for(const r of (Array.isArray(m?.rooms)?m.rooms.slice(0,200):[])){
      if(!keyOk(r?.id))continue;
      const quelle=feld=>kontaktProfil?.measurementSources?.['room|'+r.id+'|'+feld];
-     const readings={temps:lesen(r.sensor,'temperature',undefined,quelle('sensor')),thermostats:lesen(r.thermostat,'temperature',undefined,quelle('thermostat')),targets:r.targetSensor?lesen(r.targetSensor,'temperature','temperature',quelle('targetSensor')):r.thermostat?.startsWith?.('climate.')?lesen(r.thermostat,'temperature','temperature'):unbound(),humidity:lesen(r.humiditySensor,'humidity',undefined,quelle('humiditySensor'))};
+     const readings={temps:profilLesen(r.sensor,'temperature',undefined,quelle('sensor'),r.profilUnabhaengig===true),thermostats:profilLesen(r.thermostat,'temperature',undefined,quelle('thermostat')),targets:r.targetSensor?profilLesen(r.targetSensor,'temperature','temperature',quelle('targetSensor')):r.thermostat?.startsWith?.('climate.')?lesen(r.thermostat,'temperature','temperature'):unbound(),humidity:profilLesen(r.humiditySensor,'humidity',undefined,quelle('humiditySensor'))};
      for(const [k,field] of [['temps','sensor'],['thermostats','thermostat'],['targets','targetSensor'],['humidity','humiditySensor']])if(readings[k].status==='unbound'&&optional('room|'+r.id+'|'+field))readings[k]={...readings[k],reason:'Nicht vorgesehen',deviceAlert:'not-intended'};
      data.status.rooms[r.id]=readings;
      for(const [k,v] of Object.entries(readings)){data[k][r.id]=v.value;if(v.at!==undefined)data.sampleTimes[k][r.id]=v.at;}
@@ -40,7 +44,7 @@ const LiveData=(()=>{
      if(!keyOk(c?.id))continue;
      if(['window','balcony','door'].includes(c.type)){if(kontaktProfil===null){data.components[c.id]={status:'pending',reason:'Sensorprofil wird geladen'};continue;}const kontaktLesen=(entity,field)=>{const v=lesen(entity,'contact'),record=kontaktProfil?.contactPolarities?.['component|'+c.id+'|'+field];return v.status==='valid'&&KontaktMessquelle.polaritaetGueltig(record,entity)?{...v,value:KontaktMessquelle.polaritaetAnwenden(v.value,true)}:v;};const q=kontaktLesen(c.contactSensor,'contactSensor');const leaves=Object.fromEntries((c.panes??[]).filter(p=>p.leaf&&keyOk(p.leaf.id)).map(p=>{const v=kontaktLesen(p.leaf.contactSensor,'leaf:'+p.leaf.id);return [p.leaf.id,{status:v.status,open:v.status==='valid'?v.value:null,...(v.pruefgrund?{pruefgrund:v.pruefgrund,reason:v.reason}:{})}];}));data.components[c.id]={status:q.status,reason:q.reason,...(q.pruefgrund?{pruefgrund:q.pruefgrund}:{}),open:q.status==='valid'?q.value:undefined,...(Object.keys(leaves).length?{leaves}:{})};}
      else if(c.type==='ventilation'){
-       const run=lesen(c.ventStatus,'running'),richtung=LueftungsMessquelle.richtung(!!c.ventDirectionSensor,c.ventDirectionSensor?lesen(c.ventDirectionSensor,'direction').value:null,c.ventDirection),temp=lesen(c.ventTempSensor,'temperature',undefined,kontaktProfil?.measurementSources?.['component|'+c.id+'|ventTempSensor']);
+       const run=lesen(c.ventStatus,'running'),richtung=LueftungsMessquelle.richtung(!!c.ventDirectionSensor,c.ventDirectionSensor?lesen(c.ventDirectionSensor,'direction').value:null,c.ventDirection),temp=profilLesen(c.ventTempSensor,'temperature',undefined,kontaktProfil?.measurementSources?.['component|'+c.id+'|ventTempSensor']);
        const lufttemperatur=temp.status==='valid'&&temp.value< -50?invalid('Lufttemperatur außerhalb −50…80 °C'):temp;
        data.components[c.id]={status:run.status,reason:run.status==='valid'?'Betrieb verfügbar':run.reason,...(run.pruefgrund?{pruefgrund:run.pruefgrund}:{}),running:run.status==='valid'?run.value:undefined,...richtung,temperature:lufttemperatur.value,tempStatus:lufttemperatur.status};
      }
@@ -54,7 +58,7 @@ const LiveData=(()=>{
  }
  const assertMapping=ThermischeMessquelle.projektQuellenValidieren;
  function statusMarkup(s,label,esc){
-   const status=s?.status??'unbound',color=s?.deviceAlert==='not-intended'?'#8799a6':s?.deviceAlert==='warning'||s?.pruefgrund==='daten'?'#ffd16a':['invalid','unbound'].includes(status)?'#ff5368':'#7cdbad';
+   const status=s?.status??'unbound',color=status==='pending'||s?.deviceAlert==='not-intended'?'#8799a6':s?.deviceAlert==='warning'||s?.pruefgrund==='daten'?'#ffd16a':['invalid','unbound'].includes(status)?'#ff5368':'#7cdbad';
    return '<span style="color:'+color+'" title="'+esc(s?.reason||'Nicht verknüpft')+'">'+esc(label)+': '+esc(s?.reason||'Nicht verknüpft')+'</span>';
  }
  function roomStatus(live,r,esc){

@@ -75,7 +75,7 @@ class ThermoBuilderPanel extends HTMLElement {
     const generation=this._studioGeneration,projekt=this._editorProject;
     const aktuell=()=>!this._studio&&this._studioGeneration===generation&&this._hass?.user?.is_admin===true&&this._hass.user.id===user&&this._editorRevision===revision&&this._editorProject===projekt;
     try{const profil=await this._hass.callWS({type:'thermobuilder/get_studio_bindings'});if(aktuell())this._kontaktProfil=profil?.model_revision===revision?profil.bindings??{expectationMode:'optional',expectedSensors:[]}:null;}
-    catch{if(aktuell())this._kontaktProfil={};}
+    catch{if(aktuell())this._kontaktProfil=null;}
     if(aktuell()){this._last='';this._sendValues();}
   }
   async _load(){
