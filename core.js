@@ -231,10 +231,25 @@ const Core=(()=>{
    if(!bauteileJeRaum){bauteileJeRaum=new Map();for(const c of model.components){let eintrag=bauteileJeRaum.get(c.room);if(!eintrag)bauteileJeRaum.set(c.room,eintrag={alle:[],waende:new Map()});eintrag.alle.push(c);let liste=eintrag.waende.get(c.wall);if(!liste)eintrag.waende.set(c.wall,liste=[]);liste.push(c);}}
    const eintrag=bauteileJeRaum.get(raum.id);return (wand?eintrag?.waende.get(wand.id):eintrag?.alle)??[];
   };
-  return {geometrie,kontakte,bauteile};
+  // Shared transient wall projection: the model is immutable for this context.
+  // Never reuse across an edit, even when room and wall IDs remain unchanged.
+  const abschnitteJeRaum=new Map(),eigenschaftenJeRaum=new Map(),oeffnungenJeRaum=new Map();
+  const jeWand=(index,raum,wand,lesen)=>{let daten=index.get(raum);if(!daten)index.set(raum,daten=new Map());if(!daten.has(wand.id))daten.set(wand.id,lesen());return daten.get(wand.id);};
+  const abschnitte=(r,w)=>jeWand(abschnitteJeRaum,r,w,()=>wandAbschnitteBerechnen(model,r,w,kontext));
+  const eigenschaften=(r,w)=>jeWand(eigenschaftenJeRaum,r,w,()=>wandEigenschaftenBerechnen(model,r,w,kontext));
+  const oeffnungen=(r,w,s,nurGeometrie)=>{
+   const jeAbschnitt=jeWand(oeffnungenJeRaum,r,w,()=>new Map());
+   if(!jeAbschnitt.has(s))jeAbschnitt.set(s,new Map());
+   const werte=jeAbschnitt.get(s);
+   if(!werte.has(nurGeometrie))werte.set(nurGeometrie,wandOeffnungenBerechnen(model,r,w,s,nurGeometrie,kontext));
+   return werte.get(nurGeometrie);
+  };
+  const kontext={geometrie,kontakte,bauteile,abschnitte,eigenschaften,oeffnungen};
+  return kontext;
  }
  const bauteileLesen=(model,raum,wand,kontext)=>kontext?.bauteile?kontext.bauteile(raum,wand):model.components.filter(c=>c.room===raum.id&&(!wand||c.wall===wand.id));
- function wallSections(model,r,w,kontext=null){
+ function wallSections(model,r,w,kontext=null){return kontext?.abschnitte?kontext.abschnitte(r,w):wandAbschnitteBerechnen(model,r,w,kontext);}
+ function wandAbschnitteBerechnen(model,r,w,kontext=null){
  const contacts=kontext?kontext.kontakte(r,w):wallContacts(model,r,w),bounds=[...new Set([w.lo,w.hi,...contacts.flatMap(x=>[x.lo,x.hi])])].sort((a,b)=>a-b),out=[];
  for(let i=0;i<bounds.length-1;i++){const lo=bounds[i],hi=bounds[i+1],mid=(lo+hi)/2,matching=contacts.filter(c=>mid>c.lo&&mid<c.hi),c=matching[0];
  if(!c){out.push({lo,hi,z0:0,z1:r.h});continue;}
@@ -268,7 +283,8 @@ const Core=(()=>{
  }}
  candidates.sort((a,b)=>a.dist-b.dist||a.priority-b.priority||a.separation-b.separation||Math.abs(a.delta)-Math.abs(b.delta));for(const c of candidates){const vorschlag=constrainedWallMove(model,rid,wid,c.delta,true);if(!vorschlag.ok)continue;try{const kandidat=wallMovePreview(model,vorschlag);assertGeometryLock(kandidat,model);assertRoomReviewLocks(kandidat,model);}catch{continue;}return c;}
  return {delta:raw,guide:''};}
- function wallProps(model,r,w,kontext=null){let adj=nearWall(model,r,w,kontext),d={u:wanddickenAktiv(model)?0:standardWallGroup(model,adj?'inside':r.walls?.[w.id]?.boundary&&r.walls[w.id].boundary!=='outside'?'neighbor':'outside')?.u??(adj?1:.76),boundary:adj?adj.id:'outside',neighborT:20,thickness:adj?.15:.30};const opposing=(kontext?kontext.kontakte(r,w):wallContacts(model,r,w)).find(c=>thickness(c.r,c.w)!==null);return {...d,...(opposing?{thickness:thickness(opposing.r,opposing.w)}:{}),...r.walls[w.id]};}
+ function wallProps(model,r,w,kontext=null){return kontext?.eigenschaften?kontext.eigenschaften(r,w):wandEigenschaftenBerechnen(model,r,w,kontext);}
+ function wandEigenschaftenBerechnen(model,r,w,kontext=null){let adj=nearWall(model,r,w,kontext),d={u:wanddickenAktiv(model)?0:standardWallGroup(model,adj?'inside':r.walls?.[w.id]?.boundary&&r.walls[w.id].boundary!=='outside'?'neighbor':'outside')?.u??(adj?1:.76),boundary:adj?adj.id:'outside',neighborT:20,thickness:adj?.15:.30};const opposing=(kontext?kontext.kontakte(r,w):wallContacts(model,r,w)).find(c=>thickness(c.r,c.w)!==null);return {...d,...(opposing?{thickness:thickness(opposing.r,opposing.w)}:{}),...r.walls[w.id]};}
  function setWallProperty(model,r,w,key,value){if(key==='thickness'&&(!Number.isFinite(value)||value<.01||value>3))throw Error('Wandstärke 1–300 cm');const linked=wallContacts(model,r,w);if(key==='thickness'&&[{r,w},...linked].some(a=>Number.isFinite(a.r.walls[a.w.id]?.constraints?.thickness)&&Math.abs(a.r.walls[a.w.id].constraints.thickness-value)>.00055))throw Error('Maßkonflikt: Wandstärke ist gesperrt. Sperre zuerst lösen.');if(key==='thickness'&&linked.some(c=>c.gap>.001&&Math.abs(c.gap-value)>.0005)){if(linked.length!==1)throw Error('Wandstärke bei mehreren Gegenräumen nur mit manueller Lagekorrektur veränderbar.');const c=linked[0],other=c.r;if(geometry(other).walls.some(x=>wallContacts(model,other,x).some(q=>x.id!==c.w.id||q.r.id!==r.id||q.w.id!==w.id)))throw Error('Gegenraum hat weitere verbundene Wände; Lage manuell festlegen.');const d=normal(w).map(x=>x*(value-c.gap)),next={...other,...(other.points?{points:other.points.map(p=>p.map((x,i)=>round(x+d[i])))}:{rects:other.rects.map(a=>[round(a[0]+d[0]),round(a[1]+d[1]),a[2],a[3]])})};if(model.rooms.some(x=>x.id!==other.id&&roomsOverlap(x,next)))throw Error('Neue Wandstärke würde andere Räume überlappen.');Object.assign(other,next,{confirmed:false});}const queue=[{r,w},...(key==='thickness'||key==='u'?linked.map(c=>({r:c.r,w:c.w})):[])],seen=new Set();while(queue.length){const a=queue.shift(),id=a.r.id+'|'+a.w.id;if(seen.has(id))continue;seen.add(id);if(key==='thickness'||key==='u')queue.push(...wallContacts(model,a.r,a.w).map(c=>({r:c.r,w:c.w})));const prior=a.r.walls[a.w.id]??{},props=wallProps(model,a.r,a.w);a.r.walls[a.w.id]={u:props.u,boundary:props.boundary,neighborT:props.neighborT,...prior,[key]:value};if(key==='u'){delete a.r.walls[a.w.id].wallGroup;delete a.r.walls[a.w.id].uProvenance;delete a.r.walls[a.w.id].uThicknessLinked;delete a.r.walls[a.w.id].uMaterialGroup;}if(key==='thickness'&&a.r.walls[a.w.id].uThicknessLinked===true){const p=a.r.walls[a.w.id],k=p.uConstruction,lage=k.layers[0];lage.cm=value*100;const u=round(1/(k.ri+k.re+value/lage.lambda),6);if(!Number.isFinite(u)||u<=0||u>20)throw Error('Abgeleiteter U-Wert ungültig.');p.u=k.u=u;}if(key==='thickness')queue.push(...wallContacts(model,a.r,a.w).map(c=>({r:c.r,w:c.w})));}if(key==='thickness')model.version=Math.max(model.version??1,3);}
 
 // Wall groups are named thermal presets, not new thermal surfaces.
@@ -461,7 +477,8 @@ function removeWallGroup(model,id){
  function bauteilUwert(model,bauteil){return uw(bauteil,fensterWertMethode(model));}
  function gleicherOeffnungsU(model,a,b){const x=bauteilUwert(model,a),y=bauteilUwert(model,b);return x===null&&y===null||Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<.0005;}
  function fensterWertSignatur(model,bauteil){const modus=fensterWertMethode(model);return modus!=='legacy'&&['window','balcony'].includes(bauteil.type)?{windowThermalMode:modus}:{};}
- function sectionOpenings(model,r,w,section,geometryOnly=false,kontext=null){
+ function sectionOpenings(model,r,w,section,geometryOnly=false,kontext=null){return kontext?.oeffnungen?kontext.oeffnungen(r,w,section,geometryOnly):wandOeffnungenBerechnen(model,r,w,section,geometryOnly,kontext);}
+ function wandOeffnungenBerechnen(model,r,w,section,geometryOnly=false,kontext=null){
  const source=(rr,ww)=>bauteileLesen(model,rr,ww,kontext).filter(heatOpening).map(c=>({...c,source:c,lo:ww.lo+c.offset,hi:ww.lo+c.offset+c.width,z0:c.sill,z1:c.sill+c.height}));
  const all=source(r,w);if(section.contact)all.push(...source(section.contact.r,section.contact.w));
  const uniqueOpenings=[];let conflict=all.some(c=>{const rr=c.room===r.id?r:section.contact?.r,ww=c.room===r.id?w:section.contact?.w;return !rr||!ww||c.lo<ww.lo-.001||c.hi>ww.hi+.001||c.z0<0||c.z1>rr.h+.001;});
@@ -2576,9 +2593,7 @@ function ansichtOrbitBox(model,yaw,pitch,zusaetzlichePunkte=[]){
 // World-space surfaces and heat-flow callbacks for WebGL. SVG projection and occlusion
 // are deliberately skipped; the GPU performs its own depth testing.
 function renderKontext(model){
- const kontext=berechnungsKontext(model),abschnitte=new Map(),eigenschaften=new Map();
- const jeWand=(index,raum,wand,lese)=>{let daten=index.get(raum);if(!daten)index.set(raum,daten=new Map());if(!daten.has(wand.id))daten.set(wand.id,lese());return daten.get(wand.id);};
- return {...kontext,abschnitte:(r,w)=>jeWand(abschnitte,r,w,()=>wallSections(model,r,w,kontext)),eigenschaften:(r,w)=>jeWand(eigenschaften,r,w,()=>wallProps(model,r,w,kontext))};
+ return berechnungsKontext(model);
 }
 function isoFlaechen(model,result,selection={},options={}){
  return isoSVG(model,result,selection,{...options,nurFlaechen:true,labels:false,roomLabels:false});
