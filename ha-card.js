@@ -4,7 +4,7 @@ class ThermoplanCard extends HTMLElement {
   super();this.attachShadow({mode:'open'});this._native=THERMOPLAN_MODEL===null;this._thermal=false;
   this._yaw=-.65;this._pitch=.65;this._appearance='neon';this._heat=false;this._cut=false;this._interiorMode='auto';this._zoom=1;this._pan=[0,0];this._focus=null;
   this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._signature='';this._revision=null;this._generation=0;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._liveData={};this._previousLive=null;
-  this._feed=[];this._events=null;this._pointers=new Map();this._raf=null;this._gestureFrame=null;this._scene=null;
+  this._feed=[];this._events=null;this._feedAnsichtZuletzt=null;this._pointers=new Map();this._raf=null;this._gestureFrame=null;this._scene=null;
  }
  connectedCallback(){this._connected=true;this._webglRetried=false;clearInterval(this._timer);if(this._native){this._loadModel();this._timer=setInterval(()=>this._loadModel(),60000);}this._refresh(true);}
  disconnectedCallback(){if(this._renderer){try{this._resume3DView=this._renderer.getView();}catch(e){}}this._dispose3D();this._shell=null;this._connected=false;this._generation++;clearInterval(this._timer);this._loading=false;this._stopAnimation();this._pointers.clear();}
@@ -15,7 +15,7 @@ class ThermoplanCard extends HTMLElement {
   if(this._native&&!this._model&&this._connected&&hass?.user?.is_admin&&Date.now()-(this._lastLoad||0)>5000)this._loadModel();
   this._refresh();
  }
- _clearModel(){this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._liveData={};this._previousLive=null;this._signature='';this._room=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._cut=false;this._interiorMode='auto';this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
+ _clearModel(){this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._feedAnsichtZuletzt=null;this._liveData={};this._previousLive=null;this._signature='';this._room=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._cut=false;this._interiorMode='auto';this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
  _startPerspektiveAnwenden(profil){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;let p=Core.startPerspektiveStandard;try{p=Core.startPerspektiveAusQuelle(this._native,profil,this._native?null:localStorage);}catch{}const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}
 
  _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs");}
@@ -122,11 +122,12 @@ class ThermoplanCard extends HTMLElement {
   if(!this._model){this._shell=null;this._scene=null;this.shadowRoot.innerHTML='<ha-card><div style="padding:18px"><b>ThermoBuilder</b><p>'+esc(this._error||'Warte auf Home Assistant …')+'</p>'+(this._native?'<button id="refresh-model">Modell neu laden</button>':'')+'</div></ha-card>';const b=this.shadowRoot.getElementById('refresh-model');if(b)b.onclick=()=>this._loadModel();return;}
   if(this._thermal){this._renderThermal();return;}
   if(this._shell!=='object'){this._createObjectShell();forceScene=true;}
-  this._waermeErgebnis();
+  // The scene owns the current heat result; unchanged scene inputs cannot
+  // change its calculation. Read-only time metadata still updates in _refresh.
   const szene=this._szenenSignatur(this._live());
   if(forceScene||this._szenenModell!==this._model||this._szenenDaten!==szene){this._szenenModell=this._model;this._szenenDaten=szene;this._renderScene(false);}
   else this._previousLive=null;
-  this._renderFeed();this._try3D();
+  this._renderFeedWennNoetig();this._try3D();
  }
  _createObjectShell(){
   this._shell='object';this.shadowRoot.innerHTML='<style>'+ThermoplanCard.styles+'</style><ha-card class="object"><header><span class="title">'+Core.esc(this._config?.title||'Zuhause')+'</span><div class="actions"><button id="theme" class="icon" title="Ansicht wechseln" aria-label="Ansicht wechseln"><ha-icon icon="mdi:theme-light-dark"></ha-icon></button><button id="heat" class="icon" title="Wärmeströme ein/aus" aria-label="Wärmeströme ein/aus"><ha-icon icon="mdi:heat-wave"></ha-icon></button><button id="side" class="icon" title="Innen-/Außenansicht" aria-label="Innen-/Außenansicht"><ha-icon icon="mdi:home-outline"></ha-icon></button><button id="fit" class="icon" title="Gesamtansicht" aria-label="Gesamtansicht"><ha-icon icon="mdi:fit-to-screen-outline"></ha-icon></button>'+(this._native?'<button id="refresh-model" class="icon" title="Modell neu laden" aria-label="Modell neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>':'')+'</div></header><div class="stage" id="scene-stage"><div id="focus-label" class="focus-label" hidden></div><svg id="draw" aria-label="Interaktive 3D-Wohnung, mit Maus oder Touch drehen und zoomen" role="application" tabindex="0" preserveAspectRatio="xMidYMid meet"></svg><div id="webgl" class="webgl-host" hidden></div><div class="hint"><ha-icon icon="mdi:gesture-swipe"></ha-icon> Ziehen · Zoomen · Raum antippen</div></div><p id="heat-note" class="small" style="margin:8px 16px" hidden></p><details id="heat-balance" style="margin:8px 16px" hidden><summary>Wärmebilanz je Raum</summary><pre id="heat-balance-text" style="white-space:pre-wrap;max-height:40vh;overflow:auto"></pre></details><section class="feed"><div class="feedhead"><b>Aktivität</b><span>Seit Öffnen der Karte</span></div><div id="events" aria-live="polite"></div><button id="more" class="plain" hidden></button></section><dialog id="heat-detail-dialog" aria-label="Berechneter Wärmestrom" style="color:inherit;background:var(--ha-card-background,#17242c);border:1px solid var(--divider-color,#406071);border-radius:12px;max-width:min(90vw,480px)"><b>Berechneter Wärmestrom</b><pre id="heat-detail-text" style="white-space:pre-wrap;max-height:55vh;overflow:auto"></pre><button id="heat-detail-close" type="button">Schließen</button></dialog></ha-card>';
@@ -137,7 +138,7 @@ class ThermoplanCard extends HTMLElement {
   get('side').onclick=()=>{this._interiorMode=this._interiorMode==='auto'?'innen':this._interiorMode==='innen'?'aussen':'auto';this._cut=this._interiorMode==='innen';this._renderScene(false);};
   get('fit').onclick=()=>this._resetCamera(true);
   if(get('refresh-model'))get('refresh-model').onclick=()=>this._loadModel();
-  get('more').onclick=()=>{this._showMore=!this._showMore;this._renderFeed();};
+  get('more').onclick=()=>{this._showMore=!this._showMore;this._renderFeedWennNoetig();};
   const s=this._scene;
   s.onpointerdown=e=>this._pointerDown(e);s.onpointermove=e=>this._pointerMove(e);s.onpointerup=e=>this._pointerUp(e,false);s.onpointercancel=e=>this._pointerUp(e,true);s.onlostpointercapture=e=>{if(this._pointers.has(e.pointerId))this._pointerUp(e,true);};
   s.oncontextmenu=e=>e.preventDefault();s.ondblclick=e=>{e.preventDefault();this._resetCamera(true);};
@@ -235,10 +236,23 @@ if(!scene)scene=Core.isoSVG(m,res,selektion,{...optionen,onSurface:null,onHeatAr
    if(rects.length){const l=Math.min(...rects.map(b=>b.x)),t=Math.min(...rects.map(b=>b.y)),r=Math.max(...rects.map(b=>b.x+b.width)),b=Math.max(...rects.map(b=>b.y+b.height));const w=Math.max((r-l)*1.24,base[2]/4),h=Math.max((b-t)*1.30,base[3]/4);target=[(l+r-w)/2,(t+b-h)/2,w,h];}}
   this._viewBox(target,animate);const q=id=>this.shadowRoot.getElementById(id);q('heat').setAttribute?.('aria-pressed',String(this._heat));q('side').setAttribute?.('aria-pressed',String(this._interiorMode==='aussen'));q('side').title=this._interiorMode==='auto'?'Automatische Innen-/Außenansicht':this._interiorMode==='innen'?'Innenansicht':'Außenansicht';this._setFocusLabel();
  }
- _renderFeed(){
-  const target=this.shadowRoot.getElementById('events');if(!target)return;const {esc}=Core,items=this._showMore?this._feed:this._feed.slice(0,5);
-  target.innerHTML=items.length?items.map((e,i)=>'<button type="button" class="event '+e.severity+'" data-event-index="'+i+'" '+(!e.room?'disabled':'')+'><span class="badge"><ha-icon icon="'+e.icon+'"></ha-icon></span><span class="eventtext"><b>'+esc(e.label)+'</b><span>'+esc(e.text)+'</span>'+(e.source?'<span>Quelle: '+esc(e.source)+'</span>':'')+'</span><time>'+esc(this._signature!=='ha-zustandsdaten-warten'&&e.initial&&this._feed.find(ereignis=>ereignis.id===e.id)===e&&this._events?.get(e.id)?.state===e.state&&this._events?.get(e.id)?.source===e.source?'Aktuell':new Date(e.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}))+'</time></button>').join(''):'<div class="empty"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Keine aktuellen Ereignisse</span></div>';
-  if(target.querySelectorAll)for(const btn of target.querySelectorAll('[data-event-index]'))btn.onclick=()=>{const e=items[Number(btn.getAttribute('data-event-index'))];if(e?.room)this._focusRoom(e.room);};
+ _renderFeedWennNoetig(){
+  const ziel=this.shadowRoot.getElementById('events');if(!ziel)return;
+  // The visual projection includes only displayed fields and the meaning of
+  // the current label, never the timestamps of unchanged incoming samples.
+  const sichtbar=this._showMore?this._feed:this._feed.slice(0,5),neuesteIds=new Set(),zeilen=sichtbar.map(ereignis=>{
+   const zuletzt=!neuesteIds.has(ereignis.id);neuesteIds.add(ereignis.id);
+   const zustand=this._events?.get(ereignis.id),aktuell=this._signature!=='ha-zustandsdaten-warten'&&ereignis.initial&&zuletzt&&zustand?.state===ereignis.state&&zustand?.source===ereignis.source;
+   return {ereignis,aktuell};
+  });
+  const schluessel=JSON.stringify([this._showMore===true,this._feed.length,zeilen.map(({ereignis:e,aktuell})=>[e.id,e.room,e.label,e.text,e.severity,e.icon,e.source,aktuell?null:e.at,aktuell])]);
+  if(this._feedAnsichtZuletzt?.ziel===ziel&&this._feedAnsichtZuletzt.schluessel===schluessel)return;
+  this._renderFeed(ziel,zeilen);this._feedAnsichtZuletzt={ziel,schluessel};
+ }
+ _renderFeed(target,zeilen){
+  const {esc}=Core;
+  target.innerHTML=zeilen.length?zeilen.map(({ereignis:e,aktuell},i)=>'<button type="button" class="event '+e.severity+'" data-event-index="'+i+'" '+(!e.room?'disabled':'')+'><span class="badge"><ha-icon icon="'+e.icon+'"></ha-icon></span><span class="eventtext"><b>'+esc(e.label)+'</b><span>'+esc(e.text)+'</span>'+(e.source?'<span>Quelle: '+esc(e.source)+'</span>':'')+'</span><time>'+esc(aktuell?'Aktuell':new Date(e.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}))+'</time></button>').join(''):'<div class="empty"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Keine aktuellen Ereignisse</span></div>';
+  if(target.querySelectorAll)for(const btn of target.querySelectorAll('[data-event-index]'))btn.onclick=()=>{const e=zeilen[Number(btn.getAttribute('data-event-index'))]?.ereignis;if(e?.room)this._focusRoom(e.room);};
   const more=this.shadowRoot.getElementById('more');more.hidden=this._feed.length<=5;more.textContent=this._showMore?'Weniger anzeigen':'Alle '+this._feed.length+' Meldungen';
  }
  _renderThermal(){
