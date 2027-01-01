@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';import fs from 'node:fs/promises';import
 const root=path.resolve('custom_components/thermobuilder/www');const version=JSON.parse(await fs.readFile(path.join(root,'..','manifest.json'),'utf8')).version;
 const page=`<!doctype html><meta charset="utf-8"><script src="/thermobuilder-assets/studio/core.js"></script><script type="module">
 import '/thermobuilder-assets/panel.js?v=${version}';
-const model=Core.initial();model.name='Muster A';window.fixtureModel=structuredClone(model);window.modelRevision=1;window.projectId='a'.repeat(64);window.wsCalls=[];
+const model=Core.initial();model.name='Muster A';model.rooms[0].walls.n0={u:1.2,boundary:'outside',neighborT:20};window.fixtureModel=structuredClone(model);window.modelRevision=1;window.projectId='a'.repeat(64);window.wsCalls=[];
 const defaults={heat:true,arrows:false,measure:true,snap:true,gridMode:'free',gridCm:5,joinThickness:15,view:'both',side:'inside',temperatureMode:'design'};
 window.profiles={[projectId]:{revision:3,camera:null,planerDisplay:{...defaults,temperatureMode:'live',arrows:true}}};window.bindings={[projectId]:{profile_revision:1,bindings:{co2:{demo:'sensor.neutral_a'}}}};window.known=new Set([projectId]);
 window.hass={user:{id:'neutral-admin',is_admin:true},config:{unit_system:{temperature:'°C'}},states:{},callWS:async q=>{wsCalls.push(q);
@@ -76,6 +76,19 @@ console.log('PASS actual editor: explicit project isolation, unchanged overlappi
  await run('window.previous=frameDoc();frameDoc().defaultView.location.reload();true');await until('frameDoc()!==previous&&frameDoc().querySelector("#ha-draft-text")?.textContent==="In HA gespeichert."','reload complete measured values');
  await run('(()=>{const d=frameDoc();d.querySelector("[data-layout-workspace=objekte]").click();d.querySelector("#plan [data-comp=demo-window]").dispatchEvent(new d.defaultView.MouseEvent("click",{bubbles:true,button:0}));d.querySelector("#edit-glass").click();return true;})()');assert.ok(Math.abs(Number(await run('frameDoc().querySelector("#cgw").value'))-trueGeometry.gw)<1e-8);assert.equal(await run('frameDoc().querySelector("#cgw").placeholder'),'');
  console.log('PASS actual HA panel: no save of one unconfirmed measure, exactly one ACK for complete pair, authoritative reload displays stored value.');
+ const beforeHerkunft=await run('({model:structuredClone(fixtureModel),revision:modelRevision,writes:wsCalls.filter(q=>q.type==="thermobuilder/save_model").length,views:wsCalls.filter(q=>q.type==="thermobuilder/save_view_profile").length,local:localStorage.getItem("thermoplan-project-v1")})');
+ await run('(()=>{const d=frameDoc();d.querySelector("[data-layout-workspace=thermo]").click();d.querySelector("#layout-thermo-global").open=true;d.querySelector("#wandherkunft-global").open=true;d.querySelector("#wh-vorschau").click();d.querySelector("#wh-bestand").click();return true;})()');
+ assert.equal(await run('modelRevision'),beforeHerkunft.revision);
+ await run('frameDoc().querySelector("#wh-anwenden").click();true');await until('sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")','confirmed provenance draft');assert.equal(await run('modelRevision'),beforeHerkunft.revision);
+ await run('frameDoc().querySelector("#update").click();true');
+ await until('fixtureModel.rooms[0].walls.n0.uProvenance==="confirmed"&&frameDoc().querySelector("#ha-draft-text").textContent==="In HA gespeichert."','provenance ACK');
+ assert.equal(await run('modelRevision'),beforeHerkunft.revision+1);assert.equal(await run('wsCalls.filter(q=>q.type==="thermobuilder/save_model").length'),beforeHerkunft.writes+1);
+ assert.equal(await run('fixtureModel.rooms[0].walls.n0.u'),1.2);assert.equal(await run('fixtureModel.windowThermalMode'),'pauschal');
+ assert.deepEqual(await run('fixtureModel.components'),beforeHerkunft.model.components);assert.equal(await run('wsCalls.filter(q=>q.type==="thermobuilder/save_view_profile").length'),beforeHerkunft.views);assert.equal(await run('localStorage.getItem("thermoplan-project-v1")'),beforeHerkunft.local);
+ await run('window.previous=frameDoc();frameDoc().defaultView.location.reload();true');await until('frameDoc()!==previous&&frameDoc().querySelector("#ha-draft-text")?.textContent==="In HA gespeichert."','authoritative provenance reload');
+ await run('frameDoc().querySelector("#wh-vorschau").click();true');assert.equal(await run('frameDoc().querySelectorAll("#wh-liste select").length'),0);assert.deepEqual(errors,[]);
+ console.log('PASS actual HA panel: one revisioned model ACK for explicitly confirmed provenance, no view or local write, known value and window method unchanged, reload excludes confirmed source.');
+
 
 
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-project-identity-'))await fs.rm(real,{recursive:true,force:true});}catch{}}

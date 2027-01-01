@@ -74,3 +74,26 @@ console.log('PASS near mismatched gap, partial and angled adjacency are explicit
  model.rooms[1].rects[0][0]=4.6;const modellPlan=V.vorschau(model,'inside',material,kern,M);assert.equal(contexts,2);assert.notDeepEqual(clone(modellPlan),clone(plan));
  console.log('PASS wall material analysis: one geometry per room, one classification per wall per preview, shared faces once and recalculation after edit.');
 }
+
+// Free-value provenance is independent of window mode and of wall groups.
+{
+ const a=mk('source-a',0,4,20),b=mk('source-b',4,3,18),model={...C.initial(),version:12,rooms:[a,b],components:[]};
+ for(const r of model.rooms)for(const p of Object.values(r.walls))Object.assign(p,{u:2.5,thickness:.2});
+ a.walls.n0.uProvenance='estimated';b.walls.n0.u=0;b.walls.e0.u=1.5;
+ const vor=clone(model),plan=V.herkunftsVorschau(model,C);
+ assert.deepEqual(clone(model),vor);
+ const innen=plan.treffer.find(x=>x.ids.length===2),aussen=plan.treffer.find(x=>x.ids.length===1&&x.ids[0][0]==='source-b'&&x.ids[0][1]==='e0');
+ assert.ok(innen&&aussen);assert.ok(!plan.treffer.some(x=>x.ids.some(([r,w])=>w==='n0')));
+ assert.equal(V.herkunftsVorschau(model,C,{r:a,w:w(a,'e0')}).treffer[0].id,innen.id);
+ V.herkunftAnwenden(model,[{id:innen.id,provenance:'confirmed'},{id:aussen.id,provenance:'manufacturer'}],C);
+ assert.equal(model.version,13);assert.equal(C.requiredProjectVersion(model),13);assert.equal(C.validiereFensterWertMethode(model),'legacy');
+ assert.equal(model.rooms[0].walls.e0.uProvenance,'confirmed');assert.equal(model.rooms[1].walls.w0.uProvenance,'confirmed');
+ assert.equal(model.rooms[1].walls.e0.uProvenance,'manufacturer');assert.equal(model.rooms[0].walls.n0.uProvenance,'estimated');
+ assert.equal(model.wallGroups,undefined);assert.equal(C.geometrySignature(model),C.geometrySignature(vor));const ergebnisse=m=>clone(C.calc(m).rooms.map(({load,heatBalance,details})=>({load,heatBalance,details:details.map(({id,q,u,area,ref})=>({id,q,u,area,ref}))})));assert.deepEqual(ergebnisse(model),ergebnisse(vor));
+ const locked=clone(vor);locked.rooms[1].review={geometry:true,objects:true,thermal:true};const lv=clone(locked);
+ assert.throws(()=>V.herkunftAnwenden(locked,[{id:innen.id,provenance:'confirmed'}],C));assert.deepEqual(locked,lv);
+ const conflict=clone(vor);conflict.rooms[1].walls.w0.u=3;assert.ok(V.herkunftsVorschau(conflict,C).ausgelassen.some(x=>x.ids.length===2&&x.grund.includes('abweichende')));
+ for(const mutate of [m=>m.version=12,m=>m.rooms[0].walls.e0.u=0,m=>m.rooms[0].walls.e0.uConstruction={},m=>m.rooms[0].walls.e0.wallGroup='invalid']){const invalid=clone(model);mutate(invalid);assert.throws(()=>C.assertWallGroups(invalid));}
+ C.setWallProperty(model,model.rooms[0],w(model.rooms[0],'e0'),'u',3);assert.ok(!model.rooms[0].walls.e0.uProvenance&&!model.rooms[1].walls.w0.uProvenance);
+ console.log('PASS provenance review uses physical wall faces without new relationships, independent format 13, preserves heat and geometry, rejects locks/conflict, invalidation on U change.');
+}

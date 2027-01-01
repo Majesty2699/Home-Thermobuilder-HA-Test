@@ -34,4 +34,23 @@ try{
  const grenzErgebnis=await run(`(()=>{const $=id=>document.getElementById(id),vorher=localStorage.getItem('thermoplan-project-v1');$('wall-default-settings').open=true;$('wall-default-outside').value='2.5';$('wall-default-preview').click();const liste=$('wall-default-preview-result').textContent;const ziel=document.querySelector('#plan [data-wall="e0"][data-room="demo"]');ziel.dispatchEvent(new MouseEvent('click',{bubbles:true}));return {liste,hinweis:$('wand-grenz-pruefung')?.textContent??'',unveraendert:localStorage.getItem('thermoplan-project-v1')===vorher};})()`);
  assert.match(grenzErgebnis.liste,/Neutral A.*Nahe Gegenwand/);assert.match(grenzErgebnis.hinweis,/Neutral B/);assert.ok(grenzErgebnis.unveraendert);
  console.log('PASS ambiguous boundary preview and exact wall warning, no project write');
+ const bestand=JSON.parse(await fs.readFile('tests/referenzfaelle/vollfenster-rundung.fixture','utf8'));bestand.rooms[0].walls.p3.uProvenance='estimated';
+ await run('localStorage.setItem("thermoplan-project-v1",'+JSON.stringify(JSON.stringify(bestand))+')');await send('Page.reload');
+ for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#wh-vorschau")'))break;}catch{}await pause(100);}
+ const herkunft=await run(`(()=>{
+  const $=id=>document.getElementById(id),raw=()=>localStorage.getItem('thermoplan-project-v1'),read=()=>JSON.parse(raw()),vor=raw(),check=(ok,m)=>{if(!ok)throw Error(m+': '+$('status').textContent);};
+  document.querySelector('[data-layout-workspace=thermo]').click();$('layout-thermo-global').open=true;$('wandherkunft-global').open=true;
+  const preview=()=>{$('wh-vorschau').click();return [...$('wh-liste').querySelectorAll('select')];};
+  let selects=preview();check(selects.length===3&&$('wh-anwenden').disabled,'three free U values, estimated excluded');check(raw()===vor,'read-only preview');
+  $('wh-bestand').click();check(selects.every(s=>s.value==='confirmed'),'explicit bulk preselection');check(raw()===vor,'selection not saved');
+  $('wh-anwenden').click();check($('format-migration-dialog').open,'format confirmation');check($('format-migration-text').textContent.includes('Fensterberechnung bleibt unverändert'),'truthful migration');$('format-migration-cancel').click();check(raw()===vor,'cancel exact');
+  selects=preview();selects[0].value='manufacturer';selects[0].dispatchEvent(new Event('change'));
+  $('wh-anwenden').click();check($('format-migration-dialog').open,'explicit format confirmation');$('format-migration-accept').click();let m=read();check(m.version===13&&!m.windowThermalMode,'format 13 independent of window mode');
+  check(Object.values(m.rooms[0].walls).filter(p=>p.uProvenance==='manufacturer').length===1,'only selected value confirmed');check(m.rooms[0].walls.p3.uProvenance==='estimated','source protected');check(m.components[0].u===1.3,'window unchanged');check(Core.geometrySignature(m)===Core.geometrySignature(JSON.parse(vor)),'geometry exact');
+  const gespeichert=raw();$('undo').click();check(raw()===vor,'undo exact');$('redo').click();check(raw()===gespeichert,'redo exact');return gespeichert;
+ })()`);
+ await send('Page.reload');for(let i=0;i<60;i++){try{if(await run('!!document.querySelector("#wh-vorschau")'))break;}catch{}await pause(100);}
+ assert.equal(await run('localStorage.getItem("thermoplan-project-v1")'),herkunft);
+ console.log('PASS explicit batch provenance choices, format cancellation, no window method change, selective confirmation, undo and reload.');
+
 }finally{ws?.close();child.kill();await new Promise(r=>setTimeout(r,500));try{const target=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(target)===base&&path.basename(target).startsWith("thermobuilder-wall-groups-"))await fs.rm(target,{recursive:true,force:true});}catch{}}

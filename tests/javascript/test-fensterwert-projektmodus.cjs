@@ -15,7 +15,7 @@ for(const [n,u] of [[scalar,1.3],[detail,expected]]){
 assert.throws(()=>C.assertRoomReviewLocks(detail,scalar),/Wärmedaten/);assert.throws(()=>C.assertRoomReviewLocks(scalar,detail),/Wärmedaten/);
 const noglas=choose(base,'detail');assert.equal(C.bauteilUwert(noglas,noglas.components[0]),null);assert.ok(C.roomHeatReleaseIssues(noglas,noglas.rooms[0]).some(x=>x.code==='opening-u-missing'));const ungueltig=copy(noglas);ungueltig.rooms[0].review.thermal=true;assert.throws(()=>C.assertNewRoomReviews(ungueltig,noglas),/Raumwärmedaten/);assert.equal(C.calc(ungueltig).rooms[0].load,null);
 const noScalar=choose(m,'pauschal');noScalar.components[0].u=0;assert.equal(C.bauteilUwert(noScalar,noScalar.components[0]),null);assert.ok(C.roomHeatReleaseIssues(noScalar,noScalar.rooms[0]).some(x=>x.code==='opening-u-missing'));
-const old=copy(scalar);old.version=12;assert.throws(()=>C.validiereFensterWertMethode(old));const absent=copy(scalar);delete absent.windowThermalMode;assert.throws(()=>C.validiereFensterWertMethode(absent));const invalid=copy(scalar);invalid.windowThermalMode='legacy';assert.throws(()=>C.validiereFensterWertMethode(invalid));
+const old=copy(scalar);old.version=12;assert.throws(()=>C.validiereFensterWertMethode(old));const absent=copy(scalar);delete absent.windowThermalMode;assert.equal(C.validiereFensterWertMethode(absent),'legacy');close(C.bauteilUwert(absent,absent.components[0]),expected);const invalid=copy(scalar);invalid.windowThermalMode='legacy';assert.throws(()=>C.validiereFensterWertMethode(invalid));
 console.log('PASS project format 13: explicit mode controls design/simulation/live, missing active value stays unknown, both values retained, thermal locks only.');
 const shared=JSON.parse(fs.readFileSync('tests/referenzfaelle/fensterwert-gemeinsame-wand.fixture','utf8')),sameScalar=choose(shared,'pauschal'),diffDetail=choose(shared,'detail');
 for(const r of sameScalar.rooms)assert.deepEqual(C.roomHeatReleaseIssues(sameScalar,r),[]);
@@ -40,7 +40,7 @@ const untouched=C.freshRoom('Neutraler Nebenraum',40,40,4,3);untouched.id='neutr
 console.log('PASS method preview is read-only, locked rooms block, unrelated locks and both coefficient sets retained.');
 const panelModel=choose(m,'pauschal'),panel=panelModel.components[0];C.enableWindowPanes(panel);C.setWindowPaneMaterial(panel,0,'panel',undefined,undefined,'pauschal');
 assert.ok(!Object.hasOwn(panel.panes[0],'up')&&!Object.hasOwn(panel.panes[0],'panelPsi'));assert.equal(C.bauteilUwert(panelModel,panel),1.3);
-const legacyPanel=copy(panelModel);delete legacyPanel.windowThermalMode;legacyPanel.version=12;assert.equal(C.requiredProjectVersion(legacyPanel),13);
+const legacyPanel=copy(panelModel);delete legacyPanel.windowThermalMode;legacyPanel.version=12;assert.equal(C.requiredProjectVersion(legacyPanel),13);assert.throws(()=>C.validiereFensterWertMethode(legacyPanel));legacyPanel.version=13;assert.throws(()=>C.validiereFensterWertMethode(legacyPanel));
 const panelDetail=choose(panelModel,'detail'),panelBauteil=panelDetail.components[0];assert.equal(C.bauteilUwert(panelDetail,panelBauteil),null);
 assert.deepEqual(C.fensterThermoStatus(panelBauteil,'detail').fehlend,['Up Platte 1','Ψ Platte 1']);panelBauteil.panes[0].up=2;
 assert.equal(C.bauteilUwert(panelDetail,panelBauteil),null);panelBauteil.panes[0].panelPsi=0;assert.ok(C.bauteilUwert(panelDetail,panelBauteil)>0);

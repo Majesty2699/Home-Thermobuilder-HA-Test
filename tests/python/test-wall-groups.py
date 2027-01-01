@@ -55,3 +55,25 @@ try:mod.validate_wall_material_metadata(wrong)
 except ValueError:pass
 else:raise AssertionError("incorrect U accepted")
 print("PASS HA material defaults, exact thickness-linked U and strict provenance")
+
+# A provenance-only format 13 project does not activate a new window method.
+import json
+before=json.loads((Path(__file__).resolve().parents[1]/"referenzfaelle"/"vollfenster-rundung.fixture").read_text())
+before["rooms"][0]["review"]["thermal"]=True
+confirmed=copy.deepcopy(before);confirmed["version"]=13
+confirmed["rooms"][0]["walls"]["p1"]["uProvenance"]="confirmed"
+confirmed["rooms"][0]["walls"]["p2"]["uProvenance"]="manufacturer"
+mod.validate(confirmed)
+assert mod.fenster_wert_methode(confirmed)=="legacy"
+basis=mod.calculate(before,{"demo":20},{},0)
+assert basis["demo"]["design_w"]>0
+assert mod.calculate(confirmed,{"demo":20},{},0)==basis
+for modify in [lambda x:x.update(version=12),lambda x:x["rooms"][0]["walls"]["p1"].update(u=0),lambda x:x["rooms"][0]["walls"]["p1"].update(wallGroup="wg-test"),lambda x:x["rooms"][0]["walls"]["p1"].update(uConstruction={})]:
+    invalid=copy.deepcopy(confirmed);modify(invalid)
+    try: mod.validate(invalid)
+    except ValueError: pass
+    else: raise AssertionError("Invalid provenance accepted")
+try:mod.assert_room_review_locks(confirmed,before)
+except ValueError:pass
+else:raise AssertionError("Provenance changed under thermal lock")
+print("PASS Python explicit confirmed / manufacturer provenance independently of window mode, unchanged thermal results, rejects invalid format or value.")

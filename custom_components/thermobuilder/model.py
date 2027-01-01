@@ -163,7 +163,8 @@ def validate_underlay(u):
 def validate(m):
     if not isinstance(m,dict) or m.get("version") not in (1,2,3,4,5,6,7,8,9,10,11,12,13) or (len(json.dumps(m,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode("utf-8")) if "underlay" in m else len(json.dumps(m,allow_nan=False)))>800000:
         raise ValueError("Invalid or oversized ThermoBuilder model")
-    if (m["version"]>=13)!=(fenster_wert_methode(m)!="legacy"):
+    fenstermodus=fenster_wert_methode(m)
+    if m["version"]<13 and fenstermodus!="legacy":
         raise ValueError("Explicit window calculation method requires project format 13")
     if "northAzimuthDegrees" in m and (type(m["northAzimuthDegrees"]) not in (int,float) or not math.isfinite(m["northAzimuthDegrees"]) or not 0 <= m["northAzimuthDegrees"] < 360):
         raise ValueError("Invalid north orientation")
@@ -231,8 +232,8 @@ def validate(m):
         for k,hi in [("glassW",100),("glassH",100),("glassLeft",100),("glassBottom",100),("ug",20),("uf",20),("psi",5)]:
             if k in c:num(c,k,0,hi)
         validate_opening_thermal(c)
-        if m["version"]<13 and any(p.get("kind")=="panel" and ("up" not in p or "panelPsi" not in p) for p in c.get("panes",[])):
-            raise ValueError("Incomplete panel coefficients require project format 13")
+        if (m["version"]<13 or fenstermodus=="legacy") and any(p.get("kind")=="panel" and ("up" not in p or "panelPsi" not in p) for p in c.get("panes",[])):
+            raise ValueError("Incomplete panel coefficients require explicit window calculation method in project format 13")
         validate_pane_leaves(c)
         if m["version"]<9 and uses_independent_leaves({"components":[c]}):
             raise ValueError("Independent facade leaves require model format 9")
@@ -377,7 +378,8 @@ def validate_wall_material_metadata(m):
         if not isinstance(value,dict) or set(value)!={"name","lambda","provenance"} or not isinstance(value["name"],str) or not value["name"].strip() or len(value["name"])>80 or not finite(value["lambda"]) or not .001<=value["lambda"]<=500 or value["provenance"] not in ("derived","estimated"):raise ValueError("Invalid wall material default")
     for room in m["rooms"]:
         for p in room["walls"].values():
-            if "uProvenance" in p and p["uProvenance"] not in ("measured","derived","estimated"):raise ValueError("Invalid U-value provenance")
+            if "uProvenance" in p and p["uProvenance"] not in ("measured","derived","estimated","confirmed","manufacturer"):raise ValueError("Invalid U-value provenance")
+            if p.get("uProvenance") in ("confirmed","manufacturer") and (m["version"]<13 or not finite(p.get("u")) or not 0<p["u"]<=20 or any(k in p for k in ("wallGroup","uConstruction","uThicknessLinked","uMaterialGroup"))):raise ValueError("Confirmed free U-value provenance requires positive individual U-value and format 13")
             if "uMaterialGroup" in p and (not isinstance(p["uMaterialGroup"],str) or p["uMaterialGroup"] not in defaults or p.get("uThicknessLinked") is not True):raise ValueError("Invalid wall material group")
             if "uThicknessLinked" in p:
                 k=p.get("uConstruction");layers=k.get("layers") if isinstance(k,dict) else None

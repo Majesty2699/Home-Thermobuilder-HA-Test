@@ -24,7 +24,7 @@ noglas=choose(base,'detail');assert mod.bauteil_uwert(noglas,noglas['components'
 assert any(x['code']=='opening-u-missing' for x in mod.room_release_status(noglas,noglas['rooms'][0])['issues'])
 invalid=copy.deepcopy(noglas);invalid['rooms'][0]['review']['thermal']=True;rejects(lambda:mod.assert_new_room_reviews(invalid,noglas));assert mod.calculate(invalid,{'demo':20},{},8)['demo']['design_w'] is None
 no_scalar=choose(m,'pauschal');no_scalar['components'][0]['u']=0;assert mod.bauteil_uwert(no_scalar,no_scalar['components'][0]) is None;assert any(x['code']=='opening-u-missing' for x in mod.room_release_status(no_scalar,no_scalar['rooms'][0])['issues'])
-old=copy.deepcopy(scalar);old['version']=12;rejects(lambda:mod.validate(old));absent=copy.deepcopy(scalar);del absent['windowThermalMode'];rejects(lambda:mod.validate(absent));unknown=copy.deepcopy(scalar);unknown['windowThermalMode']='legacy';rejects(lambda:mod.validate(unknown))
+old=copy.deepcopy(scalar);old['version']=12;rejects(lambda:mod.validate(old));absent=copy.deepcopy(scalar);del absent['windowThermalMode'];mod.validate(absent);assert math.isclose(mod.bauteil_uwert(absent,absent['components'][0]),expected,abs_tol=1e-8);unknown=copy.deepcopy(scalar);unknown['windowThermalMode']='legacy';rejects(lambda:mod.validate(unknown))
 print('PASS Python project format 13, explicit calculation, missing active value unknown, retained fields, locks and version guards.')
 shared=json.loads((root/'tests/referenzfaelle/fensterwert-gemeinsame-wand.fixture').read_text())
 same_scalar=choose(shared,'pauschal');diff_detail=choose(shared,'detail')
@@ -47,7 +47,7 @@ panel=panel_model['components'][0]
 panel['panes']=[dict(left=.1,bottom=.1,width=2.4,height=2.3,kind='panel')]
 mod.validate(panel_model)
 assert mod.bauteil_uwert(panel_model,panel)==1.3
-old=copy.deepcopy(panel_model);old['version']=12;del old['windowThermalMode'];rejects(lambda:mod.validate(old))
+old=copy.deepcopy(panel_model);old['version']=12;del old['windowThermalMode'];rejects(lambda:mod.validate(old));old['version']=13;rejects(lambda:mod.validate(old))
 pd=choose(panel_model,'detail');pc=pd['components'][0]
 assert mod.bauteil_uwert(pd,pc) is None
 pc['panes'][0]['up']=2;mod.validate(pd);assert mod.bauteil_uwert(pd,pc) is None
