@@ -8,6 +8,7 @@ const source=await fs.readFile('custom_components/thermobuilder/www/studio/core.
 const Core=vm.runInNewContext(source+'\nCore;',{structuredClone});
 await import('../../custom_components/thermobuilder/www/panel.js');
 const p=new registered(),model=structuredClone(Core.initial());model.version=5;model.geometryOnly=true;model.name='Neutral';
+const fixtureRadiator=model.components.find(c=>c.type==='radiator');Object.assign(fixtureRadiator,{radiatorKind:'22',height:1.222,width:.5});
 const prepared=structuredClone(model);
 const id=prepared.components.find(c=>c.type==='radiator').id, c=prepared.components.find(c=>c.id===id);
 const patch=validateRadiatorPatch(c,{kind:'22',qn:'1250',n:'1.3'},Core);
@@ -20,6 +21,9 @@ await send({},'https://wrong.invalid'); await send({},location.origin,{}); asser
 p._hass.user.is_admin=false;await send({});assert.equal(calls.length,0);p._hass.user.is_admin=true;
 await send({patch:{...patch,width:2}});assert.equal(calls.length,0);assert.equal(events.at(-1).data.type,'studio-radiator-error');
 await send({componentId:'missing'});assert.equal(calls.length,0);
+// A forged bath series from the iframe is rejected at the parent bridge before any model write.
+const wrongBath={...patch,qn:581,n:1.3115,radiatorReference:{type:'flores2025',height:1.222,length:.5}};
+await send({patch:wrongBath});assert.equal(calls.length,0);assert.equal(events.at(-1).data.type,'studio-radiator-error');assert.match(events.at(-1).data.message,/Bauart/);
 await send({});assert.equal(calls.length,1);assert.equal(calls[0].revision,7);assert.equal(revision,8);assert.equal(p._studioRevision,8);assert.equal(p._studioProfile.model_revision,8);assert.equal(p._studioProfile.profile_revision,3);assert.equal(events.at(-1).data.type,'studio-radiator-saved');assert.equal(events.at(-1).data.revision,8);assert.equal(stored.components.find(c=>c.id===id).qn,1250);
 assert.deepEqual(stored,applyStudioRadiatorNominal(prepared,id,patch));assert.deepEqual(prepared,model);
 reject=true;await send({requestId:'save-2',patch:{...patch,qn:1500}});assert.equal(calls.length,2);assert.equal(calls[1].revision,8);assert.equal(events.at(-1).data.type,'studio-radiator-error');assert.equal(stored.components.find(c=>c.id===id).qn,1250);assert.equal(p._studioRevision,8);assert.equal(p._studioNominalPending,false);

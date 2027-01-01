@@ -19,7 +19,24 @@ const bad={...imported,height:1.222,width:.5,visualDepth:.105,radiatorKind:'bath
 const reference=Core.radiatorReference(imported,'22');
 const catalogPatch=validateRadiatorPatch(imported,{kind:'22',qn:reference.qn,n:reference.n,referenceType:'22'},Core);
 assert.deepEqual(catalogPatch.radiatorReference,{type:'22',height:.6,length:1});
-const modelForPatch={version:12,components:[{...imported,radiatorKind:'21',visualDepth:.105}]};const changedThermo=applyStudioRadiatorNominal(modelForPatch,'rad',catalogPatch);assert.equal(changedThermo.components[0].radiatorKind,'21');assert.equal(changedThermo.components[0].visualDepth,.105);assert.equal(changedThermo.components[0].confirmed,false);assert.throws(()=>applyStudioRadiatorNominal(modelForPatch,'rad',{...catalogPatch,radiatorKind:'22'}),/Nenndaten/);
+const modelForPatch={version:12,components:[{...imported,radiatorKind:'22',visualDepth:.105}]};const changedThermo=applyStudioRadiatorNominal(modelForPatch,'rad',catalogPatch);assert.equal(changedThermo.components[0].radiatorKind,'22');assert.equal(changedThermo.components[0].visualDepth,.105);assert.equal(changedThermo.components[0].confirmed,false);assert.throws(()=>applyStudioRadiatorNominal(modelForPatch,'rad',{...catalogPatch,radiatorKind:'22'}),/Nenndaten/);
+// A bath series cannot be applied or smuggled through a precomputed Studio patch for a fixed Type 22.
+const andereBauart={...bad,radiatorKind:'22'},badModel={version:12,components:[andereBauart]},vorherBad=JSON.stringify(andereBauart);
+assert.throws(()=>Core.radiatorReference(andereBauart,'flores2025'),/Bauart/);assert.throws(()=>Core.applyRadiatorReference(andereBauart,'flores2025'),/Bauart/);
+assert.throws(()=>validateRadiatorPatch(andereBauart,{kind:'bath',qn:581,n:1.3115,referenceType:'flores2025'},Core),/Bauart/);
+assert.throws(()=>applyStudioRadiatorNominal(badModel,'rad',badPatch),/Bauart/);assert.equal(JSON.stringify(andereBauart),vorherBad);
+assert.equal(applyStudioRadiatorNominal({version:12,components:[bad]},'rad',badPatch).components[0].badheizkoerperReferenz.type,'flores2025');
+assert.equal(validateRadiatorPatch(andereBauart,{kind:'bath',qn:581,n:1.3115},Core).radiatorReference,null);
+// Explicitly unknown types remain eligible for a compatible catalog reference without changing geometry.
+for(const typ of ['custom',undefined])assert.equal(Core.radiatorReference({...bad,radiatorKind:typ},'flores2025').qn,581);
+assert.equal(Core.radiatorReference({...imported,radiatorKind:'21'},'21S').qn,1340);
+assert.throws(()=>applyStudioRadiatorNominal({version:12,components:[{...imported,radiatorKind:'21'}]},'rad',catalogPatch),/Bauart/);
+for(const type of [...Object.keys(Core.radiatorBauarten),undefined])for(const series of [...Object.keys(Core.radiatorCatalog),...Object.keys(Core.badheizkoerperKatalog)]){
+ const fixture={...imported,radiatorKind:type},current=Core.heizkoerperBauartPasst(fixture,series);
+ const candidate={...catalogPatch,radiatorReference:{type:series,height:.6,length:1}};
+ const run=()=>applyStudioRadiatorNominal({version:12,components:[fixture]},'rad',candidate);
+ if(current)assert.doesNotThrow(run);else assert.throws(run,/Bauart/);
+}
 assert.ok(!('radiatorReference' in applyRadiatorPatch({...imported,radiatorReference:catalogPatch.radiatorReference},patch)));
 assert.equal(validateRadiatorPatch(imported,{kind:'22',qn:reference.qn+1,n:reference.n,referenceType:'22'},Core).radiatorReference,null);
 assert.equal(validateRadiatorPatch({...imported,width:4},{kind:'22',qn:reference.qn,n:reference.n,referenceType:'22'},Core).radiatorReference,null);
