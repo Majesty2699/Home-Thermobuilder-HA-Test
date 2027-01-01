@@ -224,8 +224,16 @@ const Core=(()=>{
   const geometrien=new Map(),kontakteJeRaum=new Map();
   const geometrie=raum=>{if(!geometrien.has(raum))geometrien.set(raum,geometrieBerechnen(raum));return geometrien.get(raum);};
   const kontakte=(raum,wand)=>{let jeWand=kontakteJeRaum.get(raum);if(!jeWand)kontakteJeRaum.set(raum,jeWand=new Map());if(!jeWand.has(wand.id))jeWand.set(wand.id,wallContacts(model,raum,wand,geometrie));return jeWand.get(wand.id);};
-  return {geometrie,kontakte};
+  // One model-scoped object index, built only if requested. Geometry/rendering,
+  // validation and thermal calculation all read the same original object.
+  let bauteileJeRaum=null;
+  const bauteile=(raum,wand=null)=>{
+   if(!bauteileJeRaum){bauteileJeRaum=new Map();for(const c of model.components){let eintrag=bauteileJeRaum.get(c.room);if(!eintrag)bauteileJeRaum.set(c.room,eintrag={alle:[],waende:new Map()});eintrag.alle.push(c);let liste=eintrag.waende.get(c.wall);if(!liste)eintrag.waende.set(c.wall,liste=[]);liste.push(c);}}
+   const eintrag=bauteileJeRaum.get(raum.id);return (wand?eintrag?.waende.get(wand.id):eintrag?.alle)??[];
+  };
+  return {geometrie,kontakte,bauteile};
  }
+ const bauteileLesen=(model,raum,wand,kontext)=>kontext?.bauteile?kontext.bauteile(raum,wand):model.components.filter(c=>c.room===raum.id&&(!wand||c.wall===wand.id));
  function wallSections(model,r,w,kontext=null){
  const contacts=kontext?kontext.kontakte(r,w):wallContacts(model,r,w),bounds=[...new Set([w.lo,w.hi,...contacts.flatMap(x=>[x.lo,x.hi])])].sort((a,b)=>a-b),out=[];
  for(let i=0;i<bounds.length-1;i++){const lo=bounds[i],hi=bounds[i+1],mid=(lo+hi)/2,matching=contacts.filter(c=>mid>c.lo&&mid<c.hi),c=matching[0];
@@ -454,7 +462,7 @@ function removeWallGroup(model,id){
  function gleicherOeffnungsU(model,a,b){const x=bauteilUwert(model,a),y=bauteilUwert(model,b);return x===null&&y===null||Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<.0005;}
  function fensterWertSignatur(model,bauteil){const modus=fensterWertMethode(model);return modus!=='legacy'&&['window','balcony'].includes(bauteil.type)?{windowThermalMode:modus}:{};}
  function sectionOpenings(model,r,w,section,geometryOnly=false,kontext=null){
- const source=(rr,ww)=>(kontext?.bauteile?kontext.bauteile(rr,ww):model.components.filter(c=>c.room===rr.id&&c.wall===ww.id)).filter(heatOpening).map(c=>({...c,source:c,lo:ww.lo+c.offset,hi:ww.lo+c.offset+c.width,z0:c.sill,z1:c.sill+c.height}));
+ const source=(rr,ww)=>bauteileLesen(model,rr,ww,kontext).filter(heatOpening).map(c=>({...c,source:c,lo:ww.lo+c.offset,hi:ww.lo+c.offset+c.width,z0:c.sill,z1:c.sill+c.height}));
  const all=source(r,w);if(section.contact)all.push(...source(section.contact.r,section.contact.w));
  const uniqueOpenings=[];let conflict=all.some(c=>{const rr=c.room===r.id?r:section.contact?.r,ww=c.room===r.id?w:section.contact?.w;return !rr||!ww||c.lo<ww.lo-.001||c.hi>ww.hi+.001||c.z0<0||c.z1>rr.h+.001;});
  for(const c of all){
@@ -870,7 +878,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(o,k)).map(k=>[k,o[k]]));
   const keyed=(o,keys)=>Object.entries(o??{}).map(([id,v])=>[id,pick(v,keys)]).filter(([,v])=>Object.keys(v).length).sort((a,b)=>a[0].localeCompare(b[0]));
   const ordered=list=>list.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  const g=kontext.geometrie(r),components=model.components.filter(c=>c.room===r.id).sort((a,b)=>a.id.localeCompare(b.id));
+  const g=kontext.geometrie(r),components=bauteileLesen(model,r,null,kontext).slice().sort((a,b)=>a.id.localeCompare(b.id));
   // Format 12: compare owned inputs, not derived geometry/area in another module.
   // Shared contacts still protect the actual foreign object/reference inputs.
   if(usesObjectReview(r)&&(scope==='objects'||scope==='thermal')){
@@ -885,7 +893,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
     const eigenschaften=gegner.walls?.[gegenwand.id]??{};
     const daten=[gegner.id,gegner.temp??null,pick(eigenschaften,['u','boundary','neighborT','uConstruction','patches','wallGroup','uProvenance','uThicknessLinked','uMaterialGroup'])];
     kontaktDaten.set(JSON.stringify(daten),daten);
-    for(const c of model.components.filter(c=>c.room===gegner.id&&c.wall===gegenwand.id&&heatOpening(c)&&Math.min(abschnitt.hi,gegenwand.lo+c.offset+c.width)-Math.max(abschnitt.lo,gegenwand.lo+c.offset)>.0005&&Math.min(abschnitt.z1,c.sill+c.height)-Math.max(abschnitt.z0,c.sill)>.0005)){
+    for(const c of bauteileLesen(model,gegner,gegenwand,kontext).filter(c=>heatOpening(c)&&Math.min(abschnitt.hi,gegenwand.lo+c.offset+c.width)-Math.max(abschnitt.lo,gegenwand.lo+c.offset)>.0005&&Math.min(abschnitt.z1,c.sill+c.height)-Math.max(abschnitt.z0,c.sill)>.0005)){
      const objektDaten=objekt(c);delete objektDaten.wall;delete objektDaten.offset;
      // Physical position on the common wall survives a harmless segment-ID remap.
      objektDaten.position=[gegenwand.lo+c.offset,gegenwand.lo+c.offset+c.width];gegenObjekte.set(c.id,objektDaten);gegenThermo.set(c.id,thermo(c));
@@ -899,10 +907,10 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const boundaries=g.walls.map(w=>[w.id,wallSections(model,r,w,kontext).map(q=>{
    const contact=q.contact;
    const objectKeys=['id','type','wall','offset','width','height','sill','confirmed','visualDepth','visualWallOffset','doorMount','hinge','openDirection','shutterVariant','shutterDepth','glassW','glassH','glassLeft','glassBottom','windowWings'];
-   const physical=(rr,ww)=>model.components.filter(c=>c.room===rr.id&&c.wall===ww.id&&heatOpening(c)).map(c=>[c.id,c.type,Math.max(q.lo,ww.lo+c.offset),Math.min(q.hi,ww.lo+c.offset+c.width),Math.max(q.z0,c.sill),Math.min(q.z1,c.sill+c.height)]).filter(x=>x[3]-x[2]>.0005&&x[5]-x[4]>.0005);
+   const physical=(rr,ww)=>bauteileLesen(model,rr,ww,kontext).filter(heatOpening).map(c=>[c.id,c.type,Math.max(q.lo,ww.lo+c.offset),Math.min(q.hi,ww.lo+c.offset+c.width),Math.max(q.z0,c.sill),Math.min(q.z1,c.sill+c.height)]).filter(x=>x[3]-x[2]>.0005&&x[5]-x[4]>.0005);
    const base=[q.lo,q.hi,q.z0,q.z1,contact?[contact.r.id,contact.gap,thickness(contact.r,contact.w)]:null];
    if(scope==='geometryOnly')return base;
-   if(scope==='objects'){const other=contact?model.components.filter(c=>c.room===contact.r.id&&c.wall===contact.w.id&&heatOpening(c)&&physical(contact.r,contact.w).some(x=>x[0]===c.id)).map(c=>({...pick(c,objectKeys.filter(key=>!['wall','offset'].includes(key))),position:[contact.w.lo+c.offset,contact.w.lo+c.offset+c.width],panes:c.panes?.map(p=>({...pick(p,['left','bottom','width','height','kind']),leaf:p.leaf?pick(p.leaf,['id','role','operation','direction']):null}))??null})):[];return [...base,ordered([...physical(r,w),...(contact?physical(contact.r,contact.w):[])]),ordered(other)];}
+   if(scope==='objects'){const other=contact?bauteileLesen(model,contact.r,contact.w,kontext).filter(c=>heatOpening(c)&&physical(contact.r,contact.w).some(x=>x[0]===c.id)).map(c=>({...pick(c,objectKeys.filter(key=>!['wall','offset'].includes(key))),position:[contact.w.lo+c.offset,contact.w.lo+c.offset+c.width],panes:c.panes?.map(p=>({...pick(p,['left','bottom','width','height','kind']),leaf:p.leaf?pick(p.leaf,['id','role','operation','direction']):null}))??null})):[];return [...base,ordered([...physical(r,w),...(contact?physical(contact.r,contact.w):[])]),ordered(other)];}
    return scope==='geometry'?[...base,ordered([...physical(r,w),...(contact?physical(contact.r,contact.w):[])])]: [q.lo,q.hi,q.z0,q.z1,q.u??null,contact?.r.walls?.[contact.w.id]?.u??null,contact?.r.temp??null,ordered(sectionOpenings(model,r,w,q,false,kontext).openings.map(c=>[c.id,c.area,bauteilUwert(model,c),...Object.values(fensterWertSignatur(model,c))]))];
   })]);
   if(scope==='geometryOnly')return {room:pick(r,['points','rects','h','kind','confirmed']),walls:keyed(r.walls,['thickness']),boundaries};
@@ -921,9 +929,9 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // Pairwise physical object conflicts apply even to previously confirmed objects.
  // A radiator and a window occupy distinct depth planes; never compare their wall projections.
  // Radiator/radiator bodies are oriented rectangles; require positive penetration in XY and Z.
- function objektPaarKonflikte(model,r,g){
+ function objektPaarKonflikte(model,r,g,kontext){
   const valid=c=>{const w=g.walls.find(w=>w.id===c.wall);return w&&[c.offset,c.width,c.height,c.sill].every(Number.isFinite)&&c.width>0&&c.height>0;};
-  const objekte=model.components.filter(c=>c.room===r.id&&valid(c)),probleme=new Map();
+  const objekte=bauteileLesen(model,r,null,kontext).filter(valid),probleme=new Map();
   const add=(code,c)=>probleme.set(code+'|'+c.id,{code,id:c.id});
   const body=c=>{const w=g.walls.find(w=>w.id===c.wall),t=tangent(w),n=normal(w),{near,far}=radiatorFootprint(c),at=(x,d)=>[w.a[0]+x*t[0]-d*n[0],w.a[1]+x*t[1]-d*n[1]];return {axes:[t,n],corners:[at(c.offset,near),at(c.offset+c.width,near),at(c.offset+c.width,far),at(c.offset,far)]};};
   const radiatoren=new Map(objekte.filter(c=>c.type==='radiator').map(c=>[c.id,body(c)]));
@@ -940,13 +948,14 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   return [...probleme.values()];
  }
  function roomObjectIssues(model,r,knownIssues=null,kontext=null){
+  kontext??=berechnungsKontext(model);
   const issues=(knownIssues??roomThermalIssues(model,r,kontext)).filter(i=>['opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict'].includes(i.code)),g=kontext?kontext.geometrie(r):geometry(r);
-  for(const c of model.components.filter(c=>c.room===r.id&&!heatOpening(c))){
+  for(const c of bauteileLesen(model,r,null,kontext).filter(c=>!heatOpening(c))){
    const w=g.walls.find(w=>w.id===c.wall);
    if(c.confirmed!==true)issues.push({code:'object-geometry-unconfirmed',id:c.id});
    if(!w||![c.offset,c.width,c.height,c.sill].every(Number.isFinite)||c.width<=0||c.height<=0||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>r.h+.001)issues.push({code:'object-geometry-invalid',id:c.id});
   }
-  return [...issues,...objektPaarKonflikte(model,r,g)];
+  return [...issues,...objektPaarKonflikte(model,r,g,kontext)];
  }
  // Explicit batch confirmation: only the selected room's own objects. No thermal approvals or import warning acknowledgements.
  function raumObjektSammelpruefung(modell,raum){
@@ -1016,6 +1025,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   assertNewRoomReviews(next,prior);
  }
  function roomThermalIssues(model,r,kontext=null){
+  kontext??=berechnungsKontext(model);
   const issues=new Map(),add=(code,id)=>issues.set(code+'|'+id,{code,id}),positive=v=>Number.isFinite(v)&&v>0;
   const g=kontext?kontext.geometrie(r):geometry(r),byId=new Map(model.rooms.map(x=>[x.id,x])),zones=new Map((model.thermalZones??[]).map(x=>[x.id,x]));
   if(isSpecial(r))add('reference-room',r.id);
@@ -1025,14 +1035,14 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(!Number.isFinite(model.outside))add('outdoor-design-temperature-missing',r.id);
   const reference=(id,key)=>{if(zones.has(id)){const z=zones.get(id);if(z.mode==='balance')add('balanced-reference-needs-full-model',key);else if(!Number.isFinite(z.temp))add('reference-temperature-missing',key);return;}const x=byId.get(id);if(x){if(!Number.isFinite(x.temp)||isSpecial(x)&&x.zoneTempConfirmed!==true)add('reference-temperature-missing',key);return;}add('boundary-invalid',key);};
   const opening=(c,w,owner)=>{if(c.confirmed!==true)add('opening-geometry-unconfirmed',c.id);if(!w||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>owner.h+.001)add('opening-geometry-invalid',c.id);try{if(['window','balcony'].includes(c.type)?!fensterThermoStatus(c,fensterWertMethode(model)).freigabefaehig:!positive(bauteilUwert(model,c)))add('opening-u-missing',c.id);}catch{add('opening-u-missing',c.id);}};
-  for(const c of model.components.filter(c=>c.room===r.id&&heatOpening(c)))opening(c,g.walls.find(w=>w.id===c.wall),r);
+  for(const c of bauteileLesen(model,r,null,kontext).filter(heatOpening))opening(c,g.walls.find(w=>w.id===c.wall),r);
   for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w,kontext);if(!p)add('wall-input-missing',w.id);
    // Only the real opaque residual area needs an opaque-wall U-value. A full-size
    // window/door is still checked separately and keeps its own thermal boundary.
-   const wallOpenings=model.components.filter(c=>c.room===r.id&&c.wall===w.id&&heatOpening(c));
+   const wallOpenings=bauteileLesen(model,r,w,kontext).filter(heatOpening);
    if(!ss.some(s=>s.contact)&&p){try{checkPatchList(p.patches,g,r,w);const net=w.len*r.h-wallOpenings.reduce((sum,c)=>sum+c.width*c.height,0),parts=thermalDetails({id:w.id,name:'',area:net,u:p.u,ref:0},p.patches,wallOpenings.map(c=>[c.offset,c.sill,c.width,c.height]),0);if(p.boundary!=='adiabatic'&&parts.some(part=>part.area>1e-8&&!positive(part.u)))add('wall-u-missing',w.id);}catch{add('wall-geometry-conflict',w.id);}}
    else if(p?.patches?.some(x=>!positive(x.u)))add('wall-u-missing',w.id);
-   for(const q of ss){const c=q.contact,o=sectionOpenings(model,r,w,q),area=(q.hi-q.lo)*(q.z1-q.z0),net=area-o.openings.reduce((a,x)=>a+x.area,0);if(q.conflict||o.conflict||net<-.001)add('wall-conflict',w.id);const geom=sectionOpenings(model,r,w,q,true);if(q.geometryConflict||geom.conflict||area-geom.openings.reduce((a,x)=>a+x.area,0)<-.001)add('wall-geometry-conflict',w.id);
+   for(const q of ss){const c=q.contact,o=sectionOpenings(model,r,w,q,false,kontext),area=(q.hi-q.lo)*(q.z1-q.z0),net=area-o.openings.reduce((a,x)=>a+x.area,0);if(q.conflict||o.conflict||net<-.001)add('wall-conflict',w.id);const geom=sectionOpenings(model,r,w,q,true,kontext);if(q.geometryConflict||geom.conflict||area-geom.openings.reduce((a,x)=>a+x.area,0)<-.001)add('wall-geometry-conflict',w.id);
     if(c){const remote=c.r.walls?.[c.w.id];if(net>1e-8&&(!positive(p?.u)||!positive(remote?.u)))add('shared-wall-u-missing',w.id);if(p?.patches?.length||remote?.patches?.length)add('shared-wall-patches-unsupported',w.id);if(c.gap<.001&&(thickness(r,w)!==null||thickness(c.r,c.w)!==null))add('shared-wall-symbolic-gap',w.id);if(!Number.isFinite(c.r.temp)||isSpecial(c.r)&&c.r.zoneTempConfirmed!==true)add('reference-temperature-missing',w.id);for(const x of o.openings)if(x.room!==r.id)opening(x.source,c.w,c.r);}
     else if(p){if(ss.some(s=>s.contact)&&net>1e-8&&p.boundary!=='adiabatic'&&!positive(p.u))add('wall-u-missing',w.id);if(p.boundary==='neighbor'){if(!Number.isFinite(p.neighborT))add('reference-temperature-missing',w.id);}else if(!['outside','adiabatic'].includes(p.boundary))reference(p.boundary,w.id);}
    }
@@ -1042,7 +1052,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   return [...issues.values()].sort((a,b)=>(a.code+'|'+a.id).localeCompare(b.code+'|'+b.id));
  }
  function roomReleaseIssues(model,r,knownIssues=null,kontext=null,knownObjects=null){
-  const issues=[...(knownIssues??roomThermalIssues(model,r,kontext))],radiators=model.components.filter(c=>c.room===r.id&&c.type==='radiator');
+  kontext??=berechnungsKontext(model);
+  const issues=[...(knownIssues??roomThermalIssues(model,r,kontext))],radiators=bauteileLesen(model,r,null,kontext).filter(c=>c.type==='radiator');
   if(usesObjectReview(r))for(const issue of (knownObjects??roomObjectIssues(model,r,issues,kontext)))if(!issues.some(v=>v.code===issue.code&&v.id===issue.id))issues.push(issue);
   if(!radiators.length&&r.review?.noRadiator!==true)issues.push({code:'radiator-plan-unconfirmed',id:r.id});
   if(radiators.length&&r.review?.noRadiator===true)issues.push({code:'radiator-plan-conflict',id:r.id});
@@ -1094,7 +1105,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  for(const r of model.rooms){const g=kontext.geometrie(r),T=tf(r),details=[],warnings=[];if(isSpecial(r)&&!r.zoneTempConfirmed)warnings.push('Referenztemperatur vorläufig');if(!r.confirmed)warnings.push('Raumgeometrie nicht bestätigt');
   if(actual&&!finite(T,...(isSpecial(r)?[]:[outside])))warnings.push('Temperatursensor fehlt oder nicht verfügbar');
   for(const w of g.walls){let pr=wallProps(model,r,w,kontext),other=model.rooms.find(x=>x.id===pr.boundary),refZone=thermalZone(model,pr.boundary)?.id,to=pr.boundary==='outside'?outside:other?tf(other):refZone?refTemps[refZone]:pr.boundary==='adiabatic'?T:pr.neighborT; if(refZone&&!finite(to))warnings.push('Referenzbereich '+thermalZone(model,refZone).name+': Temperatur fehlt');
-   if(other&&isSpecial(other)&&!other.zoneTempConfirmed)warnings.push(zoneLabel(other)+': Referenztemperatur vorläufig');let cs=model.components.filter(c=>c.room===r.id&&c.wall===w.id&&heatOpening(c)),bad=false;for(const c of cs){if(c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>r.h+.001){bad=true;warnings.push(types[c.type].label+' außerhalb der Wand');}if(!c.confirmed)warnings.push(types[c.type].label+': Position vorläufig');if(isOpening(c)&&junctionOverlap(model,c,kontext)>.001)warnings.push(types[c.type].label+': Öffnung überlappt Wandanschluss');}
+   if(other&&isSpecial(other)&&!other.zoneTempConfirmed)warnings.push(zoneLabel(other)+': Referenztemperatur vorläufig');let cs=kontext.bauteile(r,w).filter(heatOpening),bad=false;for(const c of cs){if(c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>r.h+.001){bad=true;warnings.push(types[c.type].label+' außerhalb der Wand');}if(!c.confirmed)warnings.push(types[c.type].label+': Position vorläufig');if(isOpening(c)&&junctionOverlap(model,c,kontext)>.001)warnings.push(types[c.type].label+': Öffnung überlappt Wandanschluss');}
    for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++){let a=cs[i],b=cs[j];if(Math.min(a.offset+a.width,b.offset+b.width)-Math.max(a.offset,b.offset)>.001&&Math.min(a.sill+a.height,b.sill+b.height)-Math.max(a.sill,b.sill)>.001){bad=true;warnings.push('Öffnungen überlappen sich');}}
    const sections=wallSections(model,r,w,kontext),shared=sections.some(s=>s.contact);if(sections.some(s=>s.contact&&s.contact.gap<.001&&(thickness(r,w)!==null||thickness(s.contact.r,s.contact.w)!==null)))warnings.push('Gemeinsame Wand: lichte Flächen berühren sich; Wandstärke im Plan nur symbolisch. Abstand anhand der Wandstärke einrichten.');
    if(!shared){
@@ -1104,7 +1115,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
     const p=r.walls[w.id]?.patches;let invalid=bad;try{checkPatchList(p,g,r,w);}catch(e){invalid=true;warnings.push(e.message);}details.push(...thermalDetails({id:w.id,name:'Wand '+sides[w.side],area:net,u:pr.u,ref:to,w,refZone},p,cs.map(c=>[c.offset,c.sill,c.width,c.height]),T,invalid));
     for(const c of cs){let A=c.width*c.height,U=bauteilUwert(model,c),q=!bad&&finite(A,U,T,to)?A*U*(T-to):null;details.push({id:c.id,name:types[c.type].label,area:A,u:U,ref:to,q,w,c,refZone});}
    }else for(const [i,s] of sections.entries()){
-    if(s.contact&&isSpecial(s.contact.r)&&!s.contact.r.zoneTempConfirmed)warnings.push(zoneLabel(s.contact.r)+': Referenztemperatur vorläufig');const openings=sectionOpenings(model,r,w,s),U=s.contact?s.u:!r.walls[w.id]&&sections.some(x=>x.contact?.r.id===pr.boundary)?(wanddickenAktiv(model)?0:standardWallGroup(model,'outside')?.u??.76):pr.u;
+    if(s.contact&&isSpecial(s.contact.r)&&!s.contact.r.zoneTempConfirmed)warnings.push(zoneLabel(s.contact.r)+': Referenztemperatur vorläufig');const openings=sectionOpenings(model,r,w,s,false,kontext),U=s.contact?s.u:!r.walls[w.id]&&sections.some(x=>x.contact?.r.id===pr.boundary)?(wanddickenAktiv(model)?0:standardWallGroup(model,'outside')?.u??.76):pr.u;
     const ref=s.contact?tf(s.contact.r):!r.walls[w.id]?.boundary&&sections.some(x=>x.contact?.r.id===pr.boundary)?outside:to;
     const net=(s.hi-s.lo)*(s.z1-s.z0)-openings.openings.reduce((sum,c)=>sum+c.area,0);
     const mixed=!!r.walls[w.id]?.patches?.length||!!(s.contact&&s.contact.r.walls[s.contact.w.id]?.patches?.length);if(mixed)warnings.push('Gemeinsame Wand: Dämm-Teilflächen auflösen.');const invalid=bad||s.conflict||openings.conflict||net<-.001||mixed;const zone=!s.contact&&refZone?refZone:undefined;
@@ -1115,10 +1126,10 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
     for(const c of openings.openings){const V=bauteilUwert(model,c),q=!invalid&&finite(c.area,V,T,ref)?c.area*V*(T-ref):null;details.push({id:c.id+suffix+'@'+w.id,name:types[c.type].label+label,area:c.area,u:V,ref,refZone:zone,q,w,c:c.source,section:s});}
    }
   }
-  for(const c of model.components.filter(c=>c.room===r.id&&!g.walls.some(w=>w.id===c.wall)))warnings.push(types[c.type]?.label+': Wandzuordnung prüfen');
+  for(const c of kontext.bauteile(r).filter(c=>!g.walls.some(w=>w.id===c.wall)))warnings.push(types[c.type]?.label+': Wandzuordnung prüfen');
   if(!isSpecial(r))for(const [id,name,u,legacy] of [['ceil','Decke',r.ceilU,r.ceilT],['floor','Boden',r.floorU,r.floorT]]){const zuordnung=r[id+'Ref'],aussenluft=zuordnung==='outside'&&model.version>=11,zone=aussenluft?undefined:zuordnung,ref=aussenluft?outside:zone?refTemps[zone]:legacy,p=r[id+'Patches'];let invalid=false;try{checkPatchList(p,g,r);}catch(e){invalid=true;warnings.push(e.message);}if(aussenluft&&!finite(ref))warnings.push(name+' · Außenluft: Temperatur fehlt');if(zone&&!finite(ref))warnings.push('Referenzbereich '+(thermalZone(model,zone)?.name??zone)+': Temperatur fehlt');details.push(...thermalDetails({id,name:aussenluft?name+' · Außenluft':name,area:g.area,u,ref,refZone:zone||undefined},p,[],T,invalid));}
   if(!isSpecial(r)){details.push(...ventilationDetails(r,g.area*r.h,T,outside,design));if(!design&&actual&&r.ventilation)warnings.push('Lüftung: angenommene Betriebswerte, kein gemessener Luftstrom');}
-  let total=details.every(a=>Number.isFinite(a.q))?details.reduce((s,a)=>s+a.q,0):null;let radiators=model.components.filter(c=>c.room===r.id&&c.type==='radiator'),radiatorPowers=radiators.map(c=>radiatorPower(c,model.flow,model.return,T)),power=finite(T)&&radiatorPowers.every(Number.isFinite)?radiatorPowers.reduce((s,q)=>s+q,0):null;if(radiators.length&&power===null&&finite(T))warnings.push('Heizkörperleistung nicht berechenbar: Vorlauf/Rücklauf im Heizbetrieb prüfen.');for(const c of radiators){if(!heizkoerperReferenzPasst(c))warnings.push('Heizkörperreferenz weicht von Bauart oder Maßen ab: QN neu übernehmen oder korrigieren.');if(c.fanCurve?.enabled&&!c.fanCurve.source.trim())warnings.push('Zusätzliche Lüfterleistung unbestätigt: Quelle fehlt.');}
+  let total=details.every(a=>Number.isFinite(a.q))?details.reduce((s,a)=>s+a.q,0):null;let radiators=kontext.bauteile(r).filter(c=>c.type==='radiator'),radiatorPowers=radiators.map(c=>radiatorPower(c,model.flow,model.return,T)),power=finite(T)&&radiatorPowers.every(Number.isFinite)?radiatorPowers.reduce((s,q)=>s+q,0):null;if(radiators.length&&power===null&&finite(T))warnings.push('Heizkörperleistung nicht berechenbar: Vorlauf/Rücklauf im Heizbetrieb prüfen.');for(const c of radiators){if(!heizkoerperReferenzPasst(c))warnings.push('Heizkörperreferenz weicht von Bauart oder Maßen ab: QN neu übernehmen oder korrigieren.');if(c.fanCurve?.enabled&&!c.fanCurve.source.trim())warnings.push('Zusätzliche Lüfterleistung unbestätigt: Quelle fehlt.');}
   out.push({r,g,T,details,total,load:isSpecial(r)||total===null?null:Math.max(0,total),power:isSpecial(r)?null:power,thermostat:actual&&!isSpecial(r)?live.thermostats?.[r.id]:null,warnings:[...new Set(warnings)]});
  }if(model.geometryOnly===true&&model.version<10){for(const row of out){row.total=row.load=row.power=null;row.details=row.details.map(d=>({...d,u:null,q:null,ref:null}));row.warnings.unshift('Nur Geometrie: thermische Eingaben fehlen / sind nicht freigegeben.');row.heatBalance=raumWaermebilanz(row);}return {rooms:out,outside,referenceTemps:Object.fromEntries(Object.keys(refTemps).map(k=>[k,null])),total:null,netTotal:null};}
  if(model.version>=10){
@@ -2567,10 +2578,9 @@ function ansichtOrbitBox(model,yaw,pitch,zusaetzlichePunkte=[]){
 // World-space surfaces and heat-flow callbacks for WebGL. SVG projection and occlusion
 // are deliberately skipped; the GPU performs its own depth testing.
 function renderKontext(model){
- const kontext=berechnungsKontext(model),abschnitte=new Map(),eigenschaften=new Map(),bauteile=new Map();
+ const kontext=berechnungsKontext(model),abschnitte=new Map(),eigenschaften=new Map();
  const jeWand=(index,raum,wand,lese)=>{let daten=index.get(raum);if(!daten)index.set(raum,daten=new Map());if(!daten.has(wand.id))daten.set(wand.id,lese());return daten.get(wand.id);};
- for(const c of model.components){let jeRaum=bauteile.get(c.room);if(!jeRaum)bauteile.set(c.room,jeRaum=new Map());let liste=jeRaum.get(c.wall);if(!liste)jeRaum.set(c.wall,liste=[]);liste.push(c);}
- return {...kontext,abschnitte:(r,w)=>jeWand(abschnitte,r,w,()=>wallSections(model,r,w,kontext)),eigenschaften:(r,w)=>jeWand(eigenschaften,r,w,()=>wallProps(model,r,w,kontext)),bauteile:(r,w)=>bauteile.get(r.id)?.get(w.id)??[]};
+ return {...kontext,abschnitte:(r,w)=>jeWand(abschnitte,r,w,()=>wallSections(model,r,w,kontext)),eigenschaften:(r,w)=>jeWand(eigenschaften,r,w,()=>wallProps(model,r,w,kontext))};
 }
 function isoFlaechen(model,result,selection={},options={}){
  return isoSVG(model,result,selection,{...options,nurFlaechen:true,labels:false,roomLabels:false});

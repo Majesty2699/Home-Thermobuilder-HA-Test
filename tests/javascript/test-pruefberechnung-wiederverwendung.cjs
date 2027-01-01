@@ -51,3 +51,20 @@ console.log('PASS unified release status after independent unlock, legacy compat
  measured.reset();measured.C.assertRoomReviewLocks(candidate,m);assert.deepEqual(measured.counts(),[2*m.rooms.length,2*walls]);
  console.log('PASS geometry/object/thermal lock signatures share fresh per-model context; retained scope, conflict detection and read-only input.');
 }
+
+// One canonical, lazy room/wall object index is shared by calculation, locks
+// and 3D rendering. Only references are indexed, never duplicate model data.
+{
+ const model=JSON.parse(JSON.stringify(fertig));model.version=12;for(const r of model.rooms)r.review.objects=true;
+ let scans=0,visits=0;Object.defineProperty(model.components,'filter',{value:function(fn,thisArg){scans++;return Array.prototype.filter.call(this,(v,i,a)=>{visits++;return fn.call(thisArg,v,i,a);})}});
+ const count=model.components.length,raw=JSON.stringify(model),kontext=C.berechnungsKontext(model);
+ const r=model.rooms.find(r=>Array.prototype.some.call(model.components,c=>c.room===r.id)),c=model.components.find(c=>c.room===r.id),w=C.geometry(r).walls.find(w=>w.id===c.wall);
+ assert.ok(kontext.bauteile(r,w).includes(c));assert.ok(kontext.bauteile(r).includes(c));assert.equal(kontext.bauteile(r,w),kontext.bauteile(r,w));
+ for(const raum of model.rooms){const expected=Array.prototype.filter.call(model.components,c=>c.room===raum.id);assert.equal(JSON.stringify(kontext.bauteile(raum)),JSON.stringify(expected));}
+ const actual=C.calc(model),basis=C.calc(JSON.parse(raw));assert.equal(JSON.stringify(actual),JSON.stringify(basis));assert.equal(scans,0);assert.equal(visits,0);
+ const candidate=JSON.parse(raw);candidate.name='Neutral';C.assertRoomReviewLocks(candidate,model);assert.equal(scans,0);
+ assert.equal(JSON.stringify(model),raw);assert.equal(model.components.length,count);
+ const copy=JSON.parse(raw);copy.components=copy.components.filter(x=>x.id!==c.id);const fresh=C.berechnungsKontext(copy);assert.ok(!fresh.bauteile(copy.rooms.find(x=>x.id===r.id)).some(x=>x.id===c.id));
+ assert.ok(kontext.bauteile(r).includes(c)); // previous context only represents its immutable input
+ console.log('PASS canonical object references, room/wall ownership index, zero full-array filter scans during heat calculation/lock validation, fresh lookup after edits.');
+}
