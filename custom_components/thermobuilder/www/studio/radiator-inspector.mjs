@@ -1,9 +1,9 @@
-import {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.2.3';
-export {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.2.3';
-import {messwertEinheiten} from './model/shared/messwerte.mjs?v=1.2.3';
-import {radiatorKinds as kinds,radiatorBindingFields,radiatorDraft,validateRadiatorPatch,validateRadiatorBinding,pruefeHeizkoerper,gueltigeHeizkoerperEntitaet,istBadheizkoerperReihe,istKlimamodus,passendeHeizkoerperReferenz} from './model/heizung/heizkoerper-daten.mjs?v=1.2.3';
+import {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.2.4';
+export {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.2.4';
+import {messwertEinheiten} from './model/shared/messwerte.mjs?v=1.2.4';
+import {radiatorKinds as kinds,radiatorBindingFields,radiatorDraft,validateRadiatorPatch,validateRadiatorBinding,pruefeHeizkoerper,gueltigeHeizkoerperEntitaet,istBadheizkoerperReihe,istKlimamodus,passendeHeizkoerperReferenz} from './model/heizung/heizkoerper-daten.mjs?v=1.2.4';
 // Compatibility entry for earlier callers; services now import the data model directly.
-export {radiatorKinds,radiatorBindingFields,radiatorDraft,validateRadiatorPatch,applyRadiatorPatch,applyStudioRadiatorNominal,validateRadiatorBinding,validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs?v=1.2.3';
+export {radiatorKinds,radiatorBindingFields,radiatorDraft,validateRadiatorPatch,applyRadiatorPatch,applyStudioRadiatorNominal,validateRadiatorBinding,validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs?v=1.2.4';
 const finite=Number.isFinite;
 const units=messwertEinheiten.temperatur;
 function catalogOptions(field,catalog,{roomClimate,areaId}={}){
@@ -119,9 +119,9 @@ export function renderRadiatorInspector(host,props){
     nodes.value.textContent=modes[raw.mode]??raw.mode;nodes.detail.textContent=(actions[raw.activity]?actions[raw.activity]+' · ':'')+'Ist '+fmt(raw.currentTempC,'°C')+' · Soll '+fmt(raw.targetTempC,'°C');
    }else{nodes.value.textContent=status==='valid'?fmt(raw.value,field==='valvePosition'?'%':field==='flowRate'?'l/h':'°C'):'—';nodes.detail.textContent=b[field]||'Keine Entität gewählt';}
   }
-  const output=p.leistung??estimateRadiatorOutput(p.component,p.values,p.roomTempC);
+  const output=p.leistung??estimateRadiatorOutput(p.component,p.values,p.roomTempC,p.Core);
   if(p.adaptive){for(const [field,nodes] of Object.entries(readNodes))nodes.row.hidden=!b[field]&&!(p.expected??[]).includes('radiator|'+p.component.id+'|'+field);
-   const passive=!!(b.supply&&b.return&&p.room?.sensor&&p.component.radiatorNominalConfirmed!==false&&p.component.qn>0&&p.component.n>=.1&&p.component.n<=5),water=!!(b.supply&&b.return&&b.flowRate);
+   const passive=!!(b.supply&&b.return&&p.room?.sensor),water=!!(b.supply&&b.return&&b.flowRate);
    powerPanel.hidden=!passive&&!water;passiveValue.parentElement.hidden=passiveReason.hidden=!passive;waterValue.parentElement.hidden=waterReason.hidden=!water;
   }
   passiveValue.textContent=fmt(output.estimatedW,'W',1);waterValue.textContent=fmt(output.waterW,'W',1);

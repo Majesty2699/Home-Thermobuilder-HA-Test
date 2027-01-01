@@ -1,5 +1,33 @@
 # ThermoBuilder – Release Notes
 
+## 1.2.4 - Developer / Struktur- und Fehlerkorrekturen, 01.01.2027
+
+15 eigenständige Korrekturen aus den zwei Code-Audits, davon fünf instrumentierte Code-/Architekturoptimierungen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung. Die übrigen Auditbefunde bleiben offen.
+
+### Zehn Fehlerkorrekturen und gemeinsame Systemverträge
+
+1. Heizkörper-Katalogübernahme prüft die tatsächliche, bereits festgelegte Bauart vor jeder Übernahme; abweichende Badheizkörperreferenzen werden auch am HA-Panel-Bridge vor einem Schreibzugriff abgewiesen. Typ 21/21S und unbekannte Altbauart bewusst behandelt. (#82, 5ff9cf1)
+2. Katalogherkunft verlangt nicht nur passende Maße und Bauart, sondern exakt passende QN- und n-Werte. Die Python-Integration liest eine reproduzierbar aus dem kanonischen Core-Katalog erzeugte, statische Herstellerdatendatei statt einer zweiten pflegebedürftigen Katalogtabelle. 181 neutrale Herstellerfälle und 1089 identische JS/Python-Entscheidungen; bestehende Werte bleiben erhalten, unzutreffende Herkunft muss geprüft werden. (#83, cbfee9c)
+3. Studio-Heizleistung und Wärmeenergie lesen denselben Freigabevertrag für Nennleistung wie die thermische Auslegung. Fehlende Freigabe und ungültige Katalogherkunft sperren ausschließlich die Modellschätzung; die tatsächlich gemessene Wasserseitenleistung bleibt unabhängig (Beispielfall 581,5 W). (#84, acac5ec)
+4. Archivierter Durchfluss wird pro Messaufnahme auf gemeinsam belegte Quellen geprüft, auch wenn Zuordnungen oder Heizkörper inzwischen geändert wurden. Keine Gutschrift der Einzelenergie beim historischen Quellkonflikt; erst zwei gültige getrennte Messpunkte ergeben wieder ein Intervall. (#85, ccd0cb6)
+5. Änderungen der tatsächlich für Wärmeentitäten verwendeten HA-Messquellen lösen nach erfolgreichem Speichern und ACK die Aktualisierung aus; irrelevante Profilwerte oder unveränderte Revisionen nicht. Neutraler Temperaturwechsel 20 → 25 → 20 °C sofort berechnet. (#102, 8f8175c)
+6. Fehler beim Speichern des HA-Studio-Zuordnungsprofils liefern einen konkreten `save_failed`-Status. Kein erfolgreicher ACK, keine Revisionserhöhung, gespeichertes Profil bleibt erhalten und bewusster Retry ist möglich. (#103, d5c398b)
+7. Verzögerte Hintergrundberechnungen dürfen nach einem HA-Projekt- oder thermischen Quellwechsel kein veraltetes Ergebnis veröffentlichen. Berechnung auf dem aktuellen Snapshot wiederholen; unveränderte und reine Darstellungsänderungen brauchen keinen zweiten Rechenlauf. (#104, bf02b51)
+8. Native HA-3D-Karte hält bei einer kompatiblen Modellrevision (z. B. Umbenennung) manuellen Raumfokus sowie Zoom und Verschiebung. Bei anderer Projektidentität, unvereinbarer Geometrie oder entferntem Fokus wird sicher zurückgesetzt. (#109, 3ff56d4)
+9. Profilabhängige Messwerte warten in nativer HA-Karte und Planer auf das autoritative Quellenprofil. Währenddessen keine provisorischen Rohwerte und keine erfundenen Sensorfehler; unabhängige Quellen bleiben lesbar. Ein fehlender oder veralteter Profil-ACK wird nicht als gültige Zuordnung ausgegeben. (#110, 8c3a4a1)
+10. Ein aktivierter, aber unbelegter oder ungültiger Lüfterzuschlag wird nicht zur verbindlichen Heizleistung, Vorlauf- oder hydraulischen Auslegung addiert. Bewusster hypothetischer Vorschauwert bleibt als solcher markiert, bestätigte Quellen werden berücksichtigt. Neutraler Fall: Vorlauf 85,932 °C passiv statt 40,356 °C unbelegt zu niedrig. JS/Python und Bericht übereinstimmend. (#112, 5e283ec)
+
+### Fünf konkret belegte Code-/Architekturoptimierungen
+
+11. Historische Heizenergie: Raumgeräte einmal gruppieren, statt für jede Raumgruppe alle Geräte zweimal zu filtern. 50 Räume/500 Heizkörper: 100 Vollscans und 50.000 Objektbesuche → ein Indexdurchlauf mit 500 Einträgen; drei Vorher-/Nachher-Fälle insgesamt 305.858 JSON-Bytes byteidentisch. (#86, 5c244ea)
+12. Raum-Magnet: kurzlebige gemeinsame Geometrieprojektion. 50 getrennte Räume: roomConnections 197 → 50, snapRoom 493 → 50 Geometrien; physische Wandflucht 43 → 8. 173 vergleichende Operationen einschließlich Fehlern und frischer Edits identisch. (#94, 720ecea)
+13. Bauteilprüfung: getrennte kurzlebige Vorher-/Nachher-Kontexte, Überlappung nur mit aktuellen Wand-/Raumpeers, physische Wandanschlüsse und Heizkörper bleiben geprüft. 20 Räume/100 Öffnungen: 4100 → 40 Geometrieaufrufe und 19.800 → 800 Überlappungsvergleiche. 261 identische Vergleichsentscheidungen bzw. Fehlermeldungen; keine Modellmutation. (#95, ae9178b)
+14. Wandverteilung: einmalige lokale Gruppierungsprojektion. 20 Räume/100 Öffnungen: 11 → 1 globale Scans, 1100 → 100 Objektbesuche; gemischte/gesperrte/entsperrte Gruppen 7 → 1 Scans und 63 → 9 Besuche. 3313 identische Vergleichsergebnisse und Fehler; keine Modellmutation, frische Änderungen berücksichtigt. (#96, a082b79)
+15. Native HA-Karte: unveränderte Ereignisse aktualisieren nicht das DOM und rufen nicht erneut den Wärme-Cache auf. 100 gleichwertige Mess-Snapshots mit neuen Zeitstempeln: 99 → 0 Aktivitäts-Neuaufbauten und Cachezugriffe; Szenenneuaufbauten unverändert 0. Gleiches Ereignis-Markup, echte Ausfälle/Schließung/Erholung weiterhin angezeigt. (#111, d490184)
+
+Die instrumentierten Aufrufzahlen sind keine pauschalen FPS-/Laufzeitversprechen. Modellierte Heizlast bleibt eine Näherung, keine DIN-zertifizierte Berechnung. Die vollständige Release-Prüfung umfasst weiterhin echte Browser, JavaScript/Python, Update-Kanal, Datenschutz, reproduzierbaren Build und die sechs GitHub-Workflows. Nur tatsächlich veröffentlichte und geprüfte Fixes schließen ihre passenden Issues; #7 bleibt als übergeordnetes Strukturthema offen.
+
+
 ## 1.2.3 - Developer / Struktur- und Fehlerkorrekturen, 01.01.2027
 
 15 eigenständige Produktkorrekturen, darunter sechs instrumentierte Code-/Architekturoptimierungen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert; keine neue stabile Freigabe. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.

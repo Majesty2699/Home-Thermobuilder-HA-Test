@@ -1,4 +1,4 @@
-import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.3';
+import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.4';
 /* Studio read-only event and energy analysis. No external API or persistence. */
 const HOUR=3600000,DAY=24*HOUR,GAP=15*60000;
 const finite=Number.isFinite;
@@ -31,8 +31,8 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
   modellbedarf:momentaufnahme?messwert(raum?raumwert(momentbedarf):momentbedarf?.total):null};
 }
 
-export {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.2.3';
-import {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.2.3';
+export {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.2.4';
+import {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.2.4';
 function showLabel(obj){return String(obj?.label??obj?.name??obj?.id??'Gerät').slice(0,115);}
 function event(id,room,label,severity,at){return {id,room:room??null,label:label.slice(0,240),severity,at};}
 /** Compare snapshots actually observed, not command intent. First observation wins no event. */
@@ -61,7 +61,7 @@ export function recentEvents(history,at,liveEvents=[],limit=150){
  for(const e of liveEvents)if(e.at<=at&&e.at>=at-DAY)all.set(e.id+'@'+e.at,e);return [...all.values()].sort((a,b)=>b.at-a.at).slice(0,limit);
 }
 const keys=['solarW','houseW','gridW','batteryW'];
-export {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.3';
+export {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.4';
 /** A configured counter is authoritative, even if temporarily unavailable. Never add W estimates to its delta. */
 export function energySelection(report,key){
  const [power,sign]=energyCounters[key],c=report.counters[key],s=report.stats[power];
@@ -111,4 +111,4 @@ export function activityMetric(snapshot,room,model){
  return {known:values.filter(v=>v!==null).length,active:values.filter(v=>v===true).length,unknown:values.filter(v=>v===null).length};
 }
 
-export {energieStatistikZeitraeume,energieStatistikAuswerten} from './model/shared/energie-statistik.mjs?v=1.2.3';
+export {energieStatistikZeitraeume,energieStatistikAuswerten} from './model/shared/energie-statistik.mjs?v=1.2.4';

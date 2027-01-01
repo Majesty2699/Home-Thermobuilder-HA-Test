@@ -1,5 +1,5 @@
-import {outdoorSurfaces} from './outdoor.mjs?v=1.2.3';
-import {gebaeudeVorlagen,umgebungsArten,gebaeudeVorlage,pruefeGebaeudeUmgebung} from './model/gebaeude/umgebung.mjs?v=1.2.3';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.2.4';
+import {gebaeudeVorlagen,umgebungsArten,gebaeudeVorlage,pruefeGebaeudeUmgebung} from './model/gebaeude/umgebung.mjs?v=1.2.4';
 export {gebaeudeVorlagen,umgebungsArten,gebaeudeVorlage,pruefeGebaeudeUmgebung};
 
 /** Rein visuelle, geschlossene Kopie der bekannten Fassadenform eine Etage

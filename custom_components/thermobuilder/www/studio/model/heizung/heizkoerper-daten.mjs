@@ -1,9 +1,12 @@
-import {estimateRadiatorOutput} from '../shared/heizkoerper-leistung.mjs?v=1.2.3';
+import {estimateRadiatorOutput} from '../shared/heizkoerper-leistung.mjs?v=1.2.4';
 /* Heizkörper-Fachmodell: validierte Nenndaten, Zuordnungen und lesende Messwerte. Kein DOM oder Speicherzugriff. */
-import {normalisiereMesswert,messquelleValidieren,messquellenwert} from '../shared/messwerte.mjs?v=1.2.3';
+import {normalisiereMesswert,messquelleValidieren,messquellenwert} from '../shared/messwerte.mjs?v=1.2.4';
 const kinds=Object.freeze({'10':'Typ 10 (1 Platte, ohne Konvektor)','11':'Typ 11','21':'Typ 21 (manuell)','21S':'Typ 21 (Purmo 21S)','22':'Typ 22','33':'Typ 33',bath:'Badheizkörper (Katalog / manuell)',custom:'Individuell / unbekannt'});
 export const radiatorKinds=kinds;
-const badReihen=new Set(['flores2025','santoriniM2025']);export const passendeHeizkoerperReferenz=(kind,typ)=>typ===kind||kind==='bath'&&badReihen.has(typ);
+const badReihen=new Set(['flores2025','santoriniM2025']);export const passendeHeizkoerperReferenz=(kind,typ)=>!!typ&&(typ===kind||kind==='bath'&&badReihen.has(typ)||kind==='21'&&typ==='21S');
+// The HA parent bridge has no classic Core.js instance. Compare its patch contract
+// to the same explicit type constraints used by Core (including legacy unknown types).
+const referenzBauartPasst=(kind,typ)=>!kind||kind==='custom'||passendeHeizkoerperReferenz(kind,typ);
 export const radiatorBindingFields=Object.freeze({
  climate:{label:'Thermostat / Klima',domains:['climate']},
  temperature:{label:'Heizkörper-Temperatursensor',domains:['sensor']},
@@ -39,6 +42,7 @@ export function validateRadiatorPatch(c,draft,Core){
  const referenceType=own(draft,'referenceType');
  if(referenceType!==undefined&&referenceType!==null&&referenceType!==''){
   if(!passendeHeizkoerperReferenz(kind,referenceType)||!has(Core?.radiatorCatalog,referenceType)&&!has(Core?.badheizkoerperKatalog,referenceType))throw Error('Katalogreihe passt nicht zur Typauswahl.');
+  if(!Core.heizkoerperBauartPasst(c,referenceType))throw Error('Leistungsreferenz passt nicht zur Bauart '+c.radiatorKind+'. Bauart unter Objekte prüfen.');
   // A changed geometry or manually adjusted values invalidate provenance, not the entered QN / n.
   try{
    const ref=Core.radiatorReference(c,referenceType);
@@ -63,6 +67,7 @@ export function applyStudioRadiatorNominal(model,componentId,patch){
  const ref=patch.radiatorReference;
  if(ref!==null&&(!record(ref)||Object.keys(ref).length!==3||Object.keys(ref).some(k=>!['type','height','length'].includes(k))||!['10','11','21S','22','33'].includes(ref.type)&&!badReihen.has(ref.type)||!finite(ref.height)||ref.height<=0||ref.height>20||!finite(ref.length)||ref.length<=0||ref.length>100))throw Error('Ungültiger Katalogverweis.');
  const next=structuredClone(model),i=next.components.findIndex(c=>c.id===componentId&&c.type==='radiator');if(i<0)throw Error('Heizkörper fehlt oder wurde geändert.');
+ if(ref&&!referenzBauartPasst(next.components[i].radiatorKind,ref.type))throw Error('Leistungsreferenz passt nicht zur Bauart. Bauart unter Objekte prüfen.');
  next.components[i]=applyRadiatorPatch(next.components[i],patch);if(ref)next.version=Math.max(next.version,4);return next;
 }
 export function gueltigeHeizkoerperEntitaet(field,id){
@@ -127,7 +132,7 @@ export const istKlimamodus=modus=>climateModes.has(modus);
  * Callers must never change input objects through this view. The derived envelope is immutable.
  * Recorded sources remain distinct from current assignments to prevent false historic energy.
  */
-export function heizkoerperAufnahme(bauteil,aufnahme,zuordnung=null){
+export function heizkoerperAufnahme(bauteil,aufnahme,zuordnung=null,Core){
  pruefeHeizkoerper(bauteil);
  const id=bauteil.id,bindings=validateRadiatorBinding(zuordnung??{});
  const values=aufnahme?.radiators?.[id]??normaliseRadiatorReadings(bindings,{}, {connected:false});
@@ -135,5 +140,5 @@ export function heizkoerperAufnahme(bauteil,aufnahme,zuordnung=null){
  return Object.freeze({id,component:bauteil,bindings:Object.freeze(bindings),values,roomTempC,
   zeitpunkt:Number.isFinite(aufnahme?.at)?aufnahme.at:null,
   messquellen:aufnahme?.radiatorSources?.[id]??null,
-  leistung:Object.freeze(estimateRadiatorOutput(bauteil,values,roomTempC))});
+  leistung:Object.freeze(estimateRadiatorOutput(bauteil,values,roomTempC,Core))});
 }
