@@ -118,5 +118,19 @@ async def main():
     oversized=copy.deepcopy(facade);oversized["components"][0]["width"]+=.0001; oversized_rt=runtime(oversized);blocked=copy.deepcopy(oversized);blocked["rooms"][0]["review"]["thermal"]=True
     assert await save(oversized_rt,blocked)=='room_review_invalid' and oversized_rt.model==oversized
     print("PASS exact facade opening HA save: actual thermal lock persists; real overage rejected.")
+    # Confirmed imported object positions may remain loadable, but cannot be newly released while colliding.
+    collision=json.loads((pathlib.Path(__file__).resolve().parents[2]/"tests/referenzfaelle/objekt-kollision.fixture").read_text(encoding="utf-8"))
+    app.validate(collision);collision_rt=runtime(collision)
+    invalid_lock=copy.deepcopy(collision);invalid_lock["rooms"][0]["review"]["objects"]=True
+    assert await save(collision_rt,invalid_lock)=='room_review_invalid' and collision_rt.model==collision and collision_rt.revision==0 and not collision_rt.store.saved
+    # Valid correction without disturbing the geometry lock.
+    corrected=copy.deepcopy(collision);corrected["components"][0]["offset"]=.2;corrected["components"][0]["confirmed"]=False
+    assert await save(collision_rt,corrected)=='ok'
+    confirmed=copy.deepcopy(corrected);confirmed["components"][0]["confirmed"]=True;confirmed["rooms"][0]["review"]["objects"]=True
+    assert await save(collision_rt,confirmed)=='ok'
+    thermal=copy.deepcopy(confirmed);thermal["rooms"][0]["review"]["thermal"]=True
+    assert await save(collision_rt,thermal)=='ok' and collision_rt.model==thermal and collision_rt.revision==3
+    assert len(collision_rt.store.saved)==3
+    print('PASS actual HA save: existing collision rejected without writes; explicit correction, confirmed objects and heat lock saved.')
     print('PASS actual ws_save/patch_model_metadata handlers with synthetic runtime: valid/invalid initial locks, explicit unlock separately, stale/concurrent revisions, no lost sensor binding, rejected changes not stored.')
 asyncio.run(main())

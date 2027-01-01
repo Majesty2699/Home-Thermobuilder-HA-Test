@@ -653,15 +653,8 @@ def wall_contact(r,w,other,a,legacy=False):
     return legacy and own is None and remote is None and -.001<=distance<=.22 and min(a["hi"],w["hi"])-max(a["lo"],w["lo"])>=w["length"]-.02
 
 
-def wall_sections(r,w,rooms,geos,default_inside=1):
-    contacts=[]
-    for other in rooms.values():
-        if other["id"]==r["id"]:continue
-        for a in geos[other["id"]][1]:
-            if not wall_contact(r,w,other,a):continue
-            lo=max(w["lo"],a["lo"]);hi=min(w["hi"],a["hi"])
-            if hi-lo>.001:contacts.append((lo,hi,other,a))
-    contacts.sort(key=lambda c:(c[0],c[1],c[2]["id"]))
+def wall_sections(r,w,rooms,geos,default_inside=1,kontaktdaten=None):
+    contacts=wandkontakte(r,w,rooms,geos) if kontaktdaten is None else kontaktdaten
     bounds=sorted({w["lo"],w["hi"],*(x for c in contacts for x in c[:2])})
     sections=[]
     for lo,hi in zip(bounds,bounds[1:]):
@@ -906,16 +899,161 @@ def objekt_paar_konflikte(m,r,walls):
     return list(probleme.values())
 
 
+# Physical object placement: same world-space geometry and tolerance as the editor.
+def wandkontakte(r,w,rooms,geos):
+    kontakte=[]
+    for other in rooms.values():
+        if other["id"]==r["id"]:continue
+        for a in geos[other["id"]][1]:
+            if not wall_contact(r,w,other,a):continue
+            lo=max(w["lo"],a["lo"]);hi=min(w["hi"],a["hi"])
+            if hi-lo>.001:kontakte.append((lo,hi,other,a))
+    return sorted(kontakte,key=lambda c:(c[0],c[1],c[2]["id"]))
+
+
+def wandabstand(w,a):
+    return max(0,dot([a["a"][k]-w["a"][k] for k in (0,1)],w["normal"]))
+
+
+def physische_wanddicke(r,w,rooms,geos,kontakte):
+    own=r["walls"].get(w["id"],{}).get("thickness")
+    if own is not None:return own
+    for _,_,other,a in kontakte(r,w):
+        t=other["walls"].get(a["id"],{}).get("thickness")
+        if t is not None:return t
+    if any(hi-lo>=w["length"]-.02 for lo,hi,_,_ in kontakte(r,w)):
+        return .15
+    for other in rooms.values():
+        if other["id"]==r["id"]:continue
+        for a in geos[other["id"]][1]:
+            if other["walls"].get(a["id"],{}).get("thickness") is not None or dot(w["normal"],a["normal"])>-.99999:continue
+            d=dot([a["a"][k]-w["a"][k] for k in (0,1)],w["normal"])
+            if -.001<=d<=.22 and min(a["hi"],w["hi"])-max(a["lo"],w["lo"])>=w["length"]-.02:return .15
+    return .30
+
+
+def wandanschluss_ueberdeckung(r,w,c,rooms,geos,kontakte,abschnitte):
+    if c["type"] not in ("door","window","balcony") and not (c["type"]=="shutter" and c.get("shutterVariant") in ("aufsatz","sturz")):return 0
+    zonen=[]
+    for vlo,vhi,other,gegen in kontakte(r,w):
+        for punkt in (gegen["a"],gegen["b"]):
+            pos=dot([punkt[k]-w["a"][k] for k in (0,1)],w["tangent"])
+            if pos<=.001 or pos>=w["length"]-.001 or pos+w["lo"]<vlo-.002 or pos+w["lo"]>vhi+.002:continue
+            for anschluss in geos[other["id"]][1]:
+                if anschluss["id"]==gegen["id"] or min(math.dist(anschluss["a"],punkt),math.dist(anschluss["b"],punkt))>.0011 or abs(dot(anschluss["tangent"],w["tangent"]))>.99999:continue
+                entlang=dot(punkt,anschluss["tangent"])
+                teil=next((x for x in abschnitte(other,anschluss) if x["z0"]==0 and x["lo"]-.001<=entlang<=x["hi"]+.001),None)
+                kontakt=teil and teil.get("contact")
+                gap=wandabstand(anschluss,teil["wall"]) if kontakt else 0
+                t=gap or physische_wanddicke(other,anschluss,rooms,geos,kontakte)
+                start=-t/2 if kontakt and not gap else 0
+                projektion=dot(anschluss["normal"],w["tangent"])
+                lo=max(0,min(w["length"],pos+min(start*projektion,(start+t)*projektion)))
+                hi=max(0,min(w["length"],pos+max(start*projektion,(start+t)*projektion)))
+                if hi-lo>.001:zonen.append((math.floor(lo*1000+.5)/1000,math.floor(hi*1000+.5)/1000))
+    vereint=[]
+    for lo,hi in sorted(zonen):
+        if vereint and lo<=vereint[-1][1]+.0005:vereint[-1][1]=max(vereint[-1][1],hi)
+        else:vereint.append([lo,hi])
+    return sum(max(0,min(c["offset"]+c["width"],hi)-max(c["offset"],lo)) for lo,hi in vereint)
+
+
+def konvexe_raumflaechen(r):
+    # Non-overlapping convex pieces, following the editor's room geometry.
+    if "points" not in r:
+        q=lambda x: math.floor(x*1000+.5)/1000
+        rects=r["rects"]
+        xs=sorted({q(x) for a in rects for x in (a[0],a[0]+a[2])})
+        ys=sorted({q(y) for a in rects for y in (a[1],a[1]+a[3])})
+        return [[[x,y],[x2,y],[x2,y2],[x,y2]] for x,x2 in zip(xs,xs[1:]) for y,y2 in zip(ys,ys[1:]) if any(a[0]-1e-8<(x+x2)/2<a[0]+a[2]+1e-8 and a[1]-1e-8<(y+y2)/2<a[1]+a[3]+1e-8 for a in rects)]
+    p=r["points"]
+    sign=1 if signed_area(p)>0 else -1
+    rest=list(range(len(p)));teile=[]
+    def drehung(a,b,c):return cross(a,b,c)*sign
+    while len(rest)>3:
+        for j,k in enumerate(rest):
+            i,l=rest[j-1],rest[(j+1)%len(rest)];A,B,C=p[i],p[k],p[l];t=drehung(A,B,C)
+            if abs(t)<1e-9:rest.pop(j);break
+            if t<=0:continue
+            if any(drehung(A,B,p[x])>=-1e-9 and drehung(B,C,p[x])>=-1e-9 and drehung(C,A,p[x])>=-1e-9 for x in rest if x not in (i,k,l)):continue
+            teile.append([A,B,C]);rest.pop(j);break
+        else:return []
+    dreieck=[p[x] for x in rest]
+    if len(rest)==3 and abs(signed_area(dreieck))>1e-9:teile.append(dreieck)
+    return teile
+
+
+def konvexe_schnittflaeche(a,b):
+    # Clip a convex polygon by the oriented edges of another convex polygon.
+    p=list(a);sign=1 if signed_area(b)>0 else -1
+    for v,w in edges(b):
+        q=[]
+        for A,B in edges(p):
+            u,v2=cross(v,w,A)*sign,cross(v,w,B)*sign
+            if u>=-1e-9:q.append(A)
+            if (u>1e-9 and v2<-1e-9) or (u<-1e-9 and v2>1e-9):
+                t=u/(u-v2);q.append([A[k]+(B[k]-A[k])*t for k in (0,1)])
+        p=q
+        if len(p)<3:return 0
+    return abs(signed_area(p))
+
+
+def heizkoerper_kollision(r,w,c,rooms,geos,kontakte,abschnitte,raumflaechen):
+    if c["type"]!="radiator":return 0
+    t,n=w["tangent"],w["normal"]
+    depth=c.get("visualDepth");depth=depth if finite(depth) and .01<=depth<=2 else .13
+    center=c.get("visualWallOffset");center=center if finite(center) and 0<=center<=.6 else .1
+    near,far=center-depth/2,center+depth/2
+    def lokal(p):
+        d=[p[k]-w["a"][k] for k in (0,1)]
+        return [dot(d,t),-dot(d,n)]
+    x=c["offset"];y=x+c["width"];koerper=[[x,near],[y,near],[y,far],[x,far]]
+    innen=sum(konvexe_schnittflaeche(koerper,[lokal(p) for p in f]) for f in raumflaechen)
+    blockiert=0
+    for a in geos[r["id"]][1]:
+        if a["id"]==w["id"]:continue
+        ys=[lokal(a["a"])[1],lokal(a["b"])[1]]
+        dicke=physische_wanddicke(r,a,rooms,geos,kontakte)
+        if min(ys)-dicke/2>far+.001 or max(ys)+dicke/2<near-.001:continue
+        if not any(wandabstand(a,gegen)==0 for _,_,_,gegen in kontakte(r,a)):continue
+        for sec in abschnitte(r,a):
+            if not sec.get("contact") or wandabstand(a,sec["wall"]) or min(sec["z1"],c["sill"]+c["height"])-max(sec["z0"],c["sill"])<=.0005:continue
+            def pos(l,d):
+                return [a["a"][k]+a["tangent"][k]*(l-a["lo"])+a["normal"][k]*d for k in (0,1)]
+            band=[pos(sec["lo"],-dicke/2),pos(sec["hi"],-dicke/2),pos(sec["hi"],dicke/2),pos(sec["lo"],dicke/2)]
+            blockiert+=konvexe_schnittflaeche(koerper,[lokal(p) for p in band])
+    return max(0,c["width"]*depth-innen)+blockiert
+
+
 def room_object_issues(m,r,geos=None,rooms=None,known_issues=None):
     geos=geos or {x['id']:geometry(x) for x in m['rooms']}
     rooms=rooms or {x['id']:x for x in m['rooms']}
     issues=[i for i in (room_thermal_issues(m,r,geos,rooms) if known_issues is None else known_issues) if i['code'] in ('opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict')]
     walls=geos[r['id']][1]
-    for c in m['components']:
-        if c['room']!=r['id'] or heat_opening(c):continue
-        w=next((w for w in walls if w['id']==c['wall']),None)
-        if c.get('confirmed') is not True:issues.append({'code':'object-geometry-unconfirmed','id':c['id']})
-        if not w or not finite(c.get('offset'),c.get('width'),c.get('height'),c.get('sill')) or c['width']<=0 or c['height']<=0 or c['offset']<-.001 or c['offset']+c['width']>w['length']+.001 or c['sill']<0 or c['sill']+c['height']>r['h']+.001:issues.append({'code':'object-geometry-invalid','id':c['id']})
+    kontakt_cache={};abschnitt_cache={}
+    def kontakte(rr,ww):
+        key=rr["id"],ww["id"]
+        if key not in kontakt_cache:kontakt_cache[key]=wandkontakte(rr,ww,rooms,geos)
+        return kontakt_cache[key]
+    def abschnitte(rr,ww):
+        key=rr["id"],ww["id"]
+        if key not in abschnitt_cache:abschnitt_cache[key]=wall_sections(rr,ww,rooms,geos,kontaktdaten=kontakte(rr,ww))
+        return abschnitt_cache[key]
+    raumflaechen=None
+    def add(code,id):
+        issue={"code":code,"id":id}
+        if issue not in issues:issues.append(issue)
+    for c in m["components"]:
+        if c["room"]!=r["id"]:continue
+        w=next((w for w in walls if w["id"]==c["wall"]),None)
+        prefix="opening" if heat_opening(c) else "object"
+        if c.get("confirmed") is not True:add(prefix+"-geometry-unconfirmed",c["id"])
+        if not w or not finite(c.get("offset"),c.get("width"),c.get("height"),c.get("sill")) or c["width"]<=0 or c["height"]<=0 or c["offset"]<-.001 or c["offset"]+c["width"]>w["length"]+.001 or c["sill"]<0 or c["sill"]+c["height"]>r["h"]+.001:
+            add(prefix+"-geometry-invalid",c["id"]);continue
+        if wandanschluss_ueberdeckung(r,w,c,rooms,geos,kontakte,abschnitte)>.001:issues.append({"code":"object-junction-conflict","id":c["id"]})
+        if c["type"]=="radiator":
+            if raumflaechen is None:raumflaechen=konvexe_raumflaechen(r)
+            if heizkoerper_kollision(r,w,c,rooms,geos,kontakte,abschnitte,raumflaechen)>.000001:issues.append({"code":"object-radiator-conflict","id":c["id"]})
     return issues+objekt_paar_konflikte(m,r,walls)
 
 def assert_new_room_reviews(next_model,prior=None):

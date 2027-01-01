@@ -393,7 +393,7 @@ function removeWallGroup(model,id){
  model.wallGroups=model.wallGroups.filter(g=>g.id!==id);if(!model.wallGroups.length)delete model.wallGroups;
 }
 
- function wallBand(model,r,w,s){const a=position(w,s.lo-w.lo),b=position(w,s.hi-w.lo),n=normal(w),t=s.contact?(s.contact.gap||wallProps(model,r,w).thickness):wallProps(model,r,w).thickness,from=s.contact&&!s.contact.gap?-t/2:0,to=from+t;return [a,b].map(p=>p.map((x,i)=>x+n[i]*from)).concat([b,a].map(p=>p.map((x,i)=>x+n[i]*to))); }
+ function wallBand(model,r,w,s,kontext=null){const a=position(w,s.lo-w.lo),b=position(w,s.hi-w.lo),n=normal(w),t=s.contact?(s.contact.gap||(kontext?.eigenschaften?kontext.eigenschaften(r,w):wallProps(model,r,w,kontext)).thickness):(kontext?.eigenschaften?kontext.eigenschaften(r,w):wallProps(model,r,w,kontext)).thickness,from=s.contact&&!s.contact.gap?-t/2:0,to=from+t;return [a,b].map(p=>p.map((x,i)=>x+n[i]*from)).concat([b,a].map(p=>p.map((x,i)=>x+n[i]*to))); }
  // C21/C22: visual ventilation devices do not change heat-transmitting wall area.
  const contactKinds=['window','balcony','door'],visualVent=c=>c.type==='ventilation',shutterVariants=Object.freeze({aufsatz:'Aufsatzkasten (innen)',sturz:'Sturzkasten (Wand)',vorbau:'Vorbaukasten (außen)'}),exteriorShutter=c=>c.type==='shutter'&&c.shutterVariant==='vorbau',heatOpening=c=>!['radiator','ventilation'].includes(c.type)&&!exteriorShutter(c);
  // A facade-mounted box is entirely outside the heat-transmitting envelope: preserve its stored U for a later explicit switch, never subtract its footprint from the wall.
@@ -950,10 +950,14 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function roomObjectIssues(model,r,knownIssues=null,kontext=null){
   kontext??=berechnungsKontext(model);
   const issues=(knownIssues??roomThermalIssues(model,r,kontext)).filter(i=>['opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict'].includes(i.code)),g=kontext?kontext.geometrie(r):geometry(r);
-  for(const c of bauteileLesen(model,r,null,kontext).filter(c=>!heatOpening(c))){
-   const w=g.walls.find(w=>w.id===c.wall);
-   if(c.confirmed!==true)issues.push({code:'object-geometry-unconfirmed',id:c.id});
-   if(!w||![c.offset,c.width,c.height,c.sill].every(Number.isFinite)||c.width<=0||c.height<=0||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>r.h+.001)issues.push({code:'object-geometry-invalid',id:c.id});
+  // One positioning rule for all own objects, regardless of earlier confirmation.
+  const add=(code,id)=>{if(!issues.some(i=>i.code===code&&i.id===id))issues.push({code,id});};
+  for(const c of bauteileLesen(model,r,null,kontext)){
+   const w=g.walls.find(w=>w.id===c.wall),oeffnung=heatOpening(c),prefix=oeffnung?'opening':'object';
+   if(c.confirmed!==true)add(prefix+'-geometry-unconfirmed',c.id);
+   if(!w||![c.offset,c.width,c.height,c.sill].every(Number.isFinite)||c.width<=0||c.height<=0||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>r.h+.001){add(prefix+'-geometry-invalid',c.id);continue;}
+   if(junctionOverlap(model,c,kontext)>.001)add('object-junction-conflict',c.id);
+   if(c.type==='radiator'&&radiatorCollision(model,c,kontext)>.000001)add('object-radiator-conflict',c.id);
   }
   return [...issues,...objektPaarKonflikte(model,r,g,kontext)];
  }
@@ -962,12 +966,6 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const objekte=modell.components.filter(bauteil=>bauteil.room===raum.id),offen=objekte.filter(bauteil=>bauteil.confirmed!==true),probleme=new Map(),add=(code,id)=>probleme.set(code+'|'+id,{code,id});
   if(usesObjectReview(raum)?raum.review.objects:raum.review?.geometry||raum.review?.thermal)add('object-review-locked',raum.id);
   for(const problem of roomObjectIssues(modell,raum))if(!problem.code.endsWith('-unconfirmed'))add(problem.code,problem.id);
-  const waende=geometry(raum).walls;
-  for(const bauteil of objekte){const wand=waende.find(wand=>wand.id===bauteil.wall);
-   if(!wand||![bauteil.offset,bauteil.width,bauteil.height,bauteil.sill].every(Number.isFinite)||bauteil.width<=0||bauteil.height<=0||bauteil.offset<-.001||bauteil.offset+bauteil.width>wand.len+.001||bauteil.sill<0||bauteil.sill+bauteil.height>raum.h+.001){add('object-geometry-invalid',bauteil.id);continue;}
-   if(junctionOverlap(modell,bauteil)>.001)add('object-junction-conflict',bauteil.id);
-   if(bauteil.type==='radiator'&&radiatorCollision(modell,bauteil)>.000001)add('object-radiator-conflict',bauteil.id);
-  }
   if(offen.length&&!probleme.size){const kandidat=JSON.parse(JSON.stringify(modell)),ids=new Set(offen.map(bauteil=>bauteil.id));for(const bauteil of kandidat.components)if(ids.has(bauteil.id))bauteil.confirmed=true;try{assertRoomReviewLocks(kandidat,modell);}catch{add('object-review-locked',raum.id);}}
   return {anzahl:offen.length,ids:offen.map(bauteil=>bauteil.id),probleme:[...probleme.values()]};
  }
@@ -1437,15 +1435,15 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   return {base,tip:add(base,axis,h),axis,u,v,radius,h,legacy:false};
  }
   function radiatorFootprint(c){const depth=Number.isFinite(c.visualDepth)&&c.visualDepth>=.01&&c.visualDepth<=2?c.visualDepth:.13,center=Number.isFinite(c.visualWallOffset)&&c.visualWallOffset>=0&&c.visualWallOffset<=.6?c.visualWallOffset:.1;return {depth,center,near:center-depth/2,far:center+depth/2};}
- function radiatorContext(model,r,w,c){
-  const g=geometry(r),t=tangent(w),n=normal(w),local=p=>[dot(sub(p,w.a),t),-dot(sub(p,w.a),n)],body=radiatorFootprint(c),obstacles=[];
+ function radiatorContext(model,r,w,c,kontext=null){
+  const g=kontext?kontext.geometrie(r):geometry(r),t=tangent(w),n=normal(w),local=p=>[dot(sub(p,w.a),t),-dot(sub(p,w.a),n)],body=radiatorFootprint(c),obstacles=[];
   // Faces in a true physical gap are already outside the clear room. Legacy
   // touching shared walls instead have a half-thickness on either side.
   // Account for their transverse bands, but not the radiator's host wall.
-  for(const a of g.walls){if(a.id===w.id)continue;const ys=[local(a.a)[1],local(a.b)[1]],thick=wallProps(model,r,a).thickness;
+  for(const a of g.walls){if(a.id===w.id)continue;const ys=[local(a.a)[1],local(a.b)[1]],thick=wallProps(model,r,a,kontext).thickness;
    if(Math.min(...ys)-thick/2>body.far+.001||Math.max(...ys)+thick/2<body.near-.001)continue;
-   if(!wallContacts(model,r,a).some(x=>!x.gap))continue;
-   for(const s of wallSections(model,r,a)){if(!s.contact||s.contact.gap||Math.min(s.z1,c.sill+c.height)-Math.max(s.z0,c.sill)<=.0005)continue;obstacles.push(wallBand(model,r,a,s).map(local));}
+   if(!(kontext?kontext.kontakte(r,a):wallContacts(model,r,a)).some(x=>!x.gap))continue;
+   for(const s of wallSections(model,r,a,kontext)){if(!s.contact||s.contact.gap||Math.min(s.z1,c.sill+c.height)-Math.max(s.z0,c.sill)<=.0005)continue;obstacles.push(wallBand(model,r,a,s,kontext).map(local));}
   }
   return {body,faces:faces(g).map(p=>p.map(local)),boundaries:[...g.walls.map(a=>[local(a.a),local(a.b)]),...obstacles.flatMap(p=>p.map((a,i)=>[a,p[(i+1)%p.length]]))],obstacles};
  }
@@ -1454,7 +1452,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const area=c.width*depth,inside=ctx.faces.reduce((sum,f)=>sum+polygonsIntersection(poly,f),0),blocked=ctx.obstacles.reduce((sum,f)=>sum+polygonsIntersection(poly,f),0);
   return Math.max(0,area-inside)+blocked;
  }
- function radiatorCollision(model,c){if(c.type!=='radiator')return 0;const r=model.rooms.find(r=>r.id===c.room),w=r&&geometry(r).walls.find(w=>w.id===c.wall);return w?radiatorCollisionAt(radiatorContext(model,r,w,c),c,c.offset):0;}
+ function radiatorCollision(model,c,kontext=null){if(c.type!=='radiator')return 0;const r=model.rooms.find(r=>r.id===c.room),w=r&&(kontext?kontext.geometrie(r):geometry(r)).walls.find(w=>w.id===c.wall);return w?radiatorCollisionAt(radiatorContext(model,r,w,c,kontext),c,c.offset):0;}
  function radiatorOffsetIntervals(model,r,w,c){
   const max=w.len-c.width;if(max<-.000001)return [];
   const ctx=radiatorContext(model,r,w,c),{near,far}=ctx.body,points=[0,Math.max(0,max)],eps=1e-8,add=x=>{for(const q of [x,x-c.width])if(q>=-eps&&q<=max+eps)points.push(clamp(q,0,Math.max(0,max)));};
