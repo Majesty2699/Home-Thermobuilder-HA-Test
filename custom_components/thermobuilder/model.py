@@ -1059,6 +1059,8 @@ def room_object_issues(m,r,geos=None,rooms=None,known_issues=None):
 def assert_new_room_reviews(next_model,prior=None):
     old={r['id']:r.get('review',{}) for r in (prior or {}).get('rooms',[])}
     new_thermal=[]
+    # A batch approval reads one immutable candidate; build its geometry only when needed.
+    rooms=None;geos=None
     for r in next_model['rooms']:
         review=r.get('review',{})
         previous=old.get(r['id'],{})
@@ -1068,10 +1070,13 @@ def assert_new_room_reviews(next_model,prior=None):
         if uses_object_review(r):
             if 'objects' not in previous and 'geometry' in previous and (review['objects'] or review['thermal']):raise ValueError('Alte Raumfreigabe zuerst ausdrücklich auf die neue Objektprüfung umstellen.')
             if objects_new and not review['geometry'] or thermal_new and (not review['geometry'] or not review['objects']):raise ValueError('Reihenfolge neuer Freigaben: Geometrie, Objekte, Thermo.')
-        if geometry_new and room_geometry_issues(next_model,r,not uses_object_review(r)):raise ValueError('Raumgeometrie zuerst vollständig prüfen.')
-        if objects_new and room_object_issues(next_model,r):raise ValueError('Objektpositionen und Maße zuerst vollständig prüfen.')
+        if (geometry_new or objects_new or thermal_new) and geos is None:
+            rooms={x['id']:x for x in next_model['rooms']}
+            geos={rid:geometry(x) for rid,x in rooms.items()}
+        if geometry_new and room_geometry_issues(next_model,r,not uses_object_review(r),geos,rooms):raise ValueError('Raumgeometrie zuerst vollständig prüfen.')
+        if objects_new and room_object_issues(next_model,r,geos,rooms):raise ValueError('Objektpositionen und Maße zuerst vollständig prüfen.')
         if thermal_new:
-            if room_heat_release_issues(next_model,r):raise ValueError('Raumwärmedaten zuerst vollständig prüfen.')
+            if room_heat_release_issues(next_model,r,geos,rooms):raise ValueError('Raumwärmedaten zuerst vollständig prüfen.')
             new_thermal.append(r['id'])
     if new_thermal:
         result=calculate(next_model,{}, {},None)

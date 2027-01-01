@@ -938,6 +938,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function validateRoomReview(r,version){if(!Object.hasOwn(r,'review'))return true;const v=r.review;if(version<10||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['geometry','objects','thermal','noRadiator'].includes(k))||Object.hasOwn(v,'noRadiator')&&typeof v.noRadiator!=='boolean'||typeof v.geometry!=='boolean'||typeof v.thermal!=='boolean'||!Object.hasOwn(v,'objects')&&v.thermal&&!v.geometry||Object.hasOwn(v,'objects')&&(version<12||typeof v.objects!=='boolean'))throw Error('Ungültige Raumfreigabe / Projektformat.');return true;}
  const usesObjectReview=r=>!!r.review&&Object.hasOwn(r.review,'objects');
  function roomGeometryIssues(model,r,legacy=false,knownIssues=null,kontext=null){
+  kontext??=berechnungsKontext(model);
   const codes=new Set(['room-geometry-unconfirmed','room-geometry-invalid','shared-wall-symbolic-gap','reference-room',...(legacy?['opening-geometry-unconfirmed','opening-geometry-invalid','wall-geometry-conflict']:[])]);
   const issues=(knownIssues??roomThermalIssues(model,r,kontext)).filter(i=>codes.has(i.code));
   if(!legacy)for(const w of (kontext?kontext.geometrie(r):geometry(r)).walls)if(wallSections(model,r,w,kontext).some(q=>q.geometryConflict))issues.push({code:'wall-geometry-conflict',id:w.id});
@@ -991,16 +992,16 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const pruefung=raumObjektSammelpruefung(modell,raum);if(pruefung.probleme.length)throw Error('Objektpositionen zuerst prüfen; Sammelbestätigung nicht übernommen.');
   const ids=new Set(pruefung.ids);for(const bauteil of modell.components)if(ids.has(bauteil.id))bauteil.confirmed=true;return pruefung.anzahl;
  }
- function assertNewRoomReviews(next,prior=null){
+ function assertNewRoomReviews(next,prior=null,kontext=berechnungsKontext(next)){
   const old=new Map((prior?.rooms??[]).map(r=>[r.id,r.review??{}])),newThermal=[];
   for(const r of next.rooms){const review=r.review??{},previous=old.get(r.id)??{},newGeometry=review.geometry===true&&previous.geometry!==true,newObjects=review.objects===true&&previous.objects!==true,thermal=review.thermal===true&&previous.thermal!==true;
    if(usesObjectReview(r)){
     if(!Object.hasOwn(previous,'objects')&&Object.hasOwn(previous,'geometry')&&(review.objects||review.thermal))throw Error('Alte Raumfreigabe zuerst ausdrücklich auf die neue Objektprüfung umstellen.');
     if(newObjects&&!review.geometry||thermal&&(!review.geometry||!review.objects))throw Error('Reihenfolge neuer Freigaben: Geometrie, Objekte, Thermo.');
    }
-   if(newGeometry&&roomGeometryIssues(next,r,!usesObjectReview(r)).length)throw Error('Raumgeometrie zuerst vollständig prüfen.');
-   if(newObjects&&roomObjectIssues(next,r).length)throw Error('Objektpositionen und Maße zuerst vollständig prüfen.');
-   if(thermal){if(roomHeatReleaseIssues(next,r).length)throw Error('Raumwärmedaten zuerst vollständig prüfen.');newThermal.push(r.id);}
+   if(newGeometry&&roomGeometryIssues(next,r,!usesObjectReview(r),null,kontext).length)throw Error('Raumgeometrie zuerst vollständig prüfen.');
+   if(newObjects&&roomObjectIssues(next,r,null,kontext).length)throw Error('Objektpositionen und Maße zuerst vollständig prüfen.');
+   if(thermal){if(roomHeatReleaseIssues(next,r,null,kontext).length)throw Error('Raumwärmedaten zuerst vollständig prüfen.');newThermal.push(r.id);}
   }
   if(newThermal.length){const result=calc({...next,version:Math.max(next.version??1,10)},'design');if(newThermal.some(id=>!Number.isFinite(result.rooms.find(row=>row.r.id===id)?.load)))throw Error('Raumwärmebilanz ist nicht vollständig berechenbar.');}
  }
@@ -1037,7 +1038,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
     if(signature(vorher)!==signature(nachher))throw Error('Gesperrte '+(stage==='geometry'?'Raumgeometrie':stage==='objects'?'Objekte':'Wärmedaten')+': '+old.name+'. Zuerst ausdrücklich freigeben.');
    }
   }
-  assertNewRoomReviews(next,prior);
+  assertNewRoomReviews(next,prior,neuKontext);
  }
  function roomThermalIssues(model,r,kontext=null){
   kontext??=berechnungsKontext(model);
