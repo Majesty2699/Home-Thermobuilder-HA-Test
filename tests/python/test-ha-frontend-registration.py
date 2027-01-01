@@ -416,3 +416,75 @@ async def main():
     print("PASS HA frontend: automatic native card registration from manifest; idempotent entry setup/unload, failed unload, exact URL cleanup, upgraded version, retry after failed setup, once-per-HA-run static assets; admin panel preserved.")
 
 asyncio.run(main())
+
+
+class ProfilVerbindung:
+    def __init__(self):
+        self.antworten = []
+
+    def send_result(self, mid, result):
+        self.antworten.append(("result", mid, result))
+
+    def send_error(self, mid, code, message):
+        self.antworten.append(("error", mid, code, message))
+
+
+def neutraler_waermeraum(raum_id="one"):
+    return mod.validate({"version":1,"name":"Neutral","outside":-10,"currentOutside":5,"flow":55,"return":45,
+                        "outsideSensor":"sensor.out","components":[],"rooms":[{"id":raum_id,"name":"Neutral",
+                            "rects":[[0,0,4,3]],"h":2.9,"temp":20,"actual":20,"air":.5,"ceilU":1.25,
+                            "ceilT":15,"floorU":2.5,"floorT":20,"walls":{},"confirmed":False,
+                            "sensor":"sensor.room","thermostat":""}]})
+
+
+def neutraler_profillauf():
+    async def executor(fn, *args):
+        return fn(*args)
+    hass = SimpleNamespace(data={}, async_add_executor_job=executor,
+                           config=SimpleNamespace(units=SimpleNamespace(temperature_unit="°C")),
+                           states={"sensor.room":SimpleNamespace(state="20", attributes={"unit_of_measurement":"°C", "alternative":25}),
+                                   "sensor.out":SimpleNamespace(state="5",attributes={"unit_of_measurement":"°C"})})
+    runtime=mod.Runtime(hass, SimpleNamespace(entry_id="profile-fixture"))
+    runtime.model=neutraler_waermeraum()
+    runtime.project_context=mod.lade_projektkontext(None, runtime.model)
+    runtime.revision=7
+    hass.data[mod.DOMAIN]={"profile-fixture":runtime}
+    verbindung=ProfilVerbindung()
+    return hass,runtime,verbindung
+
+
+async def test_profil_waermeaktualisierung():
+    hass,runtime,verbindung=neutraler_profillauf()
+    aktualisierungen=[]
+    async def refresh():
+        # A committed profile and success ACK exist before the calculation starts.
+        assert not runtime.lock.locked()
+        assert verbindung.antworten[-1][:2]==("result", 2 if not aktualisierungen else 5)
+        aktualisierungen.append(await runtime.update())
+    runtime.coordinator.async_request_refresh=refresh
+    vorher=await runtime.update()
+    assert vorher["one"]["room_temperature"]==20
+    quelle={"entitaet":"sensor.room","attribut":"alternative","einheit":"°C"}
+    bindings={"measurementSources":{"room|one|sensor":quelle}}
+    auftrag={"id":2,"model_revision":7,"profile_revision":0,"bindings":bindings}
+    await mod.ws_studio_save(hass,verbindung,auftrag)
+    assert verbindung.antworten[-1][2]["profile_revision"]==1 and runtime.revision==7
+    assert len(aktualisierungen)==1 and aktualisierungen[0]["one"]["room_temperature"]==25
+    assert aktualisierungen[0]["one"]["load"]!=vorher["one"]["load"]
+    await mod.ws_studio_save(hass,verbindung,{**auftrag,"id":3,"profile_revision":1})
+    assert verbindung.antworten[-1][2]["unchanged"] is True and len(aktualisierungen)==1
+    # A display-only consumer binding and view preference do not alter heat sources.
+    weitere={**bindings,"consumers":[{"id":"load","room":"one","label":"Neutral","power":"sensor.w"}]}
+    await mod.ws_studio_save(hass,verbindung,{**auftrag,"id":4,"profile_revision":1,"bindings":weitere})
+    assert verbindung.antworten[-1][2]["profile_revision"]==2 and len(aktualisierungen)==1
+    await mod.ws_ansicht_save(hass,verbindung,{"id":6,"model_revision":7,"profile_revision":0,
+                                              "camera":{"modus":"plan","winkel":33,"neigung":45}})
+    assert len(aktualisierungen)==1
+    await mod.ws_studio_save(hass,verbindung,{**auftrag,"id":5,"profile_revision":2,"bindings":{"consumers":weitere["consumers"]}})
+    assert verbindung.antworten[-1][2]["profile_revision"]==3 and runtime.revision==7
+    assert len(aktualisierungen)==2 and aktualisierungen[-1]["one"]["room_temperature"]==20
+    assert aktualisierungen[-1]==vorher
+    print("PASS profile source 20 -> 25 -> 20 C refreshes real HA calculation immediately after acknowledged saves, no unrelated refresh.")
+
+
+asyncio.run(test_profil_waermeaktualisierung())

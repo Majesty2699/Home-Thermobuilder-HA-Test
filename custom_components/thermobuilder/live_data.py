@@ -57,13 +57,20 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
         return result("invalid","Luftfeuchte außerhalb 0…100 % oder falsche Einheit")
     return result("valid","Verfügbar",n)
 
+def waerme_messquellen(bindings):
+    """Project only profile roles read by the calculated HA heat entities."""
+    sources = (bindings or {}).get("measurementSources", {})
+    if not isinstance(sources, dict):
+        return {}
+    return {key: source for key, source in sources.items()
+            if isinstance(key, str) and key.startswith("room|")}
+
+
 def gather(hass, model, bindings=None):
     jetzt = datetime.now(timezone.utc)
     def lesen(*args, **kwargs):
         return measurement(*args, **kwargs, jetzt=jetzt)
-    sources = (bindings or {}).get('measurementSources', {})
-    if not isinstance(sources, dict):
-        sources = {}
+    sources = waerme_messquellen(bindings)
     temps, thermostats, targets, humidity, statuses = {},{},{},{},{}
     for r in model["rooms"]:
         rid = r["id"]

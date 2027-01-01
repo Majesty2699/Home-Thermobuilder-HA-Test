@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.loader import async_get_integration
 from .model import validate, calculate, assert_room_review_locks, assert_new_room_reviews
-from .live_data import gather
+from .live_data import gather, waerme_messquellen
 from .resource_maintenance import ResourceMaintenance
 from .versionshinweis import Versionspruefung
 from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata, erhalte_unverfuegbare_zuordnungen
@@ -385,6 +385,7 @@ async def ws_studio_save(hass, connection, msg):
             connection.send_error(msg["id"], "invalid_bindings", str(error))
             return
         gespeichert = bindings
+        sichtbar = None
         if previous is not None:
             try:
                 sichtbar = validate_bindings(previous["bindings"], runtime.model, strict_locations=False)
@@ -400,9 +401,14 @@ async def ws_studio_save(hass, connection, msg):
                 except (ValueError, TypeError, KeyError) as error:
                     connection.send_error(msg["id"], "invalid_bindings", str(error))
                     return
+        waermequellen_geaendert = waerme_messquellen(sichtbar) != waerme_messquellen(bindings)
         revision = current_revision + 1
         updated = {**runtime.studio_profiles, scope: {"revision": revision, "bindings": gespeichert}}
         await runtime.studio_store.async_save({"profiles": updated})
         runtime.studio_profiles = updated
         connection.send_result(msg["id"], {"model_revision": runtime.revision,
                                             "profile_revision": revision, "bindings": bindings})
+    # Same storage/refresh order as model saves. The coordinator may itself
+    # await an executor job; never hold the storage lock during this refresh.
+    if waermequellen_geaendert:
+        await runtime.coordinator.async_request_refresh()
