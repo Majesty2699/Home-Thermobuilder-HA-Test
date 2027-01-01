@@ -210,7 +210,7 @@ def validate(m):
                 num(w,"thickness",.01,3)
             if not isinstance(w.get("boundary"),str):raise ValueError("Invalid wall boundary")
     roomids=set(seen)
-    if m["version"] not in (2,3,4,5,6,7,8,9,10) and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
+    if m["version"] < 2 and any(r.get("kind","heated")!="heated" for r in rooms):raise ValueError("Reference zones require model format 2")
     for r in rooms:
         if r.get("kind","heated") not in ("heated","shaft","chimney"):raise ValueError("Invalid zone type")
         if "zoneTempConfirmed" in r and not isinstance(r["zoneTempConfirmed"],bool):raise ValueError("Invalid reference confirmation")

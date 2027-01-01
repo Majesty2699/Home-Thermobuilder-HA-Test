@@ -138,3 +138,24 @@ for invalid_orientation in (-1,360,True,"90",None):
     else:
         raise AssertionError(invalid_orientation)
 print("PASS orientation is optional, strictly numeric and thermal calculation unchanged")
+
+# A special reference room requires at least format 2, not a second whitelist
+# of already supported model versions. No migration or thermal reclassification.
+for kind in ("shaft", "chimney"):
+    zonenmodell=copy.deepcopy(fixture["model"])
+    zonenmodell["components"]=[]
+    zonenmodell["rooms"].append(dict(copy.deepcopy(zonenmodell["rooms"][0]),id="neutral-zone",name="Neutral",kind=kind,rects=[[4,1,.8,.8]],temp=10,actual=12,zoneTempConfirmed=True))
+    for version in range(1,15):
+        kandidat=dict(zonenmodell,version=version)
+        if 2 <= version <= 13:
+            original=json.dumps(kandidat,sort_keys=True)
+            assert mod.validate(kandidat) is kandidat
+            ergebnis=mod.calculate(kandidat,{"demo":20},{},5)
+            assert ergebnis["neutral-zone"]["load"] is None
+            assert ergebnis["neutral-zone"]["design_w"] is None
+            assert json.dumps(kandidat,sort_keys=True)==original
+        else:
+            try:mod.validate(kandidat)
+            except ValueError:pass
+            else:raise AssertionError(f"Unzulässiges Sonderzonenformat {version}")
+print("PASS: shaft/chimney in supported formats 2–13; reference is never heated.")
