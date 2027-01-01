@@ -147,18 +147,18 @@ const Core=(()=>{
    if(neueDaten===null)naechste.splice(index,1);else naechste[index]={...neueDaten,id};
    validiereAussenbereiche({...modell,outdoorAreas:naechste});modell.outdoorAreas=naechste;
  }
- function roomPlacementValid(model,r){return !model.rooms.some(b=>b.id!==r.id&&roomsOverlap(r,b))&&!(model.outdoorAreas??[]).some(flaeche=>roomsOverlap(r,{points:flaeche.points}));}
- function roomConnections(model,r,maxDistance=1.5,onlyWall=null,defaultGap=0){if(isSpecial(r))return [];const out=[],g=geometry(r);
- for(const other of model.rooms){if(other.id===r.id||isSpecial(other))continue;for(const w of g.walls){if(onlyWall&&w.id!==onlyWall)continue;for(const a of geometry(other).walls){
+ function roomPlacementValid(model,r,geometrieLesen=berechnungsKontext(model).geometrie){return !model.rooms.some(b=>b.id!==r.id&&roomsOverlap(r,b,geometrieLesen))&&!(model.outdoorAreas??[]).some(flaeche=>roomsOverlap(r,flaeche,geometrieLesen));}
+ function roomConnections(model,r,maxDistance=1.5,onlyWall=null,defaultGap=0,geometrieLesen=berechnungsKontext(model).geometrie){if(isSpecial(r))return [];const out=[],g=geometrieLesen(r);
+ for(const other of model.rooms){if(other.id===r.id||isSpecial(other))continue;for(const w of g.walls){if(onlyWall&&w.id!==onlyWall)continue;for(const a of geometrieLesen(other).walls){
  const n=normal(w),tan=tangent(w);if(dot(n,normal(a))>-.99999||dot(tan,tangent(a))<.99999)continue;
  const oldGap=dot(sub(a.a,w.a),n),own=thickness(r,w),remote=thickness(other,a);if(own!==null&&remote!==null&&Math.abs(own-remote)>.0005)continue;const gap=own??remote??defaultGap,shift=oldGap-gap;
  if(Math.abs(shift)>maxDistance||oldGap<-.35)continue;
  // For nearly aligned endpoints the magnet also makes the common edge flush.
  const ends=[0,a.lo-w.lo,a.hi-w.hi].filter(x=>Math.abs(x)<=.065);for(const along of [...new Set(ends)]){
  const overlap=Math.min(w.hi+along,a.hi)-Math.max(w.lo+along,a.lo);if(overlap<.05)continue;
- const dx=n[0]*shift+tan[0]*along,dy=n[1]*shift+tan[1]*along,next=translateRoom(r,dx,dy);if(gap>0)next.walls={...next.walls,[w.id]:{u:r.walls[w.id]?.u??other.walls[a.id]?.u??1,boundary:'outside',neighborT:20,...next.walls[w.id],thickness:gap}};if(!roomPlacementValid(model,next))continue;
- const moved=geometry(next).walls.find(v=>v.id===w.id);if(!moved||!wallContacts(model,next,moved).some(c=>c.r.id===other.id&&c.w.id===a.id))continue;
- if(gap>0&&!connectionFits(model,next,w.id,other.id,a.id,gap))continue;
+ const dx=n[0]*shift+tan[0]*along,dy=n[1]*shift+tan[1]*along,next=translateRoom(r,dx,dy);if(gap>0)next.walls={...next.walls,[w.id]:{u:r.walls[w.id]?.u??other.walls[a.id]?.u??1,boundary:'outside',neighborT:20,...next.walls[w.id],thickness:gap}};if(!roomPlacementValid(model,next,geometrieLesen))continue;
+ const moved=geometrieLesen(next).walls.find(v=>v.id===w.id);if(!moved||!wallContacts(model,next,moved,geometrieLesen).some(c=>c.r.id===other.id&&c.w.id===a.id))continue;
+ if(gap>0&&!connectionFits(model,next,w.id,other.id,a.id,gap,geometrieLesen))continue;
  out.push({room:next,from:w.id,to:other.id,wall:a.id,id:other.id+'|'+a.id,normal:n,along,dist:Math.hypot(dx,dy),oldGap,gap,overlap,guide:'Mit '+other.name+' verbunden · '+(gap?fmt(gap,3)+' m Wandstärke':'symbolische gemeinsame Wand')});
  }}}
  }return out.sort((a,b)=>a.dist-b.dist||b.overlap-a.overlap||a.id.localeCompare(b.id));}
@@ -166,11 +166,11 @@ const Core=(()=>{
  // Whole-room alignment is geometric only: never replace an opposing physical wall gap.
  // Use the unrounded pointer position to choose a magnet, then apply an exact
  // translation to the already grid-rounded/physically docked room.
- function roomFlucht(model,original,base,connection,pointerOffset=[0,0]){
- const originalWalls=geometry(original).walls,baseWalls=geometry(base).walls,axes=[[],[]];
+ function roomFlucht(model,original,base,connection,pointerOffset=[0,0],geometrieLesen=berechnungsKontext(model).geometrie){
+ const originalWalls=geometrieLesen(original).walls,baseWalls=geometrieLesen(base).walls,axes=[[],[]];
  for(const other of model.rooms){if(other.id===base.id||isSpecial(other))continue;for(const w of baseWalls){if(w.diagonal)continue;const horizontal=w.side==='n'||w.side==='s',axis=horizontal?1:0;
  if(connection&&Math.abs(connection.normal[axis])>.00001)continue;const raw=originalWalls.find(x=>x.id===w.id);if(!raw)continue;
- for(const a of geometry(other).walls){if(a.diagonal||horizontal!==(a.side==='n'||a.side==='s'))continue;
+ for(const a of geometrieLesen(other).walls){if(a.diagonal||horizontal!==(a.side==='n'||a.side==='s'))continue;
  const separation=Math.max(0,Math.max(a.lo,w.lo)-Math.min(a.hi,w.hi)),opposing=dot(normal(w),normal(a))<-.99999;
  if(opposing&&separation<=.065){
   // When already docked on one axis, also consider a real perpendicular
@@ -187,31 +187,34 @@ const Core=(()=>{
  const sorted=axes.map(list=>{const seen=new Set();return list.sort((a,b)=>Number(b.physical)-Number(a.physical)||a.dist-b.dist||a.separation-b.separation||Math.abs(a.delta)-Math.abs(b.delta)||a.room.localeCompare(b.room)||a.wall.localeCompare(b.wall)).filter(c=>{if(seen.has(c.delta))return false;seen.add(c.delta);return true;}).slice(0,8);});
  const candidates=[];for(const x of [null,...sorted[0]])for(const y of [null,...sorted[1]]){if(!x&&!y)continue;const guides=[x,y].filter(Boolean);candidates.push({x,y,guides,count:guides.length,distance:guides.reduce((v,c)=>v+c.dist,0),separation:guides.reduce((v,c)=>v+c.separation,0)});}
  candidates.sort((a,b)=>b.guides.filter(t=>t.physical).length-a.guides.filter(t=>t.physical).length||b.count-a.count||a.distance-b.distance||a.separation-b.separation);
- for(const c of candidates){const next=translateRoom(base,c.x?.delta??0,c.y?.delta??0);if(!roomPlacementValid(model,next))continue;
- const g=geometry(next);
- if(c.guides.some(t=>{const w=g.walls.find(x=>x.id===t.from),other=model.rooms.find(x=>x.id===t.room),a=geometry(other).walls.find(x=>x.id===t.wall);if(!w||!a)return true;if(t.physical)return !wallContacts(model,next,w).some(q=>q.r.id===t.room&&q.w.id===t.wall&&Math.abs(q.gap-t.gap)<=.005&&!q.thicknessConflict)||!connectionFits(model,next,w.id,t.room,t.wall,t.gap);return Math.abs(a.f-w.f)>.0005||t.opposing&&Math.max(a.lo,w.lo)-Math.min(a.hi,w.hi)<=.065;}))continue;
- if(connection){const w=g.walls.find(x=>x.id===connection.from);if(!w||!wallContacts(model,next,w).some(q=>q.r.id===connection.to&&q.w.id===connection.wall&&Math.abs(q.gap-connection.gap)<.005))continue;if(connection.gap>0&&!connectionFits(model,next,connection.from,connection.to,connection.wall,connection.gap))continue;}
+ for(const c of candidates){const next=translateRoom(base,c.x?.delta??0,c.y?.delta??0);if(!roomPlacementValid(model,next,geometrieLesen))continue;
+ const g=geometrieLesen(next);
+ if(c.guides.some(t=>{const w=g.walls.find(x=>x.id===t.from),other=model.rooms.find(x=>x.id===t.room),a=geometrieLesen(other).walls.find(x=>x.id===t.wall);if(!w||!a)return true;if(t.physical)return !wallContacts(model,next,w,geometrieLesen).some(q=>q.r.id===t.room&&q.w.id===t.wall&&Math.abs(q.gap-t.gap)<=.005&&!q.thicknessConflict)||!connectionFits(model,next,w.id,t.room,t.wall,t.gap,geometrieLesen);return Math.abs(a.f-w.f)>.0005||t.opposing&&Math.max(a.lo,w.lo)-Math.min(a.hi,w.hi)<=.065;}))continue;
+ if(connection){const w=g.walls.find(x=>x.id===connection.from);if(!w||!wallContacts(model,next,w,geometrieLesen).some(q=>q.r.id===connection.to&&q.w.id===connection.wall&&Math.abs(q.gap-connection.gap)<.005))continue;if(connection.gap>0&&!connectionFits(model,next,connection.from,connection.to,connection.wall,connection.gap,geometrieLesen))continue;}
  // Geometric alignment must not introduce a zero-gap or conflicting contact
  // where explicit wall thickness requires a physical partition.
- if(g.walls.some(w=>wallContacts(model,next,w).some(q=>{const own=thickness(next,w),remote=thickness(q.r,q.w),bad=q.thicknessConflict||[own,remote].some(t=>t!==null&&Math.abs(t-q.gap)>.005);return bad&&!wallContacts(model,base,baseWalls.find(a=>a.id===w.id)||w).some(p=>p.r.id===q.r.id&&p.w.id===q.w.id&&Math.abs(p.gap-q.gap)<.005);})))continue;
+ if(g.walls.some(w=>wallContacts(model,next,w,geometrieLesen).some(q=>{const own=thickness(next,w),remote=thickness(q.r,q.w),bad=q.thicknessConflict||[own,remote].some(t=>t!==null&&Math.abs(t-q.gap)>.005);return bad&&!wallContacts(model,base,baseWalls.find(a=>a.id===w.id)||w,geometrieLesen).some(p=>p.r.id===q.r.id&&p.w.id===q.w.id&&Math.abs(p.gap-q.gap)<.005);})))continue;
  return {room:next,moved:Math.abs(c.x?.delta??0)>.0005||Math.abs(c.y?.delta??0)>.0005,targets:c.guides.map(({from,room,wall,physical,gap})=>({from,room,wall,...(physical?{physical:true,gap}:{})})),names:[...new Set(c.guides.filter(t=>!t.physical).map(t=>t.name))],connectedNames:[...new Set(c.guides.filter(t=>t.physical).map(t=>t.name))]};
  }return null;}
  function snapRoom(model,r,enabled=true,step=0,defaultGap=0,pointerOffset=[0,0]){
- if(!enabled||isSpecial(r))return {room:r,guide:'',blocked:!roomPlacementValid(model,r)};
- const list=roomConnections(model,r,.35,null,defaultGap),valid=list.filter(c=>{const bb=geometry(c.room).bbox;return defaultGap>0?(Math.abs(c.normal[0])>.99999?onGrid(bb[1],step):Math.abs(c.normal[1])>.99999?onGrid(bb[0],step):true):onGrid(bb[0],step)&&onGrid(bb[1],step);});
- const physical=valid[0],base=physical?.room??r,flucht=roomFlucht(model,r,base,physical,pointerOffset);
+ // A magnet evaluation is read-only. Reuse geometry by object identity only
+ // within this evaluation: translated candidate objects have distinct geometry.
+ const geometrieLesen=berechnungsKontext(model).geometrie;
+ if(!enabled||isSpecial(r))return {room:r,guide:'',blocked:!roomPlacementValid(model,r,geometrieLesen)};
+ const list=roomConnections(model,r,.35,null,defaultGap,geometrieLesen),valid=list.filter(c=>{const bb=geometrieLesen(c.room).bbox;return defaultGap>0?(Math.abs(c.normal[0])>.99999?onGrid(bb[1],step):Math.abs(c.normal[1])>.99999?onGrid(bb[0],step):true):onGrid(bb[0],step)&&onGrid(bb[1],step);});
+ const physical=valid[0],base=physical?.room??r,flucht=roomFlucht(model,r,base,physical,pointerOffset,geometrieLesen);
  const lineGuide=flucht?[flucht.names.length?'Wandflucht mit '+flucht.names.join(', '):'',flucht.connectedNames?.length?'Zusätzlich verbunden mit '+flucht.connectedNames.join(', '):''].filter(Boolean).join(' · '):'';
  if(physical)return {...physical,room:flucht?.room??base,guide:physical.guide+(flucht?' · '+lineGuide:''),roomGuideTargets:flucht?.targets??[],blocked:false};
  if(flucht&&(flucht.moved||!list.length))return {room:flucht.room,guide:lineGuide,roomGuideTargets:flucht.targets,blocked:false};
- return {room:r,blocked:!roomPlacementValid(model,r),guide:list.length?'Raster verhindert exakte Verbindung – Rasterlos oder Gegenwand verbinden.':''};}
+ return {room:r,blocked:!roomPlacementValid(model,r,geometrieLesen),guide:list.length?'Raster verhindert exakte Verbindung – Rasterlos oder Gegenwand verbinden.':''};}
  function attachRoomAtWall(model,r,other,w,p,step=0,defaultGap=0){if(!r.rects||r.rects.length!==1||isSpecial(other))return null;const n=normal(w),t=tangent(w),gap=thickness(other,w)??defaultGap,L=r.rects[0][2],D=r.rects[0][3],center=clamp(wallOffset(w,p.x,p.y),0,w.len),start=gridRound(w.lo+center-L/2,step)-w.lo,corner=position(w,start).map((v,i)=>v+n[i]*gap),points=[corner,corner.map((v,i)=>v+t[i]*L),corner.map((v,i)=>v+t[i]*L+n[i]*D),corner.map((v,i)=>v+n[i]*D)].map(a=>a.map(v=>round(v,3)));
  let next;if(w.diagonal){next={...r,points};delete next.rects;}else{const xs=points.map(a=>a[0]),ys=points.map(a=>a[1]);next={...r,rects:[[Math.min(...xs),Math.min(...ys),round(Math.max(...xs)-Math.min(...xs),3),round(Math.max(...ys)-Math.min(...ys),3)]]};}
  if(!roomPlacementValid(model,next)||geometry(next).area<=0)return null;const wall=geometry(next).walls.find(x=>Math.abs(dot(normal(x),n)+1)<.00001&&Math.abs(dot(sub(x.a,w.a),n)-gap)<.005&&Math.min(x.hi,w.hi)-Math.max(x.lo,w.lo)>.001);if(!wall)return null;if(gap>0){next.walls={...next.walls,[wall.id]:{u:other.walls[w.id]?.u??1,boundary:'outside',neighborT:20,...next.walls[wall.id],thickness:gap}};if(!connectionFits(model,next,wall.id,other.id,w.id,gap))return null;}if(!wallContacts(model,next,wall).some(c=>c.r.id===other.id&&c.w.id===w.id))return null;return next;}
 
- function connectionFits(model,next,from,to,wid,gap){const other=model.rooms.find(r=>r.id===to),w=geometry(next).walls.find(a=>a.id===from),a=other&&geometry(other).walls.find(x=>x.id===wid);if(!w||!a||!Number.isFinite(gap)||gap<.01||gap>3)return false;const opposite={...other,walls:{...other.walls,[wid]:{...other.walls[wid],thickness:gap}}},test={...model,rooms:[...model.rooms.filter(r=>r.id!==next.id&&r.id!==to),next,opposite]};if([next,other].some((r,i)=>{const key=i?wid:from,t=r.walls[key]?.constraints?.thickness;return Number.isFinite(t)&&Math.abs(t-gap)>.00055;}))return false;
- const contacts=wallContacts(test,next,w),remote=wallContacts(test,opposite,a);if(!contacts.some(c=>c.r.id===to&&c.w.id===wid&&Math.abs(c.gap-gap)<.005)||[...contacts,...remote].some(c=>Math.abs(c.gap-gap)>.005||c.thicknessConflict))return false;
+ function connectionFits(model,next,from,to,wid,gap,geometrieLesen=berechnungsKontext(model).geometrie){const other=model.rooms.find(r=>r.id===to),w=geometrieLesen(next).walls.find(a=>a.id===from),a=other&&geometrieLesen(other).walls.find(x=>x.id===wid);if(!w||!a||!Number.isFinite(gap)||gap<.01||gap>3)return false;const opposite={...other,walls:{...other.walls,[wid]:{...other.walls[wid],thickness:gap}}},test={...model,rooms:[...model.rooms.filter(r=>r.id!==next.id&&r.id!==to),next,opposite]};if([next,other].some((r,i)=>{const key=i?wid:from,t=r.walls[key]?.constraints?.thickness;return Number.isFinite(t)&&Math.abs(t-gap)>.00055;}))return false;
+ const contacts=wallContacts(test,next,w,geometrieLesen),remote=wallContacts(test,opposite,a,geometrieLesen);if(!contacts.some(c=>c.r.id===to&&c.w.id===wid&&Math.abs(c.gap-gap)<.005)||[...contacts,...remote].some(c=>Math.abs(c.gap-gap)>.005||c.thicknessConflict))return false;
  // A previously linked stationary face may not silently lose a third room.
- if(wallContacts(model,other,a).some(c=>c.r.id!==next.id&&!remote.some(q=>q.r.id===c.r.id&&q.w.id===c.w.id)))return false;return true;}
+ if(wallContacts(model,other,a,geometrieLesen).some(c=>c.r.id!==next.id&&!remote.some(q=>q.r.id===c.r.id&&q.w.id===c.w.id)))return false;return true;}
  function applyRoomConnection(model,r,from,to,wid,gap){if(!gap)return;if(!connectionFits(model,r,from,to,wid,gap))throw Error('Wandstärke oder vorhandene Nachbarverbindung widersprüchlich.');const other=model.rooms.find(a=>a.id===to),w=geometry(r).walls.find(a=>a.id===from),a=geometry(other).walls.find(x=>x.id===wid);for(const [rr,ww] of [[r,w],[other,a]])rr.walls={...rr.walls,[ww.id]:{u:r.walls[from]?.u??other.walls[wid]?.u??1,boundary:'outside',neighborT:20,...rr.walls[ww.id],thickness:gap}};model.version=Math.max(model.version??1,3);assertConstraints(model);}
  function nearWall(model,r,w,kontext=null){const exact=(kontext?kontext.kontakte(r,w):wallContacts(model,r,w)).find(c=>c.hi-c.lo>=w.len-.02);if(exact)return exact.r;if(thickness(r,w)!==null)return null;for(const other of model.rooms){if(other.id===r.id)continue;for(const a of (kontext?kontext.geometrie(other):geometry(other)).walls){if(thickness(other,a)!==null||dot(normal(a),normal(w))>-.99999)continue;const d=dot(sub(a.a,w.a),normal(w));if(d>=-.001&&d<=.22&&Math.min(a.hi,w.hi)-Math.max(a.lo,w.lo)>=w.len-.02)return other;}}return null;}
  function wallContacts(model,r,w,geometrieLesen=geometry){const out=[];for(const other of model.rooms){if(other.id===r.id)continue;for(const a of geometrieLesen(other).walls){if(dot(normal(a),normal(w))>-.99999)continue;const d=dot(sub(a.a,w.a),normal(w)),own=thickness(r,w),remote=thickness(other,a),physical=[own,remote].some(t=>t!==null&&Math.abs(d-t)<=.005);if(Math.abs(d)>.0005&&!physical)continue;const lo=Math.max(w.lo,a.lo),hi=Math.min(w.hi,a.hi);if(hi-lo>.001)out.push({r:other,w:a,lo,hi,gap:Math.max(0,d),thicknessConflict:own!==null&&remote!==null&&Math.abs(own-remote)>.0005});}}return out.sort((a,b)=>a.lo-b.lo||a.hi-b.hi||a.r.id.localeCompare(b.r.id));}
