@@ -213,7 +213,13 @@ try{
  assert.equal(await run('fixture.actualRenderer.layer.dataset.pulseRoom'),'');
  assert.ok(await run('(()=>{const el=document.querySelector("#fallback2 [data-zone-type]");const vergleich=document.createElementNS("http://www.w3.org/2000/svg","polygon");vergleich.style.fill=el.getAttribute("data-presentation-base-fill");return el.style.fill===vergleich.style.fill&&!el.classList.contains("raum-boden-puls");})()'));
  assert.ok(await run('(()=>{const markiert=Array.from(document.querySelectorAll("#fallback2 .studio-offener-fluegel"));return markiert.length>0&&markiert.every(el=>el.dataset.comp==="demo-window"&&el.getAttribute("data-contact-leaf")==="open"&&!el.hasAttribute("data-stationary-jamb"));})()'));
- const pulsWerte=[];for(let i=0;i<5;i++){await pause(160);pulsWerte.push(await run('fixture.actualRenderer.getView().openingPulseIntensity'));}assert.ok(Math.max(...pulsWerte)-Math.min(...pulsWerte)>.1,'emissive pulse actually animates');
+ // A slow GPU can render several frames between two polls, or none.
+ // Observe real renderer-frame increments instead of assuming five 160 ms sleeps
+ // sample five distinct phases of the animation. The amplitude constraint stays.
+ const pulsMessen=()=>run('(async()=>{const deadline=performance.now()+8000,werte=[];let letzterFrame=fixture.actualRenderer.getView().framesRendered;while(performance.now()<deadline){await new Promise(r=>requestAnimationFrame(r));const v=fixture.actualRenderer.getView();if(v.framesRendered===letzterFrame)continue;letzterFrame=v.framesRendered;werte.push({wert:v.openingPulseIntensity,frame:letzterFrame});if(werte.length>=2&&Math.max(...werte.map(q=>q.wert))-Math.min(...werte.map(q=>q.wert))>.1)break;}return werte;})()');
+ const pulsPruefen=werte=>assert.ok(werte.length>=2&&werte.every((q,i)=>Number.isFinite(q.wert)&&(!i||q.frame>werte[i-1].frame))&&Math.max(...werte.map(q=>q.wert))-Math.min(...werte.map(q=>q.wert))>.1,'emissive pulse actually animates across rendered frames: '+JSON.stringify(werte));
+ pulsPruefen(await pulsMessen());
+ await send('Emulation.setCPUThrottlingRate',{rate:6});try{pulsPruefen(await pulsMessen());}finally{await send('Emulation.setCPUThrottlingRate',{rate:1});}
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  await run('fixture.api.update(oeffnungsFixture);fixture.fallback.update(oeffnungsFixture);true');await pause(150);
  const ruhe=await run('fixture.actualRenderer.getView().openingPulseIntensity');assert.equal(ruhe,.85);await pause(200);assert.equal(await run('fixture.actualRenderer.getView().openingPulseIntensity'),ruhe);
