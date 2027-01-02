@@ -1287,15 +1287,15 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // Only explicitly sourced, valid additive curves contribute to the design power.
  function heizkoerperLuefterFreigegeben(c){const f=c?.fanCurve;return c?.type==='radiator'&&f?.enabled===true&&heatingNumber(f.extraQN,0,100000)&&heatingNumber(f.n,.1,5)&&typeof f.source==='string'&&f.source.trim().length>0;}
  // The explicit 'preview' mode is used only to label an unverified assumption, never for sizing.
- function radiatorPower(c,flow,ret,T,includeFan=true){
+ function radiatorPower(c,flow,ret,T,includeFan=true,potenz=Math.pow){
    const qn=c.qn??0,n=c.n??1;if(![flow,ret,T,qn,n].every(Number.isFinite))return null;
    if(flow<ret)return null;
    if(flow===T&&ret===T)return 0;
    if(ret<=T)return null;
    const over=((flow+ret)/2-T)/50;
-   const passive=qn*Math.pow(over,n),f=c.fanCurve;
+   const passive=qn*potenz(over,n),f=c.fanCurve;
    const zusatz=includeFan===true&&heizkoerperLuefterFreigegeben(c)||includeFan==='preview'&&f?.enabled===true&&heatingNumber(f.extraQN,0,100000)&&heatingNumber(f.n,.1,5);
-   return passive+(zusatz?f.extraQN*Math.pow(over,f.n):0);
+   return passive+(zusatz?f.extraQN*potenz(over,f.n):0);
  }
  function validateHeating(c){
    if(c.radiatorKind!==undefined&&(c.type!=='radiator'||!Object.hasOwn(radiatorBauarten,c.radiatorKind)))throw Error('Ungültiger Heizkörpertyp.');
@@ -1434,7 +1434,14 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
      const pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raeume.get(r.r.id)??r.r,cs):[];
      if(pruefpunkte.length||model.version>=10&&r.thermalReview?.emitterReady===false||cs.some(c=>!heatingNumber(c.qn,0,1000000)||!heatingNumber(c.n,.1,5))){rows.push({name:r.r.name,status:'unknown',load:r.load,...(pruefpunkte.length?{issues:pruefpunkte}:{})});continue;}
      const low=berechnet?r.T+spreizung+.1:ruecklauf+.1,ret=t=>berechnet?t-spreizung:ruecklauf;
-     const capacity=t=>cs.reduce((sum,c)=>sum+radiatorPower(c,t,ret(t),r.T),0);
+     // Every emitter in one evaluation uses the same temperature difference.
+     // Reuse only the exponent term; preserve the canonical formula and
+     // addition order exactly (important at the bisection thresholds).
+     const capacity=t=>{
+       const potenzen=new Map(),rueck=ret(t);
+       const potenz=(basis,exponent)=>{if(!potenzen.has(exponent))potenzen.set(exponent,Math.pow(basis,exponent));return potenzen.get(exponent);};
+       return cs.reduce((sum,c)=>sum+radiatorPower(c,t,rueck,r.T,true,potenz),0);
+     };
      if(!cs.length||low>maxVorlauf||!berechnet&&ruecklauf<r.T+.1||capacity(maxVorlauf)<r.load-1e-7){rows.push({name:r.r.name,status:'insufficient',load:r.load,maxPower:low>maxVorlauf||!berechnet&&ruecklauf<r.T+.1?0:capacity(maxVorlauf)});continue;}
      let lo=low,hi=maxVorlauf;for(let i=0;i<60;i++){const mid=(lo+hi)/2;if(capacity(mid)<r.load)lo=mid;else hi=mid;}
      rows.push({name:r.r.name,status:'ok',load:r.load,flow:hi,minReturn:capacity(low)>=r.load});

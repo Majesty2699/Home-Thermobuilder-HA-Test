@@ -342,7 +342,7 @@ def heizkoerper_luefter_freigegeben(heizkoerper):
     f=heizkoerper.get("fanCurve",{})
     return heizkoerper.get("type")=="radiator" and isinstance(f,dict) and f.get("enabled") is True and finite(f.get("extraQN"),f.get("n")) and 0<=f["extraQN"]<=100000 and .1<=f["n"]<=5 and isinstance(f.get("source"),str) and bool(f["source"].strip())
 
-def radiator_power(c,flow,ret,temp,include_fan=True):
+def radiator_power(c,flow,ret,temp,include_fan=True,potenz=None):
     qn,n=c.get("qn",0),c.get("n",1)
     if not finite(flow,ret,temp,qn,n):return None
     if flow<ret:return None
@@ -350,7 +350,8 @@ def radiator_power(c,flow,ret,temp,include_fan=True):
     if ret<=temp:return None
     d=((flow+ret)/2-temp)/50
     f=c.get("fanCurve",{})
-    return qn*d**n+(f["extraQN"]*d**f["n"] if include_fan is True and heizkoerper_luefter_freigegeben(c) else 0)
+    potenz = pow if potenz is None else potenz
+    return qn*potenz(d,n)+(f["extraQN"]*potenz(d,f["n"]) if include_fan is True and heizkoerper_luefter_freigegeben(c) else 0)
 
 
 def special(raum):
@@ -391,7 +392,15 @@ def heiztemperatur_aus_raumlast(m, raumlast, optionen):
             continue
         low = temp + spreizung + .1 if berechnet else ruecklauf + .1
         def capacity(t):
-            return sum(radiator_power(c, t, t-spreizung if berechnet else ruecklauf, temp) for c in cs)
+            # One evaluation has the same excess temperature for each emitter.
+            # Cache only identical exponent terms, preserving exact summation order.
+            potenzen = {}
+            rueck = t-spreizung if berechnet else ruecklauf
+            def potenz(basis, exponent):
+                if exponent not in potenzen:
+                    potenzen[exponent] = pow(basis, exponent)
+                return potenzen[exponent]
+            return sum(radiator_power(c, t, rueck, temp, potenz=potenz) for c in cs)
         unmoeglich = low > max_vorlauf or (not berechnet and ruecklauf < temp + .1)
         if not cs or unmoeglich or capacity(max_vorlauf) < load - 1e-7:
             rows.append({"name": name, "status": "insufficient", "load": load, "maxPower": 0 if unmoeglich else capacity(max_vorlauf)})
