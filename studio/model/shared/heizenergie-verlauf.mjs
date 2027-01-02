@@ -21,11 +21,13 @@ function addiere(ausgabe,vorher,nachher,dauer){
    ausgabe[wert]=(ausgabe[wert]??0)+(a+b)*dauer/(2*STUNDEN_IN_MS*1000);ausgabe[zeit]+=dauer;
  }
 }
-export function heizenergieVerlauf(modell,aufnahmen,zeitpunkt,aktuell=null,Core){
+export function heizenergieVerlauf(modell,aufnahmen,zeitpunkt,aktuell=null,Core,raumId=null){
  const heizkoerper=(modell?.components??[]).filter(bauteil=>bauteil.type==='radiator'),raeume=(modell?.rooms??[]).filter(raum=>!raum.kind||raum.kind==='heated');
  const frames=Number.isFinite(zeitpunkt)?(Array.isArray(aufnahmen)?aufnahmen:[]).filter(frame=>Number.isFinite(frame.at)&&frame.at>=zeitpunkt-TAG&&frame.at<=zeitpunkt&&!(aktuell?.at===zeitpunkt&&frame.at===zeitpunkt)):[];
  if(Number.isFinite(zeitpunkt)&&aktuell?.at===zeitpunkt)frames.push(aktuell);frames.sort((a,b)=>a.at-b.at);const letzte=frames.at(-1),referenzen=letzte?.radiatorSources??{},durchfluesse=durchflussBelegung(referenzen);
- const geraete=heizkoerper.map((hk,index)=>({id:hk.id,room:hk.room,name:hk.name||'Heizkörper '+(index+1),doppelteQuelle:durchflussGeteilt(durchfluesse,referenzen[hk.id]?.flowRate),...summen(),wasserW:null,modellW:null}));
+ // Keep global radiator numbering and archived flow-source conflict detection,
+ // but project costly actual power only for the requested room.
+ const geraete=heizkoerper.flatMap((hk,index)=>raumId===null||hk.room===raumId?[{id:hk.id,room:hk.room,name:hk.name||'Heizkörper '+(index+1),doppelteQuelle:durchflussGeteilt(durchfluesse,referenzen[hk.id]?.flowRate),...summen(),wasserW:null,modellW:null}]:[]);
  const raumGeraete=new Map();
  for(const geraet of geraete){if(!raumGeraete.has(geraet.room))raumGeraete.set(geraet.room,[]);raumGeraete.get(geraet.room).push(geraet);}
  const raumwerte=raeume.map(raum=>({id:raum.id,name:raum.name,anzahl:raumGeraete.get(raum.id)?.length??0,...summen(),wasserW:null,modellW:null})).filter(raum=>raum.anzahl>0);

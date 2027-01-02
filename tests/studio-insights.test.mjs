@@ -112,3 +112,22 @@ test('heat energy assigns each device to its room once (50 rooms, 500 heaters)',
  assert.deepEqual(q.geraete.map(g=>[g.id,g.room,g.wasserW,g.modellW]),components.map(c=>[c.id,c.room,null,null]));
  console.log('PASS room grouping: 100 full filters / 50,000 visits eliminated; one index pass / 500 insertions.');
 });
+
+test('room heating-energy projection keeps global archived source conflicts and original radiator numbering',()=>{
+ const at=Date.UTC(2026,0,2,12),rooms=Array.from({length:50},(_,i)=>({id:'r'+i,name:'Raum '+i})),components=rooms.map((r,i)=>({id:'rad'+i,room:r.id,type:'radiator',qn:1000,n:1.3,radiatorNominalConfirmed:true}));
+ const model={rooms,components};const src=id=>({entity:'sensor.'+id,attribute:'',unit:null});
+ const frames=Array.from({length:289},(_,i)=>({at:at-86400000+i*300000,live:{temps:Object.fromEntries(rooms.map(r=>[r.id,20]))},radiators:Object.fromEntries(components.map(c=>[c.id,{supply:{status:'valid',value:55},return:{status:'valid',value:45},flowRate:{status:'valid',value:60}}])),radiatorSources:Object.fromEntries(components.map(c=>[c.id,{supply:src('supply_'+c.id),return:src('return_'+c.id),flowRate:src('flow_'+c.id),roomTemp:src('room_'+c.room)}]))}));
+ const erwarteteTeilmenge=(bericht,raum)=>({...bericht,geraete:bericht.geraete.filter(g=>g.room===raum),raeume:bericht.raeume.filter(r=>r.id===raum)});
+ const haus=heizenergieBerechnen(model,frames,at,null,Core);
+ assert.deepEqual(heizenergieBerechnen(model,frames,at,null,Core,'r17'),erwarteteTeilmenge(haus,'r17'));
+ assert.equal(haus.geraete[17].name,'Heizkörper 18');
+ frames[0].radiatorSources.rad2.flowRate=frames[0].radiatorSources.rad17.flowRate;
+ frames[1].radiatorSources.removed={flowRate:frames[1].radiatorSources.rad17.flowRate};
+ frames.at(-1).radiatorSources.rad2.flowRate=frames.at(-1).radiatorSources.rad17.flowRate;
+ const gemischt={...model,components:components.map(c=>c.id==='rad18'?{...c,room:'r17'}:c)};
+ const konflikt=heizenergieBerechnen(gemischt,frames,at,null,Core);
+ const teil=heizenergieBerechnen(gemischt,frames,at,null,Core,'r17');
+ assert.deepEqual(teil,erwarteteTeilmenge(konflikt,'r17'));assert.equal(teil.geraete.length,2);
+ assert.equal(teil.geraete[0].doppelteQuelle,true);assert.equal(teil.geraete[0].wasserW,null);
+ assert.ok(teil.geraete[0].wasserMs<86400000);assert.equal(teil.raeume[0].anzahl,2);
+});

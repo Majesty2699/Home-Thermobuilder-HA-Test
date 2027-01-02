@@ -41,13 +41,13 @@ function heizenergiePanel(c,raumId=null){
  const details=el('details','td-heizenergie-verlauf'),bereich=el('div','td-stack');details.append(el('summary','','Heizenergie und Datenabdeckung anzeigen'),bereich);p.append(details);
  const abdeckung=ms=>Number.isFinite(ms)&&ms>0?number(ms/3600000,'h',2):'0 h';
  const zeichnen=()=>{
-   bereich.replaceChildren();const report=heizenergieVerlauf(c.model,c.historyFrames,c.at??c.snapshot?.at,c.snapshot,c.Core);
+   bereich.replaceChildren();const report=heizenergieVerlauf(c.model,c.historyFrames,c.at??c.snapshot?.at,c.snapshot,c.Core,raumId);
    const zeile=(name,wert,raum=false)=>{
      const row=el('div','td-line');row.dataset.heizenergie=wert.id;const titel=raum?name+' (alle '+wert.anzahl+' Heizkörper)':name;
      row.append(add(el('div',''),el('strong','',titel),...(wert.doppelteQuelle?[mark('Durchflussquelle mehrfach zugeordnet','warn')]:[])),add(el('div',''),el('small','td-caption','Wasserseitig · '+abdeckung(wert.wasserMs)+' belegt'),el('strong','',number(wert.wasserKWh,'kWh',3)),el('small','td-caption','Letzte Aufnahme: '+number(wert.wasserW,'W',0))),add(el('div',''),el('small','td-caption','Passives Modell · '+abdeckung(wert.modellMs)+' belegt'),el('strong','',number(wert.modellKWh,'kWh',3)),el('small','td-caption','Letzte Aufnahme: '+number(wert.modellW,'W',0))));bereich.append(row);
    };
-   for(const raum of report.raeume.filter(raum=>raumId===null||raum.id===raumId))zeile(raum.name,raum,true);
-   for(const geraet of report.geraete.filter(geraet=>raumId===null||geraet.room===raumId))zeile(geraet.name,geraet);
+   for(const raum of report.raeume)zeile(raum.name,raum,true);
+   for(const geraet of report.geraete)zeile(geraet.name,geraet);
    bereich.append(el('small','td-caption','Raumsummen nur für Zeitabschnitte mit vollständiger gleichzeitiger Abdeckung aller Heizkörper. Lücken, alte Archive ohne Quellenidentität und ungeprüfte Nennwerte ergeben keine Ersatzwerte. Modell mit heute bestätigten Nennwerten; keine historische Modellrevision rekonstruiert.'));
    if(c.source==='live'&&['idle','error','loading'].includes(c.chartStatus)){const laden=el('button','td-nav',c.chartStatus==='loading'?'HA-Verlauf wird geladen …':'24 h Recorder-Verlauf laden');laden.disabled=c.chartStatus==='loading';laden.onclick=()=>c.chartStatus==='error'?c.onChartRetry?.():c.onChartOpen?.();bereich.append(laden);}
  };
