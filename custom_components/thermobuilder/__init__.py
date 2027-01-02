@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.loader import async_get_integration
 from .model import validate, calculate, assert_room_review_locks, assert_new_room_reviews
-from .live_data import gather, waerme_messquellen
+from .live_data import gather, waerme_messquellen, UNGUELTIGES_MESSPROFIL
 from .resource_maintenance import ResourceMaintenance
 from .versionshinweis import Versionspruefung
 from .studio_bindings import project_scope, validate_bindings, load_profiles, MAX_PROFILES, patch_model_metadata, erhalte_unverfuegbare_zuordnungen
@@ -58,9 +58,9 @@ class Runtime:
     @staticmethod
     def _berechnungsbindungen(profile, model):
         try:
-            return validate_bindings(profile["bindings"], model, strict_locations=False) if profile else None
+            return validate_bindings(profile["bindings"], model, strict_locations=False) if profile is not None else None
         except (ValueError, TypeError, KeyError):
-            return None
+            return UNGUELTIGES_MESSPROFIL
 
     async def update(self):
         while True:
@@ -434,11 +434,10 @@ async def ws_studio_save(hass, connection, msg):
             return
         gespeichert = bindings
         sichtbar = None
+        berechnungsbindungen_vorher = runtime._berechnungsbindungen(previous, runtime.model)
         if previous is not None:
-            try:
-                sichtbar = validate_bindings(previous["bindings"], runtime.model, strict_locations=False)
-            except (ValueError, TypeError, KeyError):
-                sichtbar = None
+            if berechnungsbindungen_vorher is not UNGUELTIGES_MESSPROFIL:
+                sichtbar = berechnungsbindungen_vorher
             if sichtbar == bindings:
                 connection.send_result(msg["id"], {"model_revision": runtime.revision,
                                                     "profile_revision": current_revision, "bindings": bindings, "unchanged": True})
@@ -449,7 +448,7 @@ async def ws_studio_save(hass, connection, msg):
                 except (ValueError, TypeError, KeyError) as error:
                     connection.send_error(msg["id"], "invalid_bindings", str(error))
                     return
-        waermequellen_geaendert = waerme_messquellen(sichtbar) != waerme_messquellen(bindings)
+        waermequellen_geaendert = waerme_messquellen(berechnungsbindungen_vorher) != waerme_messquellen(bindings)
         revision = current_revision + 1
         updated = {**runtime.studio_profiles, scope: {"revision": revision, "bindings": gespeichert}}
         try:

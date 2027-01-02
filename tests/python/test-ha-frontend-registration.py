@@ -922,3 +922,69 @@ def test_rollladenoeffnungs_index():
 
 
 test_rollladenoeffnungs_index()
+
+
+async def test_ungueltiges_autoritatives_messprofil():
+    hass, runtime, verbindung = neutraler_profillauf()
+    assert (await runtime.update())['one']['room_temperature'] == 20
+    scope = mod.profil_schluessel(runtime, 'bindings')
+    quelle = {'entitaet':'sensor.room', 'attribut':'alternative', 'einheit':'°C'}
+    gueltig = {'measurementSources':{'room|one|sensor':quelle}}
+    speichern = {'id':1,'model_revision':7,'profile_revision':0,'bindings':gueltig}
+    await mod.ws_studio_save(hass, verbindung, speichern)
+    assert verbindung.antworten[-1][2]['profile_revision'] == 1
+    assert (await runtime.update())['one']['room_temperature'] == 25
+    # Corrupted stored device row unrelated to the temperature source.
+    kaputt = {**gueltig,'devices':[{'entity':'switch.foo','room':'one','kind':'light'}]}
+    gespeichert = {'profiles':{scope:{'revision':1,'bindings':kaputt}}}
+    runtime.studio_profiles = mod.load_profiles(gespeichert)
+    await mod.ws_studio_get(hass, verbindung, {'id':2})
+    assert verbindung.antworten[-1][:3] == ('error',2,'invalid_profile')
+    daten = await runtime.update()
+    print('#211 invalid profile: room temperature',daten['one']['room_temperature'],daten['one']['temperature_status']['temps'])
+    assert daten['one']['room_temperature'] is None
+    assert daten['one']['temperature_status']['temps'] == 'invalid'
+    # Truly independent model sources outside the profile stay available;
+    # unbound room roles remain unbound rather than falsely reporting a fault.
+    assert daten['one']['outdoor_temperature'] == 5
+    assert daten['one']['outdoor_temperature_status'] == 'valid'
+    assert daten['one']['temperature_status']['thermostats'] == 'unbound'
+    assert runtime.studio_profiles[scope]['bindings'] == kaputt
+
+    aktualisierungen = []
+    async def refresh():
+        assert not runtime.lock.locked()
+        aktualisierungen.append(await runtime.update())
+    runtime.coordinator.async_request_refresh = refresh
+    # Repair to no explicit sources; even that must refresh immediately, since
+    # invalid profile and absence have different semantics.
+    await mod.ws_studio_save(hass, verbindung, {**speichern,'id':3,'profile_revision':1,'bindings':{}})
+    assert verbindung.antworten[-1][2]['profile_revision'] == 2
+    assert len(aktualisierungen) == 1 and aktualisierungen[-1]['one']['room_temperature'] == 20
+    assert aktualisierungen[-1]['one']['temperature_status']['temps'] == 'valid'
+    await mod.ws_studio_get(hass, verbindung, {'id':4})
+    assert verbindung.antworten[-1][2]['profile_revision'] == 2
+
+    # A calculation already using an old valid profile must not publish that
+    # snapshot as current after the profile becomes invalid mid-executor.
+    begonnen, freigabe = asyncio.Event(), asyncio.Event()
+    berechnungen = []
+    async def executor(fn, *args):
+        if fn is mod.calculate:
+            berechnungen.append(args[1]['one'])
+            if not begonnen.is_set():
+                begonnen.set()
+                await freigabe.wait()
+        return fn(*args)
+    hass.async_add_executor_job = executor
+    laufend = asyncio.create_task(runtime.update())
+    await asyncio.wait_for(begonnen.wait(), timeout=3)
+    runtime.studio_profiles = mod.load_profiles(gespeichert)
+    freigabe.set()
+    daten = await asyncio.wait_for(laufend, timeout=3)
+    assert berechnungen == [20, None]
+    assert daten['one']['room_temperature'] is None and daten['one']['temperature_status']['temps'] == 'invalid'
+    print('PASS #211 corrupted profile => unknown, no silent 20 C raw fallback; explicit recovery and in-flight profile transition verified.')
+
+
+asyncio.run(test_ungueltiges_autoritatives_messprofil())

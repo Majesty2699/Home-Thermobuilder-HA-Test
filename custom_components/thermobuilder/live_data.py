@@ -8,6 +8,9 @@ OUTSIDE_ENTITY = re.compile(r"^(sensor|climate|weather)\.[a-z0-9_]+$")
 
 ZUKUNFTSTOLERANZ_S = 5
 ZEITFEHLER_TEXT = "Messzeitpunkt liegt zu weit in der Zukunft"
+# An unreadable authoritative profile is not equivalent to no profile.
+# This marker is private to the calculation snapshot, never persisted.
+UNGUELTIGES_MESSPROFIL = object()
 
 def measurement(hass, entity, kind="temperature", attribute="current_temperature", source=None, jetzt=None, *, zustand_lesen=None):
     def result(status, reason, value=None):
@@ -59,6 +62,8 @@ def measurement(hass, entity, kind="temperature", attribute="current_temperature
 
 def waerme_messquellen(bindings):
     """Project only profile roles read by the calculated HA heat entities."""
+    if bindings is UNGUELTIGES_MESSPROFIL:
+        return None
     sources = (bindings or {}).get("measurementSources", {})
     if not isinstance(sources, dict):
         return {}
@@ -79,16 +84,24 @@ def gather(hass, model, bindings=None):
         return measurement(*args, **kwargs, jetzt=jetzt, zustand_lesen=zustand_lesen)
     sources = waerme_messquellen(bindings)
     temps, thermostats, targets, humidity, statuses = {},{},{},{},{}
+    def raumwert(entitaet, **kwargs):
+        # The profile governs all explicit per-room attribute choices. If
+        # validation failed, we cannot prove which raw state was intended.
+        # Fail closed for bound roles; unrelated outdoor/zone model readings
+        # below remain independent, and genuinely unbound roles stay unbound.
+        if sources is None and entitaet:
+            return {"status": "invalid", "reason": "Gespeichertes Zuordnungsprofil ist ungültig", "value": None}
+        return lesen(hass, entitaet, **kwargs)
     for r in model["rooms"]:
         rid = r["id"]
         therm=r.get("thermostat") or ""
         def source(field):
-            return sources.get(f"room|{rid}|{field}")
+            return sources.get(f"room|{rid}|{field}") if sources is not None else None
         reading = {
-            "temps": lesen(hass,r.get("sensor"),source=source("sensor")),
-            "thermostats": lesen(hass,therm,source=source("thermostat")),
-            "targets": lesen(hass,r.get("targetSensor") or (therm if therm.startswith("climate.") else ""),attribute="temperature",source=source("targetSensor") if r.get("targetSensor") else None),
-            "humidity": lesen(hass,r.get("humiditySensor"),kind="humidity",source=source("humiditySensor")),
+            "temps": raumwert(r.get("sensor"),source=source("sensor")),
+            "thermostats": raumwert(therm,source=source("thermostat")),
+            "targets": raumwert(r.get("targetSensor") or (therm if therm.startswith("climate.") else ""),attribute="temperature",source=source("targetSensor") if r.get("targetSensor") else None),
+            "humidity": raumwert(r.get("humiditySensor"),kind="humidity",source=source("humiditySensor")),
         }
         statuses[rid]=reading
         for key,d in (("temps",temps),("thermostats",thermostats),("targets",targets),("humidity",humidity)):
