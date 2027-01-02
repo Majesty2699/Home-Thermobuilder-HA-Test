@@ -1,4 +1,4 @@
-import {raumObjektUebersicht,messansichtUebersicht} from './model/shared/objekt-sensorrollen.mjs';
+import {raumObjektUebersicht,messansichtUebersicht,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs';
 import {projektDateiname} from './model/shared/projekt-dateiname.mjs';
 import * as heizkoerperDaten from './model/heizung/heizkoerper-daten.mjs';
 import {erstelleAnsichtszustand,aendereAnsichtszustand,praesentationDarfLaufen} from './model/shared/ansicht-zustand.mjs';
@@ -689,7 +689,6 @@ function showBindings(vorbelegterEntwurf=null){const bindingModel=model,bindingP
  const b=document.createElement('button');b.type='button';b.className='button';b.textContent='Verbraucher hinzufügen';b.disabled=draft.consumers.length>=40||!rooms.length;b.onclick=()=>{const id='load-'+Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');draft.consumers.push({id,room:rooms[0].id,label:'',power:'',counter:''});drawConsumers();};consumerBox.append(b);};drawConsumers();
  if(!ha)for(const child of host.children)if(!child.contains(positionBox))child.hidden=true;
  const markerBox=document.createElement('div');markerBox.className='binding-consumers';positionBox.append(markerBox);
- const domains={light:'light',sensor:'sensor',switch:'switch',fan:'fan',cover:'cover',window:'binary_sensor',door:'binary_sensor',climate:'climate'};
  function drawMarkers(){markerBox.replaceChildren();const h=document.createElement('h3');h.textContent='Gerätepositionen im Grundriss';markerBox.append(h);
  const hint=document.createElement('p');hint.className='td-caption';hint.textContent='Objekte mit oder ohne Sensor platzieren. Auf die Raumskizze klicken oder X/Y/H in Zentimetern eingeben. Gelb = noch nicht verknüpft; Rot = offline. Keine Gerätesteuerung.';markerBox.append(hint);
  for(const [i,d] of draft.markers.entries()){
@@ -698,7 +697,7 @@ function showBindings(vorbelegterEntwurf=null){const bindingModel=model,bindingP
    add(top,'Raum',rooms,d.room,v=>{if(!v)return;d.room=v;d.consumer='';d.entity='';delete d.coverOpenings;d.positionCm=defaultMarkerPosition(model.rooms.find(r=>r.id===v),Core,d.kind);drawMarkers();});
    add(top,'Objektart',Object.entries(markerKinds).map(([id,name])=>({id,name})),d.kind,v=>{if(!v)return;d.kind=v;d.entity='';d.consumer='';delete d.coverOpenings;drawMarkers();});
    if(ha&&d.kind==='consumer')add(top,'Einzelverbraucher',draft.consumers.filter(c=>c.room===d.room).map(c=>({id:c.id,name:c.label||'Verbraucher'})),d.consumer,v=>d.consumer=v);
-   else if(ha)add(top,'HA-Entität (optional)',catalog.filter(q=>q.domain===domains[d.kind]),d.entity,v=>d.entity=v);
+   else if(ha)add(top,'HA-Entität (optional)',catalog.filter(q=>q.domain===haGeraeteDomaene(d.kind)),d.entity,v=>d.entity=v);
    if(d.kind==='cover'){const choices=coverChoices(model,d.room);add(top,'Fenster / Fenstergruppe',choices,d.coverOpenings?JSON.stringify([...d.coverOpenings].sort()):'',v=>{if(v)d.coverOpenings=JSON.parse(v);else delete d.coverOpenings;});}
    const r=model.rooms.find(r=>r.id===d.room);if(!r)continue;const g=Core.geometry(r),[x,y,x2,y2]=g.bbox,ww=Math.max(.01,x2-x),hh=Math.max(.01,y2-y),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
    svg.classList.add('marker-picker');svg.setAttribute('viewBox',[-.08,-.08,ww+.16,hh+.16].join(' '));svg.setAttribute('role','img');svg.setAttribute('aria-label','Raumskizze: Geräteposition wählen');

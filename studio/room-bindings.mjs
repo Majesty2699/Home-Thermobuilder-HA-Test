@@ -1,4 +1,4 @@
-import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen,raumZuordnungsAufnahme,istHaEntitaet as validId} from './model/shared/objekt-sensorrollen.mjs';
+import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen,raumZuordnungsAufnahme,istHaEntitaet as validId,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs';
 export {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,verfuegbareMessansichten} from './model/shared/objekt-sensorrollen.mjs';
 import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs';
 import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs';
@@ -105,7 +105,7 @@ function klimaAttribut(entity,feld,empfehlung){const vorhanden=feld==='temperatu
 export function compatible(slot,entity,{recommend=false}={}){
  if(!slot||!validId(entity?.id))return false;
  const domain=entity.id.split('.')[0],einheit=String(entity.unit||''),klasse=entity.deviceClass||'',temperatur=domain==='sensor'&&(sensorRollen.temperature.einheiten.includes(einheit)||!einheit&&sensorRollen.temperature.klassen.includes(klasse));
- if(slot.kind.startsWith('marker:')){const art=slot.kind.slice(7);if(['window','door'].includes(art))return compatible({kind:art},entity,{recommend});const domains={light:['light'],sensor:['sensor'],switch:['switch'],fan:['fan'],cover:['cover'],climate:['climate']}[art]??[];return domains.includes(domain);}
+ if(slot.kind.startsWith('marker:')){const art=slot.kind.slice(7);if(['window','door'].includes(art))return compatible({kind:art},entity,{recommend});return ['light','sensor','switch','fan','cover','climate'].includes(art)&&haGeraeteDomaene(art)===domain;}
  const rolle=sensorRollen[slot.kind];if(!rolle)return false;
  if(slot.kind==='temperature')return temperatur||(slot.scope==='room'&&domain==='climate'&&klimaAttribut(entity,'current_temperature',recommend));
  if(!rolle.domains.includes(domain))return false;

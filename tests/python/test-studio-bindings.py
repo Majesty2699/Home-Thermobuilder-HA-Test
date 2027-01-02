@@ -202,3 +202,16 @@ neu = mod.validate_bindings({**projektion,"devices":[{"entity":"binary_sensor.b"
 archiv=mod.erhalte_unverfuegbare_zuordnungen(beide,projektion,neu,klein)
 assert mod.validate_bindings(archiv,raeume)["devices"] == neu["devices"]
 print("PASS room deletion projects all active roles; dormant private bindings survive unrelated saves and undo; explicit reassignment wins.")
+
+# Same neutral import domain/shape matrix used by the Studio JSON transfer tests.
+import json
+from pathlib import Path
+profil_domaenen = json.loads((Path(__file__).resolve().parents[1] / "referenzfaelle" / "profil-domaenen.fixture").read_text(encoding="utf-8"))
+for fall in profil_domaenen["cases"]:
+    try:
+        mod.validate_bindings(fall["bindings"], profil_domaenen["model"])
+    except ValueError:
+        assert fall["ok"] is False, fall
+    else:
+        assert fall["ok"] is True, fall
+print("PASS #212 shared JS/Python role-domain and structure fixture.")

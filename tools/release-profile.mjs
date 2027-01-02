@@ -64,6 +64,8 @@ export function privateContent(f,text){
    'tests/browser/test-ha-projektidentitaet-browser.mjs':['sensor.neutral_a'],
    // 1.2.3: explicitly reviewed synthetic sensor fixtures, exact files only.
    'tests/javascript/test-aussentemperatur-quelle.cjs':['binary_sensor.neutral','climate.neutral','sensor.neutral_humidity','sensor.neutral_temp'],
+   // Shared role-domain test fixture: exclusively synthetic entity IDs.
+   'tests/referenzfaelle/profil-domaenen.fixture':['sensor.temp','sensor.house','sensor.solar','sensor.co2','light.light','sensor.grid','sensor.outside','switch.invalid'],
    'tests/python/test-berechnungskontext.py':['sensor.neutral'],
    'tests/python/test-c20-live.py':['climate.neutral','sensor.neutral_humidity','sensor.neutral_temp'],
    'tests/python/test-ha-model.py':['climate.neutral','sensor.neutral','sensor.thermobuilder_neutral','switch.neutral'],

@@ -1,0 +1,21 @@
+{
+  "model":{"name":"Neutral","rooms":[{"id":"one","h":2.5,"rects":[[0,0,4,3]],"sensor":"sensor.temp"}],"components":[{"id":"rad","type":"radiator","room":"one"}]},
+  "cases":[
+    {"ok":true,"bindings":{"energy":{"houseW":"sensor.house"},"energyCounters":{"houseKWh":"sensor.solar"},"co2":{"one":"sensor.co2"},"devices":[{"entity":"light.light","kind":"light","room":"one","label":"Neutral"}],"consumers":[{"id":"one","room":"one","power":"sensor.grid","counter":"","label":"Neutral"}],"markers":[{"id":"marker-one","kind":"cover","room":"one","entity":"cover.test","consumer":"","label":"Neutral","positionCm":[100,100,100]}],"radiators":{"rad":{"supply":"sensor.temp","return":"sensor.outside","climate":"climate.rad"}},"weather":"weather.home","sun":"sun.sun","customMeasurements":[{"id":"neutral","scope":"room","object":"one","label":"Messung","entity":"sensor.temp","unit":"°C","attribute":""}]}},
+    {"ok":false,"field":"devices[0].entity","bindings":{"co2":{"one":"sensor.co2"},"devices":[{"entity":"switch.invalid","kind":"light","room":"one","label":"Neutral"}]}},
+    {"ok":false,"field":"energy.houseW","bindings":{"co2":{"one":"sensor.co2"},"energy":{"houseW":"light.light"}}},
+    {"ok":false,"field":"energyCounters.houseKWh","bindings":{"energyCounters":{"houseKWh":"light.light"}}},
+    {"ok":false,"field":"energy.housePower","bindings":{"energy":{"housePower":"sensor.house"}}},
+    {"ok":false,"field":"co2.one","bindings":{"co2":{"one":"light.light"}}},
+    {"ok":false,"field":"consumers[0].counter","bindings":{"consumers":[{"id":"one","room":"one","power":"sensor.house","counter":"light.light","label":"Neutral"}]}},
+    {"ok":false,"field":"markers[0].entity","bindings":{"markers":[{"id":"marker-one","room":"one","kind":"cover","label":"Neutral","entity":"light.light","positionCm":[100,100,100]}]}},
+    {"ok":false,"field":"radiators.rad.supply","bindings":{"radiators":{"rad":{"supply":"switch.invalid"}}}},
+    {"ok":false,"field":"weather","bindings":{"weather":"sensor.outside"}},
+    {"ok":false,"field":"sun","bindings":{"sun":"sensor.temp"}},
+    {"ok":false,"field":"customMeasurements[0].entity","bindings":{"customMeasurements":[{"id":"neutral","scope":"room","object":"one","label":"Messung","entity":"light.light","unit":"°C","attribute":""}]}},
+    {"ok":false,"field":"devices","bindings":{"devices":{"entity":"light.light","kind":"light","room":"one"}}},
+    {"ok":false,"field":"energy","bindings":{"energy":["sensor.house"]}},
+    {"ok":false,"field":"markers[0]","bindings":{"markers":[{"id":"marker-one","room":"one","kind":"cover","label":"Neutral","positionCm":[100,100,100],"unexpected":1}]}},
+    {"ok":false,"field":"co2.one","bindings":{"co2":{"one":"sensor.thermobuilder_loop"}}}
+  ]
+}

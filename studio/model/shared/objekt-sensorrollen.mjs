@@ -58,6 +58,9 @@ export function raumObjektUebersicht(modell,profil,raumId,typBezeichnung=typ=>ty
 
 /** Entity reference validity shared by role choices and configuration capabilities. */
 export const istHaEntitaet=id=>typeof id==='string'&&id.length<=250&&/^[a-z_]+\.[a-z0-9_]+$/.test(id)&&!id.startsWith('sensor.thermobuilder_');
+// Device monitoring and position profiles use the same domain contract.
+const haGeraeteDomaenen=Object.freeze({light:'light',cover:'cover',climate:'climate',fan:'fan',switch:'switch',window:'binary_sensor',door:'binary_sensor',contact:'binary_sensor',sensor:'sensor',binary_sensor:'binary_sensor',schedule:'schedule',automation:'automation'});
+export const haGeraeteDomaene=art=>Object.hasOwn(haGeraeteDomaenen,art)?haGeraeteDomaenen[art]:null;
 const basisAnsichten=()=>new Set(['none','heat']);
 const demoAnsichten=()=>new Set(['none','heat','temperature','target','thermostat','humidity','co2','activity','energy','lighting','openings','ventilation','sensors','objects','outside','weather','sun','housePower','solarPower','gridPower']);
 /** One configuration capability projection, shared by dashboard, Studio scene and mini-info.

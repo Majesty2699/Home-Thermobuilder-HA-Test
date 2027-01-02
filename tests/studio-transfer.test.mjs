@@ -108,3 +108,23 @@ test('cover placement file roundtrip distinguishes explicit unassignment from ol
  const mit=await decodeMarkerLayout(model,await encodeMarkerLayout(model,[marker],Core),Core);
  assert.deepEqual(mergeMarkerLayout([ohne],mit),[marker]);
 });
+
+test('private import rejects unsupported role domains and invalid group structure before the preview or draft, same and foreign projects, v1/v2',async()=>{
+ const {model,cases}=JSON.parse(fs.readFileSync('tests/referenzfaelle/profil-domaenen.fixture','utf8')),target={...model,name:'Neutral target'},previous={co2:{one:'sensor.co2'}},vor=JSON.stringify(previous);
+ for(const {bindings,ok,field} of cases){
+  const v2=await exportiereZuordnungsprofil(model,bindings),v1={format:v2.format,version:1,projekt:v2.projekt,bindings};
+  for(const datei of [v1,v2])for(const ziel of [model,target]){
+   if(ok){const incoming=await leseZuordnungsdatei(ziel,datei);assert.deepEqual(incoming.bindings,bindings);}
+   else await assert.rejects(leseZuordnungsdatei(ziel,datei),e=>e.message.includes(field));
+  }
+  if(ok){assert.deepEqual(pruefeProfilUebernahme(model,bindings),bindings);assert.deepEqual(profilAuswahlAnwenden({},bindings,Object.keys(bindings)),bindings);}
+  else{
+   assert.throws(()=>pruefeProfilUebernahme(model,bindings),e=>e.message.includes(field));
+   assert.throws(()=>profilAuswahlAnwenden({},bindings,Object.keys(bindings)),e=>e.message.includes(field));
+   assert.throws(()=>profilAufAndereStruktur(target,previous,{bindings,struktur:v2.struktur},{raeume:{one:'one'}}),e=>e.message.includes(field));
+  }
+  assert.equal(JSON.stringify(previous),vor);
+ }
+ const beide={energy:{houseW:'light.light'},devices:[{room:'one',kind:'light',entity:'switch.invalid'}]};
+ await assert.rejects(leseZuordnungsdatei(model,await exportiereZuordnungsprofil(model,beide)),e=>e.message.includes('energy.houseW')&&e.message.includes('devices[0].entity'));
+});
