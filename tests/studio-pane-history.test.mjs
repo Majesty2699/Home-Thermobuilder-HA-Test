@@ -17,3 +17,22 @@ test('explicit contact polarity follows the exact entity/leaf live and at record
  const now=Date.now(),start=now-120000;const history=await requestHAHistory({...hass,callWS:async()=>({[a]:[{s:'off',lu:start},{s:'on',lu:start+30000},{s:'unavailable',lu:start+45000},{s:'off',lu:start+90000}]})},roomModel,profile,{start,end:now,now});const events=history.frames.flatMap(frame=>frame.events).filter(event=>event.kontakt?.leafId==='a');assert.deepEqual(events.map(event=>event.kontakt.open),[false,null,true]);assert.match(events[0].label,/Geschlossen/);assert.match(events[2].label,/Offen/);
  const changed=structuredClone(roomModel);changed.components[0].panes[0].leaf.contactSensor='binary_sensor.demo';assert.equal(collectHASnapshot({...hass,states:{'binary_sensor.demo':{state:'on'}}},changed,profile).live.components['example-window'].leaves.a.open,true);
 });
+
+test('actual Recorder contact event appears at its own timestamp, before its enclosing frame',async()=>{
+ const {recentEvents}=await import('../studio/insights.mjs'),{sampleAt}=await import('../studio/timeline.mjs');
+ const now=Date.now(),start=now-60000;
+ const roomModel={...m,rooms:[{id:'room',name:'Neutral'}],components:[{...m.components[0],room:'room'}]};
+ const history=normalizeHistory(await requestHAHistory({...hass,callWS:async()=>({[a]:[{s:'off',lu:start},{s:'on',lu:start+15000}],[b]:[{s:'off',lu:start}]})},roomModel,{}, {start,end:now,now}),{now});
+ const events=history.frames[1].events.filter(e=>e.kontakt?.leafId==='a');
+ assert.equal(history.frames.length,2);assert.equal(events.length,1);assert.equal(events[0].at,start+15000);
+ assert.equal(sampleAt(history,start+14000).live.components['example-window'].leaves.a.open,false);
+ assert.equal(sampleAt(history,start+20000).live.components['example-window'].leaves.a.open,true);
+ for(const offset of [14999,15000,20000,60000]){
+   assert.deepEqual(recentEvents(history,start+offset).filter(e=>e.kontakt?.leafId==='a'),offset<15000?[]:events);
+ }
+ assert.deepEqual(recentEvents(history,start+20000,events),events,'same event identity appears only once');
+ assert.deepEqual(recentEvents(history,start+20000,[],0),[],'display limit preserved');
+ const gap={frames:[history.frames[0],{...history.frames[1],at:start+1800000}]};
+ assert.equal(sampleAt(gap,start+20000).live.components['example-window'].leaves.a.open,false,'no reconstructed contact over a missing sample interval');
+ assert.deepEqual(recentEvents(gap,start+14000),[],'future event not shown even in a gap');
+});

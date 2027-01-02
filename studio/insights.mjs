@@ -59,7 +59,9 @@ export function observedEvents(previous,next,model,{prefix='obs',max=200}={}){
 /** Dedupe and display only events at/before current time, even while replaying. */
 export function recentEvents(history,at,liveEvents=[],limit=150){
  if(!finite(at))return [];
- const all=new Map();for(const f of history?.frames??[]){if(f.at>at)break;for(const e of f.events??[])if(e.at<=at&&e.at>=at-DAY)all.set(e.id+'@'+e.at,e);}
+ // Recorder events can be carried by a later sample, but have their own time.
+ // Keep actual event timestamps authoritative even between frames.
+ const all=new Map();for(const f of history?.frames??[])for(const e of f.events??[])if(e.at<=at&&e.at>=at-DAY)all.set(e.id+'@'+e.at,e);
  for(const e of liveEvents)if(e.at<=at&&e.at>=at-DAY)all.set(e.id+'@'+e.at,e);return [...all.values()].sort((a,b)=>b.at-a.at).slice(0,limit);
 }
 const keys=['solarW','houseW','gridW','batteryW'];

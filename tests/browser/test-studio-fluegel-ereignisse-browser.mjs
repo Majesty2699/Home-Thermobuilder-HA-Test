@@ -16,7 +16,7 @@ for(const [i,id,operation,contactSensor] of [[0,'leaf-neutral','turnLeft','binar
 Core.upgradeProjectVersion(model);
 const bindings={devices:[{entity:'binary_sensor.demo_window',room:c.room,kind:'contact',label:'Neutraler Zusatzkontakt'}],contactPolarities:{['component|'+c.id+'|leaf:leaf-neutral']:{entitaet:'binary_sensor.demo_window',invertiert:true}},expectationMode:'optional',expectedSensors:[]};
 const state=v=>({state:v,attributes:{device_class:'window'},last_changed:new Date(Date.now()-1000).toISOString(),last_updated:new Date(Date.now()-1000).toISOString()});
-window.calls=[];window.hass={user:{id:'neutral-admin',is_admin:true},config:{unit_system:{temperature:'°C'}},states:{'binary_sensor.demo_window':state('on'),'binary_sensor.demo_contact':state('off')},callWS:async q=>{calls.push(q.type);if(q.type==='thermobuilder/get_model')return {model:structuredClone(model),revision:1};if(q.type==='thermobuilder/get_studio_bindings')return {model_revision:1,profile_revision:1,bindings:structuredClone(bindings)};if(q.type==='thermobuilder/frontend_version')return {loaded:'${version}',installed:'${version}'};if(q.type==='thermobuilder/release_status')return {state:'current',installed:'${version}',channel:'developer'};if(q.type.startsWith('config/'))return [];if(q.type==='history/history_during_period')return {};throw Error('Unexpected '+q.type);}};
+window.calls=[];window.hass={user:{id:'neutral-admin',is_admin:true},config:{unit_system:{temperature:'°C'}},states:{'binary_sensor.demo_window':state('on'),'binary_sensor.demo_contact':state('off')},callWS:async q=>{calls.push(q.type);if(q.type==='thermobuilder/get_model')return {model:structuredClone(model),revision:1};if(q.type==='thermobuilder/get_studio_bindings')return {model_revision:1,profile_revision:1,bindings:structuredClone(bindings)};if(q.type==='thermobuilder/frontend_version')return {loaded:'${version}',installed:'${version}'};if(q.type==='thermobuilder/release_status')return {state:'current',installed:'${version}',channel:'developer'};if(q.type.startsWith('config/'))return [];if(q.type==='history/history_during_period'){const start=Date.parse(q.start_time);window.archivStart=start;return {'binary_sensor.demo_window':[{s:'on',lu:start},{s:'off',lu:start+15000}],'binary_sensor.demo_contact':[{s:'off',lu:start}]};}throw Error('Unexpected '+q.type);}};
 const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');document.body.append(panel);panel.hass=hass;
 window.panel=panel;window.fd=()=>panel.shadowRoot.querySelector('iframe').contentDocument;
 window.update=(a,b)=>{hass.states['binary_sensor.demo_window']=state(a);hass.states['binary_sensor.demo_contact']=state(b);panel.hass={...hass};};
@@ -54,6 +54,21 @@ try{
  await run('update("on","off");true');await until(leaf('leaf-neutral','closed'),'inverted contact closes again');
  await run('fd().querySelector("[data-view=devices]").click();true');
  await until('fd().querySelector("[data-object=demo-window]")?.closest(".td-device-line")?.textContent.includes("0 / 2 Flügel offen")','independent device dashboard agrees with renderer');
+ // The opening occurs 15 s into a Recorder interval, before the next 5-minute sample.
+ await run('fd().querySelector("[data-view=overview]").click();fd().querySelector("#timeline-toggle").click();true');
+ await until('Number(fd().querySelector(".tb-timeline input")?.max)>300000&&!!Array.from(fd().querySelectorAll(".tb-timeline-events option")).find(o=>o.textContent.includes("Flügel 1")&&o.textContent.includes("Offen"))','actual Recorder contact event available');
+ const seek=offset=>run(`(()=>{const el=fd().querySelector('.tb-timeline input');el.value='${offset}';el.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+ await seek(14000);await until(leaf('leaf-neutral','closed'),'archive before event closed');
+ await run('fd().querySelector("[data-view=messages]").click();true');
+ const archiveFeed=()=>run('Array.from(fd().querySelectorAll("#dashboard .td-event-text")).map(e=>e.textContent).filter(t=>t.includes("Flügel 1"))');
+ assert.deepEqual(await archiveFeed(),[]);
+ await run('fd().querySelector("[data-view=overview]").click();true');await seek(20000);
+ await until(leaf('leaf-neutral','open'),'archive before next frame already displays event state');
+ await run('fd().querySelector("[data-view=messages]").click();true');
+ await until('Array.from(fd().querySelectorAll("#dashboard .td-event-text")).some(e=>e.textContent.includes("Flügel 1")&&e.textContent.includes("Offen"))','event feed must show same opening before next sample');
+ assert.equal((await archiveFeed()).length,1);
+ await seek(300000);assert.equal((await archiveFeed()).length,1,'no duplicate at sample boundary');
+ console.log('PASS actual Recorder archive: 14 s no event, 20 s physical opening and event feed agree before the 300 s sample; one event at sample boundary.');
  assert.equal(await run('calls.some(x=>x.startsWith("thermobuilder/save_"))'),false);assert.deepEqual(errors,[]);
  console.log('PASS actual HA panel, inverted direct leaf with extra contact device, closed/open/closed SVG and dashboard, no HA write.');
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const dest=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(dest)===base&&path.basename(dest).startsWith('thermobuilder-fluegel-ereignisse-'))await fs.rm(dest,{recursive:true,force:true});}catch{}}
