@@ -474,14 +474,16 @@ function removeWallGroup(model,id){
   const diagnosen=options.live.geraeteDiagnosen?.[bound]??[],offline=diagnosen.find(meldung=>meldung.art==='offline'),warnung=diagnosen.find(meldung=>meldung.art==='warning');if(offline)return {status:'invalid',reason:offline.text,label:'Gerät offline',color:'#c84141',deviceAlert:'offline'};const valid=v?.status==='valid'&&(visualVent(c)?typeof v.running==='boolean':typeof v.open==='boolean');
   if(!valid&&v?.pruefgrund==='daten')return {status:'invalid',reason:v.reason||'Messwert oder Einheit prüfen',label:'Messdaten prüfen',color:'#ffd16a',deviceAlert:'warning',pruefgrund:'daten'};
   if(!valid)return {status:'invalid',reason:v?.reason||'Zustand nicht verfügbar oder ungültig',label:'Unbekannt / offline',color:'#c84141',deviceAlert:'offline'};
-  if(!visualVent(c))return {status:'valid',open:v.open,label:v.open?(indivisibleContact(c)?'Offen (Flügel/Öffnungsart unbekannt)':'Offen (schematisch)'):'Geschlossen',reason:warnung?.text||v.reason||'Gültiger Kontaktsensor',color:warnung?'#ffd16a':'#307b62',...(warnung?{deviceAlert:'warning'}:{})};
+  if(!visualVent(c))return {status:'valid',open:v.open,label:v.open?(indivisibleContact(c)?'Offen (Flügel/Öffnungsart unbekannt)':einzelFluegelOperation(c)?.startsWith('tiltTurn')?'Offen (Dreh-/Kippstellung unbekannt, schematisch)':'Offen (schematisch)'):'Geschlossen',reason:warnung?.text||v.reason||'Gültiger Kontaktsensor',color:warnung?'#ffd16a':'#307b62',...(warnung?{deviceAlert:'warning'}:{})};
   const direction=v.directionStatus!=='invalid'&&['supply','exhaust'].includes(v.direction)?v.direction:null,temperature=v.tempStatus!=='invalid'&&Number.isFinite(v.temperature)&&v.temperature>=-50&&v.temperature<=80?v.temperature:null;
   return {status:'valid',running:v.running,direction,temperature,label:v.running?'Läuft · '+(direction==='supply'?'Zuluft':direction==='exhaust'?'Abluft':'Richtung unbekannt')+(temperature!==null?' · '+fmt(temperature,1)+' °C':v.tempStatus==='invalid'?' · Temperatur unbekannt':''):'Aus',reason:warnung?.text||v.reason||'Gültiger Betriebszustand',color:warnung?'#ffd16a':'#307b62',...(warnung?{deviceAlert:'warning'}:{})};
  }
  function airColor(temperatur){if(!Number.isFinite(temperatur))return '#8496a3';const anteil=clamp((temperatur+10)/50,0,1);return '#'+[45+200*anteil,140-65*anteil,220-170*anteil].map(kanal=>Math.round(kanal).toString(16).padStart(2,'0')).join('');}
  function leafPose(c,w,a,b,open,fortschritt=1){
   if(!open)return [a,b];
-  const reverse=cross(tangent(w),normal(w))>0,hingeAtA=((c.hinge??'left')==='left')!==reverse,p=hingeAtA?a:b,q=hingeAtA?b:a,n=normal(w),angle=Math.PI*.3*clamp(fortschritt,0,1),sign=c.openDirection==='outward'?1:-1;
+  const operation=einzelFluegelOperation(c),n=normal(w),sign=c.openDirection==='outward'?1:-1;
+  if(operation==='tilt'){const versatz=c.height*Math.sin(Math.PI/12*clamp(fortschritt,0,1))*sign;return [a,b].map(p=>p.map((wert,i)=>wert+n[i]*versatz));}
+  const reverse=cross(tangent(w),n)>0,anschlag=operation?operation.endsWith('Left')?'left':'right':c.hinge??'left',hingeAtA=(anschlag==='left')!==reverse,p=hingeAtA?a:b,q=hingeAtA?b:a,angle=Math.PI*.3*clamp(fortschritt,0,1);
   const tip=p.map((v,i)=>v+(q[i]-v)*Math.cos(angle)+n[i]*c.width*Math.sin(angle)*sign);
   return hingeAtA?[p,tip]:[tip,p];
  }
@@ -710,8 +712,13 @@ function setPaneLeaf(c,index,leaf){
 const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
 
  function opaquePane(p){return p?.kind==='panel';}
- // A facade contact cannot identify its individual opening leaf.
- function indivisibleContact(c){return !!c.windowWings||((c.panes?.length??0)>1)||!!c.panes?.some(opaquePane);}
+ // An aggregate contact identifies a single configured movable sash, but never
+ // chooses between fields, fixed glazing or individually assigned leaves.
+ function einzelFluegelOperation(c){
+  const operation=c.windowWings?.length===1?c.windowWings[0]:null;
+  return ['window','balcony'].includes(c.type)&&!hasPaneLeaves(c)&&(c.panes?.length??0)<=1&&!c.panes?.some(opaquePane)&&['turnLeft','turnRight','tilt','tiltTurnLeft','tiltTurnRight'].includes(operation)?operation:null;
+ }
+ function indivisibleContact(c){return hasPaneLeaves(c)||!!c.windowWings&&!einzelFluegelOperation(c)||((c.panes?.length??0)>1)||!!c.panes?.some(opaquePane);}
  // A valid aggregate contact is not proof of any individual sash position.
  function kontaktFluegelAnzeige(bauteil,offen){return offen?(indivisibleContact(bauteil)?'unknown':'open'):'closed';}
  function setWindowPaneMaterial(c,index,kind,up,panelPsi,modus='legacy'){
@@ -2866,12 +2873,20 @@ function isoSVG(model,result,selection={},options={}){const nurFlaechen=options.
   if(st.status!=='valid'){const unknownAttrs=attrC+' data-contact-geometry="reference"';add(outer,'none',st.color,unknownAttrs+' stroke-dasharray="6 3"',.25,1,{label:desc});drawAdd=(points,fill,stroke,attr,bias,opacity)=>add(points,fill,c.type==='door'?stroke:st.color,(c.type==='door'?attr.replace(/\sdata-component-status="[^"]*"/g,''):attr)+' data-contact-geometry="reference"',bias,opacity,{label:desc});}
   else{
   add(outer,'none','#668e99',attrC,.015,1,{label:desc});
-  const pose=leafPose(c,w,baseA,baseB,st.open&&!indivisibleContact(c)),prev=indivisibleContact(c)?null:liveMotion(options,c,st),old=prev?leafPose(c,w,baseA,baseB,prev.open):null,t=tangent(w),transform=(points,ends)=>points.map(p=>{const q=(p[0]-baseA[0])*t[0]+(p[1]-baseA[1])*t[1],x=q/c.width;return [ends[0][0]+(ends[1][0]-ends[0][0])*x,ends[0][1]+(ends[1][1]-ends[0][1])*x,p[2]];});
+  const beweglich=!indivisibleContact(c),prev=beweglich?liveMotion(options,c,st):null,t=tangent(w),operation=einzelFluegelOperation(c);
+  const transform=(punkte,offen,fortschritt=1)=>{
+   if(beweglich&&offen&&operation==='tilt'){
+    const n=normal(w),winkel=Math.PI/12*clamp(fortschritt,0,1),sign=c.openDirection==='outward'?1:-1;
+    return punkte.map(p=>{const hoehe=p[2]-z0;return [p[0]+n[0]*hoehe*Math.sin(winkel)*sign,p[1]+n[1]*hoehe*Math.sin(winkel)*sign,z0+hoehe*Math.cos(winkel)];});
+   }
+   const ends=leafPose(c,w,baseA,baseB,beweglich&&offen,fortschritt);
+   return punkte.map(p=>{const q=(p[0]-baseA[0])*t[0]+(p[1]-baseA[1])*t[1],x=q/c.width;return [ends[0][0]+(ends[1][0]-ends[0][0])*x,ends[0][1]+(ends[1][1]-ends[0][1])*x,p[2]];});
+  };
   drawAdd=(points,fill,stroke,attr,bias,opacity)=>{
    const sicherOffen=st.open===true&&!indivisibleContact(c)&&/data-part="(?:glass|frame|door-leaf)"/.test(attr)&&!attr.includes('data-opening-symbol'),attrs=attr+' data-contact-leaf="'+kontaktFluegelAnzeige(c,st.open)+'"'+(sicherOffen&&fill!=='none'?' data-studio-open-highlight="true"':''),window=['window','balcony'].includes(c.type)&&!indivisibleContact(c),glas=attr.includes('data-part="glass"'),rahmen=attr.includes('data-part="frame"');
-   if(!window||!glas&&!rahmen||fill==='none'||attr.includes('data-opening-symbol'))return add(transform(points,pose),fill,stroke,attrs,bias,opacity,{label:desc,frames:old?[transform(points,old),transform(points,pose)]:null});
-   const tiefe=Math.min(glas?.018:.06,c.width*.2,c.height*.2),teile=rechteckVolumen(transform(points,pose),tiefe);
-   const bilder=old?Array.from({length:9},(_,i)=>rechteckVolumen(transform(points,leafPose(c,w,baseA,baseB,true,st.open?i/8:1-i/8)),tiefe)):null;
+   if(!window||!glas&&!rahmen||fill==='none'||attr.includes('data-opening-symbol'))return add(transform(points,st.open),fill,stroke,attrs,bias,opacity,{label:desc,frames:prev?[transform(points,prev.open),transform(points,st.open)]:null});
+   const tiefe=Math.min(glas?.018:.06,c.width*.2,c.height*.2),teile=rechteckVolumen(transform(points,st.open),tiefe);
+   const bilder=prev?Array.from({length:9},(_,i)=>rechteckVolumen(transform(points,true,st.open?i/8:1-i/8),tiefe)):null;
    teile.forEach((f,i)=>add(f,fill,stroke,attrs+' data-legacy-sash-face="'+i+'"',bias,glas?i<2?.26:.48:opacity,{label:desc,frames:bilder?bilder.map(bild=>bild[i]):null}));
   };
   }

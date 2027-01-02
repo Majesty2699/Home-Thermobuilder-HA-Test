@@ -84,3 +84,30 @@ for(const aussen of [false,true])for(const richtung of [-1,0,1])for(const messla
  assert.deepEqual(JSON.parse(JSON.stringify(nurWelt.ausgabe)),{viewBox:null,body:''});
 }
 console.log('PASS 18 surface variants, same positions, moving geometry, measured status, covers and heat arrows; no unused SVG body for WebGL');
+
+// A configured single movable sash owns an unambiguous whole-window contact.
+// Real HA reader, explicit hinge overrides legacy hinge, tilt remains a tilt.
+{
+ const neutral=C.initial(),window=neutral.components[0],source='binary_sensor.demo_window';window.contactSensor=source;window.hinge='right';window.openDirection='inward';
+ const profile={contactPolarities:{['component|'+window.id+'|contactSensor']:{entitaet:source,invertiert:true}}};
+ const read=state=>liveReader.collect({states:{[source]:{state,attributes:{}}}},liveReader.mapping(neutral),profile);
+ const closed=read('on'),open=read('off');assert.equal(closed.components[window.id].open,false);assert.equal(open.components[window.id].open,true);
+ const surfaces=(live,previousLive)=>{const a=[];C.isoSVG(neutral,C.calc(neutral),{}, {cut:false,live,previousLive,onSurface:s=>a.push(s)});return a.filter(s=>s.attrs.includes('data-comp="'+window.id+'"'));};
+ const glass=rows=>rows.find(s=>s.attrs.includes('data-part="glass"')&&s.attrs.includes('data-legacy-sash-face="0"'));
+ const jamb=rows=>JSON.stringify(rows.filter(s=>s.attrs.includes('data-stationary-jamb')).map(s=>s.points));
+ let left,right;
+ for(const operation of ['turnLeft','turnRight','tilt','tiltTurnLeft','tiltTurnRight']){
+  C.setWindowWings(window,[operation]);const before=JSON.stringify(neutral),was=surfaces(closed),now=surfaces(open,closed),again=surfaces(closed,open);
+  assert.ok(glass(now));assert.match(glass(now).attrs,/data-contact-leaf="open"/);assert.notDeepEqual(glass(now).points,glass(was).points);
+  assert.equal(glass(now).motion.frames.length,9);assert.deepEqual(glass(now).motion.frames[0],glass(was).points);assert.deepEqual(glass(again).points,glass(was).points);assert.equal(jamb(now),jamb(was));
+  assert.equal(JSON.stringify(neutral),before);assert.match(C.planSVG(neutral,C.calc(neutral),{}, {live:open,previousLive:closed}).body,/data-contact-leaf="open"/);
+  if(operation==='turnLeft')left=JSON.stringify(glass(now).points);if(operation==='turnRight')right=JSON.stringify(glass(now).points);
+  if(operation==='tilt'){assert.ok(glass(now).points[2][2]<glass(was).points[2][2]);assert.ok(glass(now).points[3][2]<glass(was).points[3][2]);}
+  if(operation.startsWith('tiltTurn'))assert.match(C.componentLiveState(window,{live:open}).label,/Dreh-\/Kippstellung unbekannt/);
+ }
+ assert.notEqual(left,right,'explicit hinge changes geometry even with unchanged conflicting legacy hinge');
+ for(const wings of [['fixed'],['unknown'],['fixed','turnLeft'],['turnLeft','turnRight']]){C.setWindowWings(window,wings);const actual=surfaces(open,closed);assert.ok(actual.every(s=>!s.attrs.includes('data-studio-open-highlight="true"')));assert.ok(actual.every(s=>!s.motion?.frames));}
+ C.setWindowWings(window,['turnLeft']);assert.ok(surfaces(read('unavailable'),open).every(s=>!s.attrs.includes('data-contact-leaf="open"')));
+ delete window.contactSensor;assert.ok(surfaces(open,closed).every(s=>!s.attrs.includes('data-contact-leaf="open"')));
+ console.log('PASS #246: explicit turn and tilt single sash, fixed jamb, closing motion, unchanged thermal model and ambiguous/unavailable/unmapped contacts stay static.');
+}
