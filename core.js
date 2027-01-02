@@ -1320,6 +1320,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    return passive+(zusatz?f.extraQN*potenz(over,f.n):0);
  }
  function validateHeating(c){
+   if(c.type==='radiator')radiatorFootprint(c);
    if(c.radiatorKind!==undefined&&(c.type!=='radiator'||!Object.hasOwn(radiatorBauarten,c.radiatorKind)))throw Error('Ungültiger Heizkörpertyp.');
    if(c.radiatorNominalConfirmed!==undefined&&(c.type!=='radiator'||typeof c.radiatorNominalConfirmed!=='boolean'))throw Error('Ungültige Nennwertbestätigung.');
    if(c.thermostatMount!==undefined)validateThermostatMount(c);
@@ -1563,7 +1564,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   else{base=at(x-sign*Math.min(c.width/2,.095),body.center,c.sill+(top?c.height+.004:-.004));axis=[0,0,top?1:-1];u=[...t,0];v=[...n,0];}
   return {base,tip:add(base,axis,h),axis,u,v,radius,h,legacy:false};
  }
-  function radiatorFootprint(c){const depth=Number.isFinite(c.visualDepth)&&c.visualDepth>=.01&&c.visualDepth<=2?c.visualDepth:.13,center=Number.isFinite(c.visualWallOffset)&&c.visualWallOffset>=0&&c.visualWallOffset<=.6?c.visualWallOffset:.1;return {depth,center,near:center-depth/2,far:center+depth/2};}
+ function radiatorFootprint(c){
+  // A drawing default is only for legacy data without a dimension, never for a supplied invalid dimension.
+  const depth=Object.hasOwn(c,'visualDepth')?c.visualDepth:.13,center=Object.hasOwn(c,'visualWallOffset')?c.visualWallOffset:.1;
+  if(!heatingNumber(depth,.01,2))throw Error('Ungültige Heizkörper-Bautiefe: 0,01 bis 2 m erforderlich.');
+  if(!heatingNumber(center,0,.6))throw Error('Ungültiger Heizkörper-Mittelpunktabstand zur Wand: 0 bis 0,6 m erforderlich.');
+  return {depth,center,near:center-depth/2,far:center+depth/2};
+ }
  function radiatorContext(model,r,w,c,kontext=null){
   const g=kontext?kontext.geometrie(r):geometry(r),t=tangent(w),n=normal(w),local=p=>[dot(sub(p,w.a),t),-dot(sub(p,w.a),n)],body=radiatorFootprint(c),obstacles=[];
   // Faces in a true physical gap are already outside the clear room. Legacy

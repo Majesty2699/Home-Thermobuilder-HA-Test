@@ -142,7 +142,8 @@ export function importNeonGeometry(raw,Core,{floorId}={}){
  for(const [i,o] of sourceFurniture.entries()){
   if(o.type!=='radiator'){otherFurniture++;continue;}
   const nr=i+1,center=[o.x,o.z],rooms=point(center)?[...byRoom.values()].filter(e=>contains(e.r.points,center)):[],skip=reason=>{issue('error','Heizkörper (Objekt '+nr+'): '+reason+'; nicht übernommen.',rooms.length===1?{room:rooms[0].r.id}:{});skipped++;};
-  if(!point(center)||!finite(o.w,.01,100)||!finite(o.h,.01,20)||!finite(o.d,.01,3)||!finite(o.rotation,-360000,360000)||o.scale!=null&&(!finite(o.scale,0,100)||Math.abs(o.scale-1)>EPS)||o.tilt!=null&&(!finite(o.tilt,-360000,360000)||Math.abs(o.tilt)>EPS)){skip('ungültige oder nicht unterstützte Abmessungen, Skalierung oder Ausrichtung');continue;}
+  if(!point(center)||!finite(o.w,.01,100)||!finite(o.h,.01,20)||!finite(o.rotation,-360000,360000)||o.scale!=null&&(!finite(o.scale,0,100)||Math.abs(o.scale-1)>EPS)||o.tilt!=null&&(!finite(o.tilt,-360000,360000)||Math.abs(o.tilt)>EPS)){skip('ungültige oder nicht unterstützte Abmessungen, Skalierung oder Ausrichtung');continue;}
+  try{Core.radiatorFootprint({visualDepth:o.d});}catch(error){skip(error.message+(typeof o.d==='number'&&Number.isFinite(o.d)?' Importmaß: '+o.d+' m.':''));continue;}
   const theta=o.rotation*Math.PI/180,dir=[Math.cos(theta),Math.sin(theta)];
   const candidates=rooms.flatMap(e=>e.geometry.walls.map(w=>({...wallCandidate(Core,w,center,dir),r:e.r})).filter(x=>
    x.parallel>1-1e-6&&x.normalDistance<=EPS&&x.normalDistance>=-.6-EPS&&x.centerAlong-o.w/2>=-EPS&&x.centerAlong+o.w/2<=x.w.len+EPS));

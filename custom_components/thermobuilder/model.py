@@ -309,7 +309,16 @@ def heizkoerper_nennwerte_freigegeben(heizkoerper):
     qn,exponent=heizkoerper.get("qn"),heizkoerper.get("n")
     return heizkoerper.get("radiatorNominalConfirmed") is True and finite(qn,exponent) and 0<qn<=100000 and .1<=exponent<=5 and heizkoerper_referenz_passt(heizkoerper)
 
+def heizkoerper_koerpermasse(c):
+    # Missing legacy dimensions may use the drawing default; supplied invalid values may not.
+    tiefe=c.get("visualDepth",.13)
+    mitte=c.get("visualWallOffset",.1)
+    if not finite(tiefe) or not .01<=tiefe<=2:raise ValueError("Invalid radiator body depth: 0.01 to 2 m required")
+    if not finite(mitte) or not 0<=mitte<=.6:raise ValueError("Invalid radiator center offset: 0 to 0.6 m required")
+    return tiefe,mitte
+
 def validate_heating(c):
+    if c["type"]=="radiator":heizkoerper_koerpermasse(c)
     if "thermostatMount" in c:
         m=c["thermostatMount"]
         if c["type"]!="radiator" or not isinstance(m,dict) or set(m)!={"side","level","axis"} or m.get("side") not in ("left","right") or m.get("level") not in ("top","bottom") or m.get("axis") not in ("room","along","vertical"):raise ValueError("Invalid thermostat mounting")
@@ -973,8 +982,7 @@ def objekt_paar_konflikte(m,r,walls,kontext=None):
         return c['type']=='shutter' and c.get('shutterVariant')=='vorbau'
     def body(c):
         w=by_wall[c['wall']]; t,n=w['tangent'],w['normal']
-        depth=c.get('visualDepth'); depth=depth if finite(depth) and .01<=depth<=2 else .13
-        center=c.get('visualWallOffset'); center=center if finite(center) and 0<=center<=.6 else .1
+        depth,center=heizkoerper_koerpermasse(c)
         near,far=center-depth/2,center+depth/2
         def at(x,d):
             return [w['a'][k]+x*t[k]-d*n[k] for k in (0,1)]
@@ -1097,8 +1105,7 @@ def konvexe_schnittflaeche(a,b):
 def heizkoerper_kollision(r,w,c,rooms,geos,kontakte,abschnitte,raumflaechen):
     if c["type"]!="radiator":return 0
     t,n=w["tangent"],w["normal"]
-    depth=c.get("visualDepth");depth=depth if finite(depth) and .01<=depth<=2 else .13
-    center=c.get("visualWallOffset");center=center if finite(center) and 0<=center<=.6 else .1
+    depth,center=heizkoerper_koerpermasse(c)
     near,far=center-depth/2,center+depth/2
     def lokal(p):
         d=[p[k]-w["a"][k] for k in (0,1)]

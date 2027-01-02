@@ -34,6 +34,18 @@ try{
  base.components.push({id:'neutral-radiator',room:'demo',wall:'s0',type:'radiator',offset:1,width:1,height:.6,sill:.1,qn:1000,n:1.3,u:0,confirmed:false});
  const A={...base,name:'Neutraler Plan A'},B={...base,name:'Neutraler Plan B'},fA=path.join(profile,'plan-a.json'),fB=path.join(profile,'plan-b.json');
  await fs.writeFile(fA,JSON.stringify(A));await fs.writeFile(fB,JSON.stringify(B));await load(fA);await waitName(A.name);
+ // Invalid explicitly supplied heater depth/center offset must not replace the active saved project.
+ for(const [field,value,message] of [['visualDepth',2.5,'Bautiefe'],['visualWallOffset',.7,'Mittelpunktabstand']]){
+  const invalid=structuredClone(B);invalid.components.at(-1)[field]=value;
+  const file=path.join(profile,'plan-invalid-'+field+'.json');await fs.writeFile(file,JSON.stringify(invalid));await load(file);
+  await bereit('document.querySelector("#status").innerText.includes('+JSON.stringify(message)+')');assert.deepEqual(await read(),A);
+ }
+ const valid=structuredClone(B);valid.components.at(-1).visualDepth=.105;valid.components.at(-1).visualWallOffset=.3;
+ const validFile=path.join(profile,'plan-body-valid.json');await fs.writeFile(validFile,JSON.stringify(valid));await load(validFile);await waitName(B.name);
+ assert.deepEqual(await read(),valid);await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.deepEqual(await read(),valid);
+ await load(fA);await waitName(A.name);
+ console.log('PASS #200 actual file input rejects invalid explicit heater geometry, preserves prior project and persists exact valid body.');
+
  const failActive=()=>run(`(()=>{const original=Storage.prototype.setItem;window.activeAttempts=0;window.restoreActiveWrite=()=>Storage.prototype.setItem=original;Storage.prototype.setItem=function(k,v){if(k===${JSON.stringify(key)}){window.activeAttempts++;throw new DOMException('Neutral test quota','QuotaExceededError');}return original.call(this,k,v)};return true})()`);
  const waitDraft=()=>bereit('document.querySelector("#status").innerText.includes("Autosave nicht bestätigt")');
  await failActive();await load(fB);await waitDraft();

@@ -1,0 +1,97 @@
+[
+  {
+    "feld": "visualDepth",
+    "wert": 0.105,
+    "gueltig": true
+  },
+  {
+    "feld": "visualDepth",
+    "wert": 0.01,
+    "gueltig": true
+  },
+  {
+    "feld": "visualDepth",
+    "wert": 2,
+    "gueltig": true
+  },
+  {
+    "feld": "visualDepth",
+    "wert": 2.5,
+    "gueltig": false
+  },
+  {
+    "feld": "visualDepth",
+    "wert": 0,
+    "gueltig": false
+  },
+  {
+    "feld": "visualDepth",
+    "wert": -0.01,
+    "gueltig": false
+  },
+  {
+    "feld": "visualDepth",
+    "wert": "0.13",
+    "gueltig": false
+  },
+  {
+    "feld": "visualDepth",
+    "wert": null,
+    "gueltig": false
+  },
+  {
+    "feld": "visualDepth",
+    "wert": true,
+    "gueltig": false
+  },
+  {
+    "feld": "visualDepth",
+    "fehlt": true,
+    "gueltig": true
+  },
+  {
+    "feld": "visualWallOffset",
+    "wert": 0,
+    "gueltig": true
+  },
+  {
+    "feld": "visualWallOffset",
+    "wert": 0.3,
+    "gueltig": true
+  },
+  {
+    "feld": "visualWallOffset",
+    "wert": 0.6,
+    "gueltig": true
+  },
+  {
+    "feld": "visualWallOffset",
+    "wert": 0.601,
+    "gueltig": false
+  },
+  {
+    "feld": "visualWallOffset",
+    "wert": -0.001,
+    "gueltig": false
+  },
+  {
+    "feld": "visualWallOffset",
+    "wert": "0.1",
+    "gueltig": false
+  },
+  {
+    "feld": "visualWallOffset",
+    "wert": null,
+    "gueltig": false
+  },
+  {
+    "feld": "visualWallOffset",
+    "wert": false,
+    "gueltig": false
+  },
+  {
+    "feld": "visualWallOffset",
+    "fehlt": true,
+    "gueltig": true
+  }
+]

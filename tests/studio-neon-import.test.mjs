@@ -91,6 +91,16 @@ test('radiator geometry not guessed: unconfirmed montage height, off-wall / angl
  assert.ok(report.warnings.some(x=>x.includes('Montagehöhe')));
  assert.ok(report.warnings.some(x=>x.includes('Außenbereich')));
 });
+test('radiator depth uses the same range as native geometry; explicit out-of-range import is reported, not drawn as a default',()=>{
+ for(const [d,accepted] of [[.105,true],[2,true],[2.5,false],[0,false],[null,false],['.13',false]]){
+  const source=fixture(floor({openings:[],furniture:[radiator('depth',{d})]})),original=JSON.stringify(source),{model,report}=read(source);
+  assert.equal(JSON.stringify(source),original);
+  assert.equal(report.counts.radiators,Number(accepted));assert.equal(report.counts.skipped,Number(!accepted));
+  const persisted=JSON.parse(JSON.stringify(model));validate(persisted);
+  if(accepted){assert.equal(persisted.components[0].visualDepth,d);assert.equal(Core.radiatorFootprint(persisted.components[0]).depth,d);}
+  else {assert.equal(persisted.components.length,0);const issue=persisted.geometryImportIssues.find(i=>i.severity==='error');assert.match(issue.message,/Bautiefe.*nicht übernommen/);if(typeof d==='number')assert.ok(issue.message.includes(d+' m'));assert.equal(issue.room,persisted.rooms[0].id);}
+ }
+});
 test('missing wall dimensions and varying wall heights reported without invented source values',()=>{
  const r={...room(),ceiling_height:null,wall_thickness:null,wall_heights:[2,2.5,2.5,2.5]};
  const {model,report}=read(fixture(floor({rooms:[r],openings:[],furniture:[]})));
