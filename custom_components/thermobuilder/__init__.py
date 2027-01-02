@@ -283,6 +283,12 @@ async def ws_save(hass, connection, msg):
     if runtime is None:
         connection.send_error(msg["id"], "not_loaded", "Integration nicht geladen")
         return
+    # Reject an already stale draft before spending an executor slot on the
+    # full model. Saves may still run during validation, so the locked check
+    # below remains authoritative.
+    if msg["revision"] != runtime.revision:
+        connection.send_error(msg["id"], "conflict", "Modell wurde in anderem Fenster gespeichert. JSON sichern, Panel neu laden.")
+        return
     try:
         model = await hass.async_add_executor_job(validate, msg["model"])
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:

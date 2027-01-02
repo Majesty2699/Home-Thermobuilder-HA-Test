@@ -812,3 +812,57 @@ async def test_profilgroesse_mit_verborgenen_zuordnungen():
 
 
 asyncio.run(test_profilgroesse_mit_verborgenen_zuordnungen())
+
+
+async def test_veralteter_modellstand_ohne_validierung():
+    hass, runtime, verbindung = neutraler_profillauf()
+    vorlage = runtime.model['rooms'][0]
+    runtime.model = mod.validate({**runtime.model, 'rooms': [
+        {**vorlage, 'id': f'r{i}', 'rects': [[i*5, 0, 4, 3]]} for i in range(50)]})
+    runtime.project_context = mod.lade_projektkontext(None, runtime.model)
+    runtime.revision = 100
+    aufrufe = []
+    async def executor(fn, *args):
+        aufrufe.append(fn.__name__)
+        return fn(*args)
+    hass.async_add_executor_job = executor
+    schreiben = Store.writes
+    auftrag = {'id': 1, 'revision': 99, 'model': runtime.model}
+    for _ in range(10):
+        await mod.ws_save(hass, verbindung, auftrag)
+        assert verbindung.antworten[-1][:3] == ('error', 1, 'conflict')
+    print(f'#161 stale: {aufrufe.count("validate")} validations for ten conflicts')
+    assert not aufrufe and Store.writes == schreiben
+    # Current requests still undergo full validation; invalid current data is rejected.
+    await mod.ws_save(hass, verbindung, {**auftrag, 'id': 2, 'revision': 100, 'model': {}})
+    assert verbindung.antworten[-1][:3] == ('error', 2, 'invalid_model')
+    assert aufrufe.count('validate') == 1 and Store.writes == schreiben
+    await mod.ws_save(hass, verbindung, {**auftrag, 'id': 3, 'revision': 100})
+    assert verbindung.antworten[-1][2]['unchanged'] is True
+    assert aufrufe.count('validate') == 2 and Store.writes == schreiben
+    # Both requests start at a matching revision. A second request commits
+    # while the first performs validation, so only the second may write.
+    begonnen, freigabe = asyncio.Event(), asyncio.Event()
+    altmodell = {**runtime.model, 'name': 'Alter Entwurf'}
+    async def langsame_validierung(fn, *args):
+        aufrufe.append(fn.__name__)
+        if fn is mod.validate and args[0] is altmodell:
+            begonnen.set()
+            await freigabe.wait()
+        return fn(*args)
+    hass.async_add_executor_job = langsame_validierung
+    alt = asyncio.create_task(mod.ws_save(hass, verbindung, {
+        'id': 4, 'revision': 100, 'model': altmodell}))
+    await asyncio.wait_for(begonnen.wait(), timeout=3)
+    await mod.ws_save(hass, verbindung, {'id':5, 'revision':100,
+                      'model':{**runtime.model, 'name':'Neuer Entwurf'}})
+    assert verbindung.antworten[-1][2]['revision'] == 101
+    freigabe.set()
+    await asyncio.wait_for(alt, timeout=3)
+    assert verbindung.antworten[-1][:3] == ('error', 4, 'conflict')
+    assert runtime.revision == 101 and runtime.model['name'] == 'Neuer Entwurf'
+    assert Store.writes == schreiben+1 and Store.data[runtime.store.key]['model'] == runtime.model
+    print('PASS #161 stale revision prefilter 10 -> 0 full validations; current invalid/unchanged and concurrent commit verified.')
+
+
+asyncio.run(test_veralteter_modellstand_ohne_validierung())
