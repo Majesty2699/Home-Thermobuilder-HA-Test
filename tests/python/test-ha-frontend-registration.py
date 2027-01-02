@@ -1100,7 +1100,7 @@ async def test_bestandsmarker_nach_raumverkleinerung():
     assert sys.modules[mod.__name__+".studio_bindings"].marker_position(runtime.model['rooms'][0], marker['positionCm']) is False
     vorher = await lesen()
     assert vorher['bindings']['markers'] == [marker]
-    nachher = {**vorher['bindings'], 'co2':{'one':'sensor.co2'}}
+    nachher = {**vorher['bindings'], 'co2':{'one':'sensor.co2_b'}}
     antwort = await speichern(nachher, vorher['profile_revision'])
     assert antwort[:2] == ('result', 2), antwort
     assert antwort[2]['bindings'] == nachher
