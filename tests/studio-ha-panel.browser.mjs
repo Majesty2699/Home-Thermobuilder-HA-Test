@@ -317,6 +317,16 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await run('panel._send("studio-live",{snapshot:{...lichtProbe,at:Date.now()}});true');
  await until('frameDoc().querySelector("#tageslicht-hinweis").textContent.includes("HA-Bewölkung")&&!frameDoc().querySelector("#tageslicht-hinweis").textContent.includes("letzte Dämpfung")','Tageslauf: echte Wetterquelle automatisch wiederhergestellt');
  assert.equal(await run('modelRevision'),leafRevision);console.log('PASS actual HA Studio lighting provenance, coherent fallback, recovery, unchanged model.');
+ // Actual parent revision owner: reuse only the static role projection, while
+ // forwarding new sensor readings through the real iframe message boundary.
+ await run(`(async()=>{window.projektionsLesungen=0;const b={...panel._studioBindings};Object.defineProperty(b,'measurementSources',{get(){projektionsLesungen++;return {};}});panel._studioBindings=b;await panel._studioValues();for(let i=0;i<10;i++)await panel._studioValues();return true;})()`);
+ assert.equal(await run('projektionsLesungen'),1,'unchanged owner reuses the static live projection');
+ await run('frameDoc().querySelector("[data-view=devices]").click();setFixtureContact(true);true');
+ await until('frameDoc().querySelector("#dashboard").innerText.includes("1 / 1 Flügel offen")','prepared projection must still read current contact state');
+ await run(`(async()=>{const b={contactPolarities:{'component|demo-window|leaf:a':{entitaet:'binary_sensor.window',invertiert:true}}};panel._studioBindings=b;panel._studioSentAt=0;await panel._studioValues();return true;})()`);
+ await until('frameDoc().querySelector("#dashboard").innerText.includes("0 / 1 Flügel offen")','new profile must replace the projection');
+ console.log('PASS actual Studio bridge: 11 frames one projection, new contact state and source profile are read immediately.');
+
  await run('dashboard.remove();panel.hass={...hass,user:{is_admin:false}};true');
  await until('frameDoc()?.querySelector("#status")?.textContent.includes("Administrator")','revocation not shown');assert.equal(await run('frameDoc().querySelector("#project-name").textContent.includes("Neutrales HA-Testmodell")'),false);
  assert.deepEqual(errors,[]);console.log('Studio native HA bridge fixture: saved project, live model, real extra binding, recorded history and events, live return and administrator revoke; explicit private profile, room sensor and radiator model saves, full dashboard, import focus; no device writes PASS.');

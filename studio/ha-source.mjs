@@ -175,10 +175,21 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verb
  }));
  return {at,live,co2,energy,energyCounters,energyConsumers,weather,devices,markers,...(Object.keys(radiatorSources).length?{radiatorSources}:{}),...(map.freieMessrollen.length?{customMeasurements:freieMessrollenLesen(map.freieMessrollen,map.modell,r)}:{}),...(Object.keys(radiators).length?{radiators}:{}),schedules:[],events:[]};
 }
+// The caller owns an immutable model/profile revision. The projection retains
+// only its static configuration, never a HA state, connection or credential.
+// Direct callers with editable objects keep the fresh-projection API below.
+export function bereiteHASnapshotVor(thermalModel,extraBindings={}){
+ const projektionskontext=mapping(thermalModel,extraBindings);
+ return (hass,diagnosen={})=>leseHASnapshot(hass,projektionskontext,diagnosen);
+}
 // No HA connection or credentials are passed to the returned plain object.
 export function collectHASnapshot(hass,thermalModel,extraBindings={},diagnosen={}) {
  if(!admin(hass))throw new Error('HA administrator required');
- const at=Date.now(),m=mapping(thermalModel,extraBindings),connected=hass?.connected!==false&&hass?.connection?.connected!==false;
+ return leseHASnapshot(hass,mapping(thermalModel,extraBindings),diagnosen);
+}
+function leseHASnapshot(hass,m,diagnosen){
+ if(!admin(hass))throw new Error('HA administrator required');
+ const at=Date.now(),connected=hass?.connected!==false&&hass?.connection?.connected!==false;
  const aktuell=snapshot(id=>{if(!connected)return null;const roh=own(hass.states,id),q=normalize(roh,at);return q&&ThermischeMessquelle.liveZeitfehler(roh,at)?{state:'unavailable',attributes:{},at:q.at,zeitfehler:true}:q;},m,at,hass?.config?.unit_system?.temperature,true,connected);if(connected){const zugeordnet=Object.fromEntries(m.ids.filter(id=>Array.isArray(own(diagnosen,id))&&diagnosen[id].length).map(id=>[id,diagnosen[id]]));if(Object.keys(zugeordnet).length)aktuell.live.geraeteDiagnosen=zugeordnet;for(const marker of aktuell.markers){const eintrag=m.markers.find(wert=>wert.id===marker.id);if(eintrag?.device&&zugeordnet[eintrag.device])marker.diagnosen=zugeordnet[eintrag.device];}}return aktuell;
 }
 export async function requestHAHistory(hass,thermalModel,extraBindings={},opts={}) {
