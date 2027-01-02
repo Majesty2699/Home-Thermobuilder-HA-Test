@@ -5,7 +5,7 @@ import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.
 import {configuredLeafContacts} from './pane-leaf.mjs';
 import {markerKinds,markerPosition,coverMembers} from './model.mjs';
 import {energyCounters,einzelverbraucherSensorenEindeutig} from './model/shared/energie-zaehlerrollen.mjs';
-import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs';
+import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete,rollladenMessstatus} from './model/shared/geraete-messwerte.mjs';
 import {vorbereiteteHeizkoerperMessungen,radiatorBindingFields} from './model/heizung/heizkoerper-daten.mjs';
 import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs';
 import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs';
@@ -70,6 +70,7 @@ function described(record,kind,invertiert=false){
  const a=record.attributes,act=kind==='climate'&&climateActivity.has(a.hvac_action)?a.hvac_action:null;
  const permitted={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],schedule:['on','off'],automation:['on','off'],window:['on','off'],door:['on','off'],balcony:['on','off'],binary_sensor:['on','off'],contact:['on','off']};
  if(!permitted[kind]?.includes(record.state))return 'Nicht verfügbar';
+ if(kind==='cover'&&rollladenMessstatus({state:record.state,position:valid(num(a.current_position),0,100)}).status==='invalid')return 'Nicht verfügbar';
  return stateLabel(kind,invertiert&&['door','window','balcony','contact'].includes(kind)?(record.state==='on'?'off':'on'):record.state,act);
 }
 function recordedEvents(lists,map,start,end){

@@ -1,3 +1,5 @@
+import {coverOverlay} from '../studio/scene.mjs';
+import {studioRoomMetric} from '../studio/view/shared/raum-messwertanzeige.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {collectHASnapshot,requestHAHistory,requestHAEnergyStatistics} from '../studio/ha-source.mjs';
@@ -84,7 +86,17 @@ test('physical cover position is explicit and never guessed from state',()=>{
  const model={...m,rooms:[{id:'one',h:2.5,rects:[[0,0,4,3]]}],components:[{id:'win',room:'one',wall:'north',type:'window',offset:.2,width:1,sill:1,height:1.1,groupId:'g'},{id:'door',room:'one',wall:'north',type:'balcony',offset:1.2,width:1,sill:0,height:2.1,groupId:'g'}]};
  const marker={id:'shade',room:'one',kind:'cover',label:'Neutral',positionCm:[100,100,210],entity:'cover.test',coverOpenings:['win','door']};
  const bindings={markers:[marker]};
- const read=(state,p)=>collectHASnapshot({...hass,states:{...states,'cover.test':mk(state,p==null?{}:{current_position:p})}},model,bindings).markers[0];
+ const snapshot=(state,p)=>collectHASnapshot({...hass,states:{...states,'cover.test':mk(state,p==null?{}:{current_position:p})}},model,bindings);
+ const read=(state,p)=>snapshot(state,p).markers[0];
+ for(const [state,p,erwartet] of [['closed',65,'invalid'],['open',0,'invalid'],['closed',0,'valid'],['open',100,'valid'],['opening',25,'valid'],['stopped',null,'invalid']]){
+   const q=snapshot(state,p),anzeige=studioRoomMetric({r:model.rooms[0]},q,'openings',model);
+   assert.equal(q.markers[0].status,erwartet);assert.equal(anzeige.status,erwartet);const szenenstatus=coverOverlay(model,q);assert.equal(szenenstatus.win.status,erwartet);assert.equal(szenenstatus.door.position,erwartet==='valid'?p:null);
+   if(erwartet==='invalid'){assert.equal(q.markers[0].coverPosition,null);assert.doesNotMatch(anzeige.text,/1 Rollos offen|65 % offen/);assert.match(anzeige.text,/widersprüchlich/);}
+   else{assert.equal(q.markers[0].coverPosition,p);assert.match(anzeige.text,new RegExp(p+' % offen'));}
+   const archiv=normalizeHistory({version:1,source:'history',frames:[q]},{now:q.at});
+   assert.deepEqual(studioRoomMetric({r:model.rooms[0]},archiv.frames[0],'openings',model),anzeige);
+ }
+
  assert.equal(read('open',35).coverPosition,35);assert.equal(read('closed',0).coverPosition,0);assert.equal(read('open',100).coverPosition,100);
  for(const [state,p] of [['open',0],['closed',99],['open',null],['open',101],['unavailable',35]]){const q=read(state,p);assert.equal(q.status,'invalid');assert.equal(q.coverPosition,null);}
  const unbound=collectHASnapshot(hass,model,{markers:[{...marker,entity:''}]}).markers[0];assert.equal(unbound.status,'unbound');assert.equal(unbound.coverPosition,null);

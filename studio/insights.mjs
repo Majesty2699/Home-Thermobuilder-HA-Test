@@ -32,7 +32,8 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
 }
 
 export {stateLabel} from './model/shared/geraete-messwerte.mjs';
-import {stateLabel} from './model/shared/geraete-messwerte.mjs';
+import {stateLabel,rollladenMessstatus} from './model/shared/geraete-messwerte.mjs';
+const geraeteStatusText=d=>d.kind==='cover'&&rollladenMessstatus(d).status==='invalid'?'Nicht verfügbar':stateLabel(d.kind,d.state,d.activity);
 function showLabel(obj){return String(obj?.label??obj?.name??obj?.id??'Gerät').slice(0,115);}
 function event(id,room,label,severity,at){return {id,room:room??null,label:label.slice(0,240),severity,at};}
 /** Compare snapshots actually observed, not command intent. First observation wins no event. */
@@ -41,7 +42,7 @@ export function observedEvents(previous,next,model,{prefix='obs',max=200}={}){
  const events=[],push=(room,label,severity)=>{if(events.length<max)events.push(event(prefix+'-'+next.at+'-'+events.length,room,label,severity,next.at));};
  const before=new Map((previous.devices??[]).map(d=>[d.id,d]));
  const seen=new Set();
- for(const d of next.devices??[]){const old=before.get(d.id);if(!old||d.kind==='sensor')continue;seen.add(d.id);const a=stateLabel(old.kind,old.state,old.activity),b=stateLabel(d.kind,d.state,d.activity);if(a!==b)push(d.room,showLabel(d)+': '+a+' → '+b,b==='Nicht verfügbar'?'error':a==='Nicht verfügbar'?'success':'info');}
+ for(const d of next.devices??[]){const old=before.get(d.id);if(!old||d.kind==='sensor')continue;seen.add(d.id);const a=geraeteStatusText(old),b=geraeteStatusText(d);if(a!==b)push(d.room,showLabel(d)+': '+a+' → '+b,b==='Nicht verfügbar'?'error':a==='Nicht verfügbar'?'success':'info');}
  const bc=previous.live?.components??{},nc=next.live?.components??{};
  for(const c of model?.components??[]){if(seen.has(c.id))continue;const a=bc[c.id],b=nc[c.id];if(!a||!b)continue;const label=c.name??({window:'Fenster',door:'Tür',balcony:'Balkontür',ventilation:'Lüftung'}[c.type]??'Bauteil');
  if(a.status!==b.status&&['valid','invalid','unavailable'].includes(a.status)&&['valid','invalid','unavailable'].includes(b.status)){push(c.room,label+': '+(b.status==='valid'?'Wieder verfügbar':'Nicht verfügbar'),b.status==='valid'?'success':'error');continue;}
@@ -106,7 +107,7 @@ export function consumerReport(frames,at,current=null){
  });
 }
 export function activityMetric(snapshot,room,model){
- const values=[],seen=new Set();for(const d of snapshot?.devices??[]){if(d.room!==room||d.kind==='sensor')continue;seen.add(d.id);if(d.kind==='climate'){values.push(d.activity?['heating','cooling','drying','fan','preheating','defrosting'].includes(d.activity):['heating','cooling','idle','off'].includes(d.state)?['heating','cooling'].includes(d.state):null);continue;}if(d.state==null||['unknown','offline','unavailable'].includes(d.state))values.push(null);else if(['on','off','open','closed','opening','closing','stopped'].includes(d.state))values.push(['on','open','opening','closing'].includes(d.state));else values.push(null);}
+ const values=[],seen=new Set();for(const d of snapshot?.devices??[]){if(d.room!==room||d.kind==='sensor')continue;seen.add(d.id);if(d.kind==='climate'){values.push(d.activity?['heating','cooling','drying','fan','preheating','defrosting'].includes(d.activity):['heating','cooling','idle','off'].includes(d.state)?['heating','cooling'].includes(d.state):null);continue;}if(d.kind==='cover'&&rollladenMessstatus(d).status==='invalid'||d.state==null||['unknown','offline','unavailable'].includes(d.state))values.push(null);else if(['on','off','open','closed','opening','closing','stopped'].includes(d.state))values.push(['on','open','opening','closing'].includes(d.state));else values.push(null);}
  for(const c of model?.components??[]){if(c.room!==room||seen.has(c.id))continue;const s=snapshot?.live?.components?.[c.id];if(!s||s.status==='unbound')continue;if(s.status!=='valid')values.push(null);else if(typeof s.running==='boolean')values.push(s.running);else if(typeof s.open==='boolean')values.push(s.open);}
  return {known:values.filter(v=>v!==null).length,active:values.filter(v=>v===true).length,unknown:values.filter(v=>v===null).length};
 }

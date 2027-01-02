@@ -50,6 +50,18 @@ export function geraeteMessung(geraet,datensatz,aufnahmezeit){
  const {invertiert:intern,...sichtbar}=geraet;
  return {...sichtbar,state,...zeitplanInfo(art,datensatz,state,aufnahmezeit),...(unit?{unit}:{}),...(activity!==null?{activity}:{}),...(position!==null?{position}:{}),...(brightness!==null?{brightness}:{}),...(lightColor?{lightColor}:{}),...(lightKelvin!==null?{lightKelvin}:{})};
 }
+/** A cover state and position are one observation. Inconsistent values must
+ * never be displayed as a valid opening; a physical opening additionally
+ * requires an actual measured position (no state-derived substitute). */
+export function rollladenMessstatus(geraet,{positionErforderlich=false}={}){
+ const state=geraet?.state,position=begrenzt(geraet?.position,0,100);
+ if(!zulaessigeZustaende.cover.includes(state))return {status:'invalid',value:null,position:null,grund:'Zustand unbekannt',positionFehler:false};
+ if(position!==null&&(state==='closed'&&position!==0||state==='open'&&position===0))
+   return {status:'invalid',value:null,position:null,grund:'Position fehlt / widersprüchlich',positionFehler:true};
+ if(position===null&&(positionErforderlich||state==='stopped'))
+   return {status:'invalid',value:null,position:null,grund:'Position fehlt / widersprüchlich',positionFehler:true};
+ return {status:'valid',value:state,position,grund:null,positionFehler:false};
+}
 /** Project the reading onto an independently placed marker, not a sensor command. */
 export function markerMessung(marker,datensatz,geraet,verbraucher){
  let status='unbound',reading=null,coverPosition=null,lichtdetails={};
@@ -58,7 +70,12 @@ export function markerMessung(marker,datensatz,geraet,verbraucher){
    if(verfuegbarerDatensatz(datensatz)&&geraet&&geraet.state!==null){
      status='valid';
      if(marker.kind==='sensor'){const unit=datensatz.attributes?.unit_of_measurement;reading=String(geraet.state)+(typeof unit==='string'&&unit.length<=24?' '+unit:'');}
-     else if(marker.kind==='cover'&&Number.isFinite(geraet.position))reading=format(geraet.position)+' % offen';
+     else if(marker.kind==='cover'){
+       const rollladen=rollladenMessstatus(geraet,{positionErforderlich:!!marker.coverRequested});
+       status=rollladen.status;
+       reading=status==='invalid'?rollladen.grund:rollladen.position!==null?format(rollladen.position)+' % offen':stateLabel(marker.kind,rollladen.value);
+       if(status==='valid'&&marker.coverRequested)coverPosition=rollladen.position;
+     }
      else if(marker.kind==='light'){
        lichtdetails={lightOn:geraet.state==='on',...(geraet.lightColor?{lightColor:geraet.lightColor}:{}),...(geraet.lightKelvin!==undefined?{lightKelvin:geraet.lightKelvin}:{})};
        reading=geraet.state==='off'?'Aus':['An',Number.isFinite(geraet.brightness)?format(geraet.brightness)+' %':null,geraet.lightKelvin!==undefined?format(geraet.lightKelvin)+' K':null].filter(Boolean).join(' · ');
@@ -71,13 +88,6 @@ export function markerMessung(marker,datensatz,geraet,verbraucher){
    if(Number.isFinite(verbraucher?.powerW)){status='valid';reading=format(verbraucher.powerW)+' W';}
    else if(Number.isFinite(verbraucher?.counter?.value)){status='valid';reading=verbraucher.counter.value.toLocaleString('de-DE',{maximumFractionDigits:2})+' kWh Zähler';}
  }
- if(marker.coverRequested){
-   if(!marker.coverOpenings){status='invalid';reading='Öffnungszuordnung ungültig';}
-   else if(status==='valid'){
-     const position=geraet?.position;
-     if(Number.isFinite(position)&&!(geraet.state==='closed'&&position!==0)&&!(geraet.state==='open'&&position===0)){coverPosition=position;reading=format(position)+' % offen';}
-     else{status='invalid';reading='Position fehlt / widersprüchlich';}
-   }
- }
+ if(marker.coverRequested&&!marker.coverOpenings){status='invalid';reading='Öffnungszuordnung ungültig';}
  return {id:marker.id,room:marker.room,kind:marker.kind,label:marker.label,positionCm:marker.positionCm,status,reading:reading==null?null:String(reading).slice(0,120),placementValid:marker.placementValid,...lichtdetails,...(marker.coverOpenings?{coverOpenings:marker.coverOpenings,coverPosition}:{})};
 }
