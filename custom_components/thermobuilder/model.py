@@ -654,7 +654,7 @@ def fenster_wert_signatur(m,c):
 
 def fenster_waermestatus(c, modus):
     """Explicit selection; a partial or missing detail value is never a scalar fallback."""
-    if modus not in ("pauschal", "detail"):
+    if modus not in ("legacy", "pauschal", "detail"):
         raise ValueError("Invalid window calculation method")
     positiv=lambda v: finite(v) and v>0
     if modus=="pauschal" or c["type"] not in ("window","balcony"):
@@ -674,8 +674,13 @@ def fenster_waermestatus(c, modus):
                     gueltig=gueltig and positiv(p.get("ug",c.get("ug"))) and finite(psi) and psi>=0
         else:
             gw,gh,ug,uf,psi=(c.get(k) for k in ("glassW","glassH","ug","uf","psi"))
-            gueltig=finite(gw,gh,ug,uf,psi) and 0<gw<=c["width"] and 0<gh<=c["height"] and ug>0 and psi>=0 and (A-gw*gh<=1e-8 or uf>0)
-        wert=uw(c) if gueltig else None
+            vollstaendige_eingabe=finite(gw,gh,ug,uf,psi) and 0<gw<=c["width"] and 0<gh<=c["height"]
+            detail_angefangen=finite(gw,gh) and any(k in c for k in ("ug","uf","psi"))
+            if modus=="legacy" and not vollstaendige_eingabe and not detail_angefangen:
+                wert=c.get("u");fertig=positiv(wert)
+                return {"quelle":"pauschal" if fertig else "offen","uw":wert if fertig else None,"freigabefaehig":fertig}
+            gueltig=vollstaendige_eingabe and ug>0 and psi>=0 and (A-gw*gh<=1e-8 or uf>0)
+        wert=fenster_detail_uw(c) if gueltig else None
         fertig=positiv(wert)
     except (ValueError,TypeError,KeyError,ZeroDivisionError):
         fertig=False;wert=None
@@ -683,10 +688,17 @@ def fenster_waermestatus(c, modus):
 
 
 def uw(c, modus="legacy"):
-    if modus!="legacy" and c["type"] in ("window","balcony"):
+    if c["type"] in ("window","balcony"):
+        if modus=="legacy":validate_opening_thermal(c)
         return fenster_waermestatus(c,modus)["uw"]
+    if "shutterThermal" in c:
+        validate_opening_thermal(c)
+        return 1/sum(c["shutterThermal"][k] for k in ("rMaterial","rsi","rse"))
+    return c.get("u",0)
+
+
+def fenster_detail_uw(c):
     A=c["width"]*c["height"]
-    if c["type"] in ("window","balcony") or "panes" in c:validate_opening_thermal(c)
     if "panes" in c:
         glass_panes=[p for p in c["panes"] if p.get("kind")!="panel"]
         panels=[p for p in c["panes"] if p.get("kind")=="panel"]
@@ -694,19 +706,16 @@ def uw(c, modus="legacy"):
         ap=sum(p["width"]*p["height"] for p in panels)
         af=max(0,A-ag-ap)
         if (af>1e-8 and not finite(c.get("uf"))) or any(not finite(p.get("ug",c.get("ug")),p.get("psi",c.get("psi"))) for p in glass_panes) or any(not finite(p.get("up"),p.get("panelPsi")) for p in panels):
-            return 0
+            return None
         glass=sum(p["width"]*p["height"]*p.get("ug",c.get("ug")) for p in glass_panes)
         opaque=sum(p["width"]*p["height"]*p["up"] for p in panels)
         edge=sum(2*(p["width"]+p["height"])*p.get("psi",c.get("psi")) for p in glass_panes)+sum(2*(p["width"]+p["height"])*p["panelPsi"] for p in panels)
         return (glass+opaque+(af*c["uf"] if af>1e-8 else 0)+edge)/A
-    if "shutterThermal" in c:
-        validate_opening_thermal(c)
-        return 1/sum(c["shutterThermal"][k] for k in ("rMaterial","rsi","rse"))
     gw,gh,ug,uf,psi=(c.get(k) for k in ("glassW","glassH","ug","uf","psi"))
     if c["type"] in ("window","balcony") and finite(gw,gh,ug,uf,psi) and 0<gw<=c["width"] and 0<gh<=c["height"]:
         ag=gw*gh
         return (ag*ug+(A-ag)*uf+2*(gw+gh)*psi)/A
-    return c.get("u",0)
+    return None
 
 def wall_contact(r,w,other,a,legacy=False):
     if dot(w["normal"],a["normal"])>=-.99999:
@@ -1347,23 +1356,10 @@ def room_thermal_issues(m,r,geos=None,rooms=None,kontext=None):
         if c.get('confirmed') is not True:add('opening-geometry-unconfirmed',c['id'])
         if not w or c['offset']<-.001 or c['offset']+c['width']>w['length']+.001 or c['sill']<0 or c['sill']+c['height']>owner['h']+.001:add('opening-geometry-invalid',c['id'])
         try:
-            # Positive area-weighted Uw alone can conceal a zero placeholder
-            # in one pane, infill panel, or aluminium frame.
             modus=fenster_wert_methode(m)
-            if modus!="legacy" and c["type"] in ("window","balcony"):
+            if c["type"] in ("window","balcony"):
                 if not fenster_waermestatus(c,modus)["freigabefaehig"]:add('opening-u-missing',c['id'])
-                return
-            missing=not positive(uw(c));frame_area=0
-            if 'panes' in c:
-                frame_area=c['width']*c['height']-sum(p['width']*p['height'] for p in c['panes'])
-                missing=missing or any(not positive(p.get('up') if p.get('kind')=='panel' else p.get('ug',c.get('ug'))) for p in c['panes'])
-            elif c['type'] in ('window','balcony'):
-                gw,gh,ug,uf,psi=(c.get(k) for k in ('glassW','glassH','ug','uf','psi'))
-                if finite(gw,gh,ug,uf,psi) and 0<gw<=c['width'] and 0<gh<=c['height']:
-                    frame_area=c['width']*c['height']-gw*gh
-                    missing=missing or not positive(ug)
-            if frame_area>1e-8 and not positive(c.get('uf')):missing=True
-            if missing:add('opening-u-missing',c['id'])
+            elif not positive(uw(c)):add('opening-u-missing',c['id'])
         except (ValueError,TypeError,KeyError,ZeroDivisionError):add('opening-u-missing',c['id'])
     for c in kontext.bauteile(r):
         if heat_opening(c):opening(c,next((w for w in walls if w['id']==c['wall']),None),r)

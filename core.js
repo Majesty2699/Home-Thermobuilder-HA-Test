@@ -551,8 +551,8 @@ function removeWallGroup(model,id){
  function bauteilUwert(model,bauteil,kontext=null){
   const modus=fensterWertMethode(model);
   if(['window','balcony'].includes(bauteil.type)&&kontext?.fensterStatus){
-   if(modus!=='legacy')return kontext.fensterStatus(bauteil,modus).uw;
-   return uw(bauteil,modus,kontext.fensterDetail);
+   if(modus==='legacy')kontext.fensterDetail(bauteil); // invalid geometry still rejected
+   return kontext.fensterStatus(bauteil,modus).uw;
   }
   return uw(bauteil,modus);
  }
@@ -806,7 +806,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const positiv=v=>Number.isFinite(v)&&v>0,rand=v=>Number.isFinite(v)&&v>=0,fehlend=[],pauschal=positiv(c.u)?c.u:null;
   if(!['window','balcony'].includes(c.type))return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null,detail:null};
   if(modus==='pauschal')return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend:pauschal===null?['Uw']:[],freigabefaehig:pauschal!==null,detail:null};
-  let detail=null;try{detail=detailLesen(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');}
+  let detail=null;try{detail=detailLesen(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};}
   if(detail){
    if(detail.Af>1e-8&&!positiv(c.uf))fehlend.push('Uf');
    for(const [index,pane] of detail.panes.entries())if(opaquePane(pane)){if(!positiv(pane.up))fehlend.push('Up Platte '+(index+1));if(!rand(pane.panelPsi))fehlend.push('Ψ Platte '+(index+1));}else{if(!positiv(pane.ug))fehlend.push('Ug Glasfeld '+(index+1));if(!rand(pane.psi))fehlend.push('Ψ Glasfeld '+(index+1));}
@@ -814,7 +814,10 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   }
   if(!c.panes){if(!positiv(c.glassW)||c.glassW>c.width)fehlend.push('Glasbreite');if(!positiv(c.glassH)||c.glassH>c.height)fehlend.push('Glashöhe');}
   if(!positiv(c.ug))fehlend.push('Ug');if(!positiv(c.uf))fehlend.push('Uf');if(!rand(c.psi))fehlend.push('Ψ Glasrand');
-  if(modus==='detail')return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};
+  // Legacy scalar mode remains intact for geometry-only windows; an actual
+  // incomplete thermal detail model must not masquerade as an independent Uw.
+  const detailAngefangen=Number.isFinite(c.glassW)&&Number.isFinite(c.glassH)&&['ug','uf','psi'].some(k=>Object.hasOwn(c,k));
+  if(modus==='detail'||c.panes||detailAngefangen)return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};
   return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null&&!c.panes,detail:null};
  }
  function setWindowPanes(c,panes){
@@ -898,7 +901,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function enableShutterThermal(c){if(!Number.isFinite(c.u)||c.u<=0||1/c.u<.17-1e-9)throw Error('Pauschal-U passt nicht zum Widerstandsmodell mit Rsi 0,13 und Rse 0,04; Herstellerwert beibehalten oder einen passenden Startwert wählen.');return setShutterThermal(c,{rMaterial:Math.max(0,1/c.u-.17),rsi:.13,rse:.04});}
  function disableShutterThermal(c){if(c.shutterThermal){c.u=shutterBreakdown(c).U;delete c.shutterThermal;}return c;}
- function uw(c,modus="legacy",detailLesen=windowBreakdown){if(modus!=="legacy"&&["window","balcony"].includes(c.type))return fensterThermoStatus(c,modus).uw;const b=detailLesen(c);return b?b.U??0:shutterBreakdown(c)?.U??c.u;}
+ function uw(c,modus="legacy",detailLesen=windowBreakdown){if(["window","balcony"].includes(c.type)){if(modus!=="legacy")return fensterThermoStatus(c,modus,detailLesen).uw;const detail=detailLesen(c);return fensterThermoStatus(c,modus,()=>detail).uw;}return shutterBreakdown(c)?.U??c.u;}
  // Logical thermal reference zones are not geometrical rooms. Each room surface
  // assigned to a zone contributes its (net, optionally split) area*U to the balance.
  const thermalZoneTypes={attic:'Dachboden',cellar:'Keller',stairwell:'Treppenhaus',other:'Sonstiger unbeheizter Bereich'};
