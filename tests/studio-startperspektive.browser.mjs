@@ -118,6 +118,19 @@ try{
  await a.run('(()=>{const d=frameDoc(),m=d.querySelector("#mode");m.value="sim";m.dispatchEvent(new d.defaultView.Event("change",{bubbles:true}));return true;})()');await a.until('frameDoc().querySelector("#planer-ansicht-status").textContent.includes("Geräteübergreifend in HA gespeichert")');assert.equal(profil.planerDisplay.temperatureMode,'sim');
  await b.run('(()=>{const d=frameDoc(),m=d.querySelector("#mode");m.value="design";m.dispatchEvent(new d.defaultView.Event("change",{bubbles:true}));return true;})()');await b.until('frameDoc().querySelector("#planer-ansicht-status").textContent.includes("nicht in HA gespeichert")');assert.equal(profil.planerDisplay.temperatureMode,'sim');await b.run('window.vorher=frameDoc();frameDoc().defaultView.location.reload();true');await b.until('frameDoc()!==vorher&&frameDoc()?.querySelector("#mode")?.value==="sim"');
  console.log('PASS independent desktop/mobile layout profile, live desired without sensors, saved arrow and measure choices, reload, no local copy or model writes');
+ // #224: explicit preset side is acknowledged by the existing HA view contract and visible on the other device.
+ await b.run('frameDoc().querySelector("[data-view=both]").click();true');await b.until('frameDoc().querySelector("#planer-ansicht-status").textContent.includes("Geräteübergreifend in HA gespeichert")');assert.equal(profil.planerDisplay.view,'both');
+ assert.ok(await b.run('frameDoc().querySelector("#camera-preset").getClientRects().length>0'));
+ const presetSaveStart=schreibvorgaenge,presetProfilVor=structuredClone(profil);
+ await b.run('(()=>{const d=frameDoc(),v=d.querySelector("#camera-preset");v.value="inside";v.dispatchEvent(new d.defaultView.Event("change",{bubbles:true}));return true;})()');
+ await b.until('frameDoc().querySelector("#planer-ansicht-status").textContent.includes("Geräteübergreifend in HA gespeichert")');assert.equal(schreibvorgaenge,presetSaveStart+1);assert.equal(profil.planerDisplay.side,'inside');
+ await a.run('window.vorher=frameDoc();frameDoc().defaultView.location.reload();true');await a.until('frameDoc()!==vorher&&frameDoc()?.querySelector("#side-view")?.value==="inside"');
+ await a.run('(()=>{const d=frameDoc(),v=d.querySelector("#camera-preset");v.value="outside";v.dispatchEvent(new d.defaultView.Event("change",{bubbles:true}));return true;})()');
+ await a.until('frameDoc().querySelector("#planer-ansicht-status").textContent.includes("Geräteübergreifend in HA gespeichert")');assert.equal(schreibvorgaenge,presetSaveStart+2);assert.equal(profil.planerDisplay.side,'outside');
+ await b.run('window.vorher=frameDoc();frameDoc().defaultView.location.reload();true');await b.until('frameDoc()!==vorher&&frameDoc()?.querySelector("#side-view")?.value==="outside"');
+ assert.deepEqual(profil.planerDisplay,presetProfilVor.planerDisplay);for(const [feld,wert] of Object.entries(presetProfilVor))if(feld!=='revision')assert.deepEqual(profil[feld],wert);
+ assert.equal(await a.run('wsCalls.filter(x=>x==="thermobuilder/save_model").length'),0);assert.equal(await b.run('wsCalls.filter(x=>x==="thermobuilder/save_model").length'),0);
+ console.log('PASS #224 actual HA panel camera presets: two independent devices, two exact view ACKs, reload across devices, no model writes or other view changes');
  console.log('PASS explicit camera acknowledgement, stale-device conflict, real mobile reload, room navigation and separate native card common angle, no local migration or extra writes');
 }finally{
  for(const b of browser){b.ws?.close();b.child.kill();}server.close();await pause(500);

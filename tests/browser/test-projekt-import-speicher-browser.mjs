@@ -31,6 +31,7 @@ try{
  const key='thermoplan-project-v1',read=()=>run('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))'),waitName=name=>bereit('JSON.parse(localStorage.getItem('+JSON.stringify(key)+'))?.name==='+JSON.stringify(name));
  const load=async file=>{const doc=await send('DOM.getDocument'),q=await send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#file'});await send('DOM.setFileInputFiles',{nodeId:q.nodeId,files:[file]});};
  const base=JSON.parse(await fs.readFile(path.join(root,'tests/referenzfaelle/import-raumbezug.fixture'),'utf8'))[0].model;
+ base.components.push({id:'neutral-radiator',room:'demo',wall:'s0',type:'radiator',offset:1,width:1,height:.6,sill:.1,qn:1000,n:1.3,u:0,confirmed:false});
  const A={...base,name:'Neutraler Plan A'},B={...base,name:'Neutraler Plan B'},fA=path.join(profile,'plan-a.json'),fB=path.join(profile,'plan-b.json');
  await fs.writeFile(fA,JSON.stringify(A));await fs.writeFile(fB,JSON.stringify(B));await load(fA);await waitName(A.name);
  const failActive=()=>run(`(()=>{const original=Storage.prototype.setItem;window.activeAttempts=0;window.restoreActiveWrite=()=>Storage.prototype.setItem=original;Storage.prototype.setItem=function(k,v){if(k===${JSON.stringify(key)}){window.activeAttempts++;throw new DOMException('Neutral test quota','QuotaExceededError');}return original.call(this,k,v)};return true})()`);
@@ -56,5 +57,24 @@ try{
  await run('window.restoreActiveWrite();document.querySelector("#project-storage-retry").click();true');await waitName(A.name);assert.match(await run('document.querySelector("#project-manager-info").innerText'),/gespeichert und bestätigt/);
  await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.deepEqual(await read(),A);
  console.log('PASS #222 actual file import and checkpoint restoration: protected prior project, explicit unconfirmed draft, physical JSON export, persistent-failure retry, confirmed retry and reload.');
+ // #224: explicit camera presets use the same persistent side as the direct selector.
+ const viewKey='thermobuilder-planer-ansicht-v1',viewRead=()=>run('JSON.parse(localStorage.getItem('+JSON.stringify(viewKey)+'))');
+ const select=async(id,value)=>run('(()=>{const e=document.querySelector('+JSON.stringify('#'+id)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');
+ const vorAnsicht=JSON.stringify(await read());await select('side-view','outside');await select('side-view','inside');assert.equal((await viewRead()).side,'inside');
+ await select('camera-preset','outside');await bereit('document.querySelector("#iso-title").textContent.includes("Außenansicht")');assert.equal((await viewRead()).side,'outside');
+ await run('document.querySelector("#fit").click();true');assert.equal((await viewRead()).side,'outside');
+ await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.equal(await run('document.querySelector("#side-view").value'),'outside');
+ // Focus on radiator changes only effective side (inside), not the user preference.
+ await run('document.querySelector("#plan [data-comp=neutral-radiator]").dispatchEvent(new MouseEvent("click",{bubbles:true}));true');
+ await bereit('document.querySelector("#side-view").value==="inside"');assert.equal((await viewRead()).side,'outside');
+ // Real keyboard shortcut selects preferred side explicitly, even if the temporary side already matches.
+ await run('document.activeElement?.blur();true');await send('Input.dispatchKeyEvent',{type:'keyDown',key:'1',code:'Digit1',text:'1'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'1',code:'Digit1'});assert.equal((await viewRead()).side,'inside');
+ await select('camera-preset','outside');assert.equal((await viewRead()).side,'outside');const beforeNorth=await viewRead();await select('camera-preset','north');assert.deepEqual(await viewRead(),beforeNorth);
+ await select('camera-preset','top');assert.equal((await viewRead()).side,'inside');await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.equal(await run('document.querySelector("#side-view").value'),'inside');
+ // Existing wanted/confirmed status is preserved on a preset-induced write failure.
+ await run(`(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===${JSON.stringify(viewKey)})throw new DOMException('Neutral test quota','QuotaExceededError');return original.call(this,k,v)};window.restoreViewWrite=()=>Storage.prototype.setItem=original;return true})()`);
+ await select('camera-preset','outside');assert.equal(await run('document.querySelector("#side-view").value'),'outside');assert.equal((await viewRead()).side,'inside');assert.match(await run('document.querySelector("#planer-ansicht-status").textContent'),/nicht gespeichert/);
+ await run('window.restoreViewWrite();document.querySelector("#planer-ansicht-wiederholen").click();true');assert.equal((await viewRead()).side,'outside');await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.equal(await run('document.querySelector("#side-view").value'),'outside');assert.equal(JSON.stringify(await read()),vorAnsicht);
+ console.log('PASS #224 local camera preset, fit, keyboard, top view, failed write/retry/reload; temporary radiator focus and cardinal camera preserve preference, model untouched.');
  assert.deepEqual(errors,[]);
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-projekt-import-speicher-'))await fs.rm(real,{recursive:true,force:true});}catch{}}
