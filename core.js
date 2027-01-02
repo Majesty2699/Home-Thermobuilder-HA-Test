@@ -975,10 +975,22 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const add=(code,c)=>probleme.set(code+'|'+c.id,{code,id:c.id});
   const body=c=>{const w=g.walls.find(w=>w.id===c.wall),t=tangent(w),n=normal(w),{near,far}=radiatorFootprint(c),at=(x,d)=>[w.a[0]+x*t[0]-d*n[0],w.a[1]+x*t[1]-d*n[1]];return {axes:[t,n],corners:[at(c.offset,near),at(c.offset+c.width,near),at(c.offset+c.width,far),at(c.offset,far)]};};
   const radiatoren=new Map(objekte.filter(c=>c.type==='radiator').map(c=>[c.id,body(c)]));
-  for(let i=0;i<objekte.length;i++)for(let j=i+1;j<objekte.length;j++){
-   const a=objekte[i],b=objekte[j];
-   if(overlapArea(a,b)>.000001){add('object-overlap-conflict',a);add('object-overlap-conflict',b);}
-   if(a.type!=='radiator'||b.type!=='radiator'||Math.min(a.sill+a.height,b.sill+b.height)-Math.max(a.sill,b.sill)<=.001)continue;
+  // Wall projections from different walls cannot intersect. Radiator bodies,
+  // on the other hand, must be compared across all walls. Group the two
+  // independent tests without changing the order of reported conflicts.
+  const wandgruppen=new Map(),heizkoerpergruppe=[];
+  const pruefobjekte=objekte.map(bauteil=>{
+   let gruppe=heizkoerpergruppe;
+   if(bauteil.type!=='radiator'){if(!wandgruppen.has(bauteil.wall))wandgruppen.set(bauteil.wall,[]);gruppe=wandgruppen.get(bauteil.wall);}
+   const index=gruppe.length;gruppe.push(bauteil);return {bauteil,gruppe,index};
+  });
+  for(const {bauteil:a,gruppe,index} of pruefobjekte)for(let j=index+1;j<gruppe.length;j++){
+   const b=gruppe[j];
+   if(a.type!=='radiator'){
+    if(overlapArea(a,b)>.000001){add('object-overlap-conflict',a);add('object-overlap-conflict',b);}
+    continue;
+   }
+   if(Math.min(a.sill+a.height,b.sill+b.height)-Math.max(a.sill,b.sill)<=.001)continue;
    const x=radiatoren.get(a.id),y=radiatoren.get(b.id),ueberlappt=[...x.axes,...y.axes].every(axis=>{
     const v=x.corners.map(p=>dot(p,axis)),w=y.corners.map(p=>dot(p,axis));
     return Math.min(Math.max(...v),Math.max(...w))-Math.max(Math.min(...v),Math.min(...w))>.001;
