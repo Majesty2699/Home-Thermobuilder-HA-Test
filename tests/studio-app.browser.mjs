@@ -165,12 +165,14 @@ try{
  await run(`(async()=>{const {createDemo}=await import('/studio/demo.mjs'),{projectKey}=await import('/studio/model.mjs'),{requestHAHistory}=await import('/studio/ha-source.mjs');const model=createDemo(Core).model,end=Date.now()-10000,start=end-300000;
  const marker={id:'timeline-light',room:'demo-living',kind:'light',label:'Neutraler Lichtwechsel',positionCm:[260,210,245],entity:'light.fixture'},record=(offset,s,a={})=>({s,a,lu:(start+offset)/1000});
  const history=await requestHAHistory({user:{is_admin:true},config:{unit_system:{temperature:'°C'}},callWS:async()=>({'light.fixture':[record(0,'off'),record(30000,'on',{brightness:128,rgb_color:[10,20,30]}),record(60000,'off')]})},model,{markers:[marker]},{start,end,now:end,stepMs:300000});
+ for(const frame of history.frames)frame.markers.push({id:'invalid-position',room:'demo-living',kind:'sensor',label:'Neutraler Positionsfehler',positionCm:[900,900,100],status:'valid',reading:'21 °C',placementValid:true});
  const file=new File([JSON.stringify({format:'thermobuilder-studio-history',version:1,project:await projectKey(model),history})],'neutral-history.json',{type:'application/json'}),data=new DataTransfer();data.items.add(file);const input=document.querySelector('#history-file');input.files=data.files;input.dispatchEvent(new Event('change'));return true;})()`);
  for(let i=0;i<60&&!await run('document.querySelector("#status").textContent.includes("Passendes Archiv geladen")');i++)await pause(50);
  assert.match(await run('document.querySelector("#status").textContent'),/Passendes Archiv geladen/);
  await run(`(()=>{const list=document.querySelector('.tb-timeline-events'),option=[...list.options].find(o=>o.textContent.includes('Neutraler Lichtwechsel')&&o.textContent.includes('Ein'));if(!option)throw Error('Missing exact light event');list.value=option.value;list.dispatchEvent(new Event('change'));return true;})()`);
  for(let i=0;i<60&&!await run('!!document.querySelector("[data-studio-marker=timeline-light]")');i++)await pause(50);
  assert.match(await run('document.querySelector("[data-studio-marker=timeline-light]")?.textContent??""'),/An.*50 %/);
+ assert.equal(await run('!!document.querySelector("[data-studio-marker=invalid-position]")'),false);assert.match(await run('document.querySelector("#dashboard").textContent'),/Neutraler Positionsfehler.*Position ungültig.*21 °C/);
  assert.match(await run('document.querySelector("#status").textContent'),/Archivereignis.*Nur Ansicht/);console.log('PASS actual event click selects a short between-sample light state and marks the exact object.');
  await run('document.querySelector(".tb-timeline-live").click();true');
  await run('localStorage.setItem("thermoplan-project-v1",JSON.stringify(Core.initial()));document.querySelector("#current-project").click();true');

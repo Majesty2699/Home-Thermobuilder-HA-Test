@@ -66,6 +66,20 @@ test('explicit physical marker bindings are read-only, unbound/invalid distingui
  assert.equal(h.frames[0].markers[0].reading,'Aus');assert.match(h.frames[1].markers[0].reading,/50 %/);
 });
 
+test('archive placement follows current room geometry without erasing measured state',()=>{
+ const at=Date.now()-1000,raum={id:'one',h:2.5,rects:[[0,0,4,3]]},model={rooms:[raum],components:[]};
+ const marker={id:'neutral',room:'one',kind:'sensor',label:'Neutral',positionCm:[350,100,120],status:'valid',reading:'21 °C',placementValid:true};
+ const archiv=normalizeHistory({version:1,source:'history',frames:[{at,markers:[marker,{...marker,id:'aussen',positionCm:[900,900,100]},{...marker,id:'hoch',positionCm:[100,100,300]}]}]},{now:at});
+ const original=structuredClone(archiv),projektion=historyForModel(archiv,model);
+ assert.deepEqual(projektion.frames[0].markers.map(m=>m.placementValid),[true,false,false]);
+ assert.deepEqual(projektion.frames[0].markers.map(m=>[m.status,m.reading]),Array(3).fill(['valid','21 °C']));
+ assert.deepEqual(archiv,original);
+ const enger=historyForModel(projektion,{...model,rooms:[{...raum,rects:[[0,0,3,3]]}]});
+ assert.deepEqual(enger.frames[0].markers.map(m=>m.placementValid),[false,false,false]);
+ assert.deepEqual(enger.frames[0].markers[0].positionCm,marker.positionCm);
+ const rundreise=normalizeHistory(JSON.stringify(projektion),{now:at});
+ assert.deepEqual(historyForModel(rundreise,model),projektion);
+});
 test('physical cover position is explicit and never guessed from state',()=>{
  const model={...m,rooms:[{id:'one',h:2.5,rects:[[0,0,4,3]]}],components:[{id:'win',room:'one',wall:'north',type:'window',offset:.2,width:1,sill:1,height:1.1,groupId:'g'},{id:'door',room:'one',wall:'north',type:'balcony',offset:1.2,width:1,sill:0,height:2.1,groupId:'g'}]};
  const marker={id:'shade',room:'one',kind:'cover',label:'Neutral',positionCm:[100,100,210],entity:'cover.test',coverOpenings:['win','door']};
