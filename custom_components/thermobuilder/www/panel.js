@@ -46,8 +46,8 @@ class ThermoBuilderPanel extends HTMLElement {
   }
   // HA's custom panel parent can be auto-height. Measure against the available viewport, not a percentage of an indefinite parent.
   _fitHeight(){const top=this.getBoundingClientRect?.().top??0,v=window.visualViewport,bottom=v?v.height+v.offsetTop:window.innerHeight;if(Number.isFinite(bottom)&&this.style){const h=Math.max(0,Math.floor(bottom-Math.max(0,top)));const value=h+'px';if(this.style.height!==value)this.style.height=value;}}
-  disconnectedCallback(){clearInterval(this._timer);clearInterval(this._versionTimer);clearInterval(this._releaseTimer);this._releaseRequest=null;this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;window.removeEventListener('message',this._receive);window.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('scroll',this._fitHeight);this._mapping=null;this._kontaktProfil=null;this._layoutRegistry=[];this._last='';this._entitySignature='';}
-  set hass(value){const wasAdmin=this._hass?.user?.is_admin===true,previousUser=this._hass?.user?.id;this._hass=value;if(previousUser!==value?.user?.id||wasAdmin!== (value?.user?.is_admin===true)){this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;this._releaseRequest=null;this._showVersionNotice('');this._showReleaseNotice(null);this._checkFrontendVersion();this._checkReleaseStatus();}if(wasAdmin&&(value?.user?.is_admin!==true||previousUser!==value?.user?.id)){this._mapping=null;this._kontaktProfil=null;this._layoutRegistry=[];this._last='';this._studioModel=null;this._studioRevision=null;this._studioBindings={};this._studioRegistry=[];this._studioGeneration=(this._studioGeneration||0)+1;if(this._studio)this._send('studio-revoke',{});else this._send('editor-revoke',{});this._send('live',{live:{}});this._send('error',{message:'Administrator-Anmeldung erforderlich.'});}if(this._pendingReady&&value?.user){this._pendingReady=false;if(this._studio)this._loadStudio();else this._load();}this._sendValues();}
+  disconnectedCallback(){this._studioAnsichtPending=false;clearInterval(this._timer);clearInterval(this._versionTimer);clearInterval(this._releaseTimer);this._releaseRequest=null;this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;window.removeEventListener('message',this._receive);window.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('resize',this._fitHeight);window.visualViewport?.removeEventListener('scroll',this._fitHeight);this._mapping=null;this._kontaktProfil=null;this._layoutRegistry=[];this._last='';this._entitySignature='';}
+  set hass(value){const wasAdmin=this._hass?.user?.is_admin===true,previousUser=this._hass?.user?.id;this._hass=value;if(previousUser!==value?.user?.id||wasAdmin!== (value?.user?.is_admin===true)){this._versionGeneration=(this._versionGeneration||0)+1;this._versionRequest=null;this._releaseRequest=null;this._showVersionNotice('');this._showReleaseNotice(null);this._checkFrontendVersion();this._checkReleaseStatus();}if(wasAdmin&&(value?.user?.is_admin!==true||previousUser!==value?.user?.id)){this._mapping=null;this._kontaktProfil=null;this._layoutRegistry=[];this._last='';this._studioModel=null;this._studioRevision=null;this._studioAnsichtPending=false;this._studioBindings={};this._studioRegistry=[];this._studioGeneration=(this._studioGeneration||0)+1;if(this._studio)this._send('studio-revoke',{});else this._send('editor-revoke',{});this._send('live',{live:{}});this._send('error',{message:'Administrator-Anmeldung erforderlich.'});}if(this._pendingReady&&value?.user){this._pendingReady=false;if(this._studio)this._loadStudio();else this._load();}this._sendValues();}
   _showVersionNotice(text){const e=this.shadowRoot?.querySelector('.version-notice');if(e){e.textContent=text;e.hidden=!text;}}
   _showReleaseNotice(result){const e=this.shadowRoot?.querySelector('.release-notice');if(!e)return;const text=e.querySelector('span'),link=e.querySelector('a');text.textContent=result?.text??'';e.hidden=!result;if(result?.url){link.href=result.url;link.hidden=false;}else{link.removeAttribute('href');link.hidden=true;}}
   async _checkReleaseStatus(){
@@ -177,7 +177,7 @@ class ThermoBuilderPanel extends HTMLElement {
       if(this._hass.user.is_admin!==true){this._send('studio-error',{message:'Administrator-Anmeldung erforderlich.'});return;}
       await this._loadStudio();return;
     }
-    if(d.type==='ready'){this._studio=false;this._studioModel=null;this._studioGeneration=(this._studioGeneration||0)+1;this._last='';}
+    if(d.type==='ready'){this._studio=false;this._studioModel=null;this._studioAnsichtPending=false;this._studioGeneration=(this._studioGeneration||0)+1;this._last='';}
     if(this._studio){
       if(this._hass?.user?.is_admin!==true)return;
       if(d.type==='studio-refresh-catalog'){await this._studioCatalog();return;}
@@ -188,10 +188,26 @@ class ThermoBuilderPanel extends HTMLElement {
       }
       if(d.type==='studio-save-view'){
         const requestId=d.requestId;if(typeof requestId!=='string'||requestId.length>100||!this._studioModel||d.model_revision!==this._studioRevision||this._studioAnsichtPending||this._studioSavePending||this._studioNominalPending){this._send('studio-view-error',{requestId,message:'Projekt nicht aktuell oder Speicherung läuft.'});return;}
-        this._studioAnsichtPending=true;const generation=this._studioGeneration,user=this._hass.user.id;
-        const aktuell=()=>this._studio&&generation===this._studioGeneration&&this._hass?.user?.is_admin===true&&this._hass.user.id===user;
-        try{const {ansichtsFelder}=await import(asset('./studio/model/shared/ansichtsprofil.mjs'));if(!aktuell())return;const felder=ansichtsFelder.filter(feld=>Object.hasOwn(d,feld));if(felder.length!==1)throw Error('Genau eine Ansichtseinstellung speichern.');const feld=felder[0];const saved=await this._hass.callWS({type:'thermobuilder/save_view_profile',model_revision:d.model_revision,profile_revision:d.profile_revision,[feld]:d[feld]});if(!aktuell())return;if(saved?.model_revision!==this._studioRevision||!Number.isSafeInteger(saved.revision)||saved.revision!==d.profile_revision+(saved.unchanged===true?0:1)||!Object.hasOwn(saved,feld))throw Error('Speicherbestätigung unklar. Studio neu laden.');this._studioViewProfile=saved;this._send('studio-view-saved',{requestId,...saved});}
-        catch(error){if(aktuell())this._send('studio-view-error',{requestId,message:String(error.message||error)});}finally{if(aktuell())this._studioAnsichtPending=false;}return;
+        // A temporary sensor-preview generation changes only live readings.
+        // Own the view write with its own token, invalidated on a new Studio
+        // session, authorization loss or teardown, not on binding previews.
+        const auftrag={},user=this._hass.user.id,modell=this._studioModel;
+        this._studioAnsichtPending=auftrag;
+        const aktuell=()=>this.isConnected&&this._studio&&this._studioAnsichtPending===auftrag&&this._hass?.user?.is_admin===true&&this._hass.user.id===user;
+        const modellAktuell=()=>this._studioModel===modell&&this._studioRevision===d.model_revision;
+        try{
+          const {ansichtsFelder}=await import(asset('./studio/model/shared/ansichtsprofil.mjs'));
+          if(!aktuell())return;
+          if(!modellAktuell())throw Error('Grundriss geändert. Studio neu laden.');
+          const felder=ansichtsFelder.filter(feld=>Object.hasOwn(d,feld));
+          if(felder.length!==1)throw Error('Genau eine Ansichtseinstellung speichern.');
+          const feld=felder[0],saved=await this._hass.callWS({type:'thermobuilder/save_view_profile',model_revision:d.model_revision,profile_revision:d.profile_revision,[feld]:d[feld]});
+          if(!aktuell())return;
+          if(!modellAktuell()||saved?.model_revision!==d.model_revision||!Number.isSafeInteger(saved.revision)||saved.revision!==d.profile_revision+(saved.unchanged===true?0:1)||!Object.hasOwn(saved,feld))throw Error('Speicherbestätigung unklar. Studio neu laden.');
+          this._studioViewProfile=saved;this._send('studio-view-saved',{requestId,...saved});
+        }catch(error){if(aktuell())this._send('studio-view-error',{requestId,message:String(error.message||error)});}
+        finally{if(this._studioAnsichtPending===auftrag)this._studioAnsichtPending=false;}
+        return;
       }
       if(d.type==='studio-model-meta'){
         const requestId=d.requestId;if(typeof requestId!=='string'||requestId.length>100||!this._studioModel||d.revision!==this._studioRevision||this._studioSavePending||this._studioNominalPending||this._studioLoadingProfile){this._send('studio-model-meta-error',{requestId,message:'Projekt nicht aktuell oder Speicherung läuft.'});return;}
