@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {LokalesAnsichtsprofil} from '../studio/services/lokales-ansichtsprofil.mjs';
+import {standardStudioAnzeige,validiereStudioAnzeige} from '../studio/model/shared/ansichtsprofil.mjs';
+let bestaetigt={...standardStudioAnzeige},versuche=0,fehler='ignorieren';
+const speichern=LokalesAnsichtsprofil.erstellen({start:bestaetigt,lesen:()=>({...bestaetigt}),schreiben:profil=>{versuche++;if(fehler==='werfen')throw Error('Quota');if(fehler!=='ignorieren')bestaetigt=profil;},validieren:validiereStudioAnzeige});
+const unbestaetigt=speichern.uebernehmen('theme','evening');
+assert.equal(unbestaetigt.ok,false);assert.equal(unbestaetigt.offen,true);assert.equal(unbestaetigt.profil.theme,'evening');assert.equal(bestaetigt.theme,'neon');
+bestaetigt={...bestaetigt,wallOpacity:40};const aktualisiert=speichern.aktualisieren();assert.equal(aktualisiert.profil.wallOpacity,40);assert.equal(aktualisiert.profil.theme,'evening');assert.equal(aktualisiert.offen,true);
+fehler='werfen';assert.equal(speichern.speichern().ok,false);assert.equal(bestaetigt.theme,'neon');
+fehler=null;assert.deepEqual(speichern.uebernehmen('theme','evening'),{profil:{...standardStudioAnzeige,theme:'evening',wallOpacity:40},offen:false,ok:true,geschrieben:true});
+assert.equal(versuche,3);assert.equal(speichern.uebernehmen('theme','evening').geschrieben,false);assert.equal(versuche,3);
+assert.throws(()=>speichern.uebernehmen('wallOpacity',41));assert.equal(versuche,3);
+console.log('PASS common local preference contract: silent write failure, readback, unrelated external field, dirty retry, exact confirmed no-op, invalid field rejected.');

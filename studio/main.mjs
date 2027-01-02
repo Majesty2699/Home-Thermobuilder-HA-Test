@@ -10,7 +10,8 @@ import {standardTemperaturSkala,sichereTemperaturSkala,validiereTemperaturSkala}
 import {temperaturSkalaEditor} from './temperatur-skala-editor.mjs';
 import {sichereMesswertSkala} from './model/shared/messwert-farbskala.mjs';
 import {erstelleMesswertSkalaEditor} from './view/shared/messwert-skala-editor.mjs';
-import {ansichtsfeldValidieren,ansichtsAckGueltig,validiereThermostatpfad,haAnsichtsdaten,standardHimmelsgroessen,sichereHimmelsgroessen,studioAnzeigeSchluessel,standardStudioAnzeige,validiereStudioAnzeige,studioAnzeigeAusQuelle} from './model/shared/ansichtsprofil.mjs';
+import {LokalesAnsichtsprofil} from './services/lokales-ansichtsprofil.mjs';
+import {lokaleStudioAnzeigeLesen,ansichtsfeldValidieren,ansichtsAckGueltig,validiereThermostatpfad,haAnsichtsdaten,standardHimmelsgroessen,sichereHimmelsgroessen,studioAnzeigeSchluessel,standardStudioAnzeige,validiereStudioAnzeige,studioAnzeigeAusQuelle} from './model/shared/ansichtsprofil.mjs';
 import {raumEreignisse,raumAktuelleHinweise} from './view/shared/raum-info.mjs';
 import {zeichneStudioDetailbereiche} from './view/shared/detail-render-ablauf.mjs';
 const $=id=>document.getElementById(id),ha=window.parent!==window&&location.hash==='#ha';
@@ -35,6 +36,7 @@ import {renderDashboard} from './dashboards.mjs';
 import {createDemo} from './demo.mjs';
 import {parseProject,validateModel,historyForModel,projectKey,markerKinds,markerPosition,defaultMarkerPosition,encodeMarkerLayout,decodeMarkerLayout,mergeMarkerLayout,coverChoices,validateCoverMarkers,resolveImportIssue,describeImportIssue,offeneImportPruefpunkte,importPruefUebersicht} from './model.mjs';
 let studioAnzeige={...standardStudioAnzeige};try{studioAnzeige=studioAnzeigeAusQuelle(ha,null,localStorage);}catch{}
+const lokaleStudioSpeicherung=ha?null:LokalesAnsichtsprofil.erstellen({start:studioAnzeige,lesen:()=>lokaleStudioAnzeigeLesen(localStorage),schreiben:profil=>localStorage.setItem(studioAnzeigeSchluessel,JSON.stringify(profil)),validieren:validiereStudioAnzeige});
 let studioAnzeigePending=false,messansichtWartet=true;
 let himmelsOrt=null,himmelsbahnAktiv=studioAnzeige.skyPaths;
 const himmelsgroessenSchluessel='thermobuilder-himmelsgroessen-v1';let himmelsgroessen=standardHimmelsgroessen;
@@ -523,16 +525,29 @@ function studioAnzeigeFelderAnwenden(feld=null){
  if(!feld||feld==='wallOpacity')$('innenwand-deckkraft').value=String(studioAnzeige.wallOpacity);
  if(!feld||feld==='doorOpacity')$('innentuer-deckkraft').value=String(studioAnzeige.doorOpacity);
 }
+function lokalesStudioProfilAnwenden(antwort,feld=null,explizit=false){
+ const vorher=studioAnzeige;studioAnzeige=antwort.profil;
+ for(const aktuell of Object.keys(studioAnzeige))if(aktuell===feld||vorher[aktuell]!==studioAnzeige[aktuell])studioAnzeigeFelderAnwenden(aktuell);
+ if(model&&(feld||Object.keys(studioAnzeige).some(aktuell=>vorher[aktuell]!==studioAnzeige[aktuell])))render();
+ const meldung=$('studio-anzeige-status'),retry=$('studio-anzeige-wiederholen');
+ retry.hidden=!antwort.offen;
+ if(!antwort.ok){meldung.textContent='Ansicht nicht gespeichert: '+antwort.fehler+' Erneut speichern.';ansichtsSpeicherStatus(meldung.textContent,true);}
+ else if(antwort.offen){meldung.textContent='Nicht gespeicherte Ansichtsauswahl. Erneut speichern.';}
+ else{meldung.textContent='Ansicht lokal gespeichert.';if(feld||explizit||antwort.geschrieben)ansichtsSpeicherStatus(meldung.textContent);}
+}
+if(!ha){
+ $('studio-anzeige-wiederholen').onclick=()=>lokalesStudioProfilAnwenden(lokaleStudioSpeicherung.speichern(),null,true);
+ window.addEventListener('storage',ereignis=>{if(ereignis.storageArea===localStorage&&(ereignis.key===studioAnzeigeSchluessel||ereignis.key===null))lokalesStudioProfilAnwenden(lokaleStudioSpeicherung.aktualisieren());});
+}
 function studioAnzeigeAendern(feld,wert){
  if(ha&&(!model||ansichtBlockiert)){studioAnzeigeFelderAnwenden(feld);if(model)render();ansichtsSpeicherStatus('HA-Ansichtsprofil zuerst laden bzw. neu laden. Keine lokale Speicherung.',true);return;}
- try{const neu=validiereStudioAnzeige({...studioAnzeige,[feld]:wert});
+ try{if(!ha){lokalesStudioProfilAnwenden(lokaleStudioSpeicherung.uebernehmen(feld,wert),feld);return;}const neu=validiereStudioAnzeige({...studioAnzeige,[feld]:wert});
   // Without an authoritative profile, display preferences are only a temporary
   // preview of the current model. Never queue a write or consult local storage.
   // A later studio-model message always replaces the preview with its HA profile.
   if(ha&&ansichtProfilRevision===null){studioAnzeige=neu;studioAnzeigeFelderAnwenden(feld);render();ansichtsSpeicherStatus('Nur Vorschau: HA-Ansichtsprofil fehlt. Nicht gespeichert.');return;}
   if(studioAnzeige[feld]===neu[feld]){studioAnzeigeFelderAnwenden(feld);if(model)render();return;}studioAnzeige=neu;studioAnzeigeFelderAnwenden(feld);if(model)render();
-  if(ha){studioAnzeigePending=true;studioAnzeigeSpeichern();}
-  else{localStorage.setItem(studioAnzeigeSchluessel,JSON.stringify(studioAnzeige));}
+  studioAnzeigePending=true;studioAnzeigeSpeichern();
  }catch(fehler){ansichtsSpeicherStatus(fehler.message,true);}
 }
 function studioAnzeigeSpeichern(){

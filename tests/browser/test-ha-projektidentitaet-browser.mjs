@@ -26,7 +26,16 @@ const send=(method,params={})=>new Promise((ok,no)=>{const id=++n;waiting.set(id
 const until=async(expr,msg)=>{for(let i=0;i<150;i++){if(await run(expr))return;await pause(100);}throw Error(msg+' '+JSON.stringify(await run('({status:frameDoc()?.querySelector("#status")?.textContent,draft:frameDoc()?.querySelector("#ha-draft-text")?.textContent,projectId,mode:frameDoc()?.querySelector("#mode")?.value})'))+' '+errors.join('; '));};
 await send('Runtime.enable');await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/'});
 await until('typeof frameDoc==="function"&&frameDoc()?.querySelector("#mode")?.value==="live"&&!frameDoc().querySelector("#update").disabled','A profile');
-await run('frameDoc().querySelector("#ha-autosave").checked&&frameDoc().querySelector("#ha-autosave").click();importProject("Muster B")');await until('frameDoc().querySelector("#projekt-identitaet-dialog")?.open','project import choice');await run('frameDoc().querySelector("#projekt-identitaet-neu").click();true');
+await run('frameDoc().querySelector("#ha-autosave").checked&&frameDoc().querySelector("#ha-autosave").click();importProject("Muster verworfen")');
+await until('frameDoc().querySelector("#projekt-identitaet-dialog")?.open','first import choice');
+await run('frameDoc().querySelector("#projekt-identitaet-abbrechen").click();true');
+await until('!frameDoc().querySelector("#projekt-identitaet-dialog").open','cancelled choice');
+assert.equal(await run('sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")'),null);
+await run('importProject("Muster überholt")');await until('frameDoc().querySelector("#projekt-identitaet-dialog")?.open','superseded import choice');
+await run('importProject("Muster B")');await until('frameDoc().querySelector("#projekt-identitaet-dialog")?.open&&frameDoc().querySelector("#projekt-identitaet-hinweis").textContent.includes("Muster B")','latest identity choice');
+assert.equal(await run('sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")'),null);
+console.log('PASS #225 cancel and supersede open HA identity dialog; no draft writes for stale choices.');
+await until('frameDoc().querySelector("#projekt-identitaet-dialog")?.open','project import choice');await run('frameDoc().querySelector("#projekt-identitaet-neu").click();true');
 await until('sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")&&JSON.parse(sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")).projectTarget?.startsWith("new:")','B identity');
 const ziel=await run('JSON.parse(sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")).projectTarget'),idB=ziel.slice(4),idA='a'.repeat(64);assert.equal(await run('frameDoc().querySelector("#mode").value'),'design');assert.equal(await run('modelRevision'),1);assert.equal(await run('wsCalls.filter(q=>q.type==="thermobuilder/save_view_profile").length'),0);
 await run('frameDoc().querySelector("#undo").click();true');await until('!sessionStorage.getItem("thermobuilder-private-ha-editor-draft-v1")&&frameDoc().querySelector("#mode").value==="live"','undo before save');

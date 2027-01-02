@@ -1013,6 +1013,7 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
  function zoomAt(kind,p,f,anchor=p){if(kind==='plan'){let [x,y,w,h]=planViewport.split(' ').map(Number);let next=clamp(w*f,.4,250),ratio=next/w;planViewport=[anchor.x+(x-p.x)*ratio,anchor.y+(y-p.y)*ratio,next,h*ratio].join(' ');}else{let old=isoCamera.zoom,next=clamp(old/f,.3,12),ratio=old/next,frame=isoFrame,cx=frame[0]+frame[2]/2,cy=frame[1]+frame[3]/2;isoCamera.zoom=next;isoCamera.panX+=anchor.x+(cx-p.x)*ratio-cx;isoCamera.panY+=anchor.y+(cy-p.y)*ratio-cy;rememberOverview();}renderViews();}
  for(const [el,k] of [[plan,'plan'],[iso,'iso']]){el.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&waermepfeilAuswaehlen(e))e.preventDefault();});el.addEventListener('wheel',e=>zoom(e,k),{passive:false});el.addEventListener('contextmenu',e=>e.preventDefault());el.addEventListener('dblclick',e=>{if(roomDraw&&k==='plan'){e.preventDefault();return;}if(!chooseTarget(e.target).component){e.preventDefault();if(k==='plan')planViewport=null;else {cancelCamera();focusObject=null;highlight=null;orbitRoomId=null;applyCamera(defaultCamera());rememberOverview();}renderViews(true);}});}
  let planerProfil;try{planerProfil=PlanerAnsichtsprofil.laden(prefsStorage());}catch{planerProfil=PlanerAnsichtsprofil.normalisieren(null);}
+ const lokalePlanerSpeicherung=HA_MODE?null:LokalesAnsichtsprofil.erstellen({start:planerProfil,lesen:()=>PlanerAnsichtsprofil.lesen(prefsStorage()),schreiben:profil=>prefsStorage().setItem(PlanerAnsichtsprofil.key,JSON.stringify(profil)),validieren:PlanerAnsichtsprofil.validieren});
  let planerRevision=null,planerModellRevision=null,planerGespeichert=null,planerAusstehend=null,planerDirty=false,planerFehler=false,planerNavigation=false,planerManuellSpeichern=false,planerAnfrage=0;
  function planerMeldung(text){const feld=$('planer-ansicht-status');if(feld)feld.textContent=text;}
  function planerAnwenden(){
@@ -1042,7 +1043,10 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
   if(planerManuellSpeichern){planerManuellSpeichern=false;$('update')?.click();}else haQueueSave();
   if(ok&&planerNavigation&&!planerDirty){planerNavigation=false;$('studio-open')?.click();}
  }
- function planerWunsch(field,value){const next=PlanerAnsichtsprofil.aendern(planerProfil,field,value);if(JSON.stringify(next)===JSON.stringify(planerProfil))return;planerProfil=next;if(HA_MODE){planerDirty=true;if(!haProjektAktiv()){haStoreDraft();haDraftStatus();planerMeldung('Ansichtsauswahl wird nach dem Projektspeichern übernommen.');}else planerSpeichern();return;}try{if(!PlanerAnsichtsprofil.speichern(prefsStorage(),planerProfil))planerMeldung('Ansichtseinstellung konnte nicht gespeichert werden.');else planerMeldung('Ansicht lokal gespeichert.');}catch{planerMeldung('Ansichtseinstellung konnte nicht gespeichert werden.');}}
+ function lokalePlanerAntwort(antwort){planerProfil=antwort.profil; $('planer-ansicht-wiederholen').hidden=!antwort.offen;if(!antwort.ok)planerMeldung('Ansichtseinstellung konnte nicht gespeichert werden. Auswahl nicht gespeichert. Erneut speichern.');else if(antwort.offen)planerMeldung('Ansichtsauswahl nicht gespeichert. Erneut speichern.');else planerMeldung('Ansicht lokal gespeichert.');}
+ if(!HA_MODE)$('planer-ansicht-wiederholen').onclick=()=>{lokalePlanerAntwort(lokalePlanerSpeicherung.speichern());planerAnwenden();render();};
+ function planerWunsch(field,value){const next=PlanerAnsichtsprofil.aendern(planerProfil,field,value);if(!HA_MODE){lokalePlanerAntwort(lokalePlanerSpeicherung.uebernehmen(field,next[field]));return;}if(JSON.stringify(next)===JSON.stringify(planerProfil))return;planerProfil=next;planerDirty=true;if(!haProjektAktiv()){haStoreDraft();haDraftStatus();planerMeldung('Ansichtsauswahl wird nach dem Projektspeichern übernommen.');}else planerSpeichern();}
+
  planerAnwenden();
  const updateGrid=()=>{const enabled=$('grid-mode').value==='grid';$('grid-cm').disabled=!enabled;planerWunsch('gridMode',$('grid-mode').value);planerWunsch('gridCm',Number($('grid-cm').value));renderViews();status(enabled?'Raster '+$('grid-cm').value+' cm; beim Raumanschluss hat die exakte Wandstärke quer zur Wand Vorrang.':'Rasterlos (1 cm Auflösung).');};
  $('join-thickness').addEventListener('change',()=>{const v=Number($('join-thickness').value);if(!Number.isFinite(v)||v<1||v>300){$('join-thickness').value=planerProfil.joinThickness;status('Bitte 1 bis 300 cm Wandstärke eingeben.');return;}planerWunsch('joinThickness',v);renderInspector();status('Standard für neue Innenwände: '+fmt(joinThickness()*100,1)+' cm. Bereits bestätigte Wandstärken bleiben erhalten.');});$('grid-cm').disabled=$('grid-mode').value!=='grid';$('grid-mode').addEventListener('change',updateGrid);$('grid-cm').addEventListener('change',()=>{if(!Number.isInteger(Number($('grid-cm').value))||Number($('grid-cm').value)<1||Number($('grid-cm').value)>100){$('grid-cm').value=planerProfil.gridCm;}updateGrid();});
@@ -1060,7 +1064,7 @@ function switchSide(){if(drag||touchGesture){$('side-view').value=cameraSide;ret
  const download=(name,data,type)=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);};
  // D27: checkpoint list is rendered on demand, separate from geometry and HA persistence.
  function managerMessage(t){const el=$('project-manager-info');if(el)el.textContent=t;status(t);}
- function exportCurrent(){download(projektDateiname(model.name),JSON.stringify(model,null,2),'application/json');}
+ function exportCurrent(){download(projektDateiname(model.name),projectStore.exportProject(model),'application/json');}
  function backupBeforeSwitch(next,label){
   if(snapshot()===JSON.stringify(next))return true;
   try{projectStore.backup(snapshot(),label);journalError='';updateStorageWarning();return true;}
@@ -1075,12 +1079,24 @@ function switchSide(){if(drag||touchGesture){$('side-view').value=cameraSide;ret
   if(!backupBeforeSwitch(next,'Vor: '+label))return false;
   return change(()=>{model=next;sel={room:next.rooms[0]?.id};planViewport=null;resetCamera();},label,true,false,projektwechsel);
  }
- function projektImportWahl(next,label,loading=false){
+ let importGeneration=0,importDialogAbbruch=null;
+ function neueImportAnfrage(){const generation=++importGeneration;importDialogAbbruch?.();return generation;}
+ function projektImportWahl(next,label,loading=false,generation=neueImportAnfrage()){
+  if(generation!==importGeneration)return false;
   if(!HA_MODE||!haProjektVertrag||!haSavedSnapshot)return replaceFromCheckpoint(next,label,loading);
   return (async()=>{const dialog=$('projekt-identitaet-dialog'),vorher=snapshot(),revision=haDraftRevision,ziel=haEditProject;if(dialog.open)return false;
   $('projekt-identitaet-hinweis').textContent='„'+next.name+'“: Ist dies ein neuer Grundriss oder eine Aktualisierung von „'+model.name+'“?';
-  const wahl=await new Promise(resolve=>{let entscheidung=null;const schliessen=wert=>{entscheidung=wert;dialog.close();};$('projekt-identitaet-neu').onclick=()=>schliessen('neu');$('projekt-identitaet-aktualisieren').onclick=()=>schliessen('aktuell');$('projekt-identitaet-abbrechen').onclick=()=>schliessen(null);dialog.addEventListener('close',()=>resolve(entscheidung),{once:true});dialog.showModal();});
-  if(!wahl)return false;if(vorher!==snapshot()||revision!==haDraftRevision||ziel!==haEditProject||haSavePendingSnapshot||haDraftConflict){status('Projektstand geändert. Import erneut öffnen.');return false;}return replaceFromCheckpoint(next,label,loading,wahl==='neu');})();
+  const wahl=await new Promise(resolve=>{
+   let entscheidung=null,beendet=false;
+   const fertig=()=>{if(beendet)return;beendet=true;dialog.removeEventListener('close',geschlossen);if(importDialogAbbruch===abbruch)importDialogAbbruch=null;resolve(entscheidung);};
+   const geschlossen=()=>{if(!dialog.open)fertig();};
+   const schliessen=wert=>{entscheidung=wert;dialog.close();fertig();};
+   const abbruch=()=>schliessen(null);
+   importDialogAbbruch=abbruch;
+   $('projekt-identitaet-neu').onclick=()=>schliessen('neu');$('projekt-identitaet-aktualisieren').onclick=()=>schliessen('aktuell');$('projekt-identitaet-abbrechen').onclick=()=>schliessen(null);
+   dialog.addEventListener('close',geschlossen);dialog.showModal();
+  });
+  if(!wahl||generation!==importGeneration)return false;if(vorher!==snapshot()||revision!==haDraftRevision||ziel!==haEditProject||haSavePendingSnapshot||haDraftConflict){status('Projektstand geändert. Import erneut öffnen.');return false;}return replaceFromCheckpoint(next,label,loading,wahl==='neu');})();
  }
  function renderProjectManager(){
   const root=$('project-checkpoints'),scope=$('project-manager-scope');if(!root||!scope)return;
@@ -1100,7 +1116,17 @@ function switchSide(){if(drag||touchGesture){$('side-view').value=cameraSide;ret
  $('project-replace-active').onclick=()=>{if(HA_MODE||exportedActive===null)return;if(!confirm('Hast du die exportierte Originaldatei gespeichert und geprüft? Nur dann den alten Autosave durch den aktuellen Entwurf ersetzen.'))return;const r=projectStore.replaceActive(snapshot(),exportedActive);activeError=r.ok?'':r.message;exportedActive=null;updateStorageWarning();renderProjectManager();managerMessage(r.ok?'Aktueller Entwurf als Autosave bestätigt.':r.message);};
  $('project-raw-journal').onclick=()=>{if(HA_MODE)return;try{const raw=projectStore.rawJournal();if(raw===null)throw Error('Kein gespeicherter Sicherungsindex vorhanden.');download('ThermoBuilder_Sicherungsindex_Rohdaten.json',raw,'application/json');exportedJournal=raw;renderProjectManager();managerMessage('Originalindex-Export gestartet. Download vor Reparatur prüfen.');}catch(e){managerMessage(e.message);}};
  $('project-reset-journal').onclick=()=>{if(HA_MODE||exportedJournal===null)return;if(!confirm('Hast du den exportierten Index gespeichert und geprüft? Das Zurücksetzen entfernt alle lokalen Sicherungspunkte aus dieser Liste. Der aktuelle Entwurf bleibt unverändert.'))return;try{projectStore.resetJournal(exportedJournal);exportedJournal=null;journalError='';updateStorageWarning();renderProjectManager();managerMessage('Sicherungsindex bewusst zurückgesetzt.');}catch(e){managerMessage(e.message);}};
- $('migration-backup').onclick=()=>{if(migrationBackup)download('ThermoBuilder_vor_Format4.json',migrationBackup,'application/json');};if($('migration-backup5'))$('migration-backup5').onclick=()=>{if(migrationBackup5)download('ThermoBuilder_vor_Format5.json',migrationBackup5,'application/json');};if($('migration-backup6'))$('migration-backup6').onclick=()=>{if(migrationBackup6)download('ThermoBuilder_vor_Format6.json',migrationBackup6,'application/json');};if($('migration-backup7'))$('migration-backup7').onclick=()=>{if(migrationBackup7)download('ThermoBuilder_vor_Format7.json',migrationBackup7,'application/json');};if($('migration-backup8'))$('migration-backup8').onclick=()=>{if(migrationBackup8)download('ThermoBuilder_vor_Format8.json',migrationBackup8,'application/json');};if($('migration-backup9'))$('migration-backup9').onclick=()=>{if(migrationBackup9)download('ThermoBuilder_vor_Format9.json',migrationBackup9,'application/json');};$('save').onclick=()=>{try{exportCurrent();status('Projekt-JSON-Export gestartet. Download prüfen.');}catch(e){status('Export fehlgeschlagen: '+e.message);}};$('load').onclick=()=>$('file').click();$('file').onchange=async e=>{try{const file=e.target.files?.[0];if(!file)return;if(Number.isFinite(file.size)&&file.size>projectStore.limits.maxProjectChars*4)throw Error('Projektdatei zu groß.');const m=projectStore.parseProject(await file.text());await projektImportWahl(m,'Projekt geladen.',true);}catch(x){status('Import fehlgeschlagen: '+x.message);}finally{e.target.value='';}};
+ $('migration-backup').onclick=()=>{if(migrationBackup)download('ThermoBuilder_vor_Format4.json',migrationBackup,'application/json');};if($('migration-backup5'))$('migration-backup5').onclick=()=>{if(migrationBackup5)download('ThermoBuilder_vor_Format5.json',migrationBackup5,'application/json');};if($('migration-backup6'))$('migration-backup6').onclick=()=>{if(migrationBackup6)download('ThermoBuilder_vor_Format6.json',migrationBackup6,'application/json');};if($('migration-backup7'))$('migration-backup7').onclick=()=>{if(migrationBackup7)download('ThermoBuilder_vor_Format7.json',migrationBackup7,'application/json');};if($('migration-backup8'))$('migration-backup8').onclick=()=>{if(migrationBackup8)download('ThermoBuilder_vor_Format8.json',migrationBackup8,'application/json');};if($('migration-backup9'))$('migration-backup9').onclick=()=>{if(migrationBackup9)download('ThermoBuilder_vor_Format9.json',migrationBackup9,'application/json');};$('save').onclick=()=>{try{exportCurrent();status('Projekt-JSON-Export gestartet. Download prüfen.');}catch(e){status('Export fehlgeschlagen: '+e.message);}};$('load').onclick=()=>$('file').click();$('file').onchange=async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  // Capture and clear now, never from a stale asynchronous completion.
+  const generation=neueImportAnfrage(),vorher=snapshot(),revision=haDraftRevision,ziel=haEditProject;e.target.value='';
+  try{
+   if(Number.isFinite(file.size)&&file.size>projectStore.limits.maxProjectChars*4)throw Error('Projektdatei zu groß.');
+   const raw=await file.text();if(generation!==importGeneration)return;
+   if(vorher!==snapshot()||revision!==haDraftRevision||ziel!==haEditProject){status('Projektstand geändert. Import erneut öffnen.');return;}
+   const m=projectStore.parseProject(raw);await projektImportWahl(m,'Projekt geladen.',true,generation);
+  }catch(x){if(generation===importGeneration)status('Import fehlgeschlagen: '+x.message);}
+ };
  $('csv').onclick=()=>{if(!thermalExportReady())return status('Thermischer Export erst nach vollständiger Freigabe verfügbar.');let cr=calc(model,mode,haLive),rows=[['Raum','Bauteil','Fläche m² / Volumen m³ / Luftstrom m³/h','U W/m²K','Innen °C','Gegenseite °C','Q W','Status']];for(const r of cr.rooms)for(const d of r.details)rows.push([r.r.name,d.name+(d.w?' '+d.w.id:''),d.area,d.u,r.T,d.ref,d.q,[...(Core.isSpecial(r.r)?['Referenzzone: keine eigene Heizlast']:[]),...r.warnings].join(' | ')]);const csv=rows.map(a=>a.map(v=>typeof v==='number'?String(round(v,4)).replace('.',','):v==null?'':`"${String(v).replace(/"/g,'""')}"`).join(';')).join('\r\n');download('ThermoPlan_Waermestroeme.csv','\ufeff'+csv,'text/csv;charset=utf-8');};
 for(const [id,type,ext] of [['xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xlsx'],['pdf','application/pdf','pdf']]){
   onClick(id,()=>{try{const report=Reports.designSnapshot(model,mode,haLive,$('version')?.textContent??''),bytes=Reports[ext](report);download('ThermoBuilder_Bericht.'+ext,bytes,type);status('Bericht lokal erstellt ('+ext.toUpperCase()+', aktiver Modus und Normwerte).');}catch(e){status('Bericht konnte nicht erstellt werden: '+e.message);}});

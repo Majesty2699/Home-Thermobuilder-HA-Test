@@ -73,6 +73,7 @@ const keys={
  '/studio/view/shared/szenen-eingaben.mjs':'studio/view/shared/szenen-eingaben.mjs',
  '/studio/model/shared/projekt-dateiname.mjs':'studio/model/shared/projekt-dateiname.mjs','/studio/model/shared/ansichtsprofil.mjs':'studio/model/shared/ansichtsprofil.mjs',
  '/studio/model/shared/planer-ansichtsvertrag.mjs':'studio/model/shared/planer-ansichtsvertrag.mjs',
+ '/studio/services/lokales-ansichtsprofil.mjs':'studio/services/lokales-ansichtsprofil.mjs',
  '/studio/model/shared/ansicht-zustand.mjs':'studio/model/shared/ansicht-zustand.mjs',
  '/studio/model/shared/messwert-farbskala.mjs':'studio/model/shared/messwert-farbskala.mjs',
  '/studio/view/shared/messwert-skala-editor.mjs':'studio/view/shared/messwert-skala-editor.mjs',

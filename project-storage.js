@@ -18,6 +18,12 @@ const ProjectStorage=(()=>{
    const raw=typeof model==='string'?model:JSON.stringify(model);
    parseProject(raw);return raw;
   }
+  // Keep the readable export where possible, but never expand an accepted
+  // compact project past the very same file-import bound.
+  function exportProject(model){
+   const kompakt=JSON.stringify(model),formatiert=JSON.stringify(model,null,2);
+   return formatiert.length<=maxProjectChars?formatiert:kompakt;
+  }
   function loadActive(){
    if(memoryOnly)return {ok:true,exists:false};
    let raw;try{raw=read(key);expectedActive=raw;activeKnown=true;if(raw===null){blocked=false;return {ok:true,exists:false};}
@@ -89,7 +95,7 @@ const ProjectStorage=(()=>{
   }
   function resetJournal(expectedRaw){if(read(journalKey)!==expectedRaw)throw Error('Sicherungsindex hat sich geändert. Erneut exportieren.');persist(empty(),expectedRaw);}
   function remove(id){const v=readIndex();if(!v.items.some(a=>a.id===id))throw Error('Sicherungspunkt nicht gefunden.');v.items=v.items.filter(a=>a.id!==id);persist(v);}
-  return {memoryOnly,key,journalKey,loadActive,saveActive,rawActive,replaceActive,parseProject,list,get,restore,
+  return {memoryOnly,key,journalKey,loadActive,saveActive,rawActive,replaceActive,parseProject,exportProject,list,get,restore,
    checkpoint:(m,name,now)=>add(m,name,'manual',now),
    backup:(m,name,now)=>add(m,name,'switch',now),
    history:(m,name,now)=>add(m,name,'history',now),
