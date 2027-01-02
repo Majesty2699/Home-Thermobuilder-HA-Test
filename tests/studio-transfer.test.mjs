@@ -93,3 +93,18 @@ test('cross-project radiator transfer changes only supplied roles; deliberate em
  const leer=(await uebertragen({})).profil;assert.deepEqual(leer,previous);
  await assert.rejects(uebertragen({supply:'switch.invalid'}),/unzulässige Entität/);assert.equal(JSON.stringify(previous),before);
 });
+
+test('cover placement file roundtrip distinguishes explicit unassignment from older absent field',async()=>{
+ const Core={isSpecial:()=>false},model={rooms:[{id:'one',h:2.5,rects:[[0,0,4,3]]}],components:[{id:'win',room:'one',wall:'north',type:'window',offset:.2,width:1,sill:1,height:1.1}]};
+ const marker={id:'marker-shade',room:'one',kind:'cover',label:'Neutral',positionCm:[100,100,210],entity:'cover.test',consumer:'',coverOpenings:['win']};
+ const before=structuredClone(marker),ohne=structuredClone(marker);delete ohne.coverOpenings;
+ const neu=await encodeMarkerLayout(model,[ohne],Core);
+ assert.equal(neu.version,1);assert.equal(neu.markers[0].coverOpenings,null);
+ const eingang=await decodeMarkerLayout(model,JSON.parse(JSON.stringify(neu)),Core);
+ assert.deepEqual(mergeMarkerLayout([marker],eingang),[ohne]);assert.deepEqual(marker,before);
+ assert.equal(eingang[0].coverOpenings,null);assert.equal(Object.hasOwn(mergeMarkerLayout([],eingang)[0],'coverOpenings'),false);
+ const alt=structuredClone(neu);delete alt.markers[0].coverOpenings;
+ assert.deepEqual(mergeMarkerLayout([marker],await decodeMarkerLayout(model,alt,Core)),[marker]);
+ const mit=await decodeMarkerLayout(model,await encodeMarkerLayout(model,[marker],Core),Core);
+ assert.deepEqual(mergeMarkerLayout([ohne],mit),[marker]);
+});

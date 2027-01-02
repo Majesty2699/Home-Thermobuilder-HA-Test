@@ -111,25 +111,34 @@ export function validateCoverMarkers(m,markers){
  const seen=new Set();for(const d of markers){if(d.coverOpenings==null)continue;const members=d.kind==='cover'?coverMembers(m,d.room,d.coverOpenings):null;if(!members||members.some(c=>seen.has(c.id)))throw Error('Rollladenöffnung fehlt, passt nicht zusammen oder ist bereits zugeordnet.');for(const c of members)seen.add(c.id);}
 }
 /** Transfer only device placement, never live state, HA entity IDs or consumer links. */
-function cleanLayoutMarkers(m,markers,Core){
+function cleanLayoutMarkers(m,markers,Core,{dateiLesen=false}={}){
  if(!Array.isArray(markers)||markers.length>80)throw Error('Geräteplan: maximal 80 Geräte.');
  const ids=new Set();validateCoverMarkers(m,markers);
  return markers.map(d=>{
   if(!d||typeof d.id!=='string'||!/^marker-[a-zA-Z0-9_-]{1,100}$/.test(d.id)||ids.has(d.id)||!Object.hasOwn(markerKinds,d.kind)||typeof d.label!=='string'||!d.label.trim()||d.label.length>120)throw Error('Ungültiger Gerätename, Typ oder ID.');
   const room=m.rooms.find(r=>r.id===d.room&&!Core.isSpecial(r));
   if(!markerPosition(room,d.positionCm))throw Error('Geräteplan enthält eine ungültige Raumposition.');
-  ids.add(d.id);return {id:d.id,room:d.room,kind:d.kind,label:d.label.trim(),positionCm:[...d.positionCm],...(d.coverOpenings?{coverOpenings:[...d.coverOpenings]}:{})};
+  ids.add(d.id);return {id:d.id,room:d.room,kind:d.kind,label:d.label.trim(),positionCm:[...d.positionCm],...(d.coverOpenings?{coverOpenings:[...d.coverOpenings]}:dateiLesen&&d.kind==='cover'&&d.coverOpenings===null?{coverOpenings:null}:{})};
  });
 }
-export async function encodeMarkerLayout(m,markers,Core){return {format:'thermobuilder-device-layout',version:1,project:await projectKey(m),markers:cleanLayoutMarkers(m,markers,Core)};}
+// An explicit null in the position file means the cover has no assigned opening.
+// Older version-1 files without this field did not express a deletion. Null
+// was already accepted by the file reader; no format or stored-profile migration.
+export async function encodeMarkerLayout(m,markers,Core){return {format:'thermobuilder-device-layout',version:1,project:await projectKey(m),markers:cleanLayoutMarkers(m,markers,Core).map(d=>d.kind==='cover'&&!Object.hasOwn(d,'coverOpenings')?{...d,coverOpenings:null}:d)};}
 export async function decodeMarkerLayout(m,data,Core){
  rejectUnsafe(data);if(data?.format!=='thermobuilder-device-layout'||data.version!==1||data.project!==await projectKey(m))throw Error('Geräteplan passt nicht exakt zu diesem Grundriss.');
  if(!Array.isArray(data.markers)||data.markers.some(d=>!d||Object.keys(d).some(k=>!['id','room','kind','label','positionCm','coverOpenings'].includes(k))))throw Error('Geräteplan darf nur Positionsdaten enthalten.');
- return cleanLayoutMarkers(m,data.markers,Core).map(d=>({...d,entity:'',consumer:''}));
+ return cleanLayoutMarkers(m,data.markers,Core,{dateiLesen:true}).map(d=>({...d,entity:'',consumer:''}));
 }
 export function mergeMarkerLayout(existing,incoming){
  const merged=structuredClone(existing??[]);
- for(const d of incoming){const i=merged.findIndex(v=>v.id===d.id);if(i>=0){const prev=merged[i];if(prev.room!==d.room||prev.kind!==d.kind)throw Error('Geräte-ID bereits mit anderem Raum oder Typ verbunden.');merged[i]={...d,...(!d.coverOpenings&&prev.coverOpenings?{coverOpenings:[...prev.coverOpenings]}:{}),entity:prev.entity??'',consumer:prev.consumer??''};}else merged.push(d);}
+ for(const d of incoming){
+  const i=merged.findIndex(v=>v.id===d.id),neu={...d};
+  const ausdruecklichEntfernt=Object.hasOwn(d,'coverOpenings')&&d.coverOpenings===null;
+  if(ausdruecklichEntfernt)delete neu.coverOpenings;
+  if(i>=0){const prev=merged[i];if(prev.room!==d.room||prev.kind!==d.kind)throw Error('Geräte-ID bereits mit anderem Raum oder Typ verbunden.');merged[i]={...neu,...(!Object.hasOwn(d,'coverOpenings')&&prev.coverOpenings?{coverOpenings:[...prev.coverOpenings]}:{}),entity:prev.entity??'',consumer:prev.consumer??''};}
+  else merged.push(neu);
+ }
  if(merged.length>80)throw Error('Zusammengeführter Geräteplan überschreitet 80 Geräte.');
  return merged;
 }

@@ -160,7 +160,7 @@ async function restoreLocalLayout(m,generation){
   const key='thermobuilder-device-layout-v1:'+await projectKey(m)+':'+encodeURIComponent(m.name??'');
   if(model!==m||generation!==localGeneration)return;
   localLayoutKey=key;const raw=localStorage.getItem(key);
-  if(raw){const restored=await decodeMarkerLayout(m,JSON.parse(raw),Core);if(model!==m||generation!==localGeneration)return;bindings={markers:restored};localMarkers=restored;profileSaved=true;render();}
+  if(raw){const restored=mergeMarkerLayout([],await decodeMarkerLayout(m,JSON.parse(raw),Core));if(model!==m||generation!==localGeneration)return;bindings={markers:restored};localMarkers=restored;profileSaved=true;render();}
  }catch(error){if(model===m&&generation===localGeneration)status('Lokaler Geräteplan nicht geladen: '+error.message,'bad');}
  finally{if(model===m&&generation===localGeneration){localLayoutReady=true;$('ha-config').disabled=false;}}
 }
@@ -717,7 +717,7 @@ function showBindings(vorbelegterEntwurf=null){const bindingModel=model,bindingP
  const file=$('marker-layout-file'),m=model;
  $('marker-layout-export').onclick=async()=>{try{const data=await encodeMarkerLayout(m,checkedDraft().markers,Core);if(model!==m||!$('bindings-dialog').open)return;downloadPlan(data,'ThermoBuilder_Geraeteplan.json');bindingProfileInfo('Positionsdatei exportiert. Keine HA-Zuordnungen oder Messwerte enthalten.');}catch(error){bindingProfileInfo(error.message);}};
  $('marker-layout-import').onclick=()=>file.click();
- file.onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>100000)throw Error('Geräteplan zu groß.');const incoming=await decodeMarkerLayout(m,JSON.parse(await f.text()),Core);if(model!==m||!$('bindings-dialog').open)return;const merged=mergeMarkerLayout(draft.markers,incoming);validateCoverMarkers(m,merged);draft.markers=merged;drawMarkers();bindingProfileInfo(incoming.length+' Geräte aus Datei im Dialogentwurf. Bestehende HA-Zuordnungen bleiben erhalten. Erst Übernehmen oder Speichern wendet an.');}catch(error){bindingProfileInfo(error.message);}};
+ file.onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>100000)throw Error('Geräteplan zu groß.');const incoming=await decodeMarkerLayout(m,JSON.parse(await f.text()),Core);if(model!==m||!$('bindings-dialog').open)return;const entfernteOeffnungen=incoming.filter(d=>d.coverOpenings===null&&draft.markers.some(m=>m.id===d.id&&m.coverOpenings?.length)).length;const merged=mergeMarkerLayout(draft.markers,incoming);validateCoverMarkers(m,merged);draft.markers=merged;drawMarkers();bindingProfileInfo(incoming.length+' Geräte aus Datei im Dialogentwurf. '+(entfernteOeffnungen?entfernteOeffnungen+' Rollladen-Öffnungszuordnung(en) ausdrücklich entfernt. ':'')+'Bestehende HA-Zuordnungen bleiben erhalten. Erst Übernehmen oder Speichern wendet an.');}catch(error){bindingProfileInfo(error.message);}};
  if(ha){const transferBox=section('Privates HA-Zuordnungsprofil',!!vorbelegterEntwurf);zeigeProfilTransfer(transferBox,{modell:bindingModel,entwurf:draft,pruefen:checkedDraft,aktuell:()=>model===bindingModel&&bindings===bindingProfile&&$('bindings-dialog').open,download:downloadPlan,hinweis:bindingProfileInfo,katalog:catalog,uebernehmen:neu=>{$('bindings-dialog').close();showBindings(neu);bindingProfileInfo('Ausgewählte Gruppen nur im Dialogentwurf. Erst In HA speichern übernimmt dauerhaft.');}});}
  $('apply-bindings').onclick=()=>apply(false);$('save-binding-profile').onclick=()=>apply(true);$('bindings-dialog').showModal();
 }
