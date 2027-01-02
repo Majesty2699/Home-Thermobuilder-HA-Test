@@ -21,7 +21,18 @@ const LiveData=(()=>{
    return {outsideSensor:m?.outsideSensor||'',rooms:[...(m?.rooms||[]).map(r=>({id:r.id,sensor:r.sensor,thermostat:r.thermostat,targetSensor:r.targetSensor,humiditySensor:r.humiditySensor})),...(m?.thermalZones||[]).filter(z=>z.mode==='sensor').map(z=>({id:z.id,sensor:z.sensor,profilUnabhaengig:true}))],components:(m?.components||[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)).map(c=>({id:c.id,type:c.type,contactSensor:c.contactSensor,...(c.panes?.some(p=>p.leaf)?{panes:c.panes.filter(p=>p.leaf).map(p=>({leaf:{id:p.leaf.id,contactSensor:p.leaf.contactSensor}}))}:{}),ventStatus:c.ventStatus,ventDirectionSensor:c.ventDirectionSensor,ventDirection:c.ventDirection,ventTempSensor:c.ventTempSensor}))};
  }
  const keyOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id);
- function mappedIds(m){const ids=new Set(),scan=obj=>{if(typeof obj==='string'&&Object.keys(domains).some(k=>validEntity(obj,k)))ids.add(obj);else if(obj&&typeof obj==='object')Object.values(obj).forEach(scan);};scan(m);return ids;}
+ function mappedIds(m){
+   // This compact mapping has the same explicit fields as collect(). Metadata
+   // such as room IDs, labels and fixed ventilation directions is not a role.
+   const ids=new Set(),add=(id,k)=>{if(validEntity(id,k))ids.add(id);};
+   add(m?.outsideSensor,'outsideTemperature');
+   for(const r of m?.rooms??[]){if(!keyOk(r?.id))continue;add(r.sensor,'temperature');add(r.thermostat,'temperature');add(r.targetSensor,'temperature');add(r.humiditySensor,'humidity');}
+   for(const c of m?.components??[]){if(!keyOk(c?.id))continue;
+     if(['window','balcony','door'].includes(c.type)){add(c.contactSensor,'contact');for(const p of c.panes??[])if(p.leaf&&keyOk(p.leaf.id))add(p.leaf.contactSensor,'contact');}
+     else if(c.type==='ventilation'){add(c.ventStatus,'running');add(c.ventDirectionSensor,'direction');add(c.ventTempSensor,'temperature');}
+   }
+   return ids;
+ }
  function collect(hass,m,kontaktProfil={},diagnosen={},zugeordneteEntitaeten=null){
    const jetzt=Date.now(),lesen=(id,kind,attribut,quelle)=>read(hass,id,kind,attribut,quelle,jetzt);
    // A null binding profile means the explicit attribute source is not known

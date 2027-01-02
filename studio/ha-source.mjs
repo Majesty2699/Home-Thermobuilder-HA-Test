@@ -4,7 +4,7 @@ import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recor
 import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs';
 import {configuredLeafContacts} from './pane-leaf.mjs';
 import {markerKinds,markerPosition,coverMembers} from './model.mjs';
-import {energyCounters,einzelverbraucherSensorenEindeutig} from './model/shared/energie-zaehlerrollen.mjs';
+import {energyCounters,energieLeistungsSchluessel as energyKeys,einzelverbraucherSensorenEindeutig} from './model/shared/energie-zaehlerrollen.mjs';
 import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete,rollladenMessstatus} from './model/shared/geraete-messwerte.mjs';
 import {vorbereiteteHeizkoerperMessungen,radiatorBindingFields} from './model/heizung/heizkoerper-daten.mjs';
 import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs';
@@ -19,7 +19,6 @@ const nachId=eintraege=>{const index=new Map();for(const eintrag of eintraege??[
 const num=x=>messzahl(x)??NaN;
 const valid=(v,min=-Infinity,max=Infinity)=>Number.isFinite(v)&&v>=min&&v<=max?v:null;
 const timestamp=ThermischeMessquelle.zeitstempel;
-const energyKeys=['solarW','gridW','batteryW','houseW','priceEurKWh'];
 const temperatureDomains=['sensor','climate'];
 const deviceKinds={light:['light'],cover:['cover'],climate:['climate'],fan:['fan'],switch:['switch'],window:['binary_sensor'],door:['binary_sensor'],contact:['binary_sensor'],sensor:['sensor'],binary_sensor:['binary_sensor'],schedule:['schedule'],automation:['automation']};
 const safeText=(x,fallback)=>typeof x==='string'&&x.trim()?x.trim().slice(0,120):fallback;
