@@ -14,7 +14,7 @@ window.projekte={a,b};window.projekt='a';window.revision=7;
 window.profiles={a:{revision:1,camera:null},b:{revision:1,camera:null,skyIconSizes:{sonne:180,mond:100}}};
 window.wsCalls=[];window.antworten=[];window.pending=[];
 window.hass={user:{id:'neutral-admin',is_admin:true},config:{unit_system:{temperature:'°C'}},
- states:{'sensor.co2':{entity_id:'sensor.co2',state:'850',attributes:{device_class:'carbon_dioxide',unit_of_measurement:'ppm'}}},
+ states:{'sensor.private_fixture':{entity_id:'sensor.private_fixture',state:'850',attributes:{device_class:'carbon_dioxide',unit_of_measurement:'ppm'}}},
  callWS:async q=>{wsCalls.push(q);
  if(q.type==='thermobuilder/frontend_version')return {loaded:'${version}',installed:'${version}'};
  if(q.type==='thermobuilder/release_status')return {state:'current',installed:'${version}',channel:'developer'};
@@ -79,9 +79,9 @@ try{
   // The save is already committed server-side. A real separate Studio dialog
   // previews a CO2 assignment for this session while that response is delayed.
   await run('fd().querySelector("#ha-config").click();true');
-  await until('fd().querySelector("#bindings-dialog").open&&[...fd().querySelectorAll(".binding-room label")].some(x=>x.textContent.includes("CO₂")&&x.querySelector("select")?.querySelector("option[value=\\"sensor.co2\\"]"))');
-  await run('(()=>{const l=[...fd().querySelectorAll(".binding-room label")].find(x=>x.textContent.includes("CO₂"));const s=l.querySelector("select");s.value="sensor.co2";s.dispatchEvent(new Event("change",{bubbles:true}));fd().querySelector("#apply-bindings").click();return true;})()');
-  await until('!fd().querySelector("#bindings-dialog").open&&panel._studioGeneration>'+generation+'&&panel._studioBindings.co2.demo==="sensor.co2"');
+  await until('fd().querySelector("#bindings-dialog").open&&[...fd().querySelectorAll(".binding-room label")].some(x=>x.textContent.includes("CO₂")&&x.querySelector("select")?.querySelector("option[value=\\"sensor.private_fixture\\"]"))');
+  await run('(()=>{const l=[...fd().querySelectorAll(".binding-room label")].find(x=>x.textContent.includes("CO₂"));const s=l.querySelector("select");s.value="sensor.private_fixture";s.dispatchEvent(new Event("change",{bubbles:true}));fd().querySelector("#apply-bindings").click();return true;})()');
+  await until('!fd().querySelector("#bindings-dialog").open&&panel._studioGeneration>'+generation+'&&panel._studioBindings.co2.demo==="sensor.private_fixture"');
  };
  await co2Vorschau();
  assert.equal(await run('profiles.a.revision'),2);
