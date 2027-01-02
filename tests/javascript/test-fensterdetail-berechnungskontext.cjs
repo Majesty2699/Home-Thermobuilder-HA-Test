@@ -1,7 +1,10 @@
 /* #153: thermal detail is evaluated once per original window in an immutable calculation. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const quelle=fs.readFileSync('core.js','utf8');
-const alt=quelle.replace('oeffnungen,raeumeUeberlappen,fensterDetail,fensterStatus};','oeffnungen,raeumeUeberlappen};');
+// Only remove the two detail-cache exports from the context; future independent indices remain active.
+const muster=/const kontext=\{[^\n]*,fensterDetail,fensterStatus(?=[,}])[^\n]*\};/g;
+assert.equal([...quelle.matchAll(muster)].length,1);
+const alt=quelle.replace(muster,zeile=>zeile.replace(',fensterDetail,fensterStatus',''));
 assert.notEqual(quelle,alt);
 function engine(code){
  const text=code.replace('function windowBreakdown(c){','function windowBreakdown(c){if(["window","balcony"].includes(c.type)){globalThis.breakdowns++;globalThis.panes+=(c.panes?.length??0);}').replace('function validateOpeningThermal(c){','function validateOpeningThermal(c){if(["window","balcony"].includes(c.type))globalThis.validations++;');
