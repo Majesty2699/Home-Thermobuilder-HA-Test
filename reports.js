@@ -51,6 +51,7 @@ const Reports=(()=>{
    const meta=[['Projekt',name],['Erstellt (UTC)',when.toISOString()],['Planer-Version',clean(version)],['Projektformat',model.version],['Aktiver Modus',reportMode],['Außen Norm °C',finite(norm.outside)],['Außen aktiver Modus °C',finite(current.outside)],['Außen Temperaturquelle aktiv',mode==='live'?(Number.isFinite(current.outside)?'HA-Temperatur (verfügbar)':'HA-Temperatur fehlt'):mode==='sim'?'Manueller Istwert':'Norm-Außentemperatur'],['Außen Messwert-Zeitpunkt UTC',mode==='live'&&Number.isFinite(current.outside)&&Number.isFinite(live.status?.outside?.at)?new Date(live.status.outside.at).toISOString():''],['Vorlauf °C',finite(model.flow)],['Rücklauf °C',finite(model.return)],['Systemspreizung K',finite(model.flow-model.return)],['Beheizte Räume',heaterRoom.length],['Beheizte Fläche m²',area],['Gesamt-Normheizlast W',norm.total],['Gesamt aktiver Modus W',current.total],['Status Norm',Number.isFinite(norm.total)?'Berechnet (Annahmen prüfen)':'Unvollständig'],['Status aktiv',Number.isFinite(current.total)?'Berechnet (Annahmen prüfen)':'Unvollständig']];
    const roomRows=[],surfaceRows=[],heaterRows=[],windowRows=[],referenceRows=[],curveRows=[];
    const currById=new Map(current.rooms.map(r=>[r.r.id,r]));
+   const berichtKontext=Core.berechnungsKontext(model);
    const roomLabel=new Map(norm.rooms.map((rr,i)=>[rr.r.id,(i+1)+'. '+clean(rr.r.name)]));
    const partLabel=new Map(model.components.map((c,i)=>[c.id,Core.types[c.type]?.label+' '+(i+1)]));
    const fenstermodus=Core.fensterWertMethode(model),fensterQuellen=new Map();
@@ -84,7 +85,7 @@ const Reports=(()=>{
        const material=unit==='m²'?patch?'Eigener U-Wert Teilfläche':fensterBerichtsquelle(component)?.annahme??(component&&Core.shutterBreakdown(component)?'Widerstandsmodell Rollladenkasten':construction(record,d.u)):'Lüftungsansatz im Modell';
        surfaceRows.push([room,label,roomWall,unit,finite(w),finite(h),finite(d.area),finite(d.u),clean(thermalRef(model,d)),finite(n?.ref),finite(d.ref),finite(n?.q),finite(d.q),material,Number.isFinite(d.q)&&Number.isFinite(n?.q)?(component&&!component.confirmed?'Position vorläufig':'Berechnet'):'Fehlende/ungültige Angaben']);
      }
-     for(const c of model.components.filter(c=>c.room===r.id)){
+     for(const c of berichtKontext.bauteile(r)){
        if(c.type==='radiator'){
          const hd=Core.hydraulicDesign(model,nr,c),v=hd.valve,ref=c.radiatorReference,source=ref?'Purmo Compact 2016 Typ '+ref.type+(!Core.heizkoerperReferenzPasst(c)?' (Referenzabweichung: Bauart, Maße oder Nennwerte prüfen)':''):'Manuelle QN/Eingabe – Quelle prüfen';
          const f=c.fanCurve,fan=f?.enabled?f.extraQN:0,fanSource=f?.enabled?(Core.heizkoerperLuefterFreigegeben(c)?f.source:'Quelle fehlt oder Kennlinie ungültig – unbestätigt, nicht eingerechnet'):'Deaktiviert';
