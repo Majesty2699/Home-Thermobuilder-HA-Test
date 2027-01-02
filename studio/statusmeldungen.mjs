@@ -9,18 +9,48 @@ export const meldungsStile=Object.freeze({
 });
 const diagnoseTexte=Object.freeze({battery:'Batterie schwach',problem:'Geräteproblem gemeldet',tamper:'Manipulationsmeldung',connectivity:'Gerät meldet Verbindung unterbrochen'});
 const entitaetOk=wert=>typeof wert==='string'&&/^[a-z_]+\.[a-z0-9_]+$/.test(wert)&&wert.length<=250&&!wert.startsWith('sensor.thermobuilder_');
-/** Registry metadata is required for a real device relationship. Values are
- * taken exclusively from the current HA binary diagnostic state. */
-export function geraeteDiagnosen(registry,states,zugeordnet=null){
- const alle=Array.isArray(registry)?registry:[],erlaubt=zugeordnet instanceof Set?zugeordnet:null,geraeteIds=erlaubt?new Set(alle.filter(row=>erlaubt.has(row?.entity_id)&&row.device_id).map(row=>row.device_id)):null,entitaeten=geraeteIds?alle.filter(row=>geraeteIds.has(row?.device_id)):alle,gruppen=new Map(),geraete=new Map();
- for(const row of entitaeten){if(!entitaetOk(row?.entity_id)||typeof row.device_id!=='string'||!row.device_id||row.disabled_by)continue;const state=Object.hasOwn(states??{},row.entity_id)?states[row.entity_id]:null;geraete.set(row.entity_id,row.device_id);
-  if(!row.entity_id.startsWith('binary_sensor.')||!state||!['on','off'].includes(state.state))continue;
+/** Registry metadata is required for a real device relationship. Build this
+ * read-only projection once per registry and assignment revision. The device
+ * class is taken from each current state, not inferred from registry names. */
+function diagnoseKontext(registry,zugeordnet){
+ const alle=Array.isArray(registry)?registry:[],erlaubt=zugeordnet instanceof Set?zugeordnet:null;
+ const geraeteIds=erlaubt?new Set():null,zuordnungen=new Map(),diagnoseEntitaeten=[],eintraege=[];
+ for(const row of alle){
+  const entitaet=row?.entity_id,geraet=row?.device_id;
+  if(geraeteIds&&erlaubt.has(entitaet)&&geraet)geraeteIds.add(geraet);
+  if(entitaetOk(entitaet)&&typeof geraet==='string'&&geraet&&!row.disabled_by)eintraege.push({entitaet,geraet});
+ }
+ for(const {entitaet,geraet} of eintraege){
+  if(geraeteIds&&!geraeteIds.has(geraet))continue;
+  if(!erlaubt||erlaubt.has(entitaet))zuordnungen.set(entitaet,geraet);
+  if(entitaet.startsWith('binary_sensor.'))diagnoseEntitaeten.push({entitaet,geraet});
+ }
+ return {zuordnungen,diagnoseEntitaeten};
+}
+function leseGeraeteDiagnosen({zuordnungen,diagnoseEntitaeten},states){
+ const gruppen=new Map();
+ for(const {entitaet,geraet} of diagnoseEntitaeten){
+  const state=Object.hasOwn(states??{},entitaet)?states[entitaet]:null;
+  if(!state||!['on','off'].includes(state.state))continue;
   const klasse=state.attributes?.device_class;if(!Object.hasOwn(diagnoseTexte,klasse))continue;
   // A connectivity diagnostic OFF is actual loss, other diagnostics ON are warnings.
   const aktiv=klasse==='connectivity'?state.state==='off':state.state==='on';if(!aktiv)continue;
-  const art=klasse==='connectivity'?'offline':'warning',meldung={art,text:diagnoseTexte[klasse],entitaet:row.entity_id};const gruppe=gruppen.get(row.device_id)??[];if(!gruppe.some(m=>m.entitaet===meldung.entitaet)){gruppe.push(meldung);gruppen.set(row.device_id,gruppe);}
+  const art=klasse==='connectivity'?'offline':'warning',meldung={art,text:diagnoseTexte[klasse],entitaet};const gruppe=gruppen.get(geraet)??[];if(!gruppe.some(m=>m.entitaet===meldung.entitaet)){gruppe.push(meldung);gruppen.set(geraet,gruppe);}
  }
- return Object.fromEntries([...geraete].flatMap(([entitaet,gruppe])=>(!erlaubt||erlaubt.has(entitaet))&&gruppen.has(gruppe)?[[entitaet,gruppen.get(gruppe).map(meldung=>({...meldung}))]]:[]));
+ return Object.fromEntries([...zuordnungen].flatMap(([entitaet,gruppe])=>gruppen.has(gruppe)?[[entitaet,gruppen.get(gruppe).map(meldung=>({...meldung}))]]:[]));
+}
+// Editable direct callers retain a fresh projection; stable revision owners
+// explicitly create their own reader and replace registry/assignment objects
+// on change. No HA values are retained between reads.
+export function geraeteDiagnosen(registry,states,zugeordnet=null){
+ return leseGeraeteDiagnosen(diagnoseKontext(registry,zugeordnet),states);
+}
+export function erstelleGeraeteDiagnoseLeser(){
+ let cache=null;
+ return (registry,states,zugeordnet=null)=>{
+  if(!cache||cache.registry!==registry||cache.zugeordnet!==zugeordnet)cache={registry,zugeordnet,kontext:diagnoseKontext(registry,zugeordnet)};
+  return leseGeraeteDiagnosen(cache.kontext,states);
+ };
 }
 export function klassifiziereMeldung({gebunden=false,erwartet=true,profilBereit=true,live=false,lesung=null,diagnosen=[],importPruefung=null}={}){
  const gruende=[];if(importPruefung)gruende.push({art:'import',text:String(importPruefung)});

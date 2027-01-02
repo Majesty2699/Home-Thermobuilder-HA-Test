@@ -7,7 +7,7 @@ class ThermoplanCard extends HTMLElement {
   this._feed=[];this._events=null;this._feedAnsichtZuletzt=null;this._pointers=new Map();this._raf=null;this._gestureFrame=null;this._scene=null;
  }
  connectedCallback(){this._connected=true;this._webglRetried=false;clearInterval(this._timer);if(this._native){this._loadModel();this._timer=setInterval(()=>this._loadModel(),60000);}this._refresh(true);}
- disconnectedCallback(){if(this._renderer){try{this._resume3DView=this._renderer.getView();}catch(e){}}this._dispose3D();this._shell=null;this._connected=false;this._generation++;clearInterval(this._timer);this._loading=false;this._stopAnimation();this._pointers.clear();}
+ disconnectedCallback(){this._warnungsLeser=null;if(this._renderer){try{this._resume3DView=this._renderer.getView();}catch(e){}}this._dispose3D();this._shell=null;this._connected=false;this._generation++;clearInterval(this._timer);this._loading=false;this._stopAnimation();this._pointers.clear();}
  setConfig(config){this._startPerspektiveAngewendet=false;this._dispose3D();this._resume3DView=null;this._webglRetried=false;this._config=config||{};this._appearance=this._config.appearance==='architectural'?'architectural':'neon';if(!this._native){this._model=JSON.parse(JSON.stringify(THERMOPLAN_MODEL));this._startPerspektiveAnwenden();this._room=this._model.rooms[0]?.id;this._events=null;this._feed=[];}this._signature='';this._shell=null;this._refresh(true);if(this._native&&this._connected)this._loadModel();}
  set hass(hass){
   const previousUser=this._hass?.user?.id;this._hass=hass;
@@ -15,7 +15,7 @@ class ThermoplanCard extends HTMLElement {
   if(this._native&&!this._model&&this._connected&&hass?.user?.is_admin&&Date.now()-(this._lastLoad||0)>5000)this._loadModel();
   this._refresh();
  }
- _clearModel(){this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._feedAnsichtZuletzt=null;this._liveData={};this._previousLive=null;this._signature='';this._room=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._cut=false;this._interiorMode='auto';this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
+ _clearModel(){this._warnungsLeser=null;this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._feedAnsichtZuletzt=null;this._liveData={};this._previousLive=null;this._signature='';this._room=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._cut=false;this._interiorMode='auto';this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
  _startPerspektiveAnwenden(profil){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;let p=Core.startPerspektiveStandard;try{p=Core.startPerspektiveAusQuelle(this._native,profil,this._native?null:localStorage);}catch{}const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}
 
  _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs");}
@@ -72,7 +72,8 @@ class ThermoplanCard extends HTMLElement {
   // not a device outage. Preserve actual prior events without displaying stale measurements.
   const zustandsdatenFehlen=!this._hass?.states&&this._hass?.connected!==false&&this._hass?.connection?.connected!==false;
   if(zustandsdatenFehlen){if(force||this._signature!=='ha-zustandsdaten-warten'){this._signature='ha-zustandsdaten-warten';this._previousLive=this._liveData;this._liveData={status:{outside:{status:'pending',reason:'HA-Messdaten werden geladen'}}};this._render(true);}return;}
-  const {mapping,entitaeten}=this._modellKontext(),diag=this._warnungsRegeln?.geraeteDiagnosen(this._warnungsRegistry,this._hass?.states,entitaeten)??{},live=LiveData.collect(this._hass,mapping,this._native?(this._profileReady?this._kontaktProfil:null):{},diag,entitaeten),signature=JSON.stringify(live);
+  const {mapping,entitaeten}=this._modellKontext();if(!this._warnungsLeser&&this._warnungsRegeln)this._warnungsLeser=this._warnungsRegeln.erstelleGeraeteDiagnoseLeser();
+  const diag=this._warnungsLeser?.(this._warnungsRegistry,this._hass?.states,entitaeten)??{},live=LiveData.collect(this._hass,mapping,this._native?(this._profileReady?this._kontaktProfil:null):{},diag,entitaeten),signature=JSON.stringify(live);
   if(force||signature!==this._signature){this._signature=signature;this._previousLive=this._liveData;this._liveData=live;if(!this._thermal)this._collectEvents();this._render(force);}
  }
  _live(){return this._liveData;}

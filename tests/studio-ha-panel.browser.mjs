@@ -74,6 +74,16 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await run('compactModel.components[0].contactSensor="binary_sensor.window";compactRevision=3;compactProfile={model_revision:3,profile_revision:4,bindings:{contactPolarities:{"component|demo-window|contactSensor":{entitaet:"binary_sensor.window",invertiert:true}}}};compactCard._loadModel().then(()=>true)');assert.equal(await run('compactCard._live().components["demo-window"].open'),true,'native off = open when explicitly inverted');
  await run('compactProfile={model_revision:3,profile_revision:5,bindings:{expectationMode:"optional",expectedSensors:[],contactPolarities:{}}};compactCard._loadModel().then(()=>true)');assert.equal(await run('compactCard._live().components["demo-window"].open'),false,'native profile-only standard restore');
  await until('!!compactCard._warnungsRegeln&&compactCard._warnungsRegistry.length===2','native diagnostics registry ready');await run('hass.states["binary_sensor.demo"].state="on";compactCard._refresh(true);true');assert.equal(await run('compactCard._roomLabels()[0].deviceAlert'),'warning');assert.equal(await run('compactCard._roomLabels()[0].color'),'#ffd16a');assert.ok(await run('!!compactCard.shadowRoot.querySelector("[data-device-alert=warning]")'));await run('hass.states["binary_sensor.demo"].state="off";compactCard._refresh(true);true');assert.equal(await run('compactCard._roomLabels()[0].deviceAlert==="warning"'),false);console.log('PASS native card real registry-bound battery warning and recovery without device commands.');
+ // Actual native-card refresh shares the static registry projection but
+ // re-reads binary state and drops a warning when device membership changes.
+ await run(`(()=>{window.registrierungsLesungen=0;const alt=compactCard._warnungsRegistry;window.nativeOriginalRegistry=alt;compactCard._warnungsRegistry=alt.map(row=>({get entity_id(){registrierungsLesungen++;return row.entity_id;},device_id:row.device_id}));hass.states['binary_sensor.demo'].state='on';for(let i=0;i<5;i++)compactCard._refresh();return true;})()`);
+ assert.equal(await run('registrierungsLesungen'),2);assert.equal(await run('compactCard._roomLabels()[0].deviceAlert'),'warning');
+ await run('compactCard._warnungsRegistry=nativeOriginalRegistry.map((row,i)=>({...row,device_id:i?"other-device":row.device_id}));compactCard._refresh();true');
+ assert.notEqual(await run('compactCard._roomLabels()[0].deviceAlert'),'warning');
+ await run('compactCard._warnungsRegistry=nativeOriginalRegistry;hass.states["binary_sensor.demo"].state="unavailable";compactCard._refresh();true');
+ assert.notEqual(await run('compactCard._roomLabels()[0].deviceAlert'),'warning');
+ await run('hass.states["binary_sensor.demo"].state="off";compactCard._refresh();true');
+ console.log('PASS actual native card: 5 frames, 2 registry row reads, replaced membership and unavailable diagnostics clear warning.');
  assert.ok(await run('compactCalls.every(type=>["thermobuilder/get_model","thermobuilder/get_studio_bindings","config/entity_registry/list"].includes(type))'));await run('compactCard.remove();true');
  console.log('PASS actual compact native card: delayed profile, optional and expected contacts, profile-only refresh, no writes.');
 
@@ -326,6 +336,12 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await run(`(async()=>{const b={contactPolarities:{'component|demo-window|leaf:a':{entitaet:'binary_sensor.window',invertiert:true}}};panel._studioBindings=b;panel._studioSentAt=0;await panel._studioValues();return true;})()`);
  await until('frameDoc().querySelector("#dashboard").innerText.includes("0 / 1 Flügel offen")','new profile must replace the projection');
  console.log('PASS actual Studio bridge: 11 frames one projection, new contact state and source profile are read immediately.');
+ await run(`(async()=>{window.studioRegistryLesungen=0;panel._studioRegistry=[{get entity_id(){studioRegistryLesungen++;return 'binary_sensor.window';},device_id:'neutral-device'},{get entity_id(){studioRegistryLesungen++;return 'binary_sensor.demo';},device_id:'neutral-device'}];hass.states['binary_sensor.demo'].state='on';panel.hass={...hass,states:{...hass.states}};panel._studioSentAt=0;await panel._studioValues();for(let i=0;i<5;i++)await panel._studioValues();return true;})()`);
+ assert.equal(await run('studioRegistryLesungen'),2);assert.equal(await run('JSON.parse(panel._last).live.geraeteDiagnosen["binary_sensor.window"][0].art'),'warning');
+ await run(`(async()=>{panel._studioRegistry=[];panel._studioSentAt=0;await panel._studioValues();hass.states['binary_sensor.demo'].state='off';return true;})()`);
+ assert.equal(await run('JSON.parse(panel._last).live.geraeteDiagnosen??null'),null);
+ console.log('PASS actual Studio panel: unchanged registry read once, registry removal removes warning.');
+
 
  await run('dashboard.remove();panel.hass={...hass,user:{is_admin:false}};true');
  await until('frameDoc()?.querySelector("#status")?.textContent.includes("Administrator")','revocation not shown');assert.equal(await run('frameDoc().querySelector("#project-name").textContent.includes("Neutrales HA-Testmodell")'),false);
