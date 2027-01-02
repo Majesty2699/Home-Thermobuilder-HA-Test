@@ -215,3 +215,30 @@ for fall in profil_domaenen["cases"]:
     else:
         assert fall["ok"] is True, fall
 print("PASS #212 shared JS/Python role-domain and structure fixture.")
+
+# #156: preserve a dormant, exact leaf slot, never activate against another entity.
+fenster = {**contact_model["components"][0], "panes": [{"leaf": {"id":"fluegel", "contactSensor":"binary_sensor.demo_window"}}]}
+fenster.pop("contactSensor")
+mit_fluegel = {**contact_model, "components":[fenster]}
+slot = "component|window|leaf:fluegel"
+polaritaet = {slot:{"entitaet":"binary_sensor.demo_window","invertiert":True}}
+vorher = mod.validate_bindings({"contactPolarities":polaritaet}, mit_fluegel)
+orig = copy.deepcopy(vorher)
+ohne_fluegel = {**mit_fluegel, "components":[{**fenster, "panes":[{}]}]}
+sichtbar = mod.validate_bindings(vorher, ohne_fluegel, strict_locations=False)
+assert sichtbar["contactPolarities"] == {}
+neu = mod.validate_bindings({**sichtbar,"co2":{"a":"sensor.h"}}, ohne_fluegel)
+gespeichert = mod.erhalte_unverfuegbare_zuordnungen(vorher, sichtbar, neu, ohne_fluegel)
+assert mod.validate_bindings(gespeichert, ohne_fluegel, strict_locations=False) == neu
+assert mod.validate_bindings(gespeichert, mit_fluegel)["contactPolarities"] == polaritaet
+assert vorher == orig
+for neue_entitaet in ["binary_sensor.demo_contact", ""]:
+    neu_fenster = {**mit_fluegel,"components":[{**fenster,"panes":[{"leaf":{"id":"fluegel","contactSensor":neue_entitaet}}]}]}
+    sichtbar_neu = mod.validate_bindings(gespeichert, neu_fenster, strict_locations=False)
+    assert sichtbar_neu["contactPolarities"] == {}
+    assert mod.erhalte_unverfuegbare_zuordnungen(gespeichert,sichtbar_neu,sichtbar_neu,neu_fenster)["contactPolarities"] == {}
+# User deliberately changes polarity in the existing slot while both identity and entity match.
+sichtbar = mod.validate_bindings(gespeichert, mit_fluegel)
+neu = mod.validate_bindings({**sichtbar,"contactPolarities":{}}, mit_fluegel)
+assert mod.erhalte_unverfuegbare_zuordnungen(gespeichert,sichtbar,neu,mit_fluegel)["contactPolarities"] == {}
+print("PASS #156 leaf removal / unrelated CO2 profile save / exact reactivation, different or cleared entity and explicit polarity change never inherit stale polarity.")

@@ -70,6 +70,25 @@ def cover_members(oeffnungsindex, rid, ids):
         return None
     return members
 
+def kontakt_slots(modell, marker):
+    """Kanonische Identität für einen Kontakt inklusive des einzelnen Flügels."""
+    slots = {}
+    for bauteil in modell.get("components", []):
+        if bauteil.get("type") not in ("window", "balcony", "door"):
+            continue
+        object_id = bauteil.get("id")
+        leaves = [pane["leaf"] for pane in bauteil.get("panes", []) if pane.get("leaf")]
+        if leaves:
+            for leaf in leaves:
+                slots[f"component|{object_id}|leaf:{leaf.get('id')}"] = leaf.get("contactSensor")
+        else:
+            slots[f"component|{object_id}|contactSensor"] = bauteil.get("contactSensor")
+    for platzierung in marker:
+        if platzierung.get("kind") in ("window", "door"):
+            slots[f"marker|{platzierung['id']}|entity"] = platzierung.get("entity")
+    return slots
+
+
 def validate_bindings(raw, model, *, strict_locations=True):
     if not isinstance(raw, dict):
         raise ValueError("Ungültige Zuordnungen")
@@ -336,20 +355,7 @@ def validate_bindings(raw, model, *, strict_locations=True):
         polaritaeten = raw["contactPolarities"]
         if not isinstance(polaritaeten, dict) or len(polaritaeten) > 1600:
             raise ValueError("Ungültige Kontaktlogik")
-        slots = {}
-        for bauteil in model.get("components", []):
-            if bauteil.get("type") not in ("window", "balcony", "door"):
-                continue
-            object_id = bauteil.get("id")
-            leaves = [pane["leaf"] for pane in bauteil.get("panes", []) if pane.get("leaf")]
-            if leaves:
-                for leaf in leaves:
-                    slots[f"component|{object_id}|leaf:{leaf.get('id')}"] = leaf.get("contactSensor")
-            else:
-                slots[f"component|{object_id}|contactSensor"] = bauteil.get("contactSensor")
-        for marker in output.get("markers", []):
-            if marker.get("kind") in ("window", "door"):
-                slots[f"marker|{marker['id']}|entity"] = marker.get("entity")
+        slots = kontakt_slots(model, output.get("markers", []))
         output["contactPolarities"] = {}
         for key, eintrag in polaritaeten.items():
             if not isinstance(key, str) or len(key) > 250 or not isinstance(eintrag, dict) or set(eintrag) != {"entitaet", "invertiert"} or eintrag["invertiert"] is not True:
@@ -440,19 +446,26 @@ def erhalte_unverfuegbare_zuordnungen(vorher, sichtbar, neu, modell):
         if len(aktive) != len(neu.get(feld, [])):
             ergebnis[feld] = aktive
     raeume = {r["id"] for r in modell.get("rooms", [])}
-    bauteile = {c["id"] for c in modell.get("components", [])}
+    bauteile = {c["id"]: c for c in modell.get("components", [])}
     marker = {d["id"] for d in neu.get("markers", [])}
-    def fehlt(slot):
+    aktuelle_kontakte = kontakt_slots(modell, neu.get("markers", []))
+    def fehlt(slot, feld):
         teile = slot.split("|", 2)
         if len(teile) != 3:
             return False
-        gruppe, eigentuemer, _ = teile
+        gruppe, eigentuemer, rolle = teile
+        # A temporarily removed pane leaf remains dormant like a missing room.
+        # An existing leaf with a new (or empty) entity is not missing: a
+        # deliberate reassignment must discard the old polarity.
+        if (feld == "contactPolarities" and gruppe == "component" and rolle.startswith("leaf:")
+                and bauteile.get(eigentuemer, {}).get("type") in ("window", "balcony")):
+            return slot not in aktuelle_kontakte
         return (gruppe in ("room", "profile") and eigentuemer not in raeume or
                 gruppe in ("component", "radiator") and eigentuemer not in bauteile or
                 gruppe == "marker" and eigentuemer not in marker)
     for feld in ("measurementSources", "contactPolarities"):
         verborgen = {key: value for key, value in vorher.get(feld, {}).items()
-                     if fehlt(key) and key not in sichtbar.get(feld, {}) and key not in neu.get(feld, {})}
+                     if fehlt(key, feld) and key not in sichtbar.get(feld, {}) and key not in neu.get(feld, {})}
         if verborgen:
             ergebnis[feld] = {**verborgen, **neu.get(feld, {})}
     if vorher.get("expectationMode") == neu.get("expectationMode"):
