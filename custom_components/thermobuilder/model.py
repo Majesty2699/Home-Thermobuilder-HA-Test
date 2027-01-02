@@ -1453,7 +1453,7 @@ def calculate(m,temps,thermostats,outside):
         current,details=one(r,temps,outside,current_refs);design,_=one(r,setpoints,m["outside"],design_refs,design=True)
         rad_values=[radiator_power(c,m["flow"],m["return"],temps[rid]) for c in kontext.bauteile(r) if c["type"]=="radiator"] if not special(r) and finite(temps.get(rid)) else None
         rad_power=sum(rad_values) if rad_values is not None and all(finite(q) for q in rad_values) else None
-        result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"design_net_w":round(design,2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":komponenten_werte(details)}
+        result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":max(0,current) if current is not None and not special(r) else None,"net_w":current,"design_w":max(0,design) if design is not None and not special(r) else None,"design_net_w":design if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":komponenten_werte(details)}
     if m.get("geometryOnly") is True and m["version"]<10:
         for row in result.values():
             for k in ("radiator_power_w","load","net_w","design_w","design_net_w"):row[k]=None
@@ -1461,7 +1461,7 @@ def calculate(m,temps,thermostats,outside):
     elif m["version"]>=10:
         for rid,row in result.items():
             r=rooms[rid];physics_issues=room_thermal_issues(m,r,geos,rooms,kontext);freigabe=room_release_status(m,r,geos,rooms,physics_issues,kontext);issues=freigabe["issues"];released=freigabe["released"]
-            row["thermalReview"]={"released":released,"fullyReleased":freigabe["fullyReleased"],"emitterReady":freigabe["emitterReady"],"issues":issues,"preliminaryLoad":row["design_w"] if not physics_issues else None}
+            row["thermalReview"]={"released":released,"fullyReleased":freigabe["fullyReleased"],"emitterReady":freigabe["emitterReady"],"issues":issues,"preliminaryLoad":round(row["design_w"],2) if not physics_issues and row["design_w"] is not None else None}
             if not released:
                 for k in ("radiator_power_w","load","net_w","design_w","design_net_w"):row[k]=None
                 row["components_w"]={k:None for k in row["components_w"]}
@@ -1473,4 +1473,10 @@ def calculate(m,temps,thermostats,outside):
     design_net_values=[raum["design_net_w"] for raum in result.values() if raum.get("reference_zone") is False]
     result["__total__"]["net_w"]=round(sum(net_values),2) if net_values and finite(*net_values) else None
     result["__total__"]["design_net_w"]=round(sum(design_net_values),2) if design_net_values and finite(*design_net_values) else None
+    # Keep full calculation precision through the release checks and building
+    # totals. Rounding is part of the room-output API, never a new heat input.
+    for rid in rooms:
+        for feld in ("load","net_w","design_w","design_net_w"):
+            wert=result[rid][feld]
+            if wert is not None:result[rid][feld]=round(wert,2)
     return result
