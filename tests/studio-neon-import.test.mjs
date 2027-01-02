@@ -118,6 +118,26 @@ test('oversized report remains bounded without losing totals',()=>{
  assert.equal(validate(model),model);
 });
 
+test('bounded historical report preserves omitted open conflicts separately from omitted information',()=>{
+ const make=(count,props)=>read(fixture(floor({openings:Array.from({length:count},(_,i)=>opening('skipped-'+i,props)),furniture:[]})));
+ const {model,report}=make(205,{edge:999});
+ assert.equal(report.counts.skipped,205);assert.equal(report.issues.length,207);assert.equal(report.vollstaendigePruefpunkte.length,207);
+ const persisted=JSON.parse(JSON.stringify(model));validate(persisted);assert.equal(persisted.geometryImportIssues.length,200);
+ const summary=persisted.geometryImportIssues.at(-1);assert.equal(summary.id,'import-issue-summary');assert.equal(summary.severity,'error');
+ assert.match(summary.message,/6 Konflikte, 0 Warnungen, 2 Informationen.*6 offene Prüfpunkte/);
+ assert.equal(offeneImportPruefpunkte(persisted,Core).length,200);
+ // Resolving all individually documented issues must not silently resolve the omitted six.
+ for(const issue of persisted.geometryImportIssues.slice(0,-1)){issue.severity='info';issue.message='Geprüft: '+issue.message;}
+ const restored=JSON.parse(JSON.stringify(persisted));validate(restored);assert.deepEqual(offeneImportPruefpunkte(restored,Core),[summary]);
+ const warnings=make(205,{type:'other'}).model.geometryImportIssues.at(-1);
+ assert.equal(warnings.severity,'warning');assert.match(warnings.message,/0 Konflikte, 6 Warnungen, 2 Informationen.*6 offene Prüfpunkte/);
+ const info=make(199,{edge:999}).model.geometryImportIssues.at(-1);
+ assert.equal(info.severity,'info');assert.match(info.message,/0 Konflikte, 0 Warnungen, 2 Informationen.*Keine zusätzlichen offenen Prüfpunkte/);
+ const large=read(fixture(floor({openings:Array.from({length:800},(_,i)=>opening('skipped-'+i,{edge:999})),furniture:Array.from({length:300},(_,i)=>radiator('invalid-'+i,{d:2.5}))})));
+ assert.equal(large.report.issues.length,1000);assert.equal(large.report.vollstaendigePruefpunkte.length,1102);
+ assert.equal(large.report.issues.at(-1).severity,'error');
+ assert.match(large.report.issues.at(-1).message,/101 Konflikte, 0 Warnungen, 2 Informationen/);
+});
 import {resolveImportIssue,validateImportIssues} from '../studio/model.mjs';
 import {importIssueHighlights,importIssueForSurface} from '../studio/scene.mjs';
 test('import issues point to actual surfaces or a room only, never a fictional skipped component',()=>{

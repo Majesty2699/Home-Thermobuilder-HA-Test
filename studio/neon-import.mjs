@@ -163,8 +163,16 @@ export function importNeonGeometry(raw,Core,{floorId}={}){
  if(model.components.length>MAX_ITEMS)throw Error('NeoPlan3D: maximal '+MAX_ITEMS+' übernommene Bauteile.');
  const boundedWarnings=max=>warnings.length<=max?[...warnings]:[...warnings.slice(0,max-1),(warnings.length-max+1)+' weitere Hinweise aus Platzgründen nicht einzeln aufgeführt; Zähler enthalten alle Elemente.'];
  model.geometryImportNotes=boundedWarnings(200);
- const boundedIssues=max=>{if(issues.length<=max)return [...issues];const ordered=[...issues].sort((a,b)=>Number(!!b.room)-Number(!!a.room)||Number(b.severity==='error')-Number(a.severity==='error'));return [...ordered.slice(0,max-1),{id:'import-issue-summary',severity:'info',message:(issues.length-max+1)+' weitere Hinweise nicht einzeln aufgeführt; Zähler enthalten alle Elemente.'}];};
+ const boundedIssues=max=>{
+  if(issues.length<=max)return [...issues];
+  const ordered=[...issues].sort((a,b)=>Number(!!b.room)-Number(!!a.room)||Number(b.severity==='error')-Number(a.severity==='error'));
+  const ausgelassen=ordered.slice(max-1),fehler=ausgelassen.filter(i=>i.severity==='error').length,warnungen=ausgelassen.filter(i=>i.severity==='warning').length,infos=ausgelassen.length-fehler-warnungen;
+  const offen=fehler+warnungen,schwere=fehler?'error':warnungen?'warning':'info';
+  // Truncation must never convert missing geometry or pending reviews into completed information.
+  const meldung=ausgelassen.length+' weitere Hinweise nicht einzeln aufgeführt: '+fehler+' Konflikte, '+warnungen+' Warnungen, '+infos+' Informationen.'+(offen?' '+offen+' offene Prüfpunkte bleiben bestehen. Vollständigen Importbericht und Originalplanung prüfen; bei korrigierter Quelldatei erneut importieren.':' Keine zusätzlichen offenen Prüfpunkte.');
+  return [...ordered.slice(0,max-1),{id:'import-issue-summary',severity:schwere,message:meldung}];
+ };
  model.geometryImportIssues=boundedIssues(200);
  validateModel(model,Core,{validEntity:()=>false});
- return {model,report:{floorName,counts:{rooms:model.rooms.length,openings:openingCount,radiators:radiatorCount,skipped,...(model.outdoorAreas?.length?{outdoors:model.outdoorAreas.length}:{})},warnings:boundedWarnings(1000),issues:boundedIssues(1000)}};
+ return {model,report:{floorName,counts:{rooms:model.rooms.length,openings:openingCount,radiators:radiatorCount,skipped,...(model.outdoorAreas?.length?{outdoors:model.outdoorAreas.length}:{})},warnings:boundedWarnings(1000),issues:boundedIssues(1000),...(issues.length>200?{vollstaendigePruefpunkte:[...issues]}:{})}};
 }

@@ -436,13 +436,17 @@ function reportNotes(notes,issues=[],interactive=false){
  if(!list.children.length){const li=document.createElement('li');li.textContent='Keine weiteren Abweichungen gemeldet.';list.append(li);}
 }
 function previewNeon(){
- previewImport=null;$('confirm-import').disabled=true;
+ previewImport=null;$('confirm-import').disabled=true;const berichtTaste=$('export-import-report');berichtTaste.hidden=true;berichtTaste.onclick=null;
  try{
   const {model:m,report}=neonModule.importNeonGeometry(pendingImport,Core,{floorId:$('import-floor').value});
   validateModel(m,Core,LiveData);
   const c=report.counts;
   $('import-summary').textContent=report.floorName+' · '+c.rooms+' Räume · '+c.openings+' Öffnungen · '+c.radiators+' Heizkörper · '+(c.outdoors??0)+' Außenbereiche · '+c.skipped+' nicht übernommene Objekte';
   reportNotes(report.warnings,report.issues);previewImport=m;$('confirm-import').disabled=false;
+  if(report.vollstaendigePruefpunkte){
+   berichtTaste.hidden=false;
+   berichtTaste.onclick=guard(()=>downloadPlan({format:'thermobuilder-importbericht',version:1,floorName:report.floorName,counts:report.counts,gespeicherteZusammenfassung:m.geometryImportIssues.find(i=>i.id==='import-issue-summary'),issues:report.vollstaendigePruefpunkte},projektDateiname('Importbericht '+report.floorName)));
+  }
  }catch(error){$('import-summary').textContent='Import für diese Etage nicht möglich.';reportNotes([error.message]);}
 }
 async function openNeon(raw){
@@ -462,7 +466,7 @@ $('confirm-import').onclick=guard(()=>{
 $('import-dialog').addEventListener('close',()=>{if(!$('import-dialog').open){pendingImport=null;previewImport=null;}});
 $('import-report').onclick=guard(()=>{
  if(!model||!(Array.isArray(model.geometryImportNotes)||Array.isArray(model.geometryImportIssues)))return;
- pendingImport=null;previewImport=null;
+ pendingImport=null;previewImport=null;$('export-import-report').hidden=true;$('export-import-report').onclick=null;
  $('import-title').textContent='Importbericht';$('import-floor-label').hidden=true;$('confirm-import').hidden=true;$('close-import').textContent='Schließen';
  $('import-summary').textContent=model.rooms.length+' Räume · '+model.components.length+' Bauteile · '+offeneImportPruefpunkte(model,Core).length+' offene Prüfpunkte';
  reportNotes(model.geometryImportNotes??[],model.geometryImportIssues??[],true);$('import-dialog').showModal();
