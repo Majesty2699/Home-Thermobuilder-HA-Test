@@ -142,7 +142,10 @@ const TemplateTools=(()=>{
     grenzen.push(Math.min(...projektion)-c.width,Math.max(...projektion));
    }
   }
-  const kandidaten=[desired,0,limit,...grenzen].flatMap(t=>[Math.floor(t*100+1e-8)/100,Math.ceil(t*100-1e-8)/100]);
+  // Keep the precise desired offset and physical limits. Millimetre alternatives
+  // are useful for angled boundaries, but neither a grid setting nor centimetre
+  // rounding may destroy a measured gap when an exact position is already valid.
+  const kandidaten=[desired,0,limit,...grenzen].flatMap(t=>[Core.round(t,9),Math.floor(t*1000+1e-8)/1000,Math.ceil(t*1000-1e-8)/1000]);
   const valid=t=>{
    if(t< -1e-9||t>limit+1e-9)return false;
    const candidate={...c,offset:t},modell={...model,components:[...model.components,candidate]};
@@ -150,7 +153,7 @@ const TemplateTools=(()=>{
   };
   const result=[...new Set(kandidaten)].sort((a,b)=>Math.abs(a-desired)-Math.abs(b-desired)||b-a).find(valid);
   if(result===undefined)throw Error('Kein freier Platz an dieser Wand. Bitte andere Wand wählen.');
-  return Core.round(result,2);
+  return result;
  }
  function createComponent(model,template,roomId,wallId,mirror=false){
   if(!template||template.type!=='component')throw Error('Ungültige Bauteilvorlage.');

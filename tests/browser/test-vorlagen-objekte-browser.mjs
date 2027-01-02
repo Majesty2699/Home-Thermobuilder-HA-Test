@@ -67,5 +67,18 @@ try{
  await importModel(belegt);await workspace('grundriss');await click('#roomlist [data-id=demo]');await click('[data-wid="n0"]');await click('[data-template-insert="'+fensterVorlage.id+'"]');
  await bereit('document.querySelector("#status").innerText.includes("Kein freier Platz")');assert.deepEqual(await read(),belegt);
  console.log('PASS #135 actual saved template insertion within radiator depth plane, true window collision rejected without mutation.');
+
+ // #136: a measured millimetre gap is not rounded even with a 5 cm drag grid.
+ const mass=structuredClone(belegt);mass.name='Neutraler Millimeterraum';mass.rooms[0].rects=[[0,0,3,3]];
+ mass.components=[{...fensterQuelle.components[0],id:'neutral-left',offset:0,width:.103},{...fensterQuelle.components[0],id:'neutral-right',offset:1.103,width:1.897}];
+ await importModel(mass);await workspace('grundriss');await run('const g=document.querySelector("#grid-mode");g.value="grid";g.dispatchEvent(new Event("change"));const cm=document.querySelector("#grid-cm");cm.value="5";cm.dispatchEvent(new Event("change"));true');
+ await click('#roomlist [data-id=demo]');await click('[data-wid="n0"]');await click('[data-template-insert="'+fensterVorlage.id+'"]');
+ await bereit('JSON.parse(localStorage.getItem("thermoplan-project-v1")).components.length===3');
+ const gemessen=await read();assert.equal(gemessen.components[2].offset,.103);assert.equal(gemessen.components[2].width,1);assert.deepEqual(gemessen.components.slice(0,2),mass.components);
+ await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.deepEqual(await read(),gemessen);
+ const zuEng=structuredClone(mass);zuEng.name='Neutraler zu enger Millimeterraum';zuEng.components[1].offset=1.102;zuEng.components[1].width=1.898;
+ await importModel(zuEng);await workspace('grundriss');await click('#roomlist [data-id=demo]');await click('[data-wid="n0"]');await click('[data-template-insert="'+fensterVorlage.id+'"]');
+ await bereit('document.querySelector("#status").innerText.includes("Kein freier Platz")');assert.deepEqual(await read(),zuEng);
+ console.log('PASS #136 actual measured 103 mm opening gap with 5 cm drag grid, persistent placement, 1 mm undersize rejected and model untouched.');
  assert.deepEqual(errors,[]);
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-vorlagen-'))await fs.rm(real,{recursive:true,force:true});}catch{}}
