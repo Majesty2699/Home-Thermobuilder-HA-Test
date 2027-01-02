@@ -331,7 +331,14 @@ let focusInput=null;
     if(finite(view.yaw))yaw=wrapAngle(view.yaw);
     if(finite(view.pitch))pitch=clamp(view.pitch,.04,Math.PI/2-.006);
     if(finite(view.zoom))zoom=clamp(view.zoom,.8,8);
-    if(Array.isArray(view.pan)&&view.pan.length>=2&&view.pan.slice(0,2).every(finite)){pan=view.pan.slice(0,2);target.copy(baseCenter);target.x+=pan[0];target.z+=pan[1];}
+    // getView() gives the authoritative spatial target in planner coordinates [x,y,height].
+    // Restore it directly, not the legacy two-dimensional offset which cannot encode height.
+    if(Array.isArray(view.target)&&view.target.length===3&&finite(view.target[0])&&finite(view.target[1])&&finite(view.target[2])){
+      target.set(view.target[0],view.target[2],view.target[1]);pan=[target.x-baseCenter.x,target.z-baseCenter.z];
+    }else if(Array.isArray(view.pan)&&view.pan.length>=2&&finite(view.pan[0])&&finite(view.pan[1])){
+      // Legacy partial views only specify ground-plane offsets; retain current target height.
+      pan=view.pan.slice(0,2);target.x=baseCenter.x+pan[0];target.z=baseCenter.z+pan[1];
+    }
     schedule(oldYaw!==yaw||oldPitch!==pitch);
   }
   function setSurfaces(surfaces,{fit=false,praesentation=false}={}){

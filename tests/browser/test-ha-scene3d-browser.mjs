@@ -42,6 +42,19 @@ try{
  const pts=await run('(()=>{let out={};const a=window.fixture.api;for(let y=90;y<500;y+=10)for(let x=80;x<820;x+=10){const id=a.pick(x,y);if(id&&!out[id])out[id]={x,y};}return out})()');
  assert.ok(pts.west&&pts.east,JSON.stringify(pts));
  const input=(type,x,y,extra={})=>send('Input.dispatchMouseEvent',{type,x,y,...extra});
+ // Camera snapshots are in model coordinates [x,y,height]; an orthographic pan moves all three.
+ const anchorPixels=()=>run('[[2,2,.15],[6,2,.15],[1,0,2.4]].map(p=>fixture.api.projectScreen(p))');
+ const projectedNear=(actual,expected)=>actual.forEach((point,i)=>point.forEach((v,j)=>assert.ok(Math.abs(v-expected[i][j])<1e-6,'same projected anchor after camera roundtrip')));
+ await input('mousePressed',445,240,{button:'right',buttons:2,clickCount:1});await input('mouseMoved',465,320,{button:'right',buttons:2});await input('mouseReleased',465,320,{button:'right',buttons:0,clickCount:1});await pause(180);
+ const panned=await view(),pannedPixels=await anchorPixels();assert.equal(panned.focused,null);assert.ok(Math.abs(panned.target[2]-orig.target[2])>.1,'actual right drag changes height');assert.ok(Math.hypot(panned.pan[0],panned.pan[1])>.1);
+ await run('window.fixture.api.setView(window.fixture.api.getView());true');await pause(180);
+ const restored=await view(),restoredPixels=await anchorPixels();console.log('3D camera roundtrip height:',panned.target[2],'→',restored.target[2]);
+ assert.deepEqual(restored.target,panned.target);assert.deepEqual(restored.pan,panned.pan);assert.equal(restored.zoom,panned.zoom);assert.ok(Math.abs(restored.yaw-panned.yaw)<1e-12);assert.equal(restored.pitch,panned.pitch);projectedNear(restoredPixels,pannedPixels);
+ // Invalid or incomplete spatial targets cannot replace a valid current camera.
+ await run('fixture.api.setView({target:[1,2,NaN]});fixture.api.setView({target:[1,2]});fixture.api.setView({target:[1,2,,]});true');assert.deepEqual((await view()).target,panned.target);
+ // Legacy two-axis pan changes only horizontal coordinates. It never discards the current height.
+ await run('fixture.api.setView({pan:[.2,-.3]});true');const legacy=await view();assert.deepEqual(legacy.pan,[.2,-.3]);assert.ok(Math.abs(legacy.target[0]-orig.target[0]-.2)<1e-12);assert.ok(Math.abs(legacy.target[1]-orig.target[1]+.3)<1e-12);assert.equal(legacy.target[2],panned.target[2]);
+ await run('fixture.api.resetView({animate:false});true');await pause(180);assert.deepEqual((await view()).target,orig.target);assert.equal((await view()).zoom,1);assert.deepEqual((await view()).pan,[0,0]);console.log('PASS actual WebGL three-axis camera snapshot, finite target validation, legacy pan and explicit fit.');
  // Drag from a neutral canvas position and validate both camera axes.
  await input('mousePressed',445,240,{button:'left',buttons:1,clickCount:1});await input('mouseMoved',510,275,{button:'left',buttons:1});await input('mouseReleased',510,275,{button:'left',buttons:0,clickCount:1});await pause(220);
  const rotated=await view();assert.ok(rotated.yaw<orig.yaw,'drag right rotates model right (decreasing camera yaw)');assert.notEqual(rotated.pitch,orig.pitch);assert.equal(rotated.shadowPasses,orig.shadowPasses,'camera-only movement reuses stationary shadow map');
