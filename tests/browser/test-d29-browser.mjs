@@ -35,7 +35,8 @@ try{
  assert.ok(colors.radiator.includes("rgb(255, 253, 250)"),JSON.stringify(colors));
  assert.ok(colors.canvas.includes("radial-gradient"));
  if(process.env.THERMO_LAYOUT_PREVIEW==='1'){const preview=await send('Page.captureScreenshot',{format:'png'});const output=path.join(os.tmpdir(),'thermobuilder-layout-contrast-'+process.pid+'.png');await fs.writeFile(output,Buffer.from(preview.data,'base64'));console.log('Neutral layout preview: '+output);}
- const hit=await run('(()=>{const el=document.querySelector("#iso polygon[data-part=glass]");const rect=el.getBoundingClientRect();return{x:rect.left+rect.width/2,y:rect.top+rect.height/2};})()');
+ const hit=await run('(()=>{const el=document.querySelector("#iso polygon[data-part=glass][data-comp=demo-window]");el.scrollIntoView({block:"center",inline:"center"});const rect=el.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2;return{x,y,actual:document.elementFromPoint(x,y)?.getAttribute("data-comp"),visible:x>=0&&y>=0&&x<innerWidth&&y<innerHeight};})()');
+ assert.ok(hit.visible&&hit.actual==="demo-window",JSON.stringify(hit));
  await send('Input.dispatchMouseEvent',{type:"mousePressed",x:hit.x,y:hit.y,button:"left",buttons:1,clickCount:1});
  await send('Input.dispatchMouseEvent',{type:"mouseReleased",x:hit.x,y:hit.y,button:"left",buttons:0,clickCount:1});
  await pause(450);
