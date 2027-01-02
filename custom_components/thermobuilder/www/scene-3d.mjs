@@ -85,7 +85,7 @@ function meta(s){
   return {room:room==null?null:String(room),component:component==null?null:String(component),part,wall,kind,st,thermostatState:attr(s,'thermostat-state'),importIssue:attr(s,'import-issue'),studioOverlay:attr(s,'studio-overlay')==='true',studioWandDeckkraft:attr(s,'studio-wall-opacity')==='explicit',studioTuerDeckkraft:attr(s,'studio-innentuer')==='true',status:attr(s,'device-alert')==='warning'?'warning':attr(s,'device-alert')==='offline'?'invalid':attr(s,'device-alert')==='unbound'?'unbound':attr(s,'component-status'),running:attr(s,'vent-running')==='true',opened:attr(s,'contact-leaf')==='open',offenerFluegel:attr(s,'studio-open-highlight')==='true'&&!attr(s,'import-issue')};
 }
 
-export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',heatArrowOverlay=false,heatArrowAnimation=false,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onFocusChange=()=>{},onBenutzerZoom=()=>{},onViewChange=()=>{},onProjectionChange=()=>{},onError=()=>{}}={}){
+export function createScene3D(container,{style:initialStyle='architectural',presentation='editor',heatArrowOverlay=false,heatArrowAnimation=false,roomActivation='single',componentActivation='radiator',onRoomPreview=()=>{},onRoomSelect=()=>{},onImportIssueSelect=null,onComponentSelect=null,onHeatArrowSelect=null,onFocusChange=()=>{},onBenutzerZoom=()=>{},onViewChange=()=>{},onProjectionChange=()=>{},schnittAnteilBerechnen=null,onError=()=>{}}={}){
   if(!container||typeof container.appendChild!=='function')throw new Error('3D container missing');
   // Throw on unsupported WebGL: caller can retain its SVG scene.
   const dashboard=presentation==='dashboard';
@@ -117,7 +117,10 @@ export function createScene3D(container,{style:initialStyle='architectural',pres
   const schnittKey=regel=>regel?.join("|")??"";
   let schnittModus=null,schnittInnen=1,schnittZeit=null;
   const weich=wert=>{const t=clamp(wert,0,1);return t*t*(3-2*t);};
-  function schnittZiel(){if(schnittModus==='innen')return 1;if(schnittModus==='aussen')return 0;if(schnittModus!=='auto')return 1;return focused?1:reduced()?(zoom>=1.55?1:0):weich((zoom-1.10)/.85);}
+  function schnittZiel(){if(schnittModus==='innen')return 1;if(schnittModus==='aussen')return 0;if(schnittModus!=='auto')return 1;
+   if(typeof schnittAnteilBerechnen==='function')return schnittAnteilBerechnen({modus:schnittModus,fokus:!!focused,zoom,breitePx:width,hoehePx:height,fitPixelProMeter:height/baseSpan,bewegungReduziert:reduced(),vorher:schnittInnen});
+   return focused?1:reduced()?(zoom>=1.55?1:0):weich((zoom-1.10)/.85); // Rückwärtskompatibel für direkte Renderer-Aufrufer ohne Core
+  }
   function setCutawayMode(modus){if(!['auto','innen','aussen'].includes(modus))modus=null;if(schnittModus===modus)return;const vorher=schnittModus;schnittModus=modus;if(vorher===null||modus===null||reduced()){schnittInnen=schnittZiel();schnittZeit=null;}schedule();}
   function animiereSchnitt(t){const ziel=schnittZiel(),dt=schnittZeit===null?16:Math.min(50,Math.max(0,t-schnittZeit));schnittZeit=t;
    if(reduced()||schnittModus===null)schnittInnen=ziel;else if(Math.abs(ziel-schnittInnen)<.003)schnittInnen=ziel;else schnittInnen+=Math.sign(ziel-schnittInnen)*Math.min(Math.abs(ziel-schnittInnen),dt/260);

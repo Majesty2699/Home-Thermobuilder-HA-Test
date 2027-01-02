@@ -173,7 +173,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     }
     himmelsAnzeige.zeichnen(current.himmel,current.model,projekt,current.himmelsgroessen,grenzen);
   }
-  function fallbackInnen(){if(!current?.autoExterior)return current?.exterior?0:1;const modus=current.interiorMode??'auto';if(modus==='innen')return 1;if(modus==='aussen')return 0;const q=clamp((view.zoom-1.10)/.85,0,1);return focused?1:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?(q>=.5?1:0):q*q*(3-2*q);}
+  function fallbackInnen(){if(!current?.autoExterior)return current?.exterior?0:1;return core.automatischerSchnittAnteil({modus:current.interiorMode??'auto',fokus:!!focused,zoom:view.zoom,breitePx:svg.clientWidth,hoehePx:svg.clientHeight,svgBox:sceneViewBox,bewegungReduziert:!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,vorher:Number(svg.dataset.interiorBlend)||0});}
   function fallbackWaermeBewegung(){if(!current||useWebGL)return;const pausiert=doc.hidden||current.overlay==='heat'&&current.autoExterior&&fallbackInnen()<=.001;svg.classList.toggle('studio-animation-pause',doc.hidden);if(pausiert)svg.pauseAnimations?.();else svg.unpauseAnimations?.();}
   function fallbackSchnitt(){fallbackWaermeBewegung();if(!current?.autoExterior)return;const innen=fallbackInnen(),reduziert=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,innenGruppe=svg.querySelector('[data-auto-inside]'),aussenGruppe=svg.querySelector('[data-auto-outside]');svg.dataset.interiorBlend=String(innen);
    for(const [gruppe,opacity] of [[innenGruppe,innen],[aussenGruppe,1-innen]])if(gruppe){gruppe.style.transition=reduziert?'':'opacity 200ms ease';gruppe.style.opacity=String(opacity);gruppe.style.pointerEvents=opacity>.5?'auto':'none';gruppe.classList.toggle('studio-animation-pause',opacity<=.001);}
@@ -370,7 +370,7 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
       const factory=rendererFactory||(await import('../scene-3d.mjs')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
-      renderer=factory(host,{presentation:'dashboard',heatArrowAnimation:true,roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,onHeatArrowSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onBenutzerZoom:benutzerZoom,onViewChange:v=>{view={...view,...v};queueViewDraw();},onProjectionChange:zeichneHimmel,onError:err});
+      renderer=factory(host,{presentation:'dashboard',heatArrowAnimation:true,schnittAnteilBerechnen:core.automatischerSchnittAnteil,roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,onHeatArrowSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onBenutzerZoom:benutzerZoom,onViewChange:v=>{view={...view,...v};queueViewDraw();},onProjectionChange:zeichneHimmel,onError:err});
       if(!renderer?.setSurfaces)throw Error('WebGL-Szene nicht verfügbar.');
       renderer.setView({yaw:view.yaw,pitch:view.pitch});draw(fitPending);fitPending=false;if(useWebGL)rendererModus('webgl');
       if(focused)focusRoom(focused);
@@ -381,7 +381,7 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
   }
   void init();
   // SVG has no renderer resize event. Reproject only when its visible viewport changes.
-  const himmelsResize=typeof ResizeObserver==="function"?new ResizeObserver(()=>{if(!disposed&&!useWebGL&&current&&(current.himmel||current.raumlabelModus==='auswahl'&&(current.previewRoom??current.selectedRoom)))applyFallbackBox();}):null;himmelsResize?.observe(host.parentElement);
+  const himmelsResize=typeof ResizeObserver==="function"?new ResizeObserver(()=>{if(!disposed&&!useWebGL&&current&&(current.autoExterior||current.himmel||current.raumlabelModus==='auswahl'&&(current.previewRoom??current.selectedRoom)))applyFallbackBox();}):null;himmelsResize?.observe(host.parentElement);himmelsResize?.observe(svg);
   function dispose(){
     if(disposed)return;disposed=true;himmelsResize?.disconnect();if(cutTimer)clearTimeout(cutTimer);if(fallbackTween)cancelAnimationFrame(fallbackTween);if(fallbackDraw)cancelAnimationFrame(fallbackDraw);for(const off of listeners.splice(0))off();himmelsAnzeige?.dispose();renderer?.dispose();renderer=null;current=null;drag=null;
     if(ownsSvg)svg.remove();else svg.textContent='';

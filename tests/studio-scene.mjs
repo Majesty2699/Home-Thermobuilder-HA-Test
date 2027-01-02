@@ -84,7 +84,7 @@ const keys={
  '/three/three.module.min.js':'custom_components/thermobuilder/www/three/three.module.min.js',
  '/three/three.core.min.js':'custom_components/thermobuilder/www/three/three.core.min.js',
 };
-const page=`<!doctype html><meta charset="UTF-8"><style>#host,#fallback,#fallback2,#host2{width:680px;height:420px}</style>
+const page=`<!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>#host,#fallback,#fallback2,#host2{width:680px;height:420px}</style>
 <div id="host"></div><div id="fallback"></div><div id="host2"></div><svg id="fallback2"></svg>
 <script src="/materials.js"></script><script src="/core.js"></script>
 <script type="module">
@@ -403,6 +403,29 @@ try{
  await run(`fixture.ventState(true,'supply',null)`);assert.deepEqual(await run('fixture.actualRenderer.getView().airflowMaterialColors'),['#8496a3']);
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await run(`fixture.ventState(true,'exhaust',35)`);assert.equal(await run('fixture.actualRenderer.getView().animatedSurfaces'),0);assert.equal(await run(`document.querySelectorAll('#fallback2 [data-vent-running="true"] animate').length`),0);assert.equal((await fanArrow()).length,1);
  await run(`fixture.ventState(false,'supply',12)`);assert.equal((await fanArrow()).length,0);assert.equal(await run('fixture.actualRenderer.getView().animatedSurfaces'),0);await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});console.log('PASS actual WebGL/SVG ventilation: known supply/exhaust colours, neutral unknown temperature, unknown direction no airflow, running fan animation and reduced-motion.');
+ // #247: measure actual viewport-dependent transition with real touch
+ // and CSS projected scale in a neutral eight-floor model.
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+ await send('Emulation.setDeviceMetricsOverride',{width:1200,height:800,deviceScaleFactor:1,mobile:false});
+ const setupSchnitt=`(()=>{const model=structuredClone(fixture.data.model);window.schnittDaten={...fixture.data,model,result:Core.calc(model,'design'),fit:true,previewRoom:null,selectedRoom:null,autoExterior:true,interiorMode:'auto',overlay:'none',gebaeudeUmgebung:{version:1,typ:'mehrfamilienhaus',geschosse:8,eigenesGeschoss:4,geschossHoehe:3.3,umgebung:[]}};fixture.api.update(schnittDaten);fixture.fallback.update(schnittDaten);return true;})()`;
+ await run("for(const id of ['host','fallback','host2','fallback2']){const el=document.querySelector('#'+id);el.style.width='1100px';el.style.height='600px';}true");await run(setupSchnitt);
+ const warten=async()=>run(`(async()=>{const r=fixture.actualRenderer,deadline=performance.now()+8000,lesen=()=>{const v=r.getView();return {zoom:v.zoom,mix:v.interiorBlend,target:v.target,span:Number(r.layer.dataset.cameraSpan),width:v.width,height:v.height,fensterPixel:Math.hypot(...r.projectScreen([1.2,0,1.0]).map((q,i)=>q-r.projectScreen([0,0,1.0])[i]))};};let alt='',stabil=0;while(performance.now()<deadline){await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const neu=JSON.stringify(lesen());stabil=neu===alt?stabil+1:0;alt=neu;if(stabil>=3&&!r.getView().transitioning)return JSON.parse(neu);}throw Error('Schnitt nicht stabil');})()`);
+ await warten();await run('fixture.actualRenderer.setView({zoom:1.6});true');const desktopSchnitt=await warten();assert.ok(desktopSchnitt.mix>.5&&desktopSchnitt.mix<1,'Desktop behält bisherigen Schnittverlauf');
+ await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await run("for(const id of ['host','fallback','host2','fallback2']){const el=document.querySelector('#'+id);el.style.width='360px';el.style.height='360px';}fixture.api.update({...schnittDaten,fit:true});fixture.fallback.update({...schnittDaten,fit:true});document.querySelector('#host').scrollIntoView({block:'center'});true");
+ const startSchnitt=await warten(),punktSchnitt=await run(`(()=>{const b=fixture.actualRenderer.canvas.getBoundingClientRect();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};})()`);assert.equal(startSchnitt.zoom,1);assert.equal(startSchnitt.mix,0);
+ const pinchen=async(von,bis)=>{const punkte=r=>[{x:punktSchnitt.x-r,y:punktSchnitt.y,id:1},{x:punktSchnitt.x+r,y:punktSchnitt.y,id:2}];await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:punkte(von)});await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:punkte(bis)});await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});const amEnde=await run('fixture.actualRenderer.getView().target'),stabil=await warten();assert.deepEqual(stabil.target,amEnde,'Schnittwechsel selbst verschiebt Kamera nicht');return stabil;};
+ const frueh=await pinchen(50,80);assert.ok(frueh.zoom>1.45&&frueh.zoom<1.75);assert.equal(frueh.mix,0,'Kompakte Ansicht bleibt bei noch kleinen Fenstern außen');const nah=await pinchen(27,128);assert.ok(nah.zoom>frueh.zoom&&nah.mix>.99,'Innen spätestens bei erreichbarer Zoomgrenze');assert.ok(nah.fensterPixel>frueh.fensterPixel);
+ const zurueck=await pinchen(128,18);assert.equal(zurueck.mix,0);assert.ok(zurueck.zoom<1.2);
+ const svgSchnitt=await run(`(()=>{const svg=document.querySelector('#fallback2'),lesen=()=>({mix:Number(svg.dataset.interiorBlend),viewBox:svg.getAttribute('viewBox')}),wheel=d=>svg.dispatchEvent(new WheelEvent('wheel',{deltaY:d,bubbles:true,cancelable:true}));const vorher=lesen();wheel(-Math.log(1.6)/.0015);const frueh=lesen();wheel(-1800);const nah=lesen();wheel(2600);const zurueck=lesen();return {vorher,frueh,nah,zurueck};})()`);assert.equal(svgSchnitt.frueh.mix,0);assert.equal(svgSchnitt.nah.mix,1);assert.equal(svgSchnitt.zurueck.mix,0);
+ console.log('Mobile cutaway viewport / real CDP pinch:',JSON.stringify({desktopSchnitt,startSchnitt,frueh,nah,zurueck,svgSchnitt}));
+ // Tablet landscape shares physical-scale rule and manual override remains immediate.
+ await send('Emulation.setDeviceMetricsOverride',{width:844,height:600,deviceScaleFactor:1,mobile:true});
+ await run("for(const id of ['host','fallback','host2','fallback2']){const el=document.querySelector('#'+id);el.style.width='800px';el.style.height='350px';}fixture.api.update({...schnittDaten,fit:true});fixture.fallback.update({...schnittDaten,fit:true});true");await warten();await run('fixture.actualRenderer.setView({zoom:1.6});true');const tablet=await warten();assert.ok(tablet.mix<desktopSchnitt.mix);
+ await run('fixture.api.update({...schnittDaten,fit:false,interiorMode:"innen"});fixture.fallback.update({...schnittDaten,fit:false,interiorMode:"innen"});true');assert.equal((await warten()).mix,1);assert.equal(await run('Number(document.querySelector("#fallback2").dataset.interiorBlend)'),1);
+ await run('fixture.api.update({...schnittDaten,fit:false,interiorMode:"aussen"});fixture.fallback.update({...schnittDaten,fit:false,interiorMode:"aussen"});true');assert.equal((await warten()).mix,0);assert.equal(await run('Number(document.querySelector("#fallback2").dataset.interiorBlend)'),0);
+ console.log('PASS tablet projected scale and manual inside/outside preserve override.',JSON.stringify(tablet));
  assert.deepEqual(await run('window.fixture.errors'),['Error: test fallback']);
  await run('window.fixture.api.dispose();window.fixture.fallback.dispose();true');
  assert.equal(await run('document.querySelector("#host canvas")'),null);
