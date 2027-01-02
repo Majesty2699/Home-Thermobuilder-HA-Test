@@ -1887,12 +1887,37 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  if(c.type==='radiator'&&members.length===1){const handled=new Set();for(const a of model.components.filter(x=>x.room===c.room&&x.wall===c.wall&&x.type==='window'&&c.sill+c.height<=x.sill+.001)){const g=openingCluster(model,a),key=g.map(x=>x.id).sort().join('|');if(handled.has(key))continue;handled.add(key);const lo=Math.min(...g.map(x=>x.offset)),hi=Math.max(...g.map(x=>x.offset+x.width));candidates.push({offset:(lo+hi-c.width)/2,guide:'Fenstergruppenmitte'});}}
  const collision=collides(raw),valid=candidates.filter(a=>(a.center||onGrid(a.offset,step))&&a.offset>=(range.radiator?low-1e-8:range.lo-.0005)&&a.offset<=(range.radiator?high+1e-8:range.hi+.0005)&&(Math.abs((a.center?offset:raw)-a.offset)<=.045||(collision&&a.guide==='Öffnungskante'))&&!collides(a.offset)).sort((a,b)=>Math.abs(offset-a.offset)-Math.abs(offset-b.offset)||(a.guide==='Öffnungskante'?-1:1));
  if(valid.length)return {offset:round(valid[0].offset,3),guide:valid[0].guide};if(step&&collision)return {offset:c.offset,guide:'Rasterposition kollidiert mit einer Öffnung.',blocked:true};if(collision&&!collides(c.offset))return {offset:round(c.offset,3),guide:'Öffnungskante'};return {offset:round(raw,3),guide:junctionGuide};}
+ // Wall IDs are geometric indices, not stable identities. Resolve open import
+ // findings through the same physical correspondence as wall properties. A
+ // reviewed finding remains a historical record; it cannot block later edits.
+ function importWandbezugVorschau(modell,raum,alteWaende,zugeordneteWaende){
+  const aenderungen=[];
+  for(const hinweis of modell.geometryImportIssues??[]){
+   if(hinweis.room!==raum.id||!hinweis.wall||hinweis.severity==='info')continue;
+   const alt=alteWaende.find(wand=>wand.id===hinweis.wall),ziele=alt?zugeordneteWaende(alt):[];
+   if(ziele.length!==1)return {ok:false,reason:'Offene Importprüfung '+hinweis.id+' an Wand '+hinweis.wall+' ist nach der Geometrieänderung nicht eindeutig zuordenbar. Diesen Hinweis zuerst prüfen.'};
+   if(ziele[0].id!==hinweis.wall)aenderungen.push({id:hinweis.id,raumId:raum.id,alteWand:hinweis.wall,neueWand:ziele[0].id});
+  }
+  return {ok:true,...(aenderungen.length?{importWandbezuege:aenderungen}:{})};
+ }
+ // Verify all remapped reference owners before the first write. The same
+ // transition is used by preview, direct editor and guided geometry commands.
+ function uebernehmeImportWandbezuege(modell,bewegung){
+  const bezuege=[bewegung,...(bewegung.neighbors??[])].flatMap(aenderung=>aenderung.importWandbezuege??[]),gesehen=new Set();
+  const ziele=bezuege.map(bezug=>{
+   const hinweis=(modell.geometryImportIssues??[]).find(eintrag=>eintrag.id===bezug.id);
+   if(!hinweis||gesehen.has(hinweis.id)||hinweis.severity==='info'||hinweis.room!==bezug.raumId||hinweis.wall!==bezug.alteWand)throw Error('Importprüfung wurde zwischen Vorschau und Wandänderung verändert.');
+   gesehen.add(hinweis.id);return [hinweis,bezug.neueWand];
+  });
+  for(const [hinweis,wandId] of ziele)hinweis.wall=wandId;
+ }
  function remapGeometry(model,r,next,stable=false){const g=geometry(r),ng=geometry(next),walls={},components=[],matching=(old,keep=stable)=>keep?ng.walls.filter(a=>a.id===old.id):ng.walls.filter(a=>dot(tangent(a),tangent(old))>.99999&&dot(normal(a),normal(old))>.99999&&Math.abs(dot(sub(a.a,old.a),normal(old)))<.001&&Math.min(a.hi,old.hi)-Math.max(a.lo,old.lo)>.0005);
  for(const old of g.walls){const p=r.walls[old.id];if(!p)continue;for(const a of matching(old)){if(walls[a.id]&&JSON.stringify(walls[a.id])!==JSON.stringify(p))return {ok:false,reason:'Wandabschnitte haben unterschiedliche Eigenschaften.'};walls[a.id]={...p};}}
  const reverse=stable?old=>{const a=matching(old)[0];if(!a)return false;const oldStart=mag(sub(old.a,r.points[old.vertex]))<.001,newStart=mag(sub(a.a,next.points[a.vertex]))<.001;return oldStart!==newStart;}:()=>false;
  for(const c of model.components.filter(x=>x.room===r.id)){const old=g.walls.find(a=>a.id===c.wall);if(!old)return {ok:false,reason:'Bauteil ohne gültige Wand.'};let at=stable?(reverse(old)?old.len-c.offset-c.width:c.offset):old.lo+c.offset;const a=matching(old).find(w=>stable?at>=-.001&&at+c.width<=w.len+.001:at>=w.lo-.001&&at+c.width<=w.hi+.001);if(!a)return {ok:false,reason:'Bauteil würde außerhalb seiner Wand liegen.'};components.push({id:c.id,wall:a.id,offset:round(Math.max(0,stable?at:at-a.lo)),moved:stable});}
- return checkWallMove(model,{ok:true,rid:r.id,rects:next.rects,points:next.points,walls,components,wid:ng.walls[0]?.id});}
- function applyGeometry(model,next){for(const v of [next,...(next.neighbors??[])]){const r=model.rooms.find(x=>x.id===v.rid);if(!r)continue;if(v.points){r.points=v.points;delete r.rects;model.version=Math.max(model.version??1,3);}else if(v.rects){r.rects=v.rects;delete r.points;}r.walls=v.walls;r.confirmed=false;for(const n of v.components){const c=model.components.find(x=>x.id===n.id);if(c&&(c.wall!==n.wall||c.offset!==n.offset||n.moved)){c.wall=n.wall;c.offset=n.offset;c.confirmed=false;}}}}
+ const importBezug=importWandbezugVorschau(model,r,g.walls,matching);if(!importBezug.ok)return importBezug;
+ return checkWallMove(model,{...importBezug,rid:r.id,rects:next.rects,points:next.points,walls,components,wid:ng.walls[0]?.id});}
+ function applyGeometry(model,next){uebernehmeImportWandbezuege(model,next);for(const v of [next,...(next.neighbors??[])]){const r=model.rooms.find(x=>x.id===v.rid);if(!r)continue;if(v.points){r.points=v.points;delete r.rects;model.version=Math.max(model.version??1,3);}else if(v.rects){r.rects=v.rects;delete r.points;}r.walls=v.walls;r.confirmed=false;for(const n of v.components){const c=model.components.find(x=>x.id===n.id);if(c&&(c.wall!==n.wall||c.offset!==n.offset||n.moved)){c.wall=n.wall;c.offset=n.offset;c.confirmed=false;}}}}
  function appendRoomPart(model,r,rect){
  if(r.points)throw Error('Freie Polygonform: Eckpunkte bearbeiten.');
  if(r.rects.length>=30||!Array.isArray(rect)||rect.length!==4||!rect.every(Number.isFinite)||rect[2]<=.01||rect[3]<=.01)throw Error('Ungültige Teilfläche oder Teilflächengrenze erreicht.');
@@ -1923,7 +1948,6 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(manuellerAbstand!==undefined){if(!Number.isFinite(manuellerAbstand)||manuellerAbstand<.01||manuellerAbstand>wand.len-.01)return nein('Teilpunkt muss innerhalb der Wand liegen.');const gewuenscht=wand.lo+manuellerAbstand,naechster=schnitte.filter(x=>Math.abs(x-gewuenscht)<=.065).sort((a,b)=>Math.abs(a-gewuenscht)-Math.abs(b-gewuenscht))[0];schnitte=[...new Set([...schnitte,naechster??round(gewuenscht,9)])].sort((a,b)=>a-b);}
   if(!schnitte.length)return nein('Keine klare innere Kontaktgrenze vorhanden.');
   if(original.walls[wand.id]?.patches?.length||hasConstraints(original.walls[wand.id]?.constraints))return nein('Teilflächen oder Maßsperren zuerst prüfen; keine automatische Aufteilung.');
-  if((modell.geometryImportIssues??[]).some(issue=>issue.room===raumId&&issue.wall))return nein('Wandbezogene Importprüfung zuerst abschließen.');
   const kandidat=JSON.parse(JSON.stringify(modell)),raum=kandidat.rooms.find(r=>r.id===raumId);
   if(!raum.points){
    const umwandlung=polygonize(kandidat,raum);if(!umwandlung.ok)return umwandlung;
@@ -1941,7 +1965,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const zuordnung=remapGeometry(kandidat,raum,ziel);if(!zuordnung.ok)return zuordnung;
   // A component spanning the division or a locked local measurement invalidates the entire preview.
   for(const z of zuordnung.components){const c=kandidat.components.find(c=>c.id===z.id),vor=altGeo.walls.find(w=>w.id===c.wall),nach=neuGeo.walls.find(w=>w.id===z.wall);if(!vor||!nach||mag(sub(position(vor,c.offset),position(nach,z.offset)))>1e-7||mag(sub(position(vor,c.offset+c.width),position(nach,z.offset+c.width)))>1e-7)return nein('Bauteilposition würde sich verändern.');}
-  raum.points=punkte;delete raum.rects;raum.walls=zuordnung.walls;
+  uebernehmeImportWandbezuege(kandidat,zuordnung);raum.points=punkte;delete raum.rects;raum.walls=zuordnung.walls;
   for(const z of zuordnung.components){const c=kandidat.components.find(c=>c.id===z.id);c.wall=z.wall;c.offset=z.offset;}
   const teilwaende=geometry(raum).walls.filter(w=>dot(normal(w),normal(altWand))>1-1e-10&&Math.abs(dot(sub(w.a,altWand.a),normal(altWand)))<1e-7&&w.lo>=altWand.lo-1e-7&&w.hi<=altWand.hi+1e-7).sort((a,b)=>a.lo-b.lo);
   if(teilwaende.length!==schnitte.length+1)return nein('Teilabschnitte nicht eindeutig.');
@@ -2047,8 +2071,6 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   let links=auswahlIndex,rechts=auswahlIndex;if(vereinbar(auswahlIndex)){while(vereinbar(links-1))links--;while(vereinbar(rechts+1))rechts++;}
   const abschnitte=gesamteFlucht.slice(links,rechts+1);
   if(abschnitte.length<2)return ablehnen('Kein direkt anschliessender Teilabschnitt mit gleichen Eigenschaften. Unterschiedliche U-Werte, Wandstaerken, Teilflaechen und Masssperren bleiben getrennt.');
-  // Avoid remapping any imported wall reference without a unique migration.
-  if((modell.geometryImportIssues??[]).some(issue=>issue.room===raumId&&issue.wall))return ablehnen('Wandbezogene Importpruefung zuerst abschliessen.');
   const ids=new Set(abschnitte.map(wand=>wand.id)),punkte=raum.points.filter((_,index)=>!(ids.has('p'+index)&&ids.has('p'+((index+raum.points.length-1)%raum.points.length))));
   if(!validPoints(punkte))return ablehnen('Keine gueltige zusammengefuehrte Kontur.');
   const kandidatRaum={...raum,points:punkte},vorher=geometry(raum),nachher=geometry(kandidatRaum);
@@ -2062,7 +2084,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   try{assertGeometryLock(kandidat,modell);assertRoomReviewLocks(kandidat,modell);assertConstraints(kandidat);assertWallGroups(kandidat);assertThermalAreas(kandidat);assertGroupMetadata(kandidat);}catch(fehler){return ablehnen(fehler.message);}
   // Physical component positions and confirmations stay unchanged. Only the
   // wall identifier and its local coordinate are reindexed.
-  raum.points=punkte;raum.walls=aenderung.walls;for(const zuordnung of aenderung.components){const bauteil=modell.components.find(eintrag=>eintrag.id===zuordnung.id);bauteil.wall=zuordnung.wall;bauteil.offset=zuordnung.offset;}
+  uebernehmeImportWandbezuege(modell,aenderung);raum.points=punkte;raum.walls=aenderung.walls;for(const zuordnung of aenderung.components){const bauteil=modell.components.find(eintrag=>eintrag.id===zuordnung.id);bauteil.wall=zuordnung.wall;bauteil.offset=zuordnung.offset;}
   return {ok:true,wandId:ziel.id,anzahl:abschnitte.length,laenge:ziel.len};
  }
  // Normalize newly collinear walls only after a real edit, never on loading
@@ -2073,7 +2095,6 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const g=geometry(raum),n=raum.points.length,alt=raum.points[index],links=g.walls.find(w=>w.vertex===(index+n-1)%n),rechts=g.walls.find(w=>w.vertex===index);
   if(!alt||!links||!rechts||dot(normal(links),normal(rechts))<1-1e-10)return nein('Keine gerade durchgehende Wand.');
   if([links,rechts].some(w=>raum.walls[w.id]?.patches?.length||hasConstraints(raum.walls[w.id]?.constraints)))return nein('Teilflächen oder Maßsperren zuerst prüfen.');
-  if((modell.geometryImportIssues??[]).some(issue=>issue.room===raumId&&issue.wall))return nein('Wandbezogene Importprüfung zuerst abschließen.');
   const positionAlt=dot(alt,tangent(links)),kandidaten=[];
   for(const wand of [links,rechts])for(const kontakt of wallContacts(modell,raum,wand)){
    for(const punkt of [kontakt.w.a,kontakt.w.b]){
@@ -2244,7 +2265,6 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
      if(r.review?.geometry===true)throw Error('Raumgeometrie ist bestätigt und gesperrt.');
      let next;
      if(r.points){
-       if((model.geometryImportIssues??[]).some(issue=>issue.room===r.id&&issue.wall&&issue.severity!=='info'))throw Error('Wandbezogene Importprüfung vor der Polygon-Aussparung abschließen.');
        next=polygonSchachtAussparung(r,zone.rects[0]);
        const alt=geometry(r),neu=geometry(next);
        for(const wand of alt.walls){
@@ -2292,7 +2312,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  applyGeometry(candidate,ch);
  }
  assertJunctionEdits(candidate,model);assertConstraints(candidate);assertGroupMetadata(candidate);
- model.rooms=candidate.rooms;model.components=candidate.components;
+ model.rooms=candidate.rooms;model.components=candidate.components;if(candidate.geometryImportIssues)model.geometryImportIssues=candidate.geometryImportIssues;
  return fillRoomId??model.rooms[0]?.id;
  }
  function createPhysicalGap(model,r,w){const contact=wallContacts(model,r,w);if(contact.length!==1||contact[0].gap>.001||contact[0].hi-contact[0].lo<w.len-.001||contact[0].hi-contact[0].lo<contact[0].w.len-.001)throw Error('Nur eine vollständig passende, berührende Gegenwand kann automatisch versetzt werden.');const c=contact[0],other=c.r,t=thickness(r,w)??thickness(other,c.w);if(!Number.isFinite(t))throw Error('Zuerst Wandstärke eingeben.');if(geometry(other).walls.some(x=>x.id!==c.w.id&&wallContacts(model,other,x).length))throw Error('Gegenraum hat weitere verbundene Wände; bitte Lage manuell festlegen.');const d=normal(w).map(x=>x*t),next={...other,...(other.points?{points:other.points.map(p=>p.map((x,i)=>round(x+d[i])))}:{rects:other.rects.map(a=>[round(a[0]+d[0]),round(a[1]+d[1]),a[2],a[3]])})};if(model.rooms.some(x=>x.id!==other.id&&roomsOverlap(x,next)))throw Error('Gegenraum würde einen anderen Raum überlappen.');Object.assign(other,next,{confirmed:false});model.version=Math.max(model.version??1,3);}
@@ -2303,7 +2323,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const neueWaende=geometry({...raum,points:kompakt}).walls,alteWaende=geometry(raum).walls,zuordnung=new Map(),waende={},bauteile=[];
   for(const alteWand of alteWaende){const a=punkte[alteWand.vertex],b=punkte[(alteWand.vertex+1)%anzahl],eigenschaften=raum.walls[alteWand.id];
    if(gleich(a,b)){
-    if(modell.components.some(bauteil=>bauteil.room===raum.id&&bauteil.wall===alteWand.id)||hasConstraints(eigenschaften?.constraints)||eigenschaften?.patches?.length||eigenschaften?.uConstruction||(modell.geometryImportIssues??[]).some(issue=>issue.room===raum.id&&issue.wall===alteWand.id))return ablehnen('Verschwindende Teilwand enthält Bauteile, Masssperren, Materialdaten oder Importbezüge.');
+    if(modell.components.some(bauteil=>bauteil.room===raum.id&&bauteil.wall===alteWand.id)||hasConstraints(eigenschaften?.constraints)||eigenschaften?.patches?.length||eigenschaften?.uConstruction)return ablehnen('Verschwindende Teilwand enthält Bauteile, Masssperren oder Materialdaten.');
     if(wallContacts(modell,raum,alteWand).length)return ablehnen('Verschwindende Teilwand hat eine Gegenwand.');
     continue;
    }
@@ -2312,7 +2332,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   }
   for(const bauteil of modell.components.filter(eintrag=>eintrag.room===raum.id)){const ziel=zuordnung.get(bauteil.wall);if(!ziel)return ablehnen('Bauteil würde seine Wand verlieren.');const offset=ziel.umgekehrt?ziel.wand.len-bauteil.offset-bauteil.width:bauteil.offset;if(offset<-.001||offset+bauteil.width>ziel.wand.len+.001)return ablehnen('Bauteil würde ausserhalb seiner Wand liegen.');bauteile.push({id:bauteil.id,wall:ziel.wand.id,offset:round(Math.max(0,offset)),moved:true});}
   const ziel=zuordnung.get(ausgewaehlt.id);if(!ziel)return ablehnen('Gewählte Wand würde verschwinden.');
-  return checkWallMove(modell,{ok:true,rid:raum.id,points:kompakt,walls:waende,components:bauteile,wid:ziel.wand.id});
+  const importBezug=importWandbezugVorschau(modell,raum,alteWaende,wand=>zuordnung.has(wand.id)?[zuordnung.get(wand.id).wand]:[]);if(!importBezug.ok)return importBezug;
+  return checkWallMove(modell,{...importBezug,rid:raum.id,points:kompakt,walls:waende,components:bauteile,wid:ziel.wand.id});
  }
  function moveOne(model,r,w,delta){
  if(r.points){const deltaVektor=axisNormal(w).map(x=>x*delta),verschobeneEcken=new Set(fluchtendeWandabschnitte(r,w.id).flatMap(abschnitt=>[abschnitt.vertex,(abschnitt.vertex+1)%r.points.length])),punkte=r.points.map((punkt,index)=>verschobeneEcken.has(index)?punkt.map((wert,achse)=>round(wert+deltaVektor[achse])):[...punkt]);
@@ -2358,7 +2379,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  components.push({id:c.id,wall:b.id,offset:Math.max(0,round(start-b.lo,3)),moved:a.id===w.id});
  }
  const selected=ng.walls.filter(x=>corresponding(w,x)).sort((a,b)=>b.len-a.len)[0];
- return {ok:true,rid:r.id,rects,walls,components,wid:selected?.id};
+ const importBezug=importWandbezugVorschau(model,r,g.walls,old=>ng.walls.filter(neu=>corresponding(old,neu)));if(!importBezug.ok)return importBezug;
+ return {...importBezug,rid:r.id,rects,walls,components,wid:selected?.id};
  }
  function moveWall(model,rid,wid,delta,linked=true){
  const r=model.rooms.find(x=>x.id===rid),w=r&&geometry(r).walls.find(a=>a.id===wid);if(!w)return {ok:false,reason:'Wand fehlt'};delta=round(delta,3);
@@ -2420,7 +2442,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // Validate a prospective movement before touching live geometry. Preserve all lock records even
  // when the underlying rectangle wall-merger renumbers segments.
  function wallMovePreview(model,next){
-  if(!next.ok)return next;const candidate=JSON.parse(JSON.stringify(model));
+  if(!next.ok)return next;const candidate=JSON.parse(JSON.stringify(model));uebernehmeImportWandbezuege(candidate,next);
   for(const n of [next,...(next.neighbors??[])]){
     const rr=candidate.rooms.find(x=>x.id===n.rid);if(!rr)continue;if(n.rects!==undefined)rr.rects=n.rects;if(n.points!==undefined)rr.points=n.points;rr.walls=n.walls;
     for(const val of n.components??[]){const c=candidate.components.find(x=>x.id===val.id);if(c){c.offset=val.offset;c.wall=val.wall;}}
@@ -2982,5 +3004,5 @@ function isoSVG(model,result,selection={},options={}){const nurFlaechen=options.
    // The live ventilation label is a spatial annotation, not an always-visible HUD. Hide it when its anchor lies behind an opaque face.
  for(const a of spatialLabels){const [x,y,z]=a.p,probe=[[x-1,y-1,z],[x+1,y-1,z],[x+1,y+1,z],[x-1,y+1,z]];if(!walls.some(w=>occlusionIso(probe,w.pp).length>2))labels.push(a.html);}
  const allpts=all.flatMap(a=>a.pp),minx=allpts.length?Math.min(...allpts.map(x=>x[0]))-45:-300,maxx=allpts.length?Math.max(...allpts.map(x=>x[0]))+45:300,miny=allpts.length?Math.min(...allpts.map(x=>x[1]))-45:-200,maxy=allpts.length?Math.max(...allpts.map(x=>x[1]))+65:200;return {viewBox:[minx,miny,maxx-minx,maxy-miny].join(' '),body:(defs.length?'<defs>'+defs.join('')+'</defs>':'')+[...all.filter(a=>a.baseFloor),...all.filter(a=>!a.baseFloor&&!a.opening&&!a.radiator),...masked].map(a=>a.html).join('')+labels.join('')+heatFlowOverlay(model,result,selection,options,project,kontext)};}
- return {wandnennmassKorrektur,wandUebergangswiderstaende,wanddickenMaterialU,berechnungsKontext,startPerspektiveStandard,startPerspektiveSpeicher,validiereStartPerspektive,startPerspektiveAusQuelle,startPerspektiveKamera,startPerspektiveAusKamera,aussenbereichTypen,pruefeAussenbereich,validiereAussenbereiche,erstelleAussenbereich,aussenbereichBearbeiten,badheizkoerperKatalog,badheizkoerperKatalogQuelle,pruefeNordausrichtung,oppositeDoorTargets,transferDoorOwnership,sharedWallOpeningEntries,distributeSharedOpenings,standardWallGroupIds,standardWallGroup,wanddickenOffenId,wanddickenAktiv,wallGroupFaces,wandGrenzVorschlag,festeWandGrenze,classifyWallDefault,wallDefaultPlan,configureWallDefaults,applyWallDefault,thermalExportReady,roomReleaseIssues,roomHeatReleaseIssues,raumFreigabeStatus,usesObjectReview,roomGeometryIssues,roomObjectIssues,raumObjektSammelpruefung,bestaetigeRaumObjekte,assertRoomReviewLocks,roomReviewShape,assertNewRoomReviews,validateRoomReview,roomThermalIssues,UNDERLAY_MAX,UNDERLAY_SIDE,jpegDimensions,validateUnderlay,underlayWorld,underlayPixel,underlayBounds,calibrateUnderlay,validateComponentLive,componentLiveState,heatOpening,shutterVariants,exteriorShutter,setShutterVariant,shutterVisualDepth,airColor,radiatorCatalog,radiatorCatalogSource,radiatorTyp10Quelle,radiatorTyp10BautiefeQuelle,radiatorBautiefenMm,radiatorBauarten,setRadiatorKind,radiatorReference,applyRadiatorReference,heizkoerperBauartPasst,heizkoerperReferenzPasst,heizkoerperNennwerteFreigegeben,uebernehmeBadheizkoerperBautiefe,heizkoerperLuefterFreigegeben,radiatorPower,validateHeating,parseValveCurve,valveMatch,valveCatalog,catalogValve,valveCatalogMatch,valveCatalogPressure,eclipseValve,eclipseValveSource,oventropAqVentil,oventropAqQuelle,hydraulicDesign,heatCurve,heiztemperaturAusRaumlast,requiredProjectVersion,upgradeProjectVersion,fensterWertMethode,validiereFensterWertMethode,bauteilUwert,thermalZoneTypes,thermalZone,thermalZoneUses,assertThermalAreas,assertThermalAreaEdits,patchCoverage,wallAngle,wallMeasurements,setWallConstraint,setComponentConstraint,assertGeometryLock,geometrySignature,assertConstraints,checkWallMove,constrainedWallMove,resizeWall,round,gridRound,normal,tangent,axisNormal,wallOffset,roomsOverlap,translateRoom,roomPlacementValid,roomConnections,snapRoom,attachRoomAtWall,applyRoomConnection,validPoints,editPolygon,polygonWinkelMagnet,wandsegmentEntfernenVorschau,polygonize,applyGeometry,appendRoomPart,carveZone,zoneFillTargets,removeZone,snapZonePlacement,createPhysicalGap,setWallProperty,wallGroup,wallGroupMembers,assertWallGroups,addWallGroup,assignWallGroup,updateWallGroup,removeWallGroup,clamp,fmt,esc,uid,types,sides,colors,zoneTypes,zoneKind,isSpecial,zoneLabel,freshRoom,freshZone,specialOverlap,initial,geometry,roomLabelAnchor,roomLabelLayout,position,wallProps,wallContacts,alignedWalls,wandFluchtBestaetigt,wallSections,sameRoomAlignment,fluchtendeWandabschnitte,vereineFluchtendeTeilwaende,normalisiereNeueWandfluchten,wandKontaktSchnittpunkte,wandkontaktTeilungVorschau,wandkontaktAbgleichKonflikte,wandkontaktAbgleichVorschau,normalisiereNeueWandkontakte,rastenderWandTrennpunkt,snapWall,openingGroup,centerComponents,wallDistributionGroups,distributeWallComponents,windowGroupSpan,resizeWindowGroup,setGroupWidthConstraint,movementGroup,assertGroupMetadata,linkComponents,setGroupLocked,unlinkComponent,cleanGroup,enableAutoGroup,assertComponentEdits,assertJunctionEdits,wallJunctions,radiatorFootprint,thermostatMountDefault,setThermostatMount,validateThermostatMount,thermostatGeometry,radiatorCollision,radiatorOffsetIntervals,assertRadiatorEdits,offsetMembers,windowGeometry,windowOperations,setWindowWings,windowVisualPanes,adoptWingPanes,mirrorDoor,doorMountInfo,setDoorMount,setWindowFrame,setWindowGlass,setWindowGlassEqual,windowBreakdown,fensterThermoStatus,opaquePane,validatePaneLeaves,usesIndependentLeaves,leafState,paneLeafPose,setPaneLeaf,hasPaneLeaves,setWindowPaneMaterial,validateOpeningThermal,setWindowPanes,enableWindowPanes,disableWindowPanes,splitWindowPane,windowAutoBar,windowMullions,moveWindowMullion,editPaneDimension,resizeWindowPanes,shutterBreakdown,setShutterThermal,enableShutterThermal,disableShutterThermal,fitShutterAbove,uw,calc,modelBounds,waermeDetailSchluessel,waermeDetailKennungen,raumWaermebilanz,raumHeizlastAnzeige,waermebilanzText,waermestromDetailText,automatischeSchnittFlaechen,closestWall,addComponent,componentGaps,adjacentDimensions,snapOffset,moveWall:constrainedWallMove,planSVG,isoSVG,isoFlaechen,isoWaermepfeileSVG,waermestromSchaetzungen,heatFlowArrows,projectIso,ansichtOrbitBox,isoPitch,roomPitch,occlusionIso,validateVentilation,ventilationDetails};
+ return {wandnennmassKorrektur,wandUebergangswiderstaende,wanddickenMaterialU,berechnungsKontext,startPerspektiveStandard,startPerspektiveSpeicher,validiereStartPerspektive,startPerspektiveAusQuelle,startPerspektiveKamera,startPerspektiveAusKamera,aussenbereichTypen,pruefeAussenbereich,validiereAussenbereiche,erstelleAussenbereich,aussenbereichBearbeiten,badheizkoerperKatalog,badheizkoerperKatalogQuelle,pruefeNordausrichtung,oppositeDoorTargets,transferDoorOwnership,sharedWallOpeningEntries,distributeSharedOpenings,standardWallGroupIds,standardWallGroup,wanddickenOffenId,wanddickenAktiv,wallGroupFaces,wandGrenzVorschlag,festeWandGrenze,classifyWallDefault,wallDefaultPlan,configureWallDefaults,applyWallDefault,thermalExportReady,roomReleaseIssues,roomHeatReleaseIssues,raumFreigabeStatus,usesObjectReview,roomGeometryIssues,roomObjectIssues,raumObjektSammelpruefung,bestaetigeRaumObjekte,assertRoomReviewLocks,roomReviewShape,assertNewRoomReviews,validateRoomReview,roomThermalIssues,UNDERLAY_MAX,UNDERLAY_SIDE,jpegDimensions,validateUnderlay,underlayWorld,underlayPixel,underlayBounds,calibrateUnderlay,validateComponentLive,componentLiveState,heatOpening,shutterVariants,exteriorShutter,setShutterVariant,shutterVisualDepth,airColor,radiatorCatalog,radiatorCatalogSource,radiatorTyp10Quelle,radiatorTyp10BautiefeQuelle,radiatorBautiefenMm,radiatorBauarten,setRadiatorKind,radiatorReference,applyRadiatorReference,heizkoerperBauartPasst,heizkoerperReferenzPasst,heizkoerperNennwerteFreigegeben,uebernehmeBadheizkoerperBautiefe,heizkoerperLuefterFreigegeben,radiatorPower,validateHeating,parseValveCurve,valveMatch,valveCatalog,catalogValve,valveCatalogMatch,valveCatalogPressure,eclipseValve,eclipseValveSource,oventropAqVentil,oventropAqQuelle,hydraulicDesign,heatCurve,heiztemperaturAusRaumlast,requiredProjectVersion,upgradeProjectVersion,fensterWertMethode,validiereFensterWertMethode,bauteilUwert,thermalZoneTypes,thermalZone,thermalZoneUses,assertThermalAreas,assertThermalAreaEdits,patchCoverage,wallAngle,wallMeasurements,setWallConstraint,setComponentConstraint,assertGeometryLock,geometrySignature,assertConstraints,checkWallMove,constrainedWallMove,resizeWall,round,gridRound,normal,tangent,axisNormal,wallOffset,roomsOverlap,translateRoom,roomPlacementValid,roomConnections,snapRoom,attachRoomAtWall,applyRoomConnection,validPoints,editPolygon,polygonWinkelMagnet,wandsegmentEntfernenVorschau,polygonize,applyGeometry,uebernehmeImportWandbezuege,appendRoomPart,carveZone,zoneFillTargets,removeZone,snapZonePlacement,createPhysicalGap,setWallProperty,wallGroup,wallGroupMembers,assertWallGroups,addWallGroup,assignWallGroup,updateWallGroup,removeWallGroup,clamp,fmt,esc,uid,types,sides,colors,zoneTypes,zoneKind,isSpecial,zoneLabel,freshRoom,freshZone,specialOverlap,initial,geometry,roomLabelAnchor,roomLabelLayout,position,wallProps,wallContacts,alignedWalls,wandFluchtBestaetigt,wallSections,sameRoomAlignment,fluchtendeWandabschnitte,vereineFluchtendeTeilwaende,normalisiereNeueWandfluchten,wandKontaktSchnittpunkte,wandkontaktTeilungVorschau,wandkontaktAbgleichKonflikte,wandkontaktAbgleichVorschau,normalisiereNeueWandkontakte,rastenderWandTrennpunkt,snapWall,openingGroup,centerComponents,wallDistributionGroups,distributeWallComponents,windowGroupSpan,resizeWindowGroup,setGroupWidthConstraint,movementGroup,assertGroupMetadata,linkComponents,setGroupLocked,unlinkComponent,cleanGroup,enableAutoGroup,assertComponentEdits,assertJunctionEdits,wallJunctions,radiatorFootprint,thermostatMountDefault,setThermostatMount,validateThermostatMount,thermostatGeometry,radiatorCollision,radiatorOffsetIntervals,assertRadiatorEdits,offsetMembers,windowGeometry,windowOperations,setWindowWings,windowVisualPanes,adoptWingPanes,mirrorDoor,doorMountInfo,setDoorMount,setWindowFrame,setWindowGlass,setWindowGlassEqual,windowBreakdown,fensterThermoStatus,opaquePane,validatePaneLeaves,usesIndependentLeaves,leafState,paneLeafPose,setPaneLeaf,hasPaneLeaves,setWindowPaneMaterial,validateOpeningThermal,setWindowPanes,enableWindowPanes,disableWindowPanes,splitWindowPane,windowAutoBar,windowMullions,moveWindowMullion,editPaneDimension,resizeWindowPanes,shutterBreakdown,setShutterThermal,enableShutterThermal,disableShutterThermal,fitShutterAbove,uw,calc,modelBounds,waermeDetailSchluessel,waermeDetailKennungen,raumWaermebilanz,raumHeizlastAnzeige,waermebilanzText,waermestromDetailText,automatischeSchnittFlaechen,closestWall,addComponent,componentGaps,adjacentDimensions,snapOffset,moveWall:constrainedWallMove,planSVG,isoSVG,isoFlaechen,isoWaermepfeileSVG,waermestromSchaetzungen,heatFlowArrows,projectIso,ansichtOrbitBox,isoPitch,roomPitch,occlusionIso,validateVentilation,ventilationDetails};
 })();

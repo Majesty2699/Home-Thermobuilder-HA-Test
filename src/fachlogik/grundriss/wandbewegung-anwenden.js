@@ -1,9 +1,10 @@
 /* Fachlogik: geprüfte Wandbewegung auf ein explizites Grundrissmodell übertragen. Keine DOM-, HA- oder Speicherabhängigkeit. */
-function uebernehmeWandbewegung(modell,bewegung){
+function uebernehmeWandbewegung(modell,bewegung,importWandbezuegeAnwenden){
  if(!modell||!Array.isArray(modell.rooms)||!Array.isArray(modell.components)||!bewegung||bewegung.ok===false)throw Error('Ungültiger Wandbewegungsentwurf.');
  const entwuerfe=[bewegung,...(bewegung.neighbors??[])],raeume=new Set(),bauteile=new Set();
  // Fully verify ownership/identity before first write, including the related rooms.
  for(const entwurf of entwuerfe){const raum=modell.rooms.find(eintrag=>eintrag.id===entwurf.rid);if(!raum||raeume.has(raum.id)||!Array.isArray(entwurf.components)||!entwurf.walls||!Array.isArray(entwurf.points??entwurf.rects))throw Error('Wandbewegung enthält unbekannten oder doppelten Raum.');raeume.add(raum.id);for(const bauteil of entwurf.components){const vorhanden=modell.components.find(eintrag=>eintrag.id===bauteil.id);if(!vorhanden||vorhanden.room!==raum.id||bauteile.has(bauteil.id))throw Error('Wandbewegung enthält unbekanntes oder doppelt verwendetes Bauteil.');bauteile.add(bauteil.id);}}
+ if(entwuerfe.some(entwurf=>entwurf.importWandbezuege?.length)){if(typeof importWandbezuegeAnwenden!=='function')throw Error('Import-Wandbezüge können nicht übernommen werden.');importWandbezuegeAnwenden(modell,bewegung);}
  for(const entwurf of entwuerfe){const raum=modell.rooms.find(eintrag=>eintrag.id===entwurf.rid);if(entwurf.points){raum.points=entwurf.points;delete raum.rects;modell.version=Math.max(modell.version??1,3);}else{raum.rects=entwurf.rects;delete raum.points;}raum.walls=entwurf.walls;raum.confirmed=false;for(const bauteilEntwurf of entwurf.components){const bauteil=modell.components.find(eintrag=>eintrag.id===bauteilEntwurf.id);if(bauteil.offset!==bauteilEntwurf.offset||bauteil.wall!==bauteilEntwurf.wall||bauteilEntwurf.moved){bauteil.offset=bauteilEntwurf.offset;bauteil.wall=bauteilEntwurf.wall;bauteil.confirmed=false;}}}
  return {raeume:[...raeume],bauteile:[...bauteile]};
 }
