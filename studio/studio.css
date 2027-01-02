@@ -245,3 +245,6 @@ body{display:flex;flex-direction:column;overflow:hidden}
 
 /* Rendererhinweis bleibt innerhalb der Szene: kein Layoutsprung und kein abgefangener Raum-Touch. */
 .scene-renderer-status{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);z-index:5;max-width:calc(100% - 24px);width:max-content;margin:0;padding:4px 8px;border:1px solid #765530;border-radius:8px;color:#ffd3a0;background:#3e2e1bed;font-size:11px;overflow-wrap:anywhere;pointer-events:none}
+
+/* A labelled calculated demand, not a sensor value. */
+.bedarf-geschaetzt{color:#f1bb3f!important}

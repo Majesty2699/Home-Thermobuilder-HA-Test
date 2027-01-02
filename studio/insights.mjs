@@ -21,8 +21,9 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
  const messwerte=raeume.map(eintrag=>live.temps?.[eintrag.id]).filter(finite);
  const messwert=wert=>finite(wert)?wert:null;
  const raumwert=ergebnis=>ergebnis?.rooms?.find(zeile=>zeile.r?.id===raum?.id)?.load;
+ const ersatz=!!momentaufnahme&&(raum?momentbedarf?.rooms?.find(row=>row.r.id===raum.id)?.bedarfGeschaetzt:momentbedarf?.bedarfGeschaetzt)===true;
  const nettowert=ergebnis=>raum?ergebnis?.rooms?.find(zeile=>zeile.r?.id===raum.id)?.total:ergebnis?.netTotal;
- return {raum,nettoAuslegung:messwert(nettowert(auslegung)),nettoMoment:momentaufnahme?messwert(nettowert(momentbedarf)):null,raumanzahl:raeume.length,temperaturAnzahl:messwerte.length,
+ return {raum,bedarfGeschaetzt:ersatz,ersatzAnzahl:momentbedarf?.ersatzAnzahl??0,nettoAuslegung:messwert(nettowert(auslegung)),nettoMoment:momentaufnahme?messwert(nettowert(momentbedarf)):null,raumanzahl:raeume.length,temperaturAnzahl:messwerte.length,
   durchschnittTemperatur:messwerte.length?messwerte.reduce((summe,temperatur)=>summe+temperatur,0)/messwerte.length:null,
   temperatur:raum?messwert(live.temps?.[raum.id]):null,soll:raum?messwert(live.targets?.[raum.id]):null,
   feuchte:raum?messwert(live.humidity?.[raum.id]):null,co2:raum?messwert(momentaufnahme?.co2?.[raum.id]):null,
