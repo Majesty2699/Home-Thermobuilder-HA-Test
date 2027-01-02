@@ -43,7 +43,7 @@ Diese Prüfung ist eine zusätzliche Sicherheitsbarriere, keine Garantie: freie 
 
 ## GitHub Actions
 
-Read-only contents permission, Checkout und Setup-Actions auf feste geprüfte SHAs gepinnt, Windows-Runner, Node 26/Python 3.13, Zeitlimit und Abbruch überholter Runs. Automatische Prüfung ausschließlich auf developer, weder auf Beta noch Stable. Bei privatem Repository gelten vorhandene Kontingent-Einstellungen. Kandidaten werden vor Promotion mit obigen Befehlen geprüft. Kein externer Dienst, keine Secrets, keine Veröffentlichung durch Workflow. Branchschutz/Required Checks werden nicht automatisch verändert; daher bleibt die Prüfung verbindlicher Arbeitsablauf, keine technische Zwangssperre gegen manuelle Direkt-Pushes.
+Read-only contents permission, Checkout und Setup-Actions auf feste geprüfte SHAs gepinnt, Windows-Runner, Node 26/Python 3.13 (exakter Interpreterpfad von setup-python plus Prüfung der tatsächlichen Versionsserie; kein unkontrollierter Windows-Launcher), Zeitlimit und Abbruch überholter Runs. Automatische Prüfung ausschließlich auf developer, weder auf Beta noch Stable. Bei privatem Repository gelten vorhandene Kontingent-Einstellungen. Kandidaten werden vor Promotion mit obigen Befehlen geprüft. Kein externer Dienst, keine Secrets, keine Veröffentlichung durch Workflow. Branchschutz/Required Checks werden nicht automatisch verändert; daher bleibt die Prüfung verbindlicher Arbeitsablauf, keine technische Zwangssperre gegen manuelle Direkt-Pushes.
 
 
 ### Laufzeitoptimierung ohne Verlust der Abdeckung

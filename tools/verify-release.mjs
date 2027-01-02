@@ -63,11 +63,16 @@ function timingSummary(status){
  if(process.env.GITHUB_STEP_SUMMARY){const lines=['## ThermoBuilder Quality Gate – '+status,'','- Gesamtzeit: '+seconds(elapsedMs),'- Testzeit: '+seconds(testTimings.reduce((s,t)=>s+t.durationMs,0)),'','| Gruppe | Laufzeit |','| --- | ---: |',...Object.entries(totals).map(([g,n])=>'| '+g+' | '+seconds(n)+' |'),'','### Langsamste fünf Tests','','| Test | Laufzeit | Status |','| --- | ---: | --- |',...slowest.map(t=>'| '+t.name+' | '+seconds(t.durationMs)+' | '+t.status+' |'),'','### Einzeltests','','| Test | Laufzeit | Status |','| --- | ---: | --- |',...testTimings.map(t=>'| '+t.name+' | '+seconds(t.durationMs)+' | '+t.status+' |'),''];try{fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n'));}catch{console.warn('GitHub-Schrittübersicht konnte nicht geschrieben werden; Laufzeiten stehen im Log.');}}
 }
 function interpreter(){
+ if(process.env.THERMOBUILDER_PYTHON_SERIE&&!process.env.THERMOBUILDER_PYTHON)throw Error('Vorgegebene Python-Serie benötigt den expliziten Interpreterpfad.');
  const candidates=process.env.THERMOBUILDER_PYTHON?[[process.env.THERMOBUILDER_PYTHON,[]]]:process.platform==='win32'?[['py',['-3']],['python',[]]]:[['python3',[]],['python',[]]];
  for(const [exe,prefix] of candidates){
-   if(process.platform==='win32'&&exe==='python'){try{const paths=execFileSync('where.exe',['python'],{encoding:'utf8'}).trim().split(/\r?\n/);if(!paths.length||paths.every(x=>/\\WindowsApps\\python/i.test(x)))continue;}catch{continue;}}
+   if(!process.env.THERMOBUILDER_PYTHON&&process.platform==='win32'&&exe==='python'){try{const paths=execFileSync('where.exe',['python'],{encoding:'utf8'}).trim().split(/\r?\n/);if(!paths.length||paths.every(x=>/\\WindowsApps\\python/i.test(x)))continue;}catch{continue;}}
    const result=spawnSync(exe,[...prefix,'-c','import sys; assert sys.version_info >= (3, 10); print(sys.version.split()[0])'],{cwd:root,encoding:'utf8',windowsHide:true,timeout:10000});
-   if(result.status===0)return {exe,prefix,version:result.stdout.trim()};
+   if(result.status===0){
+     const version=result.stdout.trim(),serie=process.env.THERMOBUILDER_PYTHON_SERIE;
+     if(serie&&(!/^\d+\.\d+$/.test(serie)||!version.startsWith(serie+'.')))throw Error('Python-Interpreter entspricht nicht der geforderten Serie '+serie+' (tatsächlich '+version+').');
+     return {exe,prefix,version};
+   }
  }
  throw Error('Python 3.10+ fehlt. Vollprüfung nicht bestanden; --js-only ist ausdrücklich nur Teilprüfung (kein Release-Freigabenachweis).');
 }
