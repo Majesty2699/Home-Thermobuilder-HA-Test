@@ -1251,6 +1251,50 @@ def room_release_status(m,r,geos=None,rooms=None,known_physics=None,kontext=None
     released=m['version']>=10 and r.get('kind','heated')=='heated' and geometry and thermal and (not uses_object_review(r) or objects is True) and not heat_issues
     return dict(geometry=geometry,objects=objects,thermal=thermal,issues=issues,heatIssues=heat_issues,emitterIssues=emitter_issues,emitterReady=not emitter_issues,released=released,fullyReleased=released and not emitter_issues)
 
+def wand_grenzart(modell,raum,wand,kontext):
+    """Same conservative wall classification as JS wandGrenzVorschlag."""
+    abschnitte=kontext.abschnitte(raum,wand)
+    kontakte=[a for a in abschnitte if a.get('contact')]
+    if any(a.get('geometry_conflict') for a in kontakte):return 'review'
+    if kontakte:
+        if len(kontakte)!=len(abschnitte) or any(special(a['contact']) for a in kontakte):return 'review'
+        return 'inside'
+    p=raum['walls'].get(wand['id'],{})
+    normal,tangente=wand['normal'],wand['tangent']
+    for gegner in kontext.raeume.values():
+        if gegner['id']==raum['id']:continue
+        for gegenwand in kontext.geometrien[gegner['id']][1]:
+            if dot(gegenwand['normal'],normal)>-math.cos(math.pi/90):continue
+            punkte=[tuple(a-b for a,b in zip(punkt,wand['a'])) for punkt in (gegenwand['a'],gegenwand['b'])]
+            laengen=[dot(punkt,tangente) for punkt in punkte]
+            abstaende=[dot(punkt,normal) for punkt in punkte]
+            anfang=max(0,min(laengen));ende=min(wand['length'],max(laengen))
+            if ende-anfang<=.02 or laengen[1]==laengen[0]:continue
+            anteil=((anfang+ende)/2-laengen[0])/(laengen[1]-laengen[0])
+            abstand=abstaende[0]+(abstaende[1]-abstaende[0])*anteil
+            andere_dicke=gegner['walls'].get(gegenwand['id'],{}).get('thickness')
+            grenze=max(.30,p.get('thickness') or 0,andere_dicke or 0)+.065
+            if -.001<=abstand<=grenze:return 'review'
+    # JS nearWall also catches a seam very close to the legacy full-wall tolerance.
+    for gegner in kontext.raeume.values():
+        if gegner['id']==raum['id']:continue
+        for gegenwand in kontext.geometrien[gegner['id']][1]:
+            if wall_contact(raum,wand,gegner,gegenwand,True) and min(wand['hi'],gegenwand['hi'])-max(wand['lo'],gegenwand['lo'])>=wand['length']-.02:return 'review'
+    grenze=p.get('boundary')
+    if grenze in ('unbekannt','adiabatic'):return 'review'
+    if grenze=='neighbor':return 'neighbor'
+    if grenze and grenze!='outside':return 'review' if grenze in kontext.raeume else 'neighbor'
+    return 'outside'
+
+
+def wand_material_grenze_gueltig(modell,raum,wand,kontext):
+    p=raum['walls'].get(wand['id'],{})
+    if not p.get('uMaterialGroup'):return True
+    art=wand_grenzart(modell,raum,wand,kontext)
+    k=p.get('uConstruction',{})
+    return art==p['uMaterialGroup'] and art!='review' and k.get('ri')==.13 and k.get('re')==(.04 if art=='outside' else .13)
+
+
 def room_thermal_issues(m,r,geos=None,rooms=None,kontext=None):
     kontext=kontext or BerechnungsKontext(m,geos,rooms)
     geos,rooms=kontext.geometrien,kontext.raeume
@@ -1299,6 +1343,7 @@ def room_thermal_issues(m,r,geos=None,rooms=None,kontext=None):
     for w in walls:
         wid=w['id'];p=r['walls'].get(wid)
         if p is None:add('wall-input-missing',wid)
+        if not wand_material_grenze_gueltig(m,r,w,kontext):add('wall-material-boundary-conflict',wid)
         sections=kontext.abschnitte(r,w)
         openings=[c for c in kontext.bauteile(r,w) if heat_opening(c)]
         if p is not None and not any(q.get('contact') for q in sections):

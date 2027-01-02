@@ -1,0 +1,21 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx=vm.createContext({console,Math});vm.runInContext(fs.readFileSync('core.js','utf8')+';this.C=Core;'+fs.readFileSync('materials.js','utf8')+';this.M=MaterialTools;'+fs.readFileSync('src/fachlogik/wandmaterial-vorgaben.js','utf8')+';this.V=WandmaterialVorgaben;',ctx);const {C,M,V}=ctx,cp=x=>JSON.parse(JSON.stringify(x));
+const a={name:'Neutral A',lambda:.7,provenance:'derived'},b={name:'Neutral B',lambda:.3,provenance:'derived'};
+function fixture(){const m=C.initial(),r=m.rooms[0];m.version=13;r.confirmed=true;r.review={geometry:true,objects:true,thermal:false,noRadiator:true};m.components=[];for(const w of C.geometry(r).walls)r.walls[w.id]={u:0,boundary:'outside',neighborT:5,thickness:.25};V.anwenden(m,'outside',a,C,M);V.anwenden(m,'neighbor',b,C,M);return m;}
+const issue=(m,id='n0')=>C.roomThermalIssues(m,m.rooms[0]).some(x=>x.code==='wall-material-boundary-conflict'&&x.id===id);
+const aendern=(m,grenze)=>C.setWallProperty(m,m.rooms[0],C.geometry(m.rooms[0]).walls.find(w=>w.id==='n0'),'boundary',grenze);
+const basis=fixture(),m=cp(basis),wall=()=>m.rooms[0].walls.n0;
+assert.equal(wall().u,1.897019);const geom=C.geometrySignature(m);
+aendern(m,'neighbor');assert.equal(wall().u,.914634);assert.equal(wall().uMaterialGroup,'neighbor');assert.equal(wall().uConstruction.re,.13);assert.equal(wall().uConstruction.layers[0].name,b.name);assert.equal(issue(m),false);
+const richtig=cp(m);aendern(m,'outside');assert.deepEqual(wall(),basis.rooms[0].walls.n0);assert.equal(C.geometrySignature(m),geom);
+const fehlend=cp(basis);delete fehlend.wallMaterialDefaults.neighbor;aendern(fehlend,'neighbor');assert.equal(fehlend.rooms[0].walls.n0.u,1.897019);assert.equal(issue(fehlend),true);
+assert.equal(V.vorschau(fehlend,'neighbor',b,C,M).treffer.length,1);V.anwenden(fehlend,'neighbor',b,C,M);assert.equal(issue(fehlend),false);assert.equal(fehlend.rooms[0].walls.n0.u,.914634);
+const importAlt=cp(basis);importAlt.rooms[0].walls.n0.boundary='neighbor';importAlt.rooms[0].review.thermal=true;C.assertWallGroups(importAlt);assert.equal(issue(importAlt),true);assert.equal(C.calc(importAlt).rooms[0].thermalReview.released,false);assert.equal(C.calc(importAlt).total,null);
+const prior=cp(importAlt);assert.equal(V.vorschau(importAlt,'neighbor',b,C,M).treffer.length,0);assert.deepEqual(importAlt,prior);
+const falscherFilm=cp(richtig);falscherFilm.rooms[0].walls.n0.uConstruction.re=.04;falscherFilm.rooms[0].walls.n0.u=falscherFilm.rooms[0].walls.n0.uConstruction.u=C.round(1/(.13+.04+.25/.3),6);C.assertWallGroups(falscherFilm);assert.equal(issue(falscherFilm),true);
+const manuel=cp(basis),r=manuel.rooms[0],w=C.geometry(r).walls.find(w=>w.id==='n0');V.einzelwand(manuel,r,w,a,C,M);const vor=cp(r.walls.n0);aendern(manuel,'neighbor');assert.deepEqual(cp(r.walls.n0),{...vor,boundary:'neighbor'});assert.equal(issue(manuel),false);
+const unklar=cp(basis);aendern(unklar,'unbekannt');assert.equal(unklar.rooms[0].walls.n0.u,1.897019);assert.equal(issue(unklar),true);
+const frisch=cp(basis);aendern(frisch,'neighbor');assert.equal(issue(frisch),false);
+const faelle=[basis,richtig,fehlend,importAlt,falscherFilm,manuel,unklar];
+if(process.argv.includes('--fixture'))console.log(JSON.stringify(faelle.map(m=>({m,issues:m.rooms.map(r=>C.roomThermalIssues(m,r))}))));
+else console.log('PASS #206: automatic exterior 1.897019 -> neighbor .914634 -> exterior, independent manual value, missing/default preview, stale imported locked wall, wrong film and uncertain boundary.');
