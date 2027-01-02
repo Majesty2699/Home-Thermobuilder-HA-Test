@@ -20,3 +20,31 @@ test('no device match means unknown/invalid not closed; imported history never r
 test('missing historical device samples are not shown as currently unavailable',()=>{const {m,c}=fixture(),s=snapshot(m,c);delete s.live.components[c.id].leaves;const d=allDevices({model:m,snapshot:s,mode:'replay'}).find(x=>x.id===c.id);assert.equal(d.state,'Kein Messwert');assert.equal(d.tone,'muted');});
 
 test('current malformed leaf telemetry is a warning, not availability failure; no inferred opening',()=>{const {m,c}=fixture(),s=snapshot(m,c,'nonsense','off'),q=reconcileLivePaneContacts(s,m);assert.equal(leaves(q,c).a.pruefgrund,'daten');assert.equal(leaves(q,c).a.open,null);assert(contactAlerts(m,q,Core,true).some(a=>a.id.includes(c.id+'-a')&&a.deviceAlert==='warning'));const history=normalizeHistory({version:1,source:'history',frames:[q]});assert.equal(history.frames[0].live.components[c.id].leaves.a.pruefgrund,'daten');});
+
+test('inverted leaf contact and additional same-room device must agree in the leaf polarity',()=>{
+ const {m,c}=fixture(),entity='binary_sensor.demo_window',key='component|'+c.id+'|leaf:a';
+ const devices=[{entity,room:c.room,kind:'contact'}];
+ for(const invertiert of [false,true])for(const state of ['on','off']){
+   const profile={devices,contactPolarities:invertiert?{[key]:{entitaet:entity,invertiert:true}}:{}};
+   const hass={user:{is_admin:true},states:{[entity]:{state},'binary_sensor.demo_contact':{state:'off'}}};
+   const raw=collectHASnapshot(hass,m,profile),expected={status:'valid',open:(state==='on')!==invertiert};
+   assert.deepEqual(leaves(raw,c).a,expected);
+   assert.equal(reconcileLivePaneContacts(raw,m,profile),raw,'canonical reading must survive additional device assignment');
+   assert.deepEqual(leaves(reconcileLivePaneContacts(collectHASnapshot(hass,m,{...profile,devices:[]}),m,{...profile,devices:[]}),c).a,expected);
+   const missing=structuredClone(raw);delete missing.live.components[c.id].leaves;
+   assert.deepEqual(leaves(reconcileLivePaneContacts(missing,m,profile),c).a,expected,'legacy compatibility respects assigned polarity');
+   const conflict=structuredClone(raw);conflict.devices[0].state=state==='on'?'off':'on';
+   assert.deepEqual(leaves(reconcileLivePaneContacts(conflict,m,profile),c).a,{status:'invalid',open:null},'real same-source conflict remains invalid');
+ }
+});
+
+test('inverted positioned marker and leaf have independent polarity; raw direct row has precedence',()=>{
+ const {m,c}=fixture(),entity='binary_sensor.demo_window',marker={id:'marker-contact',entity,room:c.room,kind:'window',label:'Neutral',positionCm:[100,100,100]};
+ for(const leafInvertiert of [false,true])for(const markerInvertiert of [false,true])for(const direct of [false,true]){
+   const profil={markers:[marker],devices:direct?[{entity,room:c.room,kind:'window'}]:[],contactPolarities:{...(leafInvertiert?{['component|'+c.id+'|leaf:a']:{entitaet:entity,invertiert:true}}:{}),...(markerInvertiert?{['marker|'+marker.id+'|entity']:{entitaet:entity,invertiert:true}}:{})}};
+   const raw=collectHASnapshot({user:{is_admin:true},states:{[entity]:{state:'on'},'binary_sensor.demo_contact':{state:'off'}}},m,profil);
+   assert.equal(raw.devices[0].state,markerInvertiert&&!direct?'off':'on');
+   assert.equal(leaves(raw,c).a.open,!leafInvertiert);
+   assert.equal(reconcileLivePaneContacts(raw,m,profil),raw);
+ }
+});
