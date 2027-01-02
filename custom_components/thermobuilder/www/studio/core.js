@@ -696,11 +696,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   return setWindowPanes(c,panes);
  }
  function validateOpeningThermal(c){
+ // Optional single- and multi-pane values use the same storage bounds as HA.
+ for(const [feld,maximum] of [['glassW',100],['glassH',100],['glassLeft',100],['glassBottom',100],['ug',20],['uf',20],['psi',5]])if(Object.hasOwn(c,feld)&&(!Number.isFinite(c[feld])||c[feld]<0||c[feld]>maximum))throw Error('Ungültiger Fensterwert '+feld+' (0–'+maximum+').');
  if(Object.hasOwn(c,'windowWings')&&(!['window','balcony'].includes(c.type)||!Array.isArray(c.windowWings)||c.windowWings.length<1||c.windowWings.length>3||c.windowWings.some(a=>typeof a!=='string'||!Object.hasOwn(windowOperations,a))))throw Error('Ungültige Fensterflügel.');
  if(Object.hasOwn(c,'shutterVariant')&&(c.type!=='shutter'||typeof c.shutterVariant!=='string'||!Object.hasOwn(shutterVariants,c.shutterVariant)))throw Error('Ungültige Rollladenkasten-Bauart.');
  if(Object.hasOwn(c,'shutterDepth')&&(c.type!=='shutter'||!['aufsatz','vorbau'].includes(c.shutterVariant)||!Number.isFinite(c.shutterDepth)||c.shutterDepth<.01||c.shutterDepth>.8))throw Error('Montagetiefe des Rollladenkastens: 1–80 cm; nur Aufsatz oder Vorbau.');
  if(c.panes!==undefined){
-  if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24||[['ug',20],['uf',20],['psi',5]].some(([feld,high])=>Object.hasOwn(c,feld)&&(!Number.isFinite(c[feld])||c[feld]<0||c[feld]>high)))throw Error('Ungültige Mehrscheiben-Fensterdaten.');
+  if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24)throw Error('Ungültige Mehrscheiben-Fensterdaten.');
   for(const [i,p] of c.panes.entries()){
    if(!p||![p.left,p.bottom,p.width,p.height].every(Number.isFinite)||p.left<0||p.bottom<0||p.width<.01-1e-8||p.height<.01-1e-8||p.left+p.width>c.width+1e-8||p.bottom+p.height>c.height+1e-8||p.ug!==undefined&&(!Number.isFinite(p.ug)||p.ug<0||p.ug>20)||p.psi!==undefined&&(!Number.isFinite(p.psi)||p.psi<0||p.psi>5))throw Error('Glasfläche '+(i+1)+' muss vollständig im Fenster liegen (mind. 1 cm).');
    if(opaquePane(p)){if((Object.hasOwn(p,'up')&&(!Number.isFinite(p.up)||p.up<0||p.up>20))||(Object.hasOwn(p,'panelPsi')&&(!Number.isFinite(p.panelPsi)||p.panelPsi<0||p.panelPsi>5))||Object.hasOwn(p,'ug')||Object.hasOwn(p,'psi'))throw Error('Opake Platte benötigt eigene Up- und Ψp-Werte, keine Glaswerte.');}
@@ -720,11 +722,11 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function windowBreakdown(c){
   const A=c.width*c.height;if(!['window','balcony'].includes(c.type)||!Number.isFinite(A)||A<=0)return null;
+  validateOpeningThermal(c);
   let panes=c.panes;
-  if(panes!==undefined)validateOpeningThermal(c);
-  else if([c.glassW,c.glassH,c.ug,c.uf,c.psi].every(Number.isFinite)&&c.glassW>0&&c.glassH>0&&c.glassW<=c.width&&c.glassH<=c.height){
+  if(panes===undefined&&[c.glassW,c.glassH,c.ug,c.uf,c.psi].every(Number.isFinite)&&c.glassW>0&&c.glassH>0&&c.glassW<=c.width&&c.glassH<=c.height){
    const f=windowGeometry(c);panes=[{left:f.left,bottom:f.bottom,width:f.gw,height:f.gh}];
-  }else return null;
+  }else if(panes===undefined)return null;
   const perPane=panes.map(p=>{const area=p.width*p.height,length=2*(p.width+p.height);
    if(opaquePane(p))return {...p,area,length,hGlass:0,hPanel:area*p.up,hEdge:length*p.panelPsi};
    const ug=p.ug??c.ug,psi=p.psi??c.psi;return {...p,area,length,ug,psi,hGlass:area*ug,hPanel:0,hEdge:length*psi};});
@@ -1376,13 +1378,20 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function hydraulicDesign(model,roomResult,c){
    const d=model.flow-model.return;
    if(!roomResult||!Number.isFinite(roomResult.load))return {status:'missing-load'};
-   if(!Number.isFinite(d)||d<=0||model.return<=roomResult.T)return {status:'invalid-temperatures'};
+   // Kein Sollvolumenstrom ohne Heizbedarf; eine aktive Spreizung wird erst für
+   // eine positive Last benötigt. Die tatsächliche Kennlinie bleibt unverändert geprüft.
+   const keinHeizbedarf=roomResult.load===0;
+   const abgleichAus=(total,issues=[])=>({status:'off',load:0,designFlow:0,spread:Number.isFinite(d)&&d>=0?d:null,total,valve:{status:'off'},...(issues.length?{issues}:{})});
+   if(!keinHeizbedarf&&(!Number.isFinite(d)||d<=0||model.return<=roomResult.T))return {status:'invalid-temperatures'};
    const rs=model.components.filter(x=>x.type==='radiator'&&x.room===c.room),raum=model.rooms?.find(r=>r.id===c.room)??roomResult.r??{id:c.room},pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raum,rs):[];
-   if(pruefpunkte.length||model.version>=10&&roomResult.thermalReview?.emitterReady===false)return roomResult.load===0?{status:'off',load:0,designFlow:0,spread:d,total:null}:{status:'unconfirmed-emitter',issues:pruefpunkte.length?pruefpunkte:(roomResult.thermalReview.issues??[]).filter(istHeizkoerperPruefpunkt)};
+   if(pruefpunkte.length||model.version>=10&&roomResult.thermalReview?.emitterReady===false){
+     const issues=pruefpunkte.length?pruefpunkte:(roomResult.thermalReview.issues??[]).filter(istHeizkoerperPruefpunkt);
+     return keinHeizbedarf?abgleichAus(null,issues):{status:'unconfirmed-emitter',issues};
+   }
    const p=rs.map(x=>radiatorPower(x,model.flow,model.return,roomResult.T));
-   if(!p.every(Number.isFinite))return {status:'no-capacity'};
+   if(!p.every(Number.isFinite))return keinHeizbedarf?abgleichAus(null):{status:'no-capacity'};
    const total=p.reduce((a,b)=>a+b,0),own=p[rs.findIndex(x=>x.id===c.id)];
-   if(roomResult.load===0)return {status:'off',load:0,designFlow:0,spread:d,total};
+   if(keinHeizbedarf)return abgleichAus(total);
    if(!(total>0)||!(own>0))return {status:'no-capacity'};
    const load=roomResult.load*own/total,designFlow=load/(1.163*d);
    // Flow at target spread is an energy-balance design target only. With surplus
@@ -1402,12 +1411,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   */
  function heiztemperaturAusRaumlast(model,raumlast,optionen){
    const {ruecklaufArt,spreizung,ruecklauf,maxVorlauf=90}=optionen??{},berechnet=ruecklaufArt==='spread';
-   if(!['spread','fixed'].includes(ruecklaufArt)||!heatingNumber(maxVorlauf,10,150)||(berechnet?!heatingNumber(spreizung,.1,60):!heatingNumber(ruecklauf,0,150)))return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
+   if(!['spread','fixed'].includes(ruecklaufArt)||!heatingNumber(maxVorlauf,10,150)||(berechnet?spreizung!==0&&!heatingNumber(spreizung,.1,60):!heatingNumber(ruecklauf,0,150)))return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
    const heated=(raumlast?.rooms??[]).filter(x=>!isSpecial(x.r)),rows=[],heizkoerper=new Map(),raeume=new Map((model.rooms??[]).map(r=>[r.id,r]));
    for(const bauteil of model.components??[])if(bauteil.type==='radiator'){if(!heizkoerper.has(bauteil.room))heizkoerper.set(bauteil.room,[]);heizkoerper.get(bauteil.room).push(bauteil);}
    for(const r of heated){
      if(!Number.isFinite(r.load)||!Number.isFinite(r.T)){rows.push({name:r.r.name,status:'unknown',load:null});continue;}
      if(r.load<=1e-8){rows.push({name:r.r.name,status:'off',load:0,flow:null});continue;}
+     if(berechnet&&spreizung===0)return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
      const cs=heizkoerper.get(r.r.id)??[];
      const pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raeume.get(r.r.id)??r.r,cs):[];
      if(pruefpunkte.length||model.version>=10&&r.thermalReview?.emitterReady===false||cs.some(c=>!heatingNumber(c.qn,0,1000000)||!heatingNumber(c.n,.1,5))){rows.push({name:r.r.name,status:'unknown',load:r.load,...(pruefpunkte.length?{issues:pruefpunkte}:{})});continue;}
@@ -1423,7 +1433,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    const flow=needed[0].flow;return {status:'ok',rooms:rows,flow,return:berechnet?flow-spreizung:ruecklauf,limiting:needed.filter(r=>Math.abs(r.flow-flow)<.01).map(r=>r.name).join(', '),load:raumlast.total,minReturn:needed[0].minReturn};
  }
  function heatCurve(model,outside,spread,maxFlow=90){
-   if(!heatingNumber(outside,-80,70)||!heatingNumber(spread,.1,60)||!heatingNumber(maxFlow,10,150))return {status:'invalid',rooms:[]};
+   if(!heatingNumber(outside,-80,70)||spread!==0&&!heatingNumber(spread,.1,60)||!heatingNumber(maxFlow,10,150))return {status:'invalid',rooms:[]};
    return heiztemperaturAusRaumlast(model,calc({...model,outside},'design'),{ruecklaufArt:'spread',spreizung:spread,maxVorlauf:maxFlow});
  }
  function modelBounds(model,kontext=null){let bb=[...model.rooms.map(r=>(kontext?kontext.geometrie(r):geometry(r)).bbox),...(model.outdoorAreas??[]).map(flaeche=>geometry({points:flaeche.points}).bbox)];if(!bb.length)return [0,0,8,6];for(const c of model.components.filter(exteriorShutter)){const r=model.rooms.find(r=>r.id===c.room),w=r&&(kontext?kontext.geometrie(r):geometry(r)).walls.find(w=>w.id===c.wall);if(!w)continue;const d=(kontext?.eigenschaften?kontext.eigenschaften(r,w):wallProps(model,r,w,kontext)).thickness+shutterVisualDepth(c),n=normal(w),a=position(w,c.offset).map((v,i)=>v+n[i]*d),b=position(w,c.offset+c.width).map((v,i)=>v+n[i]*d);bb.push([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]);}return [Math.min(...bb.map(x=>x[0]))-.5,Math.min(...bb.map(x=>x[1]))-.5,Math.max(...bb.map(x=>x[2]))+.5,Math.max(...bb.map(x=>x[3]))+.5];}

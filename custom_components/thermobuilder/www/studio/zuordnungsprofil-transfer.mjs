@@ -1,7 +1,8 @@
-import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs?v=1.2.5';
-import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.2.5';
-import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.2.5';
-import {validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.5';
+import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs?v=1.2.6';
+import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.2.6';
+import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.2.6';
+import {validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.6';
+import {istHaEntitaet,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs?v=1.2.6';
 /* Fachlogik für private Zuordnungsprofil-Dateien. Keine Modell-, Speicher- oder HA-Schreibbefehle. */
 const format='thermobuilder-zuordnungsprofil',maxBytes=60000;
 const felder=['co2','energy','energyCounters','weather','sun','devices','consumers','markers','radiators','roomSources','notIntended','expectationMode','expectedSensors','measurementSources','contactPolarities','customMeasurements'];
@@ -30,6 +31,43 @@ function geprueft(profil){
  if(!profil||typeof profil!=='object'||Array.isArray(profil)||Object.keys(profil).some(schluessel=>!felder.includes(schluessel)))throw Error('Unbekannte Zuordnungsfelder');
  sichererWert(profil);pruefeZuordnungsprofilGroesse(profil);return structuredClone(profil);
 }
+// The source file must satisfy its role/shape contract before it can become a
+// comparison or a target draft. Target-object and coupled-unit validation
+// remain in pruefeProfilUebernahme, after explicit group/structure selection.
+// No catalog presence requirement: temporarily unavailable devices are valid IDs.
+export function pruefeProfilRollen(profil){
+ const fehler=[],objekt=wert=>!!wert&&typeof wert==='object'&&!Array.isArray(wert),abgelehnt=(pfad,grund)=>fehler.push(pfad+': '+grund);
+ const entitaet=(pfad,wert,domains,pflicht=false)=>{
+  if(wert===null||wert===undefined||wert===''){if(pflicht)abgelehnt(pfad,'Entität fehlt');return;}
+  if(!istHaEntitaet(wert)||!domains.includes(wert.split('.')[0]))abgelehnt(pfad,'unzulässige Entität (erwartet: '+domains.join(' / ')+')');
+ };
+ const karte=(feld,callback)=>{if(!Object.hasOwn(profil,feld))return;const werte=profil[feld];if(!objekt(werte)){abgelehnt(feld,'Zuordnungstabelle erwartet');return;}for(const [id,wert] of Object.entries(werte))callback(feld+'.'+id,wert,id);};
+ const zeilen=(feld,erlaubt,callback)=>{if(!Object.hasOwn(profil,feld))return;const werte=profil[feld];if(!Array.isArray(werte)){abgelehnt(feld,'Liste erwartet');return;}for(const [i,wert] of werte.entries()){
+  const pfad=feld+'['+i+']';if(!objekt(wert)||Object.keys(wert).some(key=>!erlaubt.includes(key))){abgelehnt(pfad,'ungültige Felder');continue;}callback(pfad,wert);
+ }};
+ karte('co2',(pfad,wert)=>entitaet(pfad,wert,['sensor']));
+ for(const [feld,rollen] of [['energy',['solarW','gridW','batteryW','houseW','priceEurKWh']],['energyCounters',['solarKWh','houseKWh','gridImportKWh','gridExportKWh','batteryChargeKWh','batteryDischargeKWh']]])karte(feld,(pfad,wert,rolle)=>{if(!rollen.includes(rolle))abgelehnt(pfad,'unbekannte Energierolle');else entitaet(pfad,wert,['sensor']);});
+ for(const feld of ['weather','sun'])entitaet(feld,profil[feld],[feld]);
+ karte('radiators',(pfad,wert)=>{if(!objekt(wert)){abgelehnt(pfad,'Heizkörperrollen erwartet');return;}for(const [rolle,id] of Object.entries(wert))try{validateRadiatorBinding({[rolle]:id});}catch(e){abgelehnt(pfad+'.'+rolle,e.message);}});
+ zeilen('devices',['entity','room','kind','label'],(pfad,wert)=>{
+  if(wert.entity==null||wert.entity==='')return;const domain=haGeraeteDomaene(wert.kind);if(!domain){abgelehnt(pfad+'.kind','unbekannte Geräteart');return;}entitaet(pfad+'.entity',wert.entity,[domain],true);
+ });
+ zeilen('consumers',['id','room','label','power','counter'],(pfad,wert)=>{entitaet(pfad+'.power',wert.power,['sensor']);entitaet(pfad+'.counter',wert.counter,['sensor']);if(!wert.power&&!wert.counter)abgelehnt(pfad,'Mindestens ein Verbrauchssensor erforderlich');});
+ zeilen('markers',['id','room','kind','label','positionCm','entity','consumer','coverOpenings'],(pfad,wert)=>{
+  if(wert.kind==='consumer'){if(wert.entity!=null&&wert.entity!=='')abgelehnt(pfad+'.entity','Verbraucherobjekt erlaubt keine direkte Entität');return;}
+  const domain=haGeraeteDomaene(wert.kind);
+  if(!['light','sensor','switch','fan','cover','window','door','climate'].includes(wert.kind)||!domain){abgelehnt(pfad+'.kind','unbekannte Geräteart');return;}
+  entitaet(pfad+'.entity',wert.entity,[domain]);if(wert.consumer)abgelehnt(pfad+'.consumer','Verbraucherzuordnung nur für Verbraucherobjekte');
+ });
+ zeilen('customMeasurements',['id','scope','object','label','entity','attribute','unit'],(pfad,wert)=>{entitaet(pfad+'.entity',wert.entity,['sensor','number','climate']);if(typeof wert.entity==='string'&&wert.entity.startsWith('climate.')&&!wert.attribute)abgelehnt(pfad+'.attribute','Klima-Attribut erforderlich');});
+ karte('measurementSources',(pfad,wert)=>{if(!objekt(wert)||Object.keys(wert).sort().join(',')!=='attribut,einheit,entitaet'||typeof wert.attribut!=='string'||typeof wert.einheit!=='string'){abgelehnt(pfad,'ungültige Attributquelle');return;}entitaet(pfad+'.entitaet',wert.entitaet,['sensor','number','climate'],true);});
+ karte('contactPolarities',(pfad,wert)=>{if(!objekt(wert)||Object.keys(wert).sort().join(',')!=='entitaet,invertiert'||wert.invertiert!==true){abgelehnt(pfad,'ungültige Kontaktlogik');return;}entitaet(pfad+'.entitaet',wert.entitaet,['binary_sensor'],true);});
+ karte('roomSources',(pfad,wert)=>{if(!objekt(wert)||Object.keys(wert).sort().join(',')!=='areaId,labelIds'||typeof wert.areaId!=='string'||!Array.isArray(wert.labelIds)||wert.labelIds.some(label=>typeof label!=='string'))abgelehnt(pfad,'ungültige HA-Raumquelle');});
+ for(const feld of ['expectedSensors','notIntended'])if(Object.hasOwn(profil,feld)&&(!Array.isArray(profil[feld])||profil[feld].some(wert=>typeof wert!=='string')))abgelehnt(feld,'Liste von Sensorrollen erwartet');
+ if(Object.hasOwn(profil,'expectationMode')&&profil.expectationMode!=='optional')abgelehnt('expectationMode','unbekannter Sensorstandard');
+ if(fehler.length)throw Error('Profilimport nicht möglich. '+fehler.join(' · '));
+ return profil;
+}
 async function projektKennung(modell){
  const daten=JSON.stringify([modell.name??'',(modell.rooms??[]).map(raum=>raum.id).sort()]);const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(daten));return Array.from(new Uint8Array(hash),wert=>wert.toString(16).padStart(2,'0')).join('');
 }
@@ -46,14 +84,14 @@ function alteQuellstruktur(profil){const ids=new Set(),add=id=>{if(sichereId(id)
 export async function exportiereZuordnungsprofil(modell,profil){const datei={format,version:2,projekt:await projektKennung(modell),bindings:geprueft(profil),struktur:gepruefteStruktur(modellStruktur(modell))};if(bytes(datei)>120000)throw Error('Zuordnungsdatei zu groß');return datei;}
 export async function leseZuordnungsdatei(modell,datei){
  if(!datei||typeof datei!=='object'||Array.isArray(datei)||datei.format!==format||![1,2].includes(datei.version)||Object.keys(datei).sort().join(',')!==(datei.version===1?'bindings,format,projekt,version':'bindings,format,projekt,struktur,version')||typeof datei.projekt!=='string'||!(/^[a-f0-9]{64}$/.test(datei.projekt))||bytes(datei)>120000)throw Error('Falsches Dateiformat');
- const bindings=geprueft(datei.bindings),struktur=datei.version===2?gepruefteStruktur(datei.struktur):alteQuellstruktur(bindings);
+ const bindings=pruefeProfilRollen(geprueft(datei.bindings)),struktur=datei.version===2?gepruefteStruktur(datei.struktur):alteQuellstruktur(bindings);
  return {bindings,struktur,fremd:datei.projekt!==await projektKennung(modell),version:datei.version};
 }
 export async function importiereZuordnungsprofil(modell,datei){const eingang=await leseZuordnungsdatei(modell,datei);if(eingang.fremd)throw Error('Anderes Projekt: ausdrückliche Zuordnung erforderlich');return eingang.bindings;}
 function validiereZielwahl(quelle,ziel,auswahl,erlaubt){const eingabe=auswahl??{},benutzt=new Set(),ergebnis={};for(const [id,target] of Object.entries(eingabe)){if(!target)continue;if(!quelle.some(row=>row.id===id)||!ziel.some(row=>row.id===target&&erlaubt(quelle.find(q=>q.id===id),row))||benutzt.has(target))throw Error('Ungültige oder doppelte Zielzuordnung');benutzt.add(target);ergebnis[id]=target;}return ergebnis;}
 /** Explicit cross-project transfer. Unmapped objects are omitted, unrelated target bindings preserved. No model writes. */
 export function profilAufAndereStruktur(modell,aktuell,eingang,{raeume={},bauteile={},fluegel={}}={}){
- const alt=geprueft(aktuell),quelle=geprueft(eingang.bindings),struktur=gepruefteStruktur(eingang.struktur),ziel=modellStruktur(modell),raumMap=validiereZielwahl(struktur.raeume,ziel.raeume,raeume,()=>true),bauteilMap=validiereZielwahl(struktur.bauteile,ziel.bauteile,bauteile,(a,b)=>a.typ===b.typ&&raumMap[a.raum]===b.raum),fluegelMap={},ausgelassen=[];
+ const alt=geprueft(aktuell),quelle=pruefeProfilRollen(geprueft(eingang.bindings)),struktur=gepruefteStruktur(eingang.struktur),ziel=modellStruktur(modell),raumMap=validiereZielwahl(struktur.raeume,ziel.raeume,raeume,()=>true),bauteilMap=validiereZielwahl(struktur.bauteile,ziel.bauteile,bauteile,(a,b)=>a.typ===b.typ&&raumMap[a.raum]===b.raum),fluegelMap={},ausgelassen=[];
  for(const [key,target] of Object.entries(fluegel)){if(!target)continue;const [cid,fid,...rest]=key.split('|'),a=struktur.bauteile.find(c=>c.id===cid)?.fluegel.find(f=>f.id===fid),b=ziel.bauteile.find(c=>c.id===bauteilMap[cid])?.fluegel.find(f=>f.id===target);if(rest.length||!a||!b||a.rolle!==b.rolle||Object.entries(fluegelMap).some(([k,v])=>k.startsWith(cid+'|')&&v===target))throw Error('Ungültige oder doppelte Flügelzuordnung');fluegelMap[key]=target;}
  const ergebnis=structuredClone(alt),skip=(group,id,grund='Kein ausdrückliches Ziel')=>ausgelassen.push({gruppe:group,id:String(id),grund}),room=id=>Object.hasOwn(raumMap,id)?raumMap[id]:null,component=id=>Object.hasOwn(bauteilMap,id)?bauteilMap[id]:null;
  const mergeMap=(feld,werte)=>{if(Object.keys(werte).length)ergebnis[feld]={...(ergebnis[feld]??{}),...werte};};
@@ -91,6 +129,7 @@ export function profilAufAndereStruktur(modell,aktuell,eingang,{raeume={},bautei
 }
 // Reject inconsistent partial group choices before the dialog draft is replaced.
 export function pruefeProfilUebernahme(modell,profil){
+ pruefeProfilRollen(profil);
  const enthaeltRaum=id=>modell.rooms.some(r=>r.id===id),eindeutig=(werte,text)=>{if(new Set(werte).size!==werte.length)throw Error(text);};
  for(const feld of ['co2','roomSources'])if(Object.keys(profil[feld]??{}).some(id=>!enthaeltRaum(id)))throw Error('Profil enthält fremden Raum');
  if(Object.keys(profil.radiators??{}).some(id=>!modell.components.some(c=>c.id===id&&c.type==='radiator')))throw Error('Heizkörper fehlt im Ziel');
@@ -110,5 +149,5 @@ export function profilVergleichen(aktuell,eingang){
 export function profilAuswahlAnwenden(aktuell,eingang,auswahl){
  const ergebnis=geprueft(aktuell),neu=geprueft(eingang),aenderungen=new Set(profilVergleichen(aktuell,eingang).map(zeile=>zeile.key));
  if(!Array.isArray(auswahl)||new Set(auswahl).size!==auswahl.length||auswahl.some(key=>!aenderungen.has(key)))throw Error('Ungültige Profilauswahl');
- for(const key of auswahl){if(Object.hasOwn(neu,key))ergebnis[key]=neu[key];else delete ergebnis[key];}return geprueft(ergebnis);
+ for(const key of auswahl){if(Object.hasOwn(neu,key))ergebnis[key]=neu[key];else delete ergebnis[key];}return pruefeProfilRollen(geprueft(ergebnis));
 }

@@ -1,8 +1,8 @@
-import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.5';
-import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.2.5';
+import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.6';
+import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.2.6';
 const {importKontext,importPruefstatus,offeneImportPruefpunkte}=ImportPruefung;
 export {importPruefstatus,offeneImportPruefpunkte};
-import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.5';
+import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.6';
 /** Physical marker positions are stored as integer centimetres from the room's upper-left bounding origin. */
 export const markerKinds=Object.freeze({light:'Leuchte',sensor:'Messsensor',switch:'Schalter / Steckdose',fan:'Lüfter',cover:'Rollladen / Cover',window:'Fensterkontakt',door:'Türkontakt',climate:'Thermostat',consumer:'Elektroverbraucher'});
 const positiveCm=v=>Number.isSafeInteger(v)&&v>=0&&v<=100000;
@@ -27,7 +27,8 @@ export async function projectKey(m){const keys=m.rooms.map(r=>[r.id,r.points??r.
 export function historyForModel(h,m){const rooms=new Set([...m.rooms,...(m.thermalZones??[])].map(r=>r.id)),components=new Set(m.components.map(c=>c.id));for(const f of h.frames){const l=f.live;if([...Object.keys(f.radiators??{}),...Object.keys(f.radiatorSources??{})].some(k=>!m.components.some(c=>c.id===k&&c.type==='radiator')))throw Error('Verlauf enthält fremde Heizkörper.');for(const a of [l.temps,l.thermostats,l.targets,l.humidity,l.status?.rooms,f.co2,...Object.values(l.sampleTimes||{})])if(Object.keys(a||{}).some(k=>!rooms.has(k)))throw Error('Verlauf enthält fremde Raumdaten.');if((f.markers??[]).some(d=>d.coverOpenings&&!coverMembers(m,d.room,d.coverOpenings)))throw Error('Verlauf enthält fremde oder geänderte Rollladenöffnungen.');for(const ereignis of f.events??[]){const ziel=ereignis.ziel;if(ziel?.kind==='component'&&!m.components.some(bauteil=>bauteil.id===ziel.id&&bauteil.room===ereignis.room))throw Error('Verlauf enthält fremdes Ereignisbauteil.');if(ziel?.kind==='marker'&&!f.markers?.some(marker=>marker.id===ziel.id&&marker.room===ereignis.room))throw Error('Verlauf enthält fremdes Ereignisobjekt.');const wechsel=ereignis.wechsel;if(wechsel?.geraet&&!f.devices.some(geraet=>geraet.id===wechsel.geraet.id&&geraet.kind===wechsel.geraet.kind&&geraet.room===ereignis.room))throw Error('Verlauf enthält fremdes Ereignisgerät.');if(wechsel?.marker&&(ziel?.kind!=='marker'||ziel.id!==wechsel.marker.id||!f.markers.some(marker=>marker.id===wechsel.marker.id&&marker.kind===wechsel.marker.kind&&marker.room===ereignis.room)))throw Error('Verlauf enthält fremdes Zustandsobjekt.');if(wechsel?.lueftung&&(ziel?.kind!=='component'||ziel.id!==wechsel.lueftung.id||!m.components.some(bauteil=>bauteil.id===wechsel.lueftung.id&&bauteil.type==='ventilation'&&bauteil.room===ereignis.room)))throw Error('Verlauf enthält fremdes Lüftungsereignis.');const kontakt=ereignis.kontakt;if(!kontakt)continue;const bauteil=m.components.find(eintrag=>eintrag.id===kontakt.componentId);if(!bauteil||!['window','balcony','door'].includes(bauteil.type)||bauteil.room!==ereignis.room||kontakt.leafId!==null&&!bauteil.panes?.some(feld=>feld.leaf?.id===kontakt.leafId))throw Error('Verlauf enthält fremden oder veränderten Öffnungskontakt.');}for(const rolle of f.customMeasurements??[]){if(rolle.scope==='room'&&!rooms.has(rolle.object)||rolle.scope==='component'&&!m.components.some(bauteil=>bauteil.id===rolle.object&&bauteil.room===rolle.room))throw Error('Verlauf enthält fremde freie Messrollen.');}if(Object.keys(l.components||{}).some(k=>!components.has(k)))throw Error('Verlauf enthält fremde Bauteile.');if([...f.devices,...f.events,...f.schedules,...(f.energyConsumers??[]),...(f.markers??[])].some(d=>d.room&&!rooms.has(d.room)))throw Error('Verlauf enthält fremde Geräte-Räume.');}return h;}
 export function validateModel(m,Core,LiveData){const {types}=Core;Core.pruefeNordausrichtung(m);rejectUnsafe(m);if(m)validateImportIssues(m);if(m?.underlay!==undefined)Core.validateUnderlay(m.underlay);if(!m||![1,2,3,4,5,6,7,8,9,10,11,12,13].includes(m.version)||!Array.isArray(m.rooms)||!Array.isArray(m.components)||m.rooms.length>100||m.components.length>800)throw Error('Kein gültiges ThermoPlan-Projekt');if(m.geometryOnly!==undefined&&typeof m.geometryOnly!=='boolean')throw Error('Ungültiger Geometriemodus.');if(m.geometryImportNotes!==undefined&&(!Array.isArray(m.geometryImportNotes)||m.geometryImportNotes.length>200||m.geometryImportNotes.some(n=>typeof n!=='string'||n.length>400)))throw Error('Ungültige Importhinweise.');if(m.geometryLocked!==undefined&&typeof m.geometryLocked!=='boolean')throw Error('Ungültige Grundriss-Sperre.');const ids=new Set(),idok=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]+$/.test(s),isfin=(x,min=-1000,max=1000)=>Number.isFinite(x)&&x>=min&&x<=max;
  for(const r of m.rooms){Core.validateRoomReview(r,m.version);if(!Object.hasOwn(Core.zoneTypes,Core.zoneKind(r))||r.zoneTempConfirmed!==undefined&&typeof r.zoneTempConfirmed!=='boolean'||Core.specialOverlap(m,r))throw Error('Ungültiger Raumtyp oder Überlappung mit einer Sonderzone');if(!idok(r.id)||ids.has(r.id)||typeof r.name!=='string'||(r.points?!Core.validPoints(r.points):(!r.rects?.length||r.rects.length>30||!r.rects.every(a=>Array.isArray(a)&&a.length===4&&a.every(x=>isfin(x))&&a[2]>.01&&a[3]>.01)))||r.points&&m.version<3||!isfin(r.h,.1,20)||!isfin(r.temp,-50,60)||!isfin(r.actual,-50,60)||!isfin(r.air,0,50)||!isfin(r.ceilU,0,20)||!isfin(r.floorU,0,20)||!isfin(r.ceilT,-60,70)||!isfin(r.floorT,-60,70)||!r.walls||typeof r.walls!=='object')throw Error('Ungültige Raumdaten');Core.validateVentilation(r);ids.add(r.id);for(const v of Object.values(r.walls)){if(!v||!isfin(v.u,0,20)||!isfin(v.neighborT,-60,70)||typeof v.boundary!=='string'||v.thickness!==undefined&&(!isfin(v.thickness,.01,3)||m.version<3))throw Error('Ungültige Wandwerte');}}
- for(const c of m.components){if(!idok(c.id)||ids.has(c.id)||!ids.has(c.room)||!idok(c.wall)||!Object.hasOwn(types,c.type)||!isfin(c.width,.01,100)||!isfin(c.height,.01,100)||!isfin(c.offset,-100,100)||!isfin(c.sill,0,100)||!isfin(c.u??0,0,20)||!isfin(c.qn??0,0,100000)||!isfin(c.n??1,.1,5))throw Error('Ungültige Bauteildaten');if(['radiator','ventilation'].includes(c.type)&&Core.isSpecial(m.rooms.find(r=>r.id===c.room)))throw Error('Heizkörper oder Lüftung in Sonderzonen nicht zulässig');Core.validateComponentLive(c);Core.validateOpeningThermal(c);Core.validateHeating(c);ids.add(c.id);}
+ const raumIds=new Set(ids);
+ for(const c of m.components){if(!idok(c.id)||ids.has(c.id)||!idok(c.wall)||!Object.hasOwn(types,c.type)||!isfin(c.width,.01,100)||!isfin(c.height,.01,100)||!isfin(c.offset,-100,100)||!isfin(c.sill,0,100)||!isfin(c.u??0,0,20)||!isfin(c.qn??0,0,100000)||!isfin(c.n??1,.1,5))throw Error('Ungültige Bauteildaten');if(!raumIds.has(c.room))throw Error('Bauteil '+c.id+': Raumzuordnung fehlt oder ist ungültig.');if(['radiator','ventilation'].includes(c.type)&&Core.isSpecial(m.rooms.find(r=>r.id===c.room)))throw Error('Heizkörper oder Lüftung in Sonderzonen nicht zulässig');Core.validateComponentLive(c);Core.validateOpeningThermal(c);Core.validateHeating(c);ids.add(c.id);}
  validateOutdoorAreas(m,Core);if(m.outdoorAreas?.length&&m.version<5)throw Error('Außenbereiche benötigen Projektformat 5.');Core.assertGroupMetadata(m);Core.assertWallGroups(m);Core.validiereFensterWertMethode(m);if(m.rooms.some(Core.isSpecial)&&m.version<2)throw Error('Sonderzonen erfordern Projektformat 2');ThermischeMessquelle.projektQuellenValidieren(m);if(!isfin(m.outside,-80,70)||!isfin(m.currentOutside,-80,70)||!isfin(m.flow,0,150)||!isfin(m.return,0,150))throw Error('Ungültige Temperatureinstellungen');Core.assertConstraints(m);Core.assertThermalAreas(m);if(Core.requiredProjectVersion(m)>m.version)throw Error('Neue Berechnungsdaten erfordern ein neueres Projektformat.');if(m.underlay&&new TextEncoder().encode(JSON.stringify(m)).length>800000)throw Error("Projekt mit Grundrissvorlage überschreitet 800.000 Bytes.");return m;}
 
 
@@ -110,25 +111,34 @@ export function validateCoverMarkers(m,markers){
  const seen=new Set();for(const d of markers){if(d.coverOpenings==null)continue;const members=d.kind==='cover'?coverMembers(m,d.room,d.coverOpenings):null;if(!members||members.some(c=>seen.has(c.id)))throw Error('Rollladenöffnung fehlt, passt nicht zusammen oder ist bereits zugeordnet.');for(const c of members)seen.add(c.id);}
 }
 /** Transfer only device placement, never live state, HA entity IDs or consumer links. */
-function cleanLayoutMarkers(m,markers,Core){
+function cleanLayoutMarkers(m,markers,Core,{dateiLesen=false}={}){
  if(!Array.isArray(markers)||markers.length>80)throw Error('Geräteplan: maximal 80 Geräte.');
  const ids=new Set();validateCoverMarkers(m,markers);
  return markers.map(d=>{
   if(!d||typeof d.id!=='string'||!/^marker-[a-zA-Z0-9_-]{1,100}$/.test(d.id)||ids.has(d.id)||!Object.hasOwn(markerKinds,d.kind)||typeof d.label!=='string'||!d.label.trim()||d.label.length>120)throw Error('Ungültiger Gerätename, Typ oder ID.');
   const room=m.rooms.find(r=>r.id===d.room&&!Core.isSpecial(r));
   if(!markerPosition(room,d.positionCm))throw Error('Geräteplan enthält eine ungültige Raumposition.');
-  ids.add(d.id);return {id:d.id,room:d.room,kind:d.kind,label:d.label.trim(),positionCm:[...d.positionCm],...(d.coverOpenings?{coverOpenings:[...d.coverOpenings]}:{})};
+  ids.add(d.id);return {id:d.id,room:d.room,kind:d.kind,label:d.label.trim(),positionCm:[...d.positionCm],...(d.coverOpenings?{coverOpenings:[...d.coverOpenings]}:dateiLesen&&d.kind==='cover'&&d.coverOpenings===null?{coverOpenings:null}:{})};
  });
 }
-export async function encodeMarkerLayout(m,markers,Core){return {format:'thermobuilder-device-layout',version:1,project:await projectKey(m),markers:cleanLayoutMarkers(m,markers,Core)};}
+// An explicit null in the position file means the cover has no assigned opening.
+// Older version-1 files without this field did not express a deletion. Null
+// was already accepted by the file reader; no format or stored-profile migration.
+export async function encodeMarkerLayout(m,markers,Core){return {format:'thermobuilder-device-layout',version:1,project:await projectKey(m),markers:cleanLayoutMarkers(m,markers,Core).map(d=>d.kind==='cover'&&!Object.hasOwn(d,'coverOpenings')?{...d,coverOpenings:null}:d)};}
 export async function decodeMarkerLayout(m,data,Core){
  rejectUnsafe(data);if(data?.format!=='thermobuilder-device-layout'||data.version!==1||data.project!==await projectKey(m))throw Error('Geräteplan passt nicht exakt zu diesem Grundriss.');
  if(!Array.isArray(data.markers)||data.markers.some(d=>!d||Object.keys(d).some(k=>!['id','room','kind','label','positionCm','coverOpenings'].includes(k))))throw Error('Geräteplan darf nur Positionsdaten enthalten.');
- return cleanLayoutMarkers(m,data.markers,Core).map(d=>({...d,entity:'',consumer:''}));
+ return cleanLayoutMarkers(m,data.markers,Core,{dateiLesen:true}).map(d=>({...d,entity:'',consumer:''}));
 }
 export function mergeMarkerLayout(existing,incoming){
  const merged=structuredClone(existing??[]);
- for(const d of incoming){const i=merged.findIndex(v=>v.id===d.id);if(i>=0){const prev=merged[i];if(prev.room!==d.room||prev.kind!==d.kind)throw Error('Geräte-ID bereits mit anderem Raum oder Typ verbunden.');merged[i]={...d,...(!d.coverOpenings&&prev.coverOpenings?{coverOpenings:[...prev.coverOpenings]}:{}),entity:prev.entity??'',consumer:prev.consumer??''};}else merged.push(d);}
+ for(const d of incoming){
+  const i=merged.findIndex(v=>v.id===d.id),neu={...d};
+  const ausdruecklichEntfernt=Object.hasOwn(d,'coverOpenings')&&d.coverOpenings===null;
+  if(ausdruecklichEntfernt)delete neu.coverOpenings;
+  if(i>=0){const prev=merged[i];if(prev.room!==d.room||prev.kind!==d.kind)throw Error('Geräte-ID bereits mit anderem Raum oder Typ verbunden.');merged[i]={...neu,...(!Object.hasOwn(d,'coverOpenings')&&prev.coverOpenings?{coverOpenings:[...prev.coverOpenings]}:{}),entity:prev.entity??'',consumer:prev.consumer??''};}
+  else merged.push(neu);
+ }
  if(merged.length>80)throw Error('Zusammengeführter Geräteplan überschreitet 80 Geräte.');
  return merged;
 }

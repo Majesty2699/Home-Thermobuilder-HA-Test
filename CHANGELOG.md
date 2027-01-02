@@ -1,5 +1,32 @@
 # ThermoBuilder – Release Notes
 
+## 1.2.6 - Developer / Datenintegrität, Ansichtsspeicherung und Struktur, 02.01.2027
+
+15 unabhängige Korrekturen aus den Code-Audits, davon fünf instrumentierte Code-/Architekturoptimierungen. Schwerpunkt Datenintegrität, nachvollziehbare Importe und dauerhaft bestätigte Einstellungen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.
+
+### Zehn Fehlerkorrekturen und gemeinsame Systemverträge
+
+1. Bauteile werden gegen einen eigenen Raum-ID-Index geprüft, statt eine beliebige bereits bekannte Objekt-ID als Raum zu akzeptieren. Layout, Studio und Python erkennen beide Reihenfolgen eines fehlerhaften Imports; bisher gespeichertes Modell bleibt erhalten. (#197)
+2. Einzel- und Mehrscheibenfenster unterliegen vor Import und Wärmeberechnung denselben gespeicherten Koeffizientengrenzen. 46 gemeinsame JS/Python-Grenz-, Typ- und Fehlwertfälle; echte Dateieingabe weist negative Ug-, Uf- und Ψ-Werte ab. (#198)
+3. Eine temporäre Studio-Sensorvorschau blockiert keine ausstehende Ansichtsspeicherung mehr. Eigenständiges Speichertoken, geprüfte Quittung, erneuter Save, Projektwechsel und fehlgeschlagene Quittung im realen Browser mit HA-Mock geprüft. (#210)
+4. Ungültiges vorhandenes HA-Quellenprofil ist nicht gleichbedeutend mit fehlendem Profil. Bei unbelegter autoritativer Zuordnung bleibt der gebundene Raumwert ausdrücklich unbekannt statt unbemerkt von 25 auf 20 °C zu wechseln; unabhängige Außenwerte und normale Rohquellen ohne Profil bleiben verfügbar. (#211)
+5. Profilimport prüft die gespeicherten HA-Rollen und Entitätsdomänen schon in Vorschau und Auswahl statt erst beim tatsächlichen Save. Fehlerhafte Auswahl bleibt getrennt vom vorhandenen Entwurf. (#212)
+6. Geräteplan-Dateien unterscheiden ausdrücklich entfernte Rollladen-Öffnungszuordnungen von alten fehlenden Angaben. Explizites null im bereits akzeptierten Positionsdateiformat, alte Dateien bewahren die Zuordnung; HA-Entität bleibt erhalten. Vorschau, Save und Reload im echten Browser geprüft. (#216)
+7. Projektwechsel oder Wiederherstellung meldet einen lokalen Autosave erst nach dessen Bestätigung. Bei Schreibfehler bleibt der neue Plan sichtbar als ungesicherter Entwurf mit Export und ausdrücklichem Retry; der vorherige gespeicherte Plan bleibt unbeschädigt. Echter Import, Fehler, Export, Retry und Reload geprüft. (#222)
+8. Der 3D-Kamerasnapshot überträgt vollständiges räumliches Ziel samt Höhe. Nach realer Pan-Geste und native-HA-Karten-Remount bleibt das Ziel erhalten (vorher 2,398 → 1,250 m); gleiche projizierte Anker, Zoom, Drehung und bewusster Neu-Fit geprüft. Ältere zweiachsige Pans bleiben lesbar. (#223)
+9. Ausdrückliche Innen-/Außen-Kameravorgaben verwenden denselben bestätigten Ansichtsspeicher wie der Umschalter. Reale Tastatur, Reload, Fehler-Retry und zwei unabhängige HA-Browserprofile geprüft; temporärer Objektfokus ändert keine gespeicherte Vorgabe. (#224)
+10. Nachgewiesener Null-Heizbedarf bei gleicher Vor-/Rücklauftemperatur ergibt ausgeschalteten Heizbedarf und 0 l/h Sollvolumenstrom statt eines falschen Temperaturfehlers. Unbekannter Bedarf, unbestätigte Nenndaten und positiver Bedarf ohne Spreizung bleiben getrennt. JS/Python und echter Inspector-Browser geprüft. (#228)
+
+### Fünf konkret belegte Code-/Architekturoptimierungen
+
+11. HA-Rollladenprofil erstellt den Raum-/Öffnungsindex bei Bedarf einmal je Prüfung. 50 Räume, 500 Fenster, 80 Marker: 80 → 1 Vollscans und 40.000 → 500 Komponentenbesuche, gültige und ungültige Zuordnungen unverändert. (#160)
+12. Bereits veraltete Modellrevisionen werden vor der vollständigen HA-Modellvalidierung abgewiesen. Zehn veraltete Anfragen: 10 → 0 Vollvalidierungen, zehn Konfliktantworten; der zweite Revisionscheck unter der Speichersperre bleibt wirksam. (#161)
+13. Hausdiagramme verwenden einen gemeinsamen kurzlebigen sortierten Zeitfensterkontext für alle Anzeigereihen. 289 Frames, elf Reihen: 11 → 1 Sortierungen, alle elf SVG-Pfade bytegleich; Zeitlücken, Duplikate und aktuelle Werte geprüft. (#171)
+14. Raumbezogene Heizenergie wertet die Leistungskennlinien nur für die gewählte Raumprojektion aus. 50 Räume und 289 Frames: 14.450 → 289 Freigabeprüfungen, sichtbare Raumzeilen identisch; gesamte Quellenkonfliktprüfung und Hausbericht unverändert. (#172)
+15. Wärmeberichte lesen die Bauteile über den vorhandenen kurzlebigen Raumindex. 20 Räume/100 Fenster: 20 → 1 Vollscans, 2.000 → 100 Komponentenbesuche; 50 Räume/500 Fenster: 50 → 1 und 25.000 → 500. Vollständige Berichte mit 70.900 bzw. 262.094 Byte jeweils byteidentisch, einschließlich zusätzlicher leerer und Live-/Simulationsfälle. (#151)
+
+Die Aufrufzahlen sind instrumentierte Vergleichsmessungen, keine pauschalen FPS-/Laufzeitversprechen. Modellierte Heizlast bleibt eine Näherung, keine DIN-zertifizierte Berechnung. Die vollständige Release-Prüfung umfasst Browser, JavaScript/Python, Update-Kanal, Datenschutz, reproduzierbaren Build und die sechs GitHub-Workflows. Nur tatsächlich veröffentlichte und geprüfte Fixes schließen ihre passenden Issues; #7 bleibt offen.
+
 ## 1.2.5 - Developer / Datenintegrität und Struktur, 02.01.2027
 
 15 unabhängige Korrekturen aus den Code-Audits, davon fünf instrumentierte Code-/Architekturoptimierungen. Schwerpunkt Speichern, Import und verlässliche gemeinsame Datenquellen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.

@@ -696,11 +696,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   return setWindowPanes(c,panes);
  }
  function validateOpeningThermal(c){
+ // Optional single- and multi-pane values use the same storage bounds as HA.
+ for(const [feld,maximum] of [['glassW',100],['glassH',100],['glassLeft',100],['glassBottom',100],['ug',20],['uf',20],['psi',5]])if(Object.hasOwn(c,feld)&&(!Number.isFinite(c[feld])||c[feld]<0||c[feld]>maximum))throw Error('Ungültiger Fensterwert '+feld+' (0–'+maximum+').');
  if(Object.hasOwn(c,'windowWings')&&(!['window','balcony'].includes(c.type)||!Array.isArray(c.windowWings)||c.windowWings.length<1||c.windowWings.length>3||c.windowWings.some(a=>typeof a!=='string'||!Object.hasOwn(windowOperations,a))))throw Error('Ungültige Fensterflügel.');
  if(Object.hasOwn(c,'shutterVariant')&&(c.type!=='shutter'||typeof c.shutterVariant!=='string'||!Object.hasOwn(shutterVariants,c.shutterVariant)))throw Error('Ungültige Rollladenkasten-Bauart.');
  if(Object.hasOwn(c,'shutterDepth')&&(c.type!=='shutter'||!['aufsatz','vorbau'].includes(c.shutterVariant)||!Number.isFinite(c.shutterDepth)||c.shutterDepth<.01||c.shutterDepth>.8))throw Error('Montagetiefe des Rollladenkastens: 1–80 cm; nur Aufsatz oder Vorbau.');
  if(c.panes!==undefined){
-  if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24||[['ug',20],['uf',20],['psi',5]].some(([feld,high])=>Object.hasOwn(c,feld)&&(!Number.isFinite(c[feld])||c[feld]<0||c[feld]>high)))throw Error('Ungültige Mehrscheiben-Fensterdaten.');
+  if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24)throw Error('Ungültige Mehrscheiben-Fensterdaten.');
   for(const [i,p] of c.panes.entries()){
    if(!p||![p.left,p.bottom,p.width,p.height].every(Number.isFinite)||p.left<0||p.bottom<0||p.width<.01-1e-8||p.height<.01-1e-8||p.left+p.width>c.width+1e-8||p.bottom+p.height>c.height+1e-8||p.ug!==undefined&&(!Number.isFinite(p.ug)||p.ug<0||p.ug>20)||p.psi!==undefined&&(!Number.isFinite(p.psi)||p.psi<0||p.psi>5))throw Error('Glasfläche '+(i+1)+' muss vollständig im Fenster liegen (mind. 1 cm).');
    if(opaquePane(p)){if((Object.hasOwn(p,'up')&&(!Number.isFinite(p.up)||p.up<0||p.up>20))||(Object.hasOwn(p,'panelPsi')&&(!Number.isFinite(p.panelPsi)||p.panelPsi<0||p.panelPsi>5))||Object.hasOwn(p,'ug')||Object.hasOwn(p,'psi'))throw Error('Opake Platte benötigt eigene Up- und Ψp-Werte, keine Glaswerte.');}
@@ -720,11 +722,11 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function windowBreakdown(c){
   const A=c.width*c.height;if(!['window','balcony'].includes(c.type)||!Number.isFinite(A)||A<=0)return null;
+  validateOpeningThermal(c);
   let panes=c.panes;
-  if(panes!==undefined)validateOpeningThermal(c);
-  else if([c.glassW,c.glassH,c.ug,c.uf,c.psi].every(Number.isFinite)&&c.glassW>0&&c.glassH>0&&c.glassW<=c.width&&c.glassH<=c.height){
+  if(panes===undefined&&[c.glassW,c.glassH,c.ug,c.uf,c.psi].every(Number.isFinite)&&c.glassW>0&&c.glassH>0&&c.glassW<=c.width&&c.glassH<=c.height){
    const f=windowGeometry(c);panes=[{left:f.left,bottom:f.bottom,width:f.gw,height:f.gh}];
-  }else return null;
+  }else if(panes===undefined)return null;
   const perPane=panes.map(p=>{const area=p.width*p.height,length=2*(p.width+p.height);
    if(opaquePane(p))return {...p,area,length,hGlass:0,hPanel:area*p.up,hEdge:length*p.panelPsi};
    const ug=p.ug??c.ug,psi=p.psi??c.psi;return {...p,area,length,ug,psi,hGlass:area*ug,hPanel:0,hEdge:length*psi};});
@@ -1376,13 +1378,20 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function hydraulicDesign(model,roomResult,c){
    const d=model.flow-model.return;
    if(!roomResult||!Number.isFinite(roomResult.load))return {status:'missing-load'};
-   if(!Number.isFinite(d)||d<=0||model.return<=roomResult.T)return {status:'invalid-temperatures'};
+   // Kein Sollvolumenstrom ohne Heizbedarf; eine aktive Spreizung wird erst für
+   // eine positive Last benötigt. Die tatsächliche Kennlinie bleibt unverändert geprüft.
+   const keinHeizbedarf=roomResult.load===0;
+   const abgleichAus=(total,issues=[])=>({status:'off',load:0,designFlow:0,spread:Number.isFinite(d)&&d>=0?d:null,total,valve:{status:'off'},...(issues.length?{issues}:{})});
+   if(!keinHeizbedarf&&(!Number.isFinite(d)||d<=0||model.return<=roomResult.T))return {status:'invalid-temperatures'};
    const rs=model.components.filter(x=>x.type==='radiator'&&x.room===c.room),raum=model.rooms?.find(r=>r.id===c.room)??roomResult.r??{id:c.room},pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raum,rs):[];
-   if(pruefpunkte.length||model.version>=10&&roomResult.thermalReview?.emitterReady===false)return roomResult.load===0?{status:'off',load:0,designFlow:0,spread:d,total:null}:{status:'unconfirmed-emitter',issues:pruefpunkte.length?pruefpunkte:(roomResult.thermalReview.issues??[]).filter(istHeizkoerperPruefpunkt)};
+   if(pruefpunkte.length||model.version>=10&&roomResult.thermalReview?.emitterReady===false){
+     const issues=pruefpunkte.length?pruefpunkte:(roomResult.thermalReview.issues??[]).filter(istHeizkoerperPruefpunkt);
+     return keinHeizbedarf?abgleichAus(null,issues):{status:'unconfirmed-emitter',issues};
+   }
    const p=rs.map(x=>radiatorPower(x,model.flow,model.return,roomResult.T));
-   if(!p.every(Number.isFinite))return {status:'no-capacity'};
+   if(!p.every(Number.isFinite))return keinHeizbedarf?abgleichAus(null):{status:'no-capacity'};
    const total=p.reduce((a,b)=>a+b,0),own=p[rs.findIndex(x=>x.id===c.id)];
-   if(roomResult.load===0)return {status:'off',load:0,designFlow:0,spread:d,total};
+   if(keinHeizbedarf)return abgleichAus(total);
    if(!(total>0)||!(own>0))return {status:'no-capacity'};
    const load=roomResult.load*own/total,designFlow=load/(1.163*d);
    // Flow at target spread is an energy-balance design target only. With surplus
@@ -1402,12 +1411,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   */
  function heiztemperaturAusRaumlast(model,raumlast,optionen){
    const {ruecklaufArt,spreizung,ruecklauf,maxVorlauf=90}=optionen??{},berechnet=ruecklaufArt==='spread';
-   if(!['spread','fixed'].includes(ruecklaufArt)||!heatingNumber(maxVorlauf,10,150)||(berechnet?!heatingNumber(spreizung,.1,60):!heatingNumber(ruecklauf,0,150)))return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
+   if(!['spread','fixed'].includes(ruecklaufArt)||!heatingNumber(maxVorlauf,10,150)||(berechnet?spreizung!==0&&!heatingNumber(spreizung,.1,60):!heatingNumber(ruecklauf,0,150)))return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
    const heated=(raumlast?.rooms??[]).filter(x=>!isSpecial(x.r)),rows=[],heizkoerper=new Map(),raeume=new Map((model.rooms??[]).map(r=>[r.id,r]));
    for(const bauteil of model.components??[])if(bauteil.type==='radiator'){if(!heizkoerper.has(bauteil.room))heizkoerper.set(bauteil.room,[]);heizkoerper.get(bauteil.room).push(bauteil);}
    for(const r of heated){
      if(!Number.isFinite(r.load)||!Number.isFinite(r.T)){rows.push({name:r.r.name,status:'unknown',load:null});continue;}
      if(r.load<=1e-8){rows.push({name:r.r.name,status:'off',load:0,flow:null});continue;}
+     if(berechnet&&spreizung===0)return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
      const cs=heizkoerper.get(r.r.id)??[];
      const pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raeume.get(r.r.id)??r.r,cs):[];
      if(pruefpunkte.length||model.version>=10&&r.thermalReview?.emitterReady===false||cs.some(c=>!heatingNumber(c.qn,0,1000000)||!heatingNumber(c.n,.1,5))){rows.push({name:r.r.name,status:'unknown',load:r.load,...(pruefpunkte.length?{issues:pruefpunkte}:{})});continue;}
@@ -1423,7 +1433,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    const flow=needed[0].flow;return {status:'ok',rooms:rows,flow,return:berechnet?flow-spreizung:ruecklauf,limiting:needed.filter(r=>Math.abs(r.flow-flow)<.01).map(r=>r.name).join(', '),load:raumlast.total,minReturn:needed[0].minReturn};
  }
  function heatCurve(model,outside,spread,maxFlow=90){
-   if(!heatingNumber(outside,-80,70)||!heatingNumber(spread,.1,60)||!heatingNumber(maxFlow,10,150))return {status:'invalid',rooms:[]};
+   if(!heatingNumber(outside,-80,70)||spread!==0&&!heatingNumber(spread,.1,60)||!heatingNumber(maxFlow,10,150))return {status:'invalid',rooms:[]};
    return heiztemperaturAusRaumlast(model,calc({...model,outside},'design'),{ruecklaufArt:'spread',spreizung:spread,maxVorlauf:maxFlow});
  }
  function modelBounds(model,kontext=null){let bb=[...model.rooms.map(r=>(kontext?kontext.geometrie(r):geometry(r)).bbox),...(model.outdoorAreas??[]).map(flaeche=>geometry({points:flaeche.points}).bbox)];if(!bb.length)return [0,0,8,6];for(const c of model.components.filter(exteriorShutter)){const r=model.rooms.find(r=>r.id===c.room),w=r&&(kontext?kontext.geometrie(r):geometry(r)).walls.find(w=>w.id===c.wall);if(!w)continue;const d=(kontext?.eigenschaften?kontext.eigenschaften(r,w):wallProps(model,r,w,kontext)).thickness+shutterVisualDepth(c),n=normal(w),a=position(w,c.offset).map((v,i)=>v+n[i]*d),b=position(w,c.offset+c.width).map((v,i)=>v+n[i]*d);bb.push([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]);}return [Math.min(...bb.map(x=>x[0]))-.5,Math.min(...bb.map(x=>x[1]))-.5,Math.max(...bb.map(x=>x[2]))+.5,Math.max(...bb.map(x=>x[3]))+.5];}
@@ -3176,7 +3186,7 @@ class ThermoplanCard extends HTMLElement {
  _clearModel(){this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._feedAnsichtZuletzt=null;this._liveData={};this._previousLive=null;this._signature='';this._room=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._cut=false;this._interiorMode='auto';this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
  _startPerspektiveAnwenden(profil){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;let p=Core.startPerspektiveStandard;try{p=Core.startPerspektiveAusQuelle(this._native,profil,this._native?null:localStorage);}catch{}const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}
 
- _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.2.5");}
+ _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.2.6");}
  async _loadModel(){
   if(!this._native||!this._connected||!this._hass?.user?.is_admin||this._loading)return;
   this._lastLoad=Date.now();this._loading=true;const generation=++this._generation,user=this._hass.user.id;
@@ -3208,7 +3218,7 @@ class ThermoplanCard extends HTMLElement {
     if(!this._profileReady||this._profileRevision!==profil.profile_revision||JSON.stringify(notIntended)!==JSON.stringify(this._notIntended)){
       const nextKontakt=profil.bindings??{};if(JSON.stringify(this._kontaktProfil?.contactPolarities??{})!==JSON.stringify(nextKontakt.contactPolarities??{}))this._events=null;this._kontaktProfil=nextKontakt;this._profileReady=true;this._profileRevision=profil.profile_revision;this._notIntended=notIntended;this._refresh(true);
     }
-    if(Date.now()-(this._warnungsRegistryAt||0)>300000){this._warnungsRegistryAt=Date.now();try{const regeln=await import('/thermobuilder-assets/studio/statusmeldungen.mjs?v=1.2.5');if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegeln=regeln;this._refresh(true);const registry=await this._hass.callWS({type:'config/entity_registry/list'});if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegistry=Array.isArray(registry)?registry:[];this._refresh(true);}catch{/* old or unavailable HA registry: no invented diagnostics */}}
+    if(Date.now()-(this._warnungsRegistryAt||0)>300000){this._warnungsRegistryAt=Date.now();try{const regeln=await import('/thermobuilder-assets/studio/statusmeldungen.mjs?v=1.2.6');if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegeln=regeln;this._refresh(true);const registry=await this._hass.callWS({type:'config/entity_registry/list'});if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegistry=Array.isArray(registry)?registry:[];this._refresh(true);}catch{/* old or unavailable HA registry: no invented diagnostics */}}
    }catch(error){if(generation===this._generation&&this._profileReady){this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._refresh(true);}}
   }catch(error){if(generation===this._generation){this._clearModel();this._error='HA-Modell nicht verfügbar. Bitte Integrationsstatus prüfen.';this._render();}}
   finally{if(generation===this._generation)this._loading=false;}
@@ -3315,7 +3325,7 @@ class ThermoplanCard extends HTMLElement {
   if(!this._connected||!this._native||this._config?.renderer==='svg'||this._thermal||this._rendererAttempted||typeof document!=='object')return;
   const host=this.shadowRoot.getElementById('webgl'),svg=this._scene;if(!host||!svg)return;
   this._rendererAttempted=true;this._rendererLoading=true;const generation=(this._rendererGeneration||0)+1;this._rendererGeneration=generation;
-  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.2.5'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.2.5').catch(()=>null)]).then(([module,outdoor])=>{
+  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.2.6'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.2.6').catch(()=>null)]).then(([module,outdoor])=>{
    if(generation!==this._rendererGeneration||!this._connected||!this._model||host!==this.shadowRoot.getElementById('webgl'))return;
    try{
     const startBlick={yaw:this._yaw,pitch:this._pitch};this._outdoorSurfaces=outdoor?.outdoorSurfaces;host.hidden=false;this._renderer=module.createScene3D(host,{style:this._appearance,presentation:'dashboard',heatArrowOverlay:true,onHeatArrowSelect:ziel=>this._waermestromAnzeigen(ziel),onRoomSelect:id=>{if(!this._model)return;this._focus=id||null;const warInnen=this._cut;if(id){this._room=id;this._cut=true;this._interiorMode='auto';this._renderer?.setCutawayMode?.('auto');}if(this._heat||id&&!warInnen)this._renderScene(false);this._setFocusLabel();},onFocusChange:id=>{this._focus=id||null;this._setFocusLabel();},onViewChange:v=>{if(!this._renderer||!this._model)return;this._yaw=v.yaw;this._pitch=Core.roomPitch(v.pitch);const key=this._cutSignature();if(key!==this._cutKey)this._renderScene(false);},onError:()=>this._fallback3D(true)});
@@ -3432,7 +3442,7 @@ class ThermoBuilderDashboardCard extends HTMLElement {
  connectedCallback(){this._mount();}
  disconnectedCallback(){this._mounted=false;this.shadowRoot.replaceChildren();}
  set hass(value){this._hass=value;if(this._panel)this._panel.hass=value;}
- async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.2.5');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
+ async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.2.6');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
  getCardSize(){return 12;}
  static getStubConfig(){return {};}
 }
