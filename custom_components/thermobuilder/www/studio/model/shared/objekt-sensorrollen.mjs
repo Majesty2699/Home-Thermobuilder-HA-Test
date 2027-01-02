@@ -1,10 +1,19 @@
-import {KontaktMessquelle} from './kontakt-messquelle.mjs?v=1.2.7';
-import {messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.2.7';
-import {radiatorBindingFields} from '../heizung/heizkoerper-daten.mjs?v=1.2.7';
+import {KontaktMessquelle} from './kontakt-messquelle.mjs?v=1.2.8';
+import {messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.2.8';
+import {radiatorBindingFields} from '../heizung/heizkoerper-daten.mjs?v=1.2.8';
 /* Kanonische, lesende Objekt-/Sensorrollen. Keine GUI, Empfehlungen oder Schreibbefehle. */
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 export function slotKey(slot){return [slot.scope,slot.object,slot.field].join('|');}
-export function sensorNichtVorgesehen(profil,schluessel,zugeordnet=false){return !zugeordnet&&(profil?.expectationMode==='optional'?!(profil.expectedSensors??[]).includes(schluessel):(profil?.notIntended??[]).includes(schluessel));}
+/** A fresh membership index belongs to a single read-only projection.
+ * Profile edits never mutate or reuse the index of a preceding projection. */
+function sensorVorgabenIndex(profil){
+ const optional=profil?.expectationMode==='optional';
+ return {optional,schluessel:new Set((optional?profil?.expectedSensors:profil?.notIntended)??[])};
+}
+export function sensorNichtVorgesehen(profil,schluessel,zugeordnet=false,index=null){
+ if(zugeordnet)return false;const vorgaben=index??sensorVorgabenIndex(profil),enthalten=vorgaben.schluessel.has(schluessel);
+ return vorgaben.optional?!enthalten:enthalten;
+}
 /** Single read-only room index for all canonical role projections. */
 export function raumObjektIndex(modell,profil){
  const index=new Map((modell?.rooms??[]).map(raum=>[raum.id,{raum,bauteile:[],marker:[]}]));
@@ -12,7 +21,7 @@ export function raumObjektIndex(modell,profil){
  for(const marker of profil?.markers??[])index.get(marker.room)?.marker.push(marker);
  return index;
 }
-export function roomSlots(model,bindings,rid,index=null){
+export function roomSlots(model,bindings,rid,index=null,vorgaben=null){
  const eintrag=index?.get(rid),r=index?eintrag?.raum:model?.rooms?.find(r=>r.id===rid);if(!r)return [];
  const out=[],add=(scope,object,field,kind,label,current,objectName)=>out.push({scope,object,field,kind,label,current:current??'',objectName});
  for(const [field,kind,label] of [['sensor','temperature','Raumtemperatur'],['thermostat','thermostat','Thermostat-Ist'],['targetSensor','target','Sollwert'],['humiditySensor','humidity','Luftfeuchte']])add('room',rid,field,kind,label,r[field],r.name);
@@ -24,10 +33,11 @@ export function roomSlots(model,bindings,rid,index=null){
   if(c.type==='radiator')for(const [field,v] of Object.entries(radiatorBindingFields))add('radiator',c.id,field,({climate:'climate',temperature:'temperature',supply:'temperature',return:'temperature',valvePosition:'valve',flowRate:'flow'})[field],v.label,own(own(bindings?.radiators,c.id),field),name);
  }
  for(const d of eintrag?.marker??(bindings?.markers??[]).filter(d=>d.room===rid))if(d.kind!=='consumer')add('marker',d.id,'entity','marker:'+d.kind,'HA-Entität',d.entity,d.label||d.kind);
- return out.map(slot=>({...slot,notIntended:sensorNichtVorgesehen(bindings,slotKey(slot),!!slot.current)}));
+ const sensorVorgaben=vorgaben??sensorVorgabenIndex(bindings);
+ return out.map(slot=>({...slot,notIntended:sensorNichtVorgesehen(bindings,slotKey(slot),!!slot.current,sensorVorgaben)}));
 }
 export function raumZuordnungsAufnahme(model,bindings){
- const index=raumObjektIndex(model,bindings);return new Map([...index.keys()].flatMap(id=>roomSlots(model,bindings,id,index)).map(slot=>[slotKey(slot),slot]));
+ const index=raumObjektIndex(model,bindings),vorgaben=sensorVorgabenIndex(bindings);return new Map([...index.keys()].flatMap(id=>roomSlots(model,bindings,id,index,vorgaben)).map(slot=>[slotKey(slot),slot]));
 }
 export function gueltigeMessquellen(model,bindings,slots=raumZuordnungsAufnahme(model,bindings)){
  const output={};
@@ -66,8 +76,8 @@ const demoAnsichten=()=>new Set(['none','heat','temperature','target','thermosta
 /** One configuration capability projection, shared by dashboard, Studio scene and mini-info.
  * Sensor read success is never used to decide whether a configured capability exists. */
 export function messansichtUebersicht(modell,bindungen={}, {demo=false}={}){
- const index=raumObjektIndex(modell,bindungen),raeume=new Map([...index.keys()].map(id=>[id,basisAnsichten()])),gesamt=basisAnsichten(),nichtVorgesehen=[],mapped=istHaEntitaet,erwartet=new Set(bindungen.expectedSensors??[]);
- for(const [id,{raum:r,bauteile,marker}] of index){const a=raeume.get(id),slots=roomSlots(modell,bindungen,id,index);
+ const index=raumObjektIndex(modell,bindungen),raeume=new Map([...index.keys()].map(id=>[id,basisAnsichten()])),gesamt=basisAnsichten(),nichtVorgesehen=[],mapped=istHaEntitaet,vorgaben=sensorVorgabenIndex(bindungen),erwartet=vorgaben.optional?vorgaben.schluessel:new Set(bindungen.expectedSensors??[]);
+ for(const [id,{raum:r,bauteile,marker}] of index){const a=raeume.get(id),slots=roomSlots(modell,bindungen,id,index,vorgaben);
   for(const slot of slots)if(slot.notIntended)nichtVorgesehen.push(slotKey(slot));
   if(mapped(r.sensor))a.add('temperature');if(mapped(r.thermostat))a.add('thermostat');if(mapped(r.targetSensor)||String(r.thermostat??'').startsWith('climate.'))a.add('target');if(mapped(r.humiditySensor))a.add('humidity');if(mapped(bindungen.co2?.[id]))a.add('co2');if(String(r.thermostat??'').startsWith('climate.'))a.add('activity');
   if(slots.some(slot=>mapped(slot.current)||(!slot.notIntended&&erwartet.has(slotKey(slot)))))a.add('sensors');

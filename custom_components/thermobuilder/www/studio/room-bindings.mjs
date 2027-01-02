@@ -1,9 +1,9 @@
-import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen,raumZuordnungsAufnahme,istHaEntitaet as validId,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs?v=1.2.7';
-export {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,verfuegbareMessansichten} from './model/shared/objekt-sensorrollen.mjs?v=1.2.7';
-import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs?v=1.2.7';
-import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.2.7';
+import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen,raumZuordnungsAufnahme,istHaEntitaet as validId,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs?v=1.2.8';
+export {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,verfuegbareMessansichten} from './model/shared/objekt-sensorrollen.mjs?v=1.2.8';
+import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs?v=1.2.8';
+import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.2.8';
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
-import {radiatorBindingFields,validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.7';
+import {radiatorBindingFields,validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.8';
 const clean=x=>String(x??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 

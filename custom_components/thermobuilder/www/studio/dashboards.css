@@ -10,3 +10,5 @@
 .import-review-feedback{padding:8px 12px;border-radius:8px;margin:6px 0;color:var(--text);background:var(--panel2);border:1px solid var(--border);font-size:13px}.import-review-feedback[data-kind="good"]{color:#8de9b7}.import-review-feedback[data-kind="bad"]{color:#ffb1ac;border-color:#a04a48}.import-review-feedback[data-kind="pending"]{color:#ffd16a}
 
 .td-room-dot[data-status="not-intended"]{background:#8194a0;box-shadow:none}
+
+.td-dashboard .bedarf-geschaetzt{color:#f1bb3f!important}

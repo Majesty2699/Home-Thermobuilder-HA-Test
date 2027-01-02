@@ -1,8 +1,8 @@
-import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.7';
-import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.2.7';
+import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.8';
+import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.2.8';
 const {importKontext,importPruefstatus,offeneImportPruefpunkte}=ImportPruefung;
 export {importPruefstatus,offeneImportPruefpunkte};
-import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.7';
+import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.8';
 /** Physical marker positions are stored as integer centimetres from the room's upper-left bounding origin. */
 export const markerKinds=Object.freeze({light:'Leuchte',sensor:'Messsensor',switch:'Schalter / Steckdose',fan:'Lüfter',cover:'Rollladen / Cover',window:'Fensterkontakt',door:'Türkontakt',climate:'Thermostat',consumer:'Elektroverbraucher'});
 const positiveCm=v=>Number.isSafeInteger(v)&&v>=0&&v<=100000;
@@ -15,6 +15,12 @@ export function markerPosition(room,cm){
  if(points){for(let i=0,j=points.length-1;i<points.length;j=i++){const [ax,ay]=points[j],[bx,by]=points[i],cross=(x-ax)*(by-ay)-(y-ay)*(bx-ax);if(Math.abs(cross)<eps&&x>=Math.min(ax,bx)-eps&&x<=Math.max(ax,bx)+eps&&y>=Math.min(ay,by)-eps&&y<=Math.max(ay,by)+eps)return [x,y,cm[2]/100];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;}}
  else inside=rects.some(([rx,ry,w,h])=>x>=rx-eps&&x<=rx+w+eps&&y>=ry-eps&&y<=ry+h+eps);
  return inside?[x,y,cm[2]/100]:null;
+}
+/** An unchanged, structurally valid saved position may be kept for geometry undo.
+ * Never grant that exception to a new marker, another room or new coordinates. */
+export function markerPositionUnveraendert(marker,bestand){
+ const cm=marker?.positionCm;
+ return !!bestand&&marker.id===bestand.id&&marker.room===bestand.room&&Array.isArray(cm)&&cm.length===3&&cm.every(positiveCm)&&Array.isArray(bestand.positionCm)&&bestand.positionCm.length===3&&cm.every((wert,i)=>wert===bestand.positionCm[i]);
 }
 export function defaultMarkerPosition(room,core,kind){
  const g=core.geometry(room),[x,y]=g.bbox,z=Math.max(0,Math.floor(Math.min(room.h,kind==='light'?Math.max(0,room.h-.1):1.2)*100));

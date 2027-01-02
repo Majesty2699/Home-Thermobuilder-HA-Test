@@ -1,8 +1,8 @@
-import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs?v=1.2.7';
-import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.2.7';
-import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.2.7';
-import {validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.7';
-import {istHaEntitaet,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs?v=1.2.7';
+import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs?v=1.2.8';
+import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.2.8';
+import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.2.8';
+import {validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.8';
+import {istHaEntitaet,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs?v=1.2.8';
 /* Fachlogik für private Zuordnungsprofil-Dateien. Keine Modell-, Speicher- oder HA-Schreibbefehle. */
 const format='thermobuilder-zuordnungsprofil',maxBytes=60000;
 const felder=['co2','energy','energyCounters','weather','sun','devices','consumers','markers','radiators','roomSources','notIntended','expectationMode','expectedSensors','measurementSources','contactPolarities','customMeasurements'];

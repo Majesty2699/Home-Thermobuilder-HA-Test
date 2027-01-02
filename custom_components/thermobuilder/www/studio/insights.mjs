@@ -1,4 +1,4 @@
-import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.7';
+import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.8';
 /* Studio read-only event and energy analysis. No external API or persistence. */
 const HOUR=3600000,DAY=24*HOUR,GAP=15*60000;
 const finite=Number.isFinite;
@@ -21,8 +21,9 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
  const messwerte=raeume.map(eintrag=>live.temps?.[eintrag.id]).filter(finite);
  const messwert=wert=>finite(wert)?wert:null;
  const raumwert=ergebnis=>ergebnis?.rooms?.find(zeile=>zeile.r?.id===raum?.id)?.load;
+ const ersatz=!!momentaufnahme&&(raum?momentbedarf?.rooms?.find(row=>row.r.id===raum.id)?.bedarfGeschaetzt:momentbedarf?.bedarfGeschaetzt)===true;
  const nettowert=ergebnis=>raum?ergebnis?.rooms?.find(zeile=>zeile.r?.id===raum.id)?.total:ergebnis?.netTotal;
- return {raum,nettoAuslegung:messwert(nettowert(auslegung)),nettoMoment:momentaufnahme?messwert(nettowert(momentbedarf)):null,raumanzahl:raeume.length,temperaturAnzahl:messwerte.length,
+ return {raum,bedarfGeschaetzt:ersatz,ersatzAnzahl:momentbedarf?.ersatzAnzahl??0,nettoAuslegung:messwert(nettowert(auslegung)),nettoMoment:momentaufnahme?messwert(nettowert(momentbedarf)):null,raumanzahl:raeume.length,temperaturAnzahl:messwerte.length,
   durchschnittTemperatur:messwerte.length?messwerte.reduce((summe,temperatur)=>summe+temperatur,0)/messwerte.length:null,
   temperatur:raum?messwert(live.temps?.[raum.id]):null,soll:raum?messwert(live.targets?.[raum.id]):null,
   feuchte:raum?messwert(live.humidity?.[raum.id]):null,co2:raum?messwert(momentaufnahme?.co2?.[raum.id]):null,
@@ -31,8 +32,8 @@ export function ansichtsdaten(modell,auslegung,momentaufnahme,momentbedarf,raumI
   modellbedarf:momentaufnahme?messwert(raum?raumwert(momentbedarf):momentbedarf?.total):null};
 }
 
-export {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.2.7';
-import {stateLabel,rollladenMessstatus} from './model/shared/geraete-messwerte.mjs?v=1.2.7';
+export {stateLabel} from './model/shared/geraete-messwerte.mjs?v=1.2.8';
+import {stateLabel,rollladenMessstatus} from './model/shared/geraete-messwerte.mjs?v=1.2.8';
 const geraeteStatusText=d=>d.kind==='cover'&&rollladenMessstatus(d).status==='invalid'?'Nicht verfügbar':stateLabel(d.kind,d.state,d.activity);
 function showLabel(obj){return String(obj?.label??obj?.name??obj?.id??'Gerät').slice(0,115);}
 function event(id,room,label,severity,at){return {id,room:room??null,label:label.slice(0,240),severity,at};}
@@ -62,7 +63,7 @@ export function recentEvents(history,at,liveEvents=[],limit=150){
  for(const e of liveEvents)if(e.at<=at&&e.at>=at-DAY)all.set(e.id+'@'+e.at,e);return [...all.values()].sort((a,b)=>b.at-a.at).slice(0,limit);
 }
 const keys=['solarW','houseW','gridW','batteryW'];
-export {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.7';
+export {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.8';
 /** A configured counter is authoritative, even if temporarily unavailable. Never add W estimates to its delta. */
 export function energySelection(report,key){
  const [power,sign]=energyCounters[key],c=report.counters[key],s=report.stats[power];
@@ -112,4 +113,4 @@ export function activityMetric(snapshot,room,model){
  return {known:values.filter(v=>v!==null).length,active:values.filter(v=>v===true).length,unknown:values.filter(v=>v===null).length};
 }
 
-export {energieStatistikZeitraeume,energieStatistikAuswerten} from './model/shared/energie-statistik.mjs?v=1.2.7';
+export {energieStatistikZeitraeume,energieStatistikAuswerten} from './model/shared/energie-statistik.mjs?v=1.2.8';
