@@ -1307,6 +1307,17 @@ def wand_material_grenze_gueltig(modell,raum,wand,kontext):
     return art==p['uMaterialGroup'] and art!='review' and k.get('ri')==.13 and k.get('re')==(.04 if art=='outside' else .13)
 
 
+def wand_material_dicke_gueltig(raum,wand,kontext):
+    def gueltig(r,w):
+        p=r["walls"].get(w["id"],{})
+        if p.get("uThicknessLinked") is not True:return True
+        dicke=physische_wanddicke(r,w,kontext.raeume,kontext.geometrien,kontext.kontakte)
+        layers=p.get("uConstruction",{}).get("layers",[])
+        cm=layers[0].get("cm") if layers else None
+        return finite(dicke,cm) and abs(dicke-cm/100)<=.0005+1e-8
+    return gueltig(raum,wand) and all(gueltig(r,w) for _,_,r,w in kontext.kontakte(raum,wand))
+
+
 def wand_dicken_vorlage_gueltig(modell,raum,wand,kontext):
     aktuelle_id=raum['walls'].get(wand['id'],{}).get('wallGroup')
     muster=r'wg-standard-dicke-(inside|outside|neighbor)-([0-9]+)'
@@ -1367,6 +1378,7 @@ def room_thermal_issues(m,r,geos=None,rooms=None,kontext=None):
         wid=w['id'];p=r['walls'].get(wid)
         if p is None:add('wall-input-missing',wid)
         if not wand_material_grenze_gueltig(m,r,w,kontext):add('wall-material-boundary-conflict',wid)
+        if not wand_material_dicke_gueltig(r,w,kontext):add('wall-material-thickness-conflict',wid)
         if not wand_dicken_vorlage_gueltig(m,r,w,kontext):add('wall-thickness-template-conflict',wid)
         sections=kontext.abschnitte(r,w)
         openings=[c for c in kontext.bauteile(r,w) if heat_opening(c)]

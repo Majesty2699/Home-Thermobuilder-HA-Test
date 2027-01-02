@@ -400,6 +400,12 @@ function wandMaterialGrenzeGueltig(modell,raum,wand,kontext){
  const [ri,re]=wandUebergangswiderstaende(art),k=p.uConstruction;
  return k?.ri===ri&&k?.re===re;
 }
+// A thickness-linked material represents the physical wall, not a free layer
+// assumption. Check both wall faces without altering accepted imported values.
+function wandMaterialDickeGueltig(modell,raum,wand,kontext){
+ const gueltig=(r,w)=>{const p=r.walls?.[w.id];if(p?.uThicknessLinked!==true)return true;const dicke=wallProps(modell,r,w,kontext).thickness,cm=p.uConstruction?.layers?.[0]?.cm;return Number.isFinite(dicke)&&Number.isFinite(cm)&&Math.abs(dicke-cm/100)<=.0005+1e-8;};
+ return gueltig(raum,wand)&&kontext.kontakte(raum,wand).every(({r,w})=>gueltig(r,w));
+}
 // A nominal template is an automatic category/nominal-dimension assignment,
 // not an individual manual choice. Keep mismatched imported values available
 // for explicit repair, but never treat them as thermally released.
@@ -1155,7 +1161,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const reference=(id,key)=>{const z=kontext.referenzNachId(id);if(z){if(z.mode==='balance')add('balanced-reference-needs-full-model',key);else if(!Number.isFinite(z.temp))add('reference-temperature-missing',key);return;}const x=kontext.raumNachId(id);if(x){if(!Number.isFinite(x.temp)||isSpecial(x)&&x.zoneTempConfirmed!==true)add('reference-temperature-missing',key);return;}add('boundary-invalid',key);};
   const opening=(c,w,owner)=>{if(c.confirmed!==true)add('opening-geometry-unconfirmed',c.id);if(!w||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>owner.h+.001)add('opening-geometry-invalid',c.id);try{if(['window','balcony'].includes(c.type)?!(kontext.fensterStatus?kontext.fensterStatus(c,fensterWertMethode(model)):fensterThermoStatus(c,fensterWertMethode(model))).freigabefaehig:!positive(bauteilUwert(model,c,kontext)))add('opening-u-missing',c.id);}catch{add('opening-u-missing',c.id);}};
   for(const c of bauteileLesen(model,r,null,kontext).filter(heatOpening))opening(c,g.walls.find(w=>w.id===c.wall),r);
-  for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w,kontext);if(!p)add('wall-input-missing',w.id);if(!wandMaterialGrenzeGueltig(model,r,w,kontext))add('wall-material-boundary-conflict',w.id);if(wandDickenVorlageStatus(model,r,w,kontext)?.gueltig===false)add('wall-thickness-template-conflict',w.id);
+  for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w,kontext);if(!p)add('wall-input-missing',w.id);if(!wandMaterialGrenzeGueltig(model,r,w,kontext))add('wall-material-boundary-conflict',w.id);if(!wandMaterialDickeGueltig(model,r,w,kontext))add('wall-material-thickness-conflict',w.id);if(wandDickenVorlageStatus(model,r,w,kontext)?.gueltig===false)add('wall-thickness-template-conflict',w.id);
    // Only the real opaque residual area needs an opaque-wall U-value. A full-size
    // window/door is still checked separately and keeps its own thermal boundary.
    const wallOpenings=bauteileLesen(model,r,w,kontext).filter(heatOpening);
