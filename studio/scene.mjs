@@ -236,7 +236,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
     fallbackLabelEintraege=naechste;
   }
   function aktualisiereFallbackHintergrund(){
-const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.northAzimuthDegrees,current.snapshot):null;svg.style.transition=tageslicht&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'background-color 500ms ease':'';svg.style.background=tageslicht?tageslicht.hintergrundVerlauf+' '+tageslicht.hintergrund:current.theme==='daylight'?'radial-gradient(ellipse at 38% 30%,#fbfaf6,#e2e8e5 65%,#c6d1d1)':current.theme==='architectural'?'#dce8e9':current.theme==='evening'?'radial-gradient(ellipse at 42% 42%,#65515b,#293045 55%,#151b2a 90%)':'#071723';
+const tageslicht=current.theme==='tageslauf'?(current.tageslicht??tageslichtModell(current.model.northAzimuthDegrees,current.snapshot)):null;svg.style.transition=tageslicht&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'background-color 500ms ease':'';svg.style.background=tageslicht?tageslicht.hintergrundVerlauf+' '+tageslicht.hintergrund:current.theme==='daylight'?'radial-gradient(ellipse at 38% 30%,#fbfaf6,#e2e8e5 65%,#c6d1d1)':current.theme==='architectural'?'#dce8e9':current.theme==='evening'?'radial-gradient(ellipse at 42% 42%,#65515b,#293045 55%,#151b2a 90%)':'#071723';
   }
   function renderFallback(){
     if(disposed||useWebGL||!current?.model||!current?.result)return;
@@ -275,7 +275,7 @@ const tageslicht=current.theme==='tageslauf'?tageslichtModell(current.model.nort
       renderer.setRoomLabels([...(current.exterior&&!current.autoExterior&&current.raumlabelModus!=='auswahl'?[]:labels(data.metrics).map(label=>label.kompakt?label:innenLabel(label))),...issueLabels(data.issues),...(current.exterior&&!current.autoExterior?[]:[...markerLabels(),...kontaktHinweise].map(innenLabel))]);
   }
   function aktualisiereWebGLAnzeige(data){
-    renderer.setSolarLighting?.(current.theme==='tageslauf'?tageslichtModell(current.model.northAzimuthDegrees,current.snapshot):null);
+    renderer.setSolarLighting?.(current.theme==='tageslauf'?(current.tageslicht??tageslichtModell(current.model.northAzimuthDegrees,current.snapshot)):null);
     renderer.setPresentationColors?.([...data.metrics].map(([id,m])=>({id,color:m.color,opacity:['invalid','unbound'].includes(m.status)?.32:.65})));renderer.setHeatArrows(current.overlay==='heat'&&(!current.exterior||current.autoExterior)?core.heatFlowArrows(current.model,current.result,{room:current.selectedRoom,component:current.selectedComponent},{...options(),...(current.autoExterior?{cut:true,outside:false}:{}),arrows:true}):[]);
     aktualisiereWebGLLabels(data);
       renderer.setOpeningHighlights?.(current.overlay==='openings');renderer.setPreviewRoom?.(current.previewRoom??current.selectedRoom,{boden:current.overlay!=='openings'});
