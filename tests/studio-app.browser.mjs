@@ -174,6 +174,10 @@ try{
  assert.match(await run('document.querySelector("[data-studio-marker=timeline-light]")?.textContent??""'),/An.*50 %/);
  assert.equal(await run('!!document.querySelector("[data-studio-marker=invalid-position]")'),false);assert.match(await run('document.querySelector("#dashboard").textContent'),/Neutraler Positionsfehler.*Position ungültig.*21 °C/);
  assert.match(await run('document.querySelector("#status").textContent'),/Archivereignis.*Nur Ansicht/);console.log('PASS actual event click selects a short between-sample light state and marks the exact object.');
+ // Actual import rejects same-frame sensor ownership conflicts; existing archive remains active.
+ await run(`(async()=>{const {createDemo}=await import('/studio/demo.mjs'),{projectKey}=await import('/studio/model.mjs'),model=createDemo(Core).model,at=Date.now()-10000,consumer={room:'demo-living',label:'Neutral',counter:{entity:'sensor.house',value:1}},history={version:1,source:'history',frames:[{at,energyConsumers:[{...consumer,id:'a'},{...consumer,id:'b'}]}]},file=new File([JSON.stringify({format:'thermobuilder-studio-history',version:1,project:await projectKey(model),history})],'neutral-duplicate-consumer.json',{type:'application/json'}),data=new DataTransfer();data.items.add(file);const input=document.querySelector('#history-file');input.files=data.files;input.dispatchEvent(new Event('change'));return true;})()`);
+ for(let i=0;i<60&&!await run('document.querySelector("#status").textContent.includes("Einzelverbraucher")');i++)await pause(50);
+ assert.match(await run('document.querySelector("#status").textContent'),/Einzelverbraucher/);assert.match(await run('document.querySelector("[data-studio-marker=timeline-light]")?.textContent??""'),/An.*50 %/);
  await run('document.querySelector(".tb-timeline-live").click();true');
  await run('localStorage.setItem("thermoplan-project-v1",JSON.stringify(Core.initial()));document.querySelector("#current-project").click();true');
  assert.match(await run('document.querySelector("#source-badge").textContent'),/MODELL/);assert.equal(await run('document.querySelector("#live-kpi").textContent'),'—');

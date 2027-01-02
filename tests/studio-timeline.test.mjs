@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {consumerReport} from '../studio/insights.mjs';
 import {DAY_MS,MAX_GAP_MS,normalizeHistory,sampleAt,createTimeline,timelineWindow,TIMELINE_SPANS} from '../studio/timeline.mjs';
 const now=Date.now()-1000, frame=(at,other={})=>({at,live:{outside:4,temps:{r1:20,r2:null},humidity:{r1:55},components:{c1:{open:true,status:'valid'}}},...other});
 const history=frames=>({version:1,source:'history',frames});
@@ -29,6 +30,17 @@ test('optional consumer history validates sensor identifiers, rooms and duplicat
  assert.throws(()=>normalizeHistory(history([frame(now,{energyConsumers:[consumer,consumer]})]),{now}),/Duplicate consumer/);
 });
 
+test('one consumer sensor identity per frame, independent historical reassignment remains valid',()=>{
+ const a={id:'a',room:'r1',label:'Neutral A',powerEntity:'sensor.solar',powerW:15,counter:{entity:'sensor.house',value:100}};
+ const b={id:'b',room:'r2',label:'Neutral B',powerEntity:'sensor.grid',powerW:20,counter:{entity:'sensor.outside',value:10}};
+ const read=rows=>normalizeHistory(history([frame(now,{energyConsumers:rows})]),{now});
+ for(const rows of [[a,{...b,counter:{...b.counter,entity:a.counter.entity}}],[a,{...b,powerEntity:a.powerEntity}],[a,{...b,powerEntity:a.counter.entity}],[{...a,powerEntity:a.counter.entity}]])assert.throws(()=>read(rows),/Einzelverbraucher/);
+ const sample=(at,rows)=>frame(at,{energyConsumers:rows});
+ const ok=normalizeHistory(history([sample(now-1000,[a,b]),sample(now,[{...a,counter:{...a.counter,value:101}},{...b,counter:{...b.counter,value:12}}])]),{now});
+ assert.deepEqual(consumerReport(ok.frames,now).map(row=>row.value),[1,2]);
+ const swapped=normalizeHistory(history([sample(now-1000,[a,b]),sample(now,[{...a,counter:b.counter},{...b,counter:a.counter}])]),{now});
+ assert.deepEqual(consumerReport(swapped.frames,now).map(row=>row.value),[null,null]);
+});
 test('marker identities, historical readings and centimetre coordinates retained; reject corrupt coordinates',()=>{
  const marker={id:'pin',room:'r1',kind:'light',label:'Neutral',positionCm:[10,20,120],status:'valid',reading:'An',placementValid:true};
  assert.deepEqual(normalizeHistory(history([frame(now,{markers:[marker]})]),{now}).frames[0].markers,[marker]);
