@@ -137,7 +137,8 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   }
   function surfaces(){
     const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights(),sichtVarianten=new Map();
-    const wandNormalen=new Map(),bauteilNormalen=new Map();for(const raum of current.model.rooms){for(const wand of core.geometry(raum).walls){const norm=core.normal(wand);wandNormalen.set(raum.id+"|"+wand.id,norm);}}for(const bauteil of current.model.components)bauteilNormalen.set(bauteil.id,wandNormalen.get(bauteil.room+"|"+bauteil.wall));
+    const renderKontext=core.berechnungsKontext(current.model);
+    const wandNormalen=new Map(),bauteilNormalen=new Map();for(const raum of current.model.rooms){for(const wand of renderKontext.geometrie(raum).walls){const norm=core.normal(wand);wandNormalen.set(raum.id+"|"+wand.id,norm);}}for(const bauteil of current.model.components)bauteilNormalen.set(bauteil.id,wandNormalen.get(bauteil.room+"|"+bauteil.wall));
     let teilflaechen=[],dynamisch=!!current.autoExterior||!current.exterior;
     function sammleFlaechen(richtung,mask,aussen=current.exterior){teilflaechen=[];core.isoFlaechen(current.model,current.result,{component:current.selectedComponent}, {...options(),cut:!aussen,outside:aussen,cutFacingOverride:richtung,onSurface:s=>{
       const issue=s.attrs?.includes('data-part="thermostat"')?null:importIssueForSurface(s,issues);
@@ -148,7 +149,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
       }
       if(current.selectedComponent&&s.attrs?.includes('data-comp="'+current.selectedComponent+'"')&&(!current.selectedLeaf||s.attrs?.includes('data-facade-leaf="'+current.selectedLeaf+'"'))){teilflaechen.push({...s,stroke:'#6af2ff',attrs:s.attrs+' data-studio-selected="true"',motion:{...s.motion,pulse:true}});return;}
       teilflaechen.push(s);
-    },onHeatArrow:a=>{if(mask===1)arrows.push(a);}});
+    },onHeatArrow:a=>{if(mask===1)arrows.push(a);}},renderKontext);
     for(const flaeche of teilflaechen){const bauteil=surfaceAttr(flaeche,"comp"),wand=surfaceAttr(flaeche,"wall"),norm=bauteil?bauteilNormalen.get(bauteil):wand?wandNormalen.get(roomId(flaeche)+"|"+wand):null;const attrs=String(flaeche.attrs??"").replace(/\sdata-cut-wall="[^"]*"/g,"");const key=JSON.stringify({...flaeche,attrs});const bisher=sichtVarianten.get(key);if(bisher)bisher.mask|=mask;else sichtVarianten.set(key,{flaeche,norm,mask});}}
     if(current.autoExterior){sammleFlaechen(undefined,8,true);for(const [richtung,mask] of [[-1,1],[0,2],[1,4]])sammleFlaechen(richtung,mask,false);
       for(const {flaeche,norm,mask} of sichtVarianten.values())items.push(mask===15?flaeche:{...flaeche,cutaway:[norm?.[0]??0,norm?.[1]??0,mask&7,mask&8?1:0]});}

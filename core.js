@@ -2710,15 +2710,15 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // Shared native/dashboard closed and three angular interior versions. Identical
  // surfaces receive one mask rather than duplicate geometry; bit 8 marks exterior.
  function automatischeSchnittFlaechen(model,result,selection={},options={}){
-  const varianten=new Map(),arrows=[],normen=new Map(),bauteile=new Map();
-  for(const r of model.rooms)for(const w of geometry(r).walls)normen.set(r.id+'|'+w.id,normal(w));
+  const varianten=new Map(),arrows=[],normen=new Map(),bauteile=new Map(),kontext=renderKontext(model);
+  for(const r of model.rooms)for(const w of kontext.geometrie(r).walls)normen.set(r.id+'|'+w.id,normal(w));
   for(const c of model.components)bauteile.set(c.id,normen.get(c.room+'|'+c.wall));
   const attr=(s,key)=>String(s.attrs??'').match(new RegExp('(?:^|\\s)data-'+key+'="([^"]*)"'))?.[1];
   for(const [richtung,mask,aussen] of [[undefined,8,true],[-1,1,false],[0,2,false],[1,4,false]]){
    isoFlaechen(model,result,selection,{...options,cut:!aussen,outside:aussen,cutFacingOverride:richtung,onHeatArrow:a=>{if(mask===1)arrows.push(a);},onSurface:s=>{
     const attrs=String(s.attrs??'').replace(/\\sdata-cut-wall="[^"]*"/g,'');const key=JSON.stringify({...s,attrs}),bisher=varianten.get(key);if(bisher){bisher.mask|=mask;return;}
     const norm=bauteile.get(s.component??attr(s,'comp'))??normen.get((s.room??attr(s,'room'))+'|'+attr(s,'wall'));varianten.set(key,{s,norm,mask});
-   }});
+   }},kontext);
   }
   if(varianten.size>22000)return null;
   return {surfaces:[...varianten.values()].map(({s,norm,mask})=>mask===15?s:{...s,cutaway:[norm?.[0]??0,norm?.[1]??0,mask&7,mask&8?1:0]}),arrows};
@@ -2874,10 +2874,12 @@ function ansichtOrbitBox(model,yaw,pitch,zusaetzlichePunkte=[]){
 function renderKontext(model){
  return berechnungsKontext(model);
 }
-function isoFlaechen(model,result,selection={},options={}){
- return isoSVG(model,result,selection,{...options,nurFlaechen:true,labels:false,roomLabels:false});
+// The optional context is owned by a single, synchronous render pass over an
+// unchanged model. Each independent render still creates a fresh context.
+function isoFlaechen(model,result,selection={},options={},kontext=renderKontext(model)){
+ return isoSVG(model,result,selection,{...options,nurFlaechen:true,labels:false,roomLabels:false},kontext);
 }
-function isoSVG(model,result,selection={},options={}){const nurFlaechen=options.nurFlaechen===true,yaw=options.yaw??-.65,pitch=isoPitch(options.pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),all=[],kontext=renderKontext(model);
+function isoSVG(model,result,selection={},options={},kontext=renderKontext(model)){const nurFlaechen=options.nurFlaechen===true,yaw=options.yaw??-.65,pitch=isoPitch(options.pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),all=[];
  // Independent visual opacity, never a building material or thermal input.
  const deckkraftProzent=wert=>Number.isInteger(wert)&&wert>=10&&wert<=100&&wert%10===0?wert/100:null;
  const studioWaermestromAnsicht=options.studioWaermestromAnsicht===true&&options.outside!==true,innenwandBasis=deckkraftProzent(options.studioInnenwandDeckkraft)??(options.studioTransparenteInnenwaende===true?.42:null),innentuerBasis=deckkraftProzent(options.studioInnentuerDeckkraft),studioInnenwandDeckkraft=studioWaermestromAnsicht?Math.max(.55,innenwandBasis??.55):innenwandBasis,studioInnentuerDeckkraft=studioWaermestromAnsicht?Math.max(.55,innentuerBasis??.55):innentuerBasis;
