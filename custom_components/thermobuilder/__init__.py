@@ -262,7 +262,14 @@ async def ws_ansicht_save(hass, connection, msg):
             return
         if feld == "thermostatLinks":
             raeume = {r["id"] for r in runtime.model["rooms"]}
-            wert = {**{k: v for k, v in gespeichert.get(feld, {}).items() if k not in raeume}, **wert}
+            # The stored field includes links kept for geometry undo. It must
+            # obey the very same budget as the restart loader, not merely
+            # the smaller visible projection supplied by this request.
+            try:
+                wert = validiere_thermostatlinks({**{k: v for k, v in gespeichert.get(feld, {}).items() if k not in raeume}, **wert})
+            except (ValueError, TypeError, OverflowError) as error:
+                connection.send_error(msg["id"], "invalid_view", str(error))
+                return
         profil = {**gespeichert, "revision": vorher["revision"] + 1, feld: wert}
         aktualisiert = {**runtime.ansichtsprofile, scope: profil}
         try:

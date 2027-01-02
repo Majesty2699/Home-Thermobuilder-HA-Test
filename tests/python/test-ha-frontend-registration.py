@@ -988,3 +988,78 @@ async def test_ungueltiges_autoritatives_messprofil():
 
 
 asyncio.run(test_ungueltiges_autoritatives_messprofil())
+
+
+async def test_thermostatverweise_budget_und_neustart():
+    hass = SimpleNamespace(data={}, http=SimpleNamespace(async_register_static_paths=static_paths),
+                           config_entries=SimpleNamespace(async_forward_entry_setups=forward, async_unload_platforms=unload))
+    entry = SimpleNamespace(entry_id='thermostat-budget-fixture')
+    verbindung = ProfilVerbindung()
+    async def executor(fn, *args):
+        return fn(*args)
+    hass.async_add_executor_job = executor
+    assert await mod.async_setup(hass, {})
+    assert await mod.async_setup_entry(hass, entry)
+    vorlage = neutraler_waermeraum()
+    raum = vorlage['rooms'][0]
+    def generation(nummer, anzahl=50):
+        return {**vorlage, 'rooms': [
+            {**raum, 'id': f'g{nummer}-r{i}', 'rects': [[i*5, 0, 4, 3]]}
+            for i in range(anzahl)]}
+    async def modell_speichern(projekt):
+        rev = mod.get_runtime(hass).revision
+        await mod.ws_save(hass, verbindung, {'id': 1, 'revision': rev, 'model': projekt})
+        assert verbindung.antworten[-1][:2] == ('result', 1)
+    async def ansicht_speichern(feld, wert):
+        runtime = mod.get_runtime(hass)
+        scope = mod.profil_schluessel(runtime, 'view')
+        revision = mod.ansichtsprofil(runtime.ansichtsprofile, runtime.model, scope)['revision']
+        await mod.ws_ansicht_save(hass, verbindung, {'id': 2, 'model_revision': runtime.revision,
+                                                    'profile_revision': revision, feld: wert})
+        return verbindung.antworten[-1]
+    await modell_speichern(generation(0))
+    kamera = {'modus':'plan','winkel':45,'neigung':30}
+    assert (await ansicht_speichern('camera', kamera))[:2] == ('result', 2)
+    assert (await ansicht_speichern('skyIconSizes', {'sonne':140,'mond':90}))[:2] == ('result', 2)
+    for nummer in range(5):
+        if nummer:
+            await modell_speichern(generation(nummer))
+        runtime = mod.get_runtime(hass)
+        pfade = {r['id']: '/lovelace/room' for r in runtime.model['rooms']}
+        antwort = await ansicht_speichern('thermostatLinks', pfade)
+        assert antwort[:2] == ('result', 2)
+        assert antwort[2]['thermostatLinks'] == pfade
+        scope = mod.profil_schluessel(runtime, 'view')
+        assert len(runtime.ansichtsprofile[scope]['thermostatLinks']) == 50*(nummer+1)
+    gespeichert = mod.get_runtime(hass).ansichtsprofile
+    assert await mod.async_unload_entry(hass, entry)
+    assert await mod.async_setup_entry(hass, entry)
+    runtime = mod.get_runtime(hass)
+    assert runtime.ansichtsprofile == gespeichert
+    await mod.ws_get(hass, verbindung, {'id':3})
+    profil = verbindung.antworten[-1][2]['view_profile']
+    assert profil['thermostatLinks'] == pfade
+    assert profil['camera'] == kamera and profil['skyIconSizes'] == {'sonne':140,'mond':90}
+    # The next room generation would create 251 or 300 stored links,
+    # even though its current model contains no more than 50 rooms.
+    for anzahl in (1, 50):
+        await modell_speichern(generation(5, anzahl))
+        runtime = mod.get_runtime(hass)
+        writes = Store.writes
+        neue_pfade = {r['id']: '/lovelace/room' for r in runtime.model['rooms']}
+        antwort = await ansicht_speichern('thermostatLinks', neue_pfade)
+        assert antwort[:3] == ('error', 2, 'invalid_view'), antwort
+        assert '250' in antwort[3]
+        assert runtime.ansichtsprofile == gespeichert and Store.writes == writes
+    # Undo/reintroduce a prior room generation and confirm that all saved,
+    # still valid links and unrelated preferences survived a real reload.
+    await modell_speichern(generation(4))
+    assert await mod.async_unload_entry(hass, entry)
+    assert await mod.async_setup_entry(hass, entry)
+    await mod.ws_get(hass, verbindung, {'id':4})
+    assert verbindung.antworten[-1][2]['view_profile'] == profil
+    assert await mod.async_unload_entry(hass, entry)
+    print('PASS #154 merged 250 accepted/restart, 251 and 300 explicitly rejected before Store, undo and other preferences preserved.')
+
+
+asyncio.run(test_thermostatverweise_budget_und_neustart())

@@ -46,8 +46,10 @@ def validiere_thermostatpfad(pfad):
     return pfad
 
 def validiere_thermostatlinks(roh, modell=None):
-    if not isinstance(roh, dict) or len(roh) > 250:
+    if not isinstance(roh, dict):
         raise ValueError("Ungültige Raumverweise")
+    if len(roh) > 250:
+        raise ValueError("Höchstens 250 Thermostat-Raumverweise je Projekt, einschließlich vorübergehend entfernter Räume. Alte Räume wiederherstellen und nicht mehr benötigte Verweise entfernen.")
     raeume = {r["id"] for r in modell["rooms"]} if modell else None
     ergebnis = {}
     for raum, pfad in roh.items():
