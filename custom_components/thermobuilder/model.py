@@ -103,9 +103,12 @@ def validate_ventilation(r):
 
 def ventilation_details(r,volume,T,ext,design):
     def loss(flow,eta=0):
-        return .34*flow*(1-eta/100)*(T-ext) if finite(flow,T,ext) else None
+        effektiv=flow*(1-eta/100)
+        if not finite(effektiv):return None
+        if effektiv==0:return 0
+        return .34*flow*(1-eta/100)*(T-ext) if finite(T,ext) else None
     if "ventilation" not in r:
-        return {"air":volume*(.34*r["air"])*(T-ext) if finite(volume,r["air"],T,ext) else None}
+        return {"air":loss(volume*r["air"]) if finite(volume,r.get("air")) else None}
     try:
         validate_ventilation(r)
     except ValueError:

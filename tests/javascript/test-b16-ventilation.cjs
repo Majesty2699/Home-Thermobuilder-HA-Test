@@ -19,7 +19,7 @@ near(sum(entries('live',{temps:{demo:22},outside:12})),30.6);
 near(sum(entries('live',{temps:{demo:22},outside:32})),-30.6);
 r.ventilation.design.recovery=100;near(entries()[2].q,0);
 r.ventilation.design.recovery=0;near(entries()[2].q,306);
-assert.ok(entries('live',{temps:{demo:22}}).every(d=>d.q===null));
+assert.deepEqual(Array.from(entries('live',{temps:{demo:22}}),d=>d.q),[null,0,null]);
 for(const invalid of [{},null,[],{design:{infiltration:-1,window:0,mechanicalFlow:10,recovery:80}},{design:{...r.ventilation.design,recovery:101}},{design:r.ventilation.design,actual:null},{design:{...r.ventilation.design,mechanicalFlow:'10'}}]){
  const saved=r.ventilation;r.ventilation=invalid;assert.throws(()=>C.validateVentilation(r));assert.equal(C.calc(model).total,null);r.ventilation=saved;
 }

@@ -964,8 +964,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(!cfg||typeof cfg!=='object'||Array.isArray(cfg)||!profile(cfg.design)||Object.hasOwn(cfg,'actual')&&!profile(cfg.actual))throw Error('Ungültige detaillierte Lüftungswerte.');
  }
  function ventilationDetails(r,volume,T,outside,design=true){
-  const valid=(...x)=>x.every(Number.isFinite),loss=(flow,eta=0)=>valid(flow,T,outside)?0.34*flow*(1-eta/100)*(T-outside):null;
-  if(!Object.hasOwn(r,'ventilation'))return [{id:'air',name:'Lüftung',area:volume,u:null,ref:outside,q:valid(T,outside,r.air)?0.34*volume*r.air*(T-outside):null}];
+  const valid=(...x)=>x.every(Number.isFinite),loss=(flow,eta=0)=>{const effektiv=flow*(1-eta/100);return !valid(effektiv)?null:effektiv===0?0:valid(T,outside)?0.34*flow*(1-eta/100)*(T-outside):null;};
+  if(!Object.hasOwn(r,'ventilation'))return [{id:'air',name:'Lüftung',area:volume,u:null,ref:outside,q:valid(volume,r.air)?loss(volume*r.air):null}];
   try{validateVentilation(r);}catch{return [{id:'air',name:'Lüftung – ungültige Daten',area:volume,u:null,ref:outside,q:null}];}
   const p=design?r.ventilation.design:r.ventilation.actual??r.ventilation.design;
   const rows=[
