@@ -165,7 +165,11 @@ try{
  await run(`(async()=>{const {createDemo}=await import('/studio/demo.mjs'),{projectKey}=await import('/studio/model.mjs'),{requestHAHistory}=await import('/studio/ha-source.mjs');const model=createDemo(Core).model,end=Date.now()-10000,start=end-300000;
  const marker={id:'timeline-light',room:'demo-living',kind:'light',label:'Neutraler Lichtwechsel',positionCm:[260,210,245],entity:'light.fixture'},rollo={id:'timeline-cover',room:'demo-living',kind:'cover',label:'Neutraler Rollladen',positionCm:[100,40,220],entity:'cover.test',coverOpenings:['demo-living-window']},record=(offset,s,a={})=>({s,a,lu:(start+offset)/1000});
  const history=await requestHAHistory({user:{is_admin:true},config:{unit_system:{temperature:'°C'}},callWS:async()=>({'light.fixture':[record(0,'off'),record(30000,'on',{brightness:128,rgb_color:[10,20,30]}),record(60000,'off')],'cover.test':[record(0,'closed',{current_position:65}),record(120000,'open',{current_position:100})]})},model,{markers:[marker,rollo]},{start,end,now:end,stepMs:300000});
- for(const frame of history.frames)frame.markers.push({id:'invalid-position',room:'demo-living',kind:'sensor',label:'Neutraler Positionsfehler',positionCm:[900,900,100],status:'valid',reading:'21 °C',placementValid:true});
+ for(const frame of history.frames){
+  frame.radiators={'demo-living-heater':{supply:{status:'valid',value:45}}};
+  frame.radiatorSources={'demo-living-heater':{supply:{entity:'sensor.temp',attribute:'',unit:'°C'}}};
+  frame.markers.push({id:'invalid-position',room:'demo-living',kind:'sensor',label:'Neutraler Positionsfehler',positionCm:[900,900,100],status:'valid',reading:'21 °C',placementValid:true});
+ }
  const file=new File([JSON.stringify({format:'thermobuilder-studio-history',version:1,project:await projectKey(model),history})],'neutral-history.json',{type:'application/json'}),data=new DataTransfer();data.items.add(file);const input=document.querySelector('#history-file');input.files=data.files;input.dispatchEvent(new Event('change'));return true;})()`);
  for(let i=0;i<60&&!await run('document.querySelector("#status").textContent.includes("Passendes Archiv geladen")');i++)await pause(50);
  assert.match(await run('document.querySelector("#status").textContent'),/Passendes Archiv geladen/);
@@ -174,6 +178,19 @@ try{
  assert.match(await run('document.querySelector("[data-studio-marker=timeline-light]")?.textContent??""'),/An.*50 %/);
  assert.equal(await run('!!document.querySelector("[data-studio-marker=invalid-position]")'),false);assert.match(await run('document.querySelector("#dashboard").textContent'),/Neutraler Positionsfehler.*Position ungültig.*21 °C/);
  assert.match(await run('document.querySelector("#status").textContent'),/Archivereignis.*Nur Ansicht/);console.log('PASS actual event click selects a short between-sample light state and marks the exact object.');
+ // The real archive import must still reject foreign types, leaf identities and
+ // cover geometry despite the indexed model lookup. The last valid replay stays active.
+ for(const [art,fehler] of [['radiator','fremde Heizkörper'],['leaf','veränderten Öffnungskontakt'],['cover','geänderte Rollladenöffnungen']]){
+  await run(`(async()=>{const {createDemo}=await import('/studio/demo.mjs'),{projectKey}=await import('/studio/model.mjs'),model=createDemo(Core).model,at=Date.now()-10000,frame={at};
+   if('${art}'==='radiator')frame.radiators={'demo-living-window':{supply:{status:'valid',value:45}}};
+   if('${art}'==='leaf')frame.events=[{id:'foreign-leaf',room:'demo-living',label:'Neutral',at,severity:'info',ziel:{kind:'component',id:'demo-living-window'},kontakt:{componentId:'demo-living-window',leafId:'foreign',status:'valid',open:true}}];
+   if('${art}'==='cover')frame.markers=[{id:'foreign-cover',room:'demo-living',kind:'cover',label:'Neutral',positionCm:[100,100,120],status:'valid',coverOpenings:['demo-living-window','demo-kitchen-window'],coverPosition:35}];
+   const file=new File([JSON.stringify({format:'thermobuilder-studio-history',version:1,project:await projectKey(model),history:{version:1,source:'history',frames:[frame]}})],'neutral-invalid-history.json',{type:'application/json'}),data=new DataTransfer();data.items.add(file);const input=document.querySelector('#history-file');input.files=data.files;input.dispatchEvent(new Event('change'));return true;})()`);
+  for(let i=0;i<60&&!await run(`document.querySelector("#status").textContent.includes(${JSON.stringify(fehler)})`);i++)await pause(50);
+  assert.match(await run('document.querySelector("#status").textContent'),new RegExp(fehler));
+  assert.match(await run('document.querySelector("[data-studio-marker=timeline-light]")?.textContent??""'),/An.*50 %/);
+ }
+ console.log('PASS actual archive import accepts measured radiator/source rows; rejects non-radiator, unknown leaf and mismatched cover room without losing replay.');
  // Actual import rejects same-frame sensor ownership conflicts; existing archive remains active.
  await run(`(async()=>{const {createDemo}=await import('/studio/demo.mjs'),{projectKey}=await import('/studio/model.mjs'),model=createDemo(Core).model,at=Date.now()-10000,consumer={room:'demo-living',label:'Neutral',counter:{entity:'sensor.house',value:1}},history={version:1,source:'history',frames:[{at,energyConsumers:[{...consumer,id:'a'},{...consumer,id:'b'}]}]},file=new File([JSON.stringify({format:'thermobuilder-studio-history',version:1,project:await projectKey(model),history})],'neutral-duplicate-consumer.json',{type:'application/json'}),data=new DataTransfer();data.items.add(file);const input=document.querySelector('#history-file');input.files=data.files;input.dispatchEvent(new Event('change'));return true;})()`);
  for(let i=0;i<60&&!await run('document.querySelector("#status").textContent.includes("Einzelverbraucher")');i++)await pause(50);
