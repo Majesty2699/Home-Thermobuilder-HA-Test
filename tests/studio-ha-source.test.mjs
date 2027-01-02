@@ -252,3 +252,19 @@ test('ventilation direction uses identical manual, unbound and measured status i
   }
  }
 });
+
+test('Recorder radiator bindings are validated once per prepared history, not once per frame',async()=>{
+ const start=Date.UTC(2026,1,1,12),end=start+86400000,modell={rooms:[{id:'one',name:'Neutral',sensor:'sensor.temp'}],components:[{id:'heater',room:'one',type:'radiator'}]},profil={radiators:{heater:{supply:'sensor.vent',return:'sensor.outside',flowRate:'sensor.solar'}},measurementSources:{'radiator|heater|supply':{entitaet:'sensor.vent',attribut:'actual_temperature',einheit:'°F'}}};
+ const rec=(s,a,offset)=>({s,a,lu:(start+offset)/1000});
+ const daten={'sensor.vent':[rec('unknown',{actual_temperature:'131'},0),rec('123',{actual_temperature:'131'},600000),rec('unavailable',{},1200000),rec('68',{actual_temperature:'122'},1800000)],'sensor.outside':[rec('104',{unit_of_measurement:'°F'},0),rec('40',{unit_of_measurement:'°C'},600000)],'sensor.solar':[rec('0.06',{unit_of_measurement:'m³/h'},0),rec('unavailable',{},1200000),rec('1',{unit_of_measurement:'l/min'},1800000)],'sensor.temp':[rec('20',{unit_of_measurement:'°C'},0)]};
+ const anfragen=[];const fixture={...hass,callWS:async q=>{anfragen.push(q);return daten;}};
+ const messen=async stepMs=>{const original=Object.entries;let aufrufe=0;Object.entries=function(o){if(o&&o.supply==='sensor.vent'&&o.return==='sensor.outside'&&o.flowRate==='sensor.solar')aufrufe++;return original(o);};
+  try{const history=await requestHAHistory(fixture,modell,profil,{start,end,now:end,stepMs});return {history,aufrufe};}finally{Object.entries=original;}};
+ const kurz=await messen(86400000),lang=await messen(300000);assert.equal(kurz.history.frames.length,2);assert.equal(lang.history.frames.length,289);assert.equal(kurz.aufrufe,2);assert.equal(lang.aufrufe,2);
+ const frames=lang.history.frames;assert.equal(frames[0].radiators.heater.supply.status,'invalid');assert.ok(Math.abs(frames[2].radiators.heater.supply.value-55)<1e-10);assert.equal(frames[2].radiators.heater.return.value,40);assert.equal(frames[2].radiators.heater.flowRate.value,60);
+ assert.equal(frames[4].radiators.heater.supply.status,'invalid');assert.equal(frames[4].radiators.heater.flowRate.status,'invalid');assert.equal(frames[6].radiators.heater.supply.value,50);assert.equal(frames[6].radiators.heater.flowRate.value,60);
+ assert.deepEqual(frames[0].radiatorSources.heater.supply,{entity:'sensor.vent',attribute:'actual_temperature',unit:'°F'});assert.deepEqual(frames[6].radiatorSources,frames[0].radiatorSources);assert.deepEqual(kurz.history.frames[1],frames.at(-1));
+ assert.equal(anfragen.length,2);await assert.rejects(requestHAHistory(fixture,modell,{radiators:{heater:{supply:'switch.invalid'}}},{start,end,now:end}),/unzulässige Entität/);assert.equal(anfragen.length,2,'invalid bindings must fail before contacting the Recorder');
+ const mutable=structuredClone(profil),während=await requestHAHistory({...fixture,callWS:async()=>{mutable.radiators.heater.supply='sensor.outside';return daten;}},modell,mutable,{start,end,now:end,stepMs:300000});
+ assert.deepEqual(während.frames,frames,'immutable prepared binding ignores edits during the request');
+});

@@ -103,8 +103,21 @@ const climateActions=new Set(['off','heating','cooling','idle','drying','fan','p
 /** Read only explicitly assigned entities. Raw or recorder-normalized HA state rows accepted.
  * Absence, unsupported units, offline state and implausible values remain null.
  */
-export function normaliseRadiatorReadings(raw,states,{temperatureUnit=null,connected=true,messquellen={}}={}){
- const b=validateRadiatorBinding(raw??{}),out={};
+export function normaliseRadiatorReadings(raw,states,optionen={}){
+ return leseValidierteHeizkoerperMesswerte(validateRadiatorBinding(raw??{}),states,optionen);
+}
+/** Validate/copy the assignment map once for a snapshot or complete Recorder
+ * request. Only these immutable rows can use the internal prepared reader;
+ * public raw-input reads retain the strict validation above. */
+export function vorbereiteteHeizkoerperMessungen(raw,modell){
+ const bindungen=validateRadiatorBindings(raw,modell);
+ return Object.fromEntries(Object.entries(bindungen).map(([id,bindung])=>{
+  Object.freeze(bindung);
+  return [id,Object.freeze({bindung,lesen:(states,optionen)=>leseValidierteHeizkoerperMesswerte(bindung,states,optionen)})];
+ }));
+}
+function leseValidierteHeizkoerperMesswerte(b,states,{temperatureUnit=null,connected=true,messquellen={}}={}){
+ const out={};
  const get=id=>typeof states==='function'?states(id):own(states,id);
  for(const field of Object.keys(radiatorBindingFields)){
   const id=b[field],isClimate=field==='climate';

@@ -1,6 +1,7 @@
 import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs';
 import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs';
 import {validiereFreieMessrollen} from './freie-messrollen.mjs';
+import {validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs';
 /* Fachlogik für private Zuordnungsprofil-Dateien. Keine Modell-, Speicher- oder HA-Schreibbefehle. */
 const format='thermobuilder-zuordnungsprofil',maxBytes=60000;
 const felder=['co2','energy','energyCounters','weather','sun','devices','consumers','markers','radiators','roomSources','notIntended','expectationMode','expectedSensors','measurementSources','contactPolarities','customMeasurements'];
@@ -45,7 +46,22 @@ export function profilAufAndereStruktur(modell,aktuell,eingang,{raeume={},bautei
  const mergeMap=(feld,werte)=>{if(Object.keys(werte).length)ergebnis[feld]={...(ergebnis[feld]??{}),...werte};};
  const mapGruppe=(feld,abbildung)=>{const werte={};for(const [id,wert] of Object.entries(quelle[feld]??{})){const target=abbildung(id);if(!target){skip(feld,id);continue;}werte[target]=wert;}mergeMap(feld,werte);};
  for(const feld of ['energy','energyCounters'])mergeMap(feld,quelle[feld]??{});for(const feld of ['weather','sun'])if(quelle[feld])ergebnis[feld]=quelle[feld];
- for(const feld of ['co2','roomSources'])mapGruppe(feld,room);mapGruppe('radiators',component);
+ for(const feld of ['co2','roomSources'])mapGruppe(feld,room);
+ // Only supplied radiator roles are transferred. An explicit empty role removes
+ // that one assignment; absent roles and their measurement sources stay intact.
+ for(const [id,werte] of Object.entries(quelle.radiators??{})){
+  const target=component(id);if(!target||!ziel.bauteile.some(c=>c.id===target&&c.typ==='radiator')){skip('radiators',id);continue;}
+  const eingehendeRollen=validateRadiatorBinding(werte),vorher=ergebnis.radiators?.[target]??{},neu={...vorher};
+  for(const rolle of Object.keys(werte??{})){
+   if(Object.hasOwn(eingehendeRollen,rolle))neu[rolle]=eingehendeRollen[rolle];else delete neu[rolle];
+   // A previous attribute bound to a different sensor is no longer applicable.
+   // Deletion appears separately in the measurementSources comparison and must
+   // be selected together with the radiator group before accepting the draft.
+   const key='radiator|'+target+'|'+rolle;
+   if(Object.hasOwn(ergebnis.measurementSources??{},key)&&vorher[rolle]!==neu[rolle]&&ergebnis.measurementSources[key].entitaet!==neu[rolle])delete ergebnis.measurementSources[key];
+  }
+  if(Object.keys(neu).length)mergeMap('radiators',{[target]:neu});else if(ergebnis.radiators)delete ergebnis.radiators[target];
+ }
  const mergeRows=(feld,rows,idFunktion)=>{if(!rows.length)return;const neue=new Map((ergebnis[feld]??[]).map(row=>[idFunktion(row),row]));for(const row of rows){const id=idFunktion(row),vorher=neue.get(id);if(vorher&&vorher.room&&row.room&&vorher.room!==row.room){skip(feld,id,'ID / Entität im Ziel bereits einem anderen Raum zugeordnet');continue;}neue.set(id,row);}ergebnis[feld]=[...neue.values()];};
  for(const feld of ['devices','consumers']){const rows=[];for(const row of quelle[feld]??[]){const rid=room(row.room);if(!rid){skip(feld,row.id??row.entity);continue;}rows.push({...row,room:rid});}mergeRows(feld,rows,feld==='devices'?row=>row.entity:row=>row.id);}
  const markerIds=new Set(),markerRows=[];

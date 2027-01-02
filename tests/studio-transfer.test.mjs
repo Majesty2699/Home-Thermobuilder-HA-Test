@@ -68,3 +68,28 @@ test('cross-project profile mapping requires explicit matching rooms, components
  assert.throws(()=>profilAufAndereStruktur(ziel,aktuell,fremd,{...auswahl,raeume:{alt:'neu',weg:'neu'}}),/doppelte/);assert.throws(()=>profilAufAndereStruktur(ziel,aktuell,fremd,{...auswahl,bauteile:{'alt-hk':'neu-fenster'}}),/Ungültige/);assert.throws(()=>profilAufAndereStruktur(ziel,aktuell,fremd,{...auswahl,fluegel:{'alt-fenster|alt-fluegel':'keiner'}}),/Flügel/);
  const altDatei={format:datei.format,version:1,projekt:datei.projekt,bindings:datei.bindings};const alterImport=await leseZuordnungsdatei(ziel,altDatei);assert.equal(alterImport.struktur.bauteile.length,0);assert.ok(alterImport.struktur.raeume.some(r=>r.id==='alt'));assert.deepEqual(await importiereZuordnungsprofil(quelle,altDatei),profil);
 });
+
+test('same-project partial transfer must retain coherent entity/attribute pairs and unrelated assignments',async()=>{
+ const model={name:'Neutral',rooms:[{id:'one'}],components:[]},old={co2:{one:'sensor.co2'},measurementSources:{'profile|one|co2':{entitaet:'sensor.co2',attribut:'ppm',einheit:'ppm'}},energy:{houseW:'sensor.house'}};
+ const incoming={co2:{one:'sensor.demo_air'},energy:{houseW:'sensor.grid'}},datei=await exportiereZuordnungsprofil(model,incoming),geprueft=await importiereZuordnungsprofil(model,datei);
+ assert.throws(()=>pruefeProfilUebernahme(model,profilAuswahlAnwenden(old,geprueft,['co2'])),/Attribut-/);
+ const coherent=pruefeProfilUebernahme(model,profilAuswahlAnwenden(old,geprueft,['co2','measurementSources']));
+ assert.deepEqual(coherent,{co2:{one:'sensor.demo_air'},energy:{houseW:'sensor.house'}});
+ assert.equal(old.measurementSources['profile|one|co2'].entitaet,'sensor.co2');
+});
+
+test('cross-project radiator transfer changes only supplied roles; deliberate empty value removes only that role',async()=>{
+ const source={name:'Neutral source',rooms:[{id:'old'}],components:[{id:'old-hk',room:'old',type:'radiator'}]},target={name:'Neutral target',rooms:[{id:'one'}],components:[{id:'rad',room:'one',type:'radiator'},{id:'other',room:'one',type:'radiator'}]};
+ const previous={radiators:{rad:{supply:'sensor.vent',return:'sensor.outside',flowRate:'sensor.solar'},other:{supply:'sensor.temp'}},measurementSources:{'radiator|rad|supply':{entitaet:'sensor.vent',attribut:'external_temperature',einheit:'°C'},'radiator|rad|return':{entitaet:'sensor.outside',attribut:'external_temperature',einheit:'°C'}}};
+ const before=JSON.stringify(previous),wahl={raeume:{old:'one'},bauteile:{'old-hk':'rad'}};
+ const uebertragen=async row=>profilAufAndereStruktur(target,previous,await leseZuordnungsdatei(target,await exportiereZuordnungsprofil(source,{radiators:{'old-hk':row}})),wahl);
+ const {profil,ausgelassen}=await uebertragen({supply:'sensor.newtemp'});assert.deepEqual(ausgelassen,[]);
+ assert.deepEqual(profil.radiators,{rad:{supply:'sensor.newtemp',return:'sensor.outside',flowRate:'sensor.solar'},other:{supply:'sensor.temp'}});
+ assert.deepEqual(profil.measurementSources,{'radiator|rad|return':previous.measurementSources['radiator|rad|return']});
+ assert.throws(()=>pruefeProfilUebernahme(target,profilAuswahlAnwenden(previous,profil,['radiators'])),/Attribut-/);
+ assert.deepEqual(pruefeProfilUebernahme(target,profilAuswahlAnwenden(previous,profil,['radiators','measurementSources'])),profil);
+ const geloescht=(await uebertragen({supply:null})).profil;assert.deepEqual(geloescht.radiators.rad,{return:'sensor.outside',flowRate:'sensor.solar'});
+ assert.deepEqual(geloescht.radiators.other,previous.radiators.other);assert.deepEqual(geloescht.measurementSources,profil.measurementSources);
+ const leer=(await uebertragen({})).profil;assert.deepEqual(leer,previous);
+ await assert.rejects(uebertragen({supply:'switch.invalid'}),/unzulässige Entität/);assert.equal(JSON.stringify(previous),before);
+});
