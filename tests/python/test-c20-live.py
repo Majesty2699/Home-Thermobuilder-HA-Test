@@ -60,3 +60,59 @@ for versatz,gueltig,feld in [(-60000,True,"last_updated"),(0,True,"last_updated"
         assert lesung["value"]==(erwartet if gueltig else None),lesung
         if not gueltig:assert "Zukunft" in lesung["reason"],lesung
 print("PASS: Python HA state timestamp parity, five-second boundary and missing timestamp.")
+
+# #159: same raw HA state is fetched once per gather, not once per role.
+from collections import Counter
+class GezaehlteZustaende(dict):
+    def __init__(self, daten):
+        super().__init__(daten)
+        self.aufrufe = Counter()
+    def get(self, key):
+        self.aufrufe[key] += 1
+        return super().get(key)
+
+def snapshot_state(state, unit, **attrs):
+    return N(state=state,attributes={"unit_of_measurement":unit, **attrs})
+
+sensor = 'sensor.' + 'temp'
+feuchte_sensor = 'sensor.' + 'h'
+raeume = [{'id': f'room{i}', 'sensor': sensor, 'thermostat': sensor, 'targetSensor': sensor,
+           'humiditySensor': feuchte_sensor} for i in range(50)]
+modell = {'rooms': raeume, 'outsideSensor': sensor}
+profil = {'measurementSources': {f'room|{r["id"]}|targetSensor': {
+    'entitaet': sensor, 'attribut': 'external_temperature', 'einheit': '°F'} for r in raeume}}
+zustaende = GezaehlteZustaende({sensor: snapshot_state('20', '°C', external_temperature=77),
+                            feuchte_sensor: snapshot_state('45', '%')})
+hass = N(states=zustaende, config=N(units=N(temperature_unit='°C')))
+# Reference one role at a time: same public measurement contract, no cache.
+expected_status = {}
+for raum in raeume:
+    rid = raum['id']
+    expected_status[rid] = {'temps': mod.measurement(hass, sensor),
+                            'thermostats': mod.measurement(hass, sensor),
+                            'targets': mod.measurement(hass, sensor, attribute='temperature',
+                                                       source=profil['measurementSources'][f'room|{rid}|targetSensor']),
+                            'humidity': mod.measurement(hass, feuchte_sensor, kind='humidity')}
+expected_outside = mod.measurement(hass, sensor, kind='outsideTemperature')
+assert sum(zustaende.aufrufe.values()) == 201
+zustaende.aufrufe.clear()
+expected_values = [{r: row[rolle]['value'] for r, row in expected_status.items()}
+                   for rolle in ('temps', 'thermostats', 'targets', 'humidity')]
+assert mod.gather(hass, modell, profil) == (*expected_values, expected_status, expected_outside)
+assert zustaende.aufrufe == {sensor: 1, feuchte_sensor: 1}
+assert set(expected_values[0].values()) == {20} and set(expected_values[2].values()) == {25}
+# Missing raw states are cached too; fresh snapshots observe outages and recovery.
+for raw in (None, snapshot_state('unavailable','°C'), snapshot_state('21','°C',external_temperature=68)):
+    if raw is None:
+        del zustaende[sensor]
+    else:
+        zustaende[sensor] = raw
+    zustaende.aufrufe.clear()
+    t, th, ziel, f, status, aussen = mod.gather(hass, modell, profil)
+    assert zustaende.aufrufe == {sensor: 1, feuchte_sensor: 1}
+    assert set(t.values()) == ({21} if raw and raw.state == '21' else {None})
+    assert set(th.values()) == set(t.values()) and aussen['value'] in set(t.values())
+    assert set(ziel.values()) == ({20} if raw and raw.state == '21' else {None})
+    assert set(f.values()) == {45}
+    assert all(row['temps']['status'] == ('valid' if raw and raw.state == '21' else 'invalid') for row in status.values())
+print('PASS #159 201 -> 2 raw HA state reads, all 201 values/status records identical, no cross-snapshot cache.')

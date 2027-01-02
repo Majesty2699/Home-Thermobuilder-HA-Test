@@ -594,3 +594,221 @@ async def test_profil_und_projektrevision_im_executor():
 
 
 asyncio.run(test_profil_und_projektrevision_im_executor())
+
+
+async def test_projekt_speicher_lebenszyklus():
+    # Old requests may be validating outside the Runtime lock. A successful
+    # unload/reload must never leave them writing to the replacement Store.
+    hass = SimpleNamespace(data={}, http=SimpleNamespace(async_register_static_paths=static_paths),
+                           config_entries=SimpleNamespace(async_forward_entry_setups=forward, async_unload_platforms=unload))
+    entry = SimpleNamespace(entry_id='lifecycle-fixture')
+    verbindung = ProfilVerbindung()
+    async def executor(fn, *args):
+        return fn(*args)
+    hass.async_add_executor_job = executor
+    assert await mod.async_setup(hass, {})
+    assert await mod.async_setup_entry(hass, entry)
+    original = neutraler_waermeraum()
+    await mod.ws_save(hass, verbindung, {'id': 1, 'revision': 0, 'model': original})
+    assert verbindung.antworten[-1][2]['revision'] == 1
+    alte_runtime = mod.get_runtime(hass)
+    begonnen, freigabe = asyncio.Event(), asyncio.Event()
+    async def langsame_validierung(fn, *args):
+        if fn is mod.validate and not begonnen.is_set():
+            begonnen.set()
+            await freigabe.wait()
+        return fn(*args)
+    hass.async_add_executor_job = langsame_validierung
+    alter_auftrag = asyncio.create_task(mod.ws_save(hass, verbindung, {
+        'id': 2, 'revision': 1, 'model': {**original, 'name': 'Alter offener Stand'}}))
+    await asyncio.wait_for(begonnen.wait(), timeout=3)
+    assert await mod.async_unload_entry(hass, entry)
+    assert await mod.async_setup_entry(hass, entry)
+    neue_runtime = mod.get_runtime(hass)
+    assert neue_runtime is not alte_runtime and neue_runtime.revision == 1
+    await mod.ws_save(hass, verbindung, {
+        'id': 3, 'revision': 1, 'model': {**original, 'name': 'Neuer Stand'}})
+    assert verbindung.antworten[-1][:2] == ('result', 3)
+    assert verbindung.antworten[-1][2]['revision'] == 2
+    schreiben = Store.writes
+    freigabe.set()
+    await asyncio.wait_for(alter_auftrag, timeout=3)
+    assert verbindung.antworten[-1][:3] == ('error', 2, 'not_loaded')
+    assert Store.writes == schreiben
+    assert Store.data[neue_runtime.store.key]['model'] == neue_runtime.model
+    assert neue_runtime.model['name'] == 'Neuer Stand'
+    assert await mod.async_unload_entry(hass, entry)
+    assert await mod.async_setup_entry(hass, entry)
+    assert mod.get_runtime(hass).model == neue_runtime.model and mod.get_runtime(hass).revision == 2
+
+    # A Store write that already owns the lock is allowed to finish before
+    # unload succeeds. All requests queued behind unload must fail explicitly.
+    runtime = mod.get_runtime(hass)
+    speichern = runtime.store.async_save
+    schreiben_begonnen, schreiben_freigabe = asyncio.Event(), asyncio.Event()
+    async def langsames_speichern(wert):
+        schreiben_begonnen.set()
+        await schreiben_freigabe.wait()
+        await speichern(wert)
+    runtime.store.async_save = langsames_speichern
+    laufender_save = asyncio.create_task(mod.ws_save(hass, verbindung, {
+        'id': 4, 'revision': 2, 'model': {**runtime.model, 'name': 'Commit vor Entladung'}}))
+    await asyncio.wait_for(schreiben_begonnen.wait(), timeout=3)
+    entladen = asyncio.create_task(mod.async_unload_entry(hass, entry))
+    await asyncio.sleep(0)
+    assert not entladen.done() and mod.get_runtime(hass) is runtime
+    wartende_profilanfrage = asyncio.create_task(mod.ws_studio_save(hass, verbindung, {
+        'id': 5, 'model_revision': 3, 'profile_revision': 0, 'bindings': {}}))
+    wartende_ansichtsanfrage = asyncio.create_task(mod.ws_ansicht_save(hass, verbindung, {
+        'id': 6, 'model_revision': 3, 'profile_revision': 0, 'camera': {'modus': 'plan', 'winkel': 0, 'neigung': 45}}))
+    wartende_metadatenanfrage = asyncio.create_task(mod.ws_model_metadata(hass, verbindung, {
+        'id': 7, 'revision': 3, 'patch': {'op': 'rename', 'value': 'Nicht übernehmen'}}))
+    await asyncio.sleep(0)
+    assert not laufender_save.done() and not entladen.done()
+    schreiben_freigabe.set()
+    await asyncio.wait_for(asyncio.gather(laufender_save, entladen, wartende_profilanfrage,
+                                           wartende_ansichtsanfrage, wartende_metadatenanfrage), timeout=3)
+    antworten = {a[1]: a for a in verbindung.antworten}
+    assert antworten[4][:2] == ('result', 4) and antworten[4][2]['revision'] == 3
+    assert all(antworten[i][:3] == ('error', i, 'not_loaded') for i in (5,6,7))
+    assert runtime.studio_store.key not in Store.data and runtime.ansicht_store.key not in Store.data
+    assert await mod.async_setup_entry(hass, entry)
+    assert mod.get_runtime(hass).model['name'] == 'Commit vor Entladung'
+    assert mod.get_runtime(hass).revision == 3
+    assert await mod.async_unload_entry(hass, entry)
+    print('PASS #208 old validation rejects after reload; started write drains before unload; queued writes reject; Store and restart agree.')
+
+
+asyncio.run(test_projekt_speicher_lebenszyklus())
+
+
+async def test_profilgroesse_und_rundlauf():
+    hass = SimpleNamespace(data={}, http=SimpleNamespace(async_register_static_paths=static_paths),
+                           config_entries=SimpleNamespace(async_forward_entry_setups=forward, async_unload_platforms=unload))
+    entry = SimpleNamespace(entry_id='budget-fixture')
+    verbindung = ProfilVerbindung()
+    async def executor(fn, *args):
+        return fn(*args)
+    hass.async_add_executor_job = executor
+    assert await mod.async_setup(hass, {})
+    assert await mod.async_setup_entry(hass, entry)
+    await mod.ws_save(hass, verbindung, {'id': 1, 'revision': 0, 'model': neutraler_waermeraum('r0')})
+    runtime = mod.get_runtime(hass)
+    size = lambda x: len(json.dumps(x, ensure_ascii=False).encode('utf-8'))
+    # Before normalization 33,413 bytes (the documented issue); filling
+    # default device labels would exceed the 60,000 byte storage budget.
+    raw = {'devices': [{'entity': 'light.'+str(i).zfill(3)+'x'*111, 'room': 'r0', 'kind': 'light'} for i in range(200)]}
+    canonical = {'co2':{}, 'energy':{}, 'energyCounters':{}, 'devices': [{**d, 'label':d['entity']} for d in raw['devices']], 'consumers': []}
+    assert size(raw) == 33413 and size(canonical) == 60077
+    schreiben = Store.writes
+    auftrag = {'id': 2, 'model_revision': 1, 'profile_revision': 0, 'bindings': raw}
+    await mod.ws_studio_save(hass, verbindung, auftrag)
+    assert verbindung.antworten[-1][:3] == ('error', 2, 'invalid_bindings')
+    assert '60.000 Byte' in verbindung.antworten[-1][3] and Store.writes == schreiben
+    assert runtime.studio_profiles == {}
+    # 59,999, 60,000 and 60,001 normalized UTF-8 bytes with Unicode labels.
+    for id_, label_text, erwartet in [(3,'ä'*21,59999),(4,'ä'*21+'x',60000),(5,'ä'*22,60001)]:
+        payload = {'devices': [{**raw['devices'][0], 'label':label_text}, *raw['devices'][1:]]}
+        norm = {**canonical, 'devices':[{**canonical['devices'][0], 'label': label_text}, *canonical['devices'][1:]]}
+        assert size(norm) == erwartet and size(payload) < 60000
+        revision = id_-3 if id_ < 5 else 2
+        schreiben = Store.writes
+        await mod.ws_studio_save(hass, verbindung, {**auftrag, 'id': id_, 'profile_revision': revision, 'bindings': payload})
+        if erwartet > 60000:
+            assert verbindung.antworten[-1][:3] == ('error', id_, 'invalid_bindings')
+            assert Store.writes == schreiben
+        else:
+            assert verbindung.antworten[-1][2]['bindings'] == norm
+            assert verbindung.antworten[-1][2]['profile_revision'] == revision+1
+            await mod.ws_studio_get(hass, verbindung, {'id': id_+10})
+            assert verbindung.antworten[-1][2]['bindings'] == norm
+            schreiben = Store.writes
+            await mod.ws_studio_save(hass, verbindung, {**auftrag, 'id':id_+20, 'profile_revision': revision+1, 'bindings': norm})
+            assert verbindung.antworten[-1][2]['unchanged'] is True and Store.writes == schreiben
+    gespeichert = runtime.studio_profiles
+    assert await mod.async_unload_entry(hass, entry)
+    assert await mod.async_setup_entry(hass, entry)
+    assert mod.get_runtime(hass).studio_profiles == gespeichert
+    await mod.ws_studio_get(hass, verbindung, {'id': 30})
+    assert verbindung.antworten[-1][2]['profile_revision'] == 2
+    assert size(verbindung.antworten[-1][2]['bindings']) == 60000
+    assert await mod.async_unload_entry(hass, entry)
+    print('PASS #209 normalized 33,413 -> 60,077 bytes rejected, 59,999/60,000 accepted, 60,001 rejected; roundtrip + restart.')
+
+
+asyncio.run(test_profilgroesse_und_rundlauf())
+
+
+async def test_metadaten_unveraendert_ohne_vollpruefung():
+    hass,runtime,verbindung = neutraler_profillauf()
+    vorlage = neutraler_waermeraum()['rooms'][0]
+    runtime.model = mod.validate({**runtime.model, 'rooms': [
+        {**vorlage, 'id': f'r{i}', 'rects': [[i*5,0,4,3]]} for i in range(50)]})
+    aufrufe = []
+    async def executor(fn, *args):
+        aufrufe.append(fn.__name__)
+        return fn(*args)
+    hass.async_add_executor_job = executor
+    schreiben = Store.writes
+    auftrag = {'id': 1, 'revision': 7, 'patch': {'op':'rename','value': runtime.model['name']}}
+    for _ in range(20):
+        await mod.ws_model_metadata(hass, verbindung, auftrag)
+        assert verbindung.antworten[-1][2] == {'model': runtime.model, 'revision': 7, 'unchanged': True}
+    assert not aufrufe and Store.writes == schreiben
+    # Revision and malformed patch errors still reject without work.
+    await mod.ws_model_metadata(hass, verbindung, {**auftrag,'revision':6})
+    assert verbindung.antworten[-1][:3] == ('error',1,'conflict')
+    await mod.ws_model_metadata(hass, verbindung, {**auftrag,'patch':{'op':'rename','value':''}})
+    assert verbindung.antworten[-1][:3] == ('error',1,'invalid_metadata')
+    assert not aufrufe and Store.writes == schreiben
+    # Changed data must pass both full validations and persist atomically.
+    await mod.ws_model_metadata(hass, verbindung, {**auftrag,'patch':{'op':'rename','value':'Neu'}})
+    assert aufrufe.count('validate') == aufrufe.count('assert_room_review_locks') == 1
+    assert verbindung.antworten[-1][2]['revision'] == 8 and runtime.model['name'] == 'Neu'
+    assert Store.writes == schreiben+1 and Store.data[runtime.store.key]['model'] == runtime.model
+    print('PASS #232 20 same metadata patches: full model and review-lock checks 20 -> 0; changed/invalid/stale paths verified.')
+
+
+asyncio.run(test_metadaten_unveraendert_ohne_vollpruefung())
+
+
+async def test_profilgroesse_mit_verborgenen_zuordnungen():
+    hass,runtime,verbindung = neutraler_profillauf()
+    raum = runtime.model['rooms'][0]
+    runtime.model = mod.validate({**runtime.model,'rooms':[raum,{**raum,'id':'two','rects':[[5,0,4,3]]}]})
+    runtime.project_context = mod.lade_projektkontext(None, runtime.model)
+    store = runtime.studio_store
+    size = lambda x: len(json.dumps(x, ensure_ascii=False).encode('utf-8'))
+    raw = {'devices': [{'entity':'light.'+str(i).zfill(3)+'x'*111,'room':'two','kind':'light'} for i in range(200)]}
+    raw['devices'][0] = {**raw['devices'][0], 'room':'one', 'label':'x'*40}
+    raw['devices'][1]['label'] = 'x'*20
+    raw['devices'][2]['label'] = 'x'*23
+    # Three-character room IDs add 200 bytes to the first budget fixture.
+    # Shorten three labels by 80 + 100 + 97 so the result is 60,000 bytes.
+    output = {'co2':{}, 'energy':{}, 'energyCounters':{}, 'devices': [{**d,'label':d.get('label',d['entity'])} for d in raw['devices']], 'consumers': []}
+    assert size(output) == 60000
+    await mod.ws_studio_save(hass,verbindung,{'id':1,'model_revision':7,'profile_revision':0,'bindings':raw})
+    assert verbindung.antworten[-1][:2] == ('result',1)
+    vorher = runtime.studio_profiles
+    assert size(verbindung.antworten[-1][2]['bindings']) == 60000
+    speicherstand = Store.data[store.key]
+    # Geometry edit removes a room; detached assignments are preserved in the
+    # Store, invisible in the current Get projection. Growing the surviving
+    # label by one byte would make the *merged stored* profile unreadable.
+    await mod.ws_save(hass,verbindung,{'id':2,'revision':7,'model':{**runtime.model,'rooms':[raum]}})
+    assert verbindung.antworten[-1][2]['revision'] == 8
+    await mod.ws_studio_get(hass,verbindung,{'id':3})
+    sichtbar = verbindung.antworten[-1][2]['bindings']
+    assert len(sichtbar['devices']) == 1 and size(sichtbar) < 60000
+    geaendert = {**sichtbar,'devices':[{**sichtbar['devices'][0],'label':sichtbar['devices'][0]['label']+'x'}]}
+    schreiben = Store.writes
+    await mod.ws_studio_save(hass,verbindung,{'id':4,'model_revision':8,'profile_revision':1,'bindings':geaendert})
+    assert verbindung.antworten[-1][:3] == ('error',4,'invalid_bindings')
+    assert '60.000 Byte' in verbindung.antworten[-1][3]
+    assert Store.writes == schreiben and Store.data[store.key] is speicherstand and runtime.studio_profiles is vorher
+    await mod.ws_studio_get(hass,verbindung,{'id':5})
+    assert verbindung.antworten[-1][2] == {'model_revision':8,'profile_revision':1,'bindings':sichtbar}
+    print('PASS #209 merged detached assignments cannot exceed storage limit or erase existing profile; visible GET remains unchanged.')
+
+
+asyncio.run(test_profilgroesse_mit_verborgenen_zuordnungen())

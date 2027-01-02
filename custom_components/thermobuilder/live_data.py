@@ -9,14 +9,14 @@ OUTSIDE_ENTITY = re.compile(r"^(sensor|climate|weather)\.[a-z0-9_]+$")
 ZUKUNFTSTOLERANZ_S = 5
 ZEITFEHLER_TEXT = "Messzeitpunkt liegt zu weit in der Zukunft"
 
-def measurement(hass, entity, kind="temperature", attribute="current_temperature", source=None, jetzt=None):
+def measurement(hass, entity, kind="temperature", attribute="current_temperature", source=None, jetzt=None, *, zustand_lesen=None):
     def result(status, reason, value=None):
         return {"status": status, "reason": reason, "value": value}
     if not entity:
         return result("unbound", "Nicht verknüpft")
     if not isinstance(entity, str) or len(entity)>255 or not (OUTSIDE_ENTITY if kind=="outsideTemperature" else ENTITY).fullmatch(entity) or entity.startswith("sensor.thermobuilder_") or (kind=="humidity" and not entity.startswith("sensor.")):
         return result("invalid", "Unpassender Entitätstyp")
-    state = hass.states.get(entity)
+    state = hass.states.get(entity) if zustand_lesen is None else zustand_lesen(entity)
     if state is None:
         return result("invalid", "Entität nicht vorhanden")
     zeitpunkt = getattr(state, "last_updated", None) or getattr(state, "last_changed", None)
@@ -68,8 +68,15 @@ def waerme_messquellen(bindings):
 
 def gather(hass, model, bindings=None):
     jetzt = datetime.now(timezone.utc)
+    roh_zustaende = {}
+    def zustand_lesen(entitaet):
+        # Cache raw states, even missing ones, only within this snapshot.
+        # Each reading still validates its own role, attribute and unit.
+        if entitaet not in roh_zustaende:
+            roh_zustaende[entitaet] = hass.states.get(entitaet)
+        return roh_zustaende[entitaet]
     def lesen(*args, **kwargs):
-        return measurement(*args, **kwargs, jetzt=jetzt)
+        return measurement(*args, **kwargs, jetzt=jetzt, zustand_lesen=zustand_lesen)
     sources = waerme_messquellen(bindings)
     temps, thermostats, targets, humidity, statuses = {},{},{},{},{}
     for r in model["rooms"]:

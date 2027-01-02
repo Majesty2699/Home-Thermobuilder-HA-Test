@@ -145,15 +145,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         return True
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    if runtime.resource_maintenance is not None:
-        runtime.resource_maintenance.stop()
-    frontend.async_remove_panel(hass, DOMAIN)
-    entries.pop(entry.entry_id, None)
-    script_url = runtime.frontend_script_url
-    if script_url is not None and not any(
-        other.frontend_script_url == script_url for other in entries.values()
-    ):
-        frontend.remove_extra_js_url(hass, script_url)
+    # Wait for a started Store write before the next Runtime can load the same
+    # private store. Requests still awaiting validation or this lock must check
+    # the active Runtime again after acquiring it; they cannot commit later.
+    async with runtime.lock:
+        if runtime.resource_maintenance is not None:
+            runtime.resource_maintenance.stop()
+        frontend.async_remove_panel(hass, DOMAIN)
+        entries.pop(entry.entry_id, None)
+        script_url = runtime.frontend_script_url
+        if script_url is not None and not any(
+            other.frontend_script_url == script_url for other in entries.values()
+        ):
+            frontend.remove_extra_js_url(hass, script_url)
     return True
 
 def get_runtime(hass):
@@ -228,6 +232,9 @@ async def ws_ansicht_save(hass, connection, msg):
         connection.send_error(msg["id"], "not_loaded", "Kein gespeicherter Grundriss")
         return
     async with runtime.lock:
+        if get_runtime(hass) is not runtime:
+            connection.send_error(msg["id"], "not_loaded", "Integration wurde neu geladen. Bitte neu laden.")
+            return
         if type(msg["model_revision"]) is not int or msg["model_revision"] != runtime.revision:
             connection.send_error(msg["id"], "conflict", "Grundriss geändert. Studio neu laden.")
             return
@@ -282,6 +289,9 @@ async def ws_save(hass, connection, msg):
         connection.send_error(msg["id"], "invalid_model", str(error))
         return
     async with runtime.lock:
+        if get_runtime(hass) is not runtime:
+            connection.send_error(msg["id"], "not_loaded", "Integration wurde neu geladen. Bitte neu laden.")
+            return
         if msg["revision"] != runtime.revision:
             connection.send_error(msg["id"], "conflict", "Modell wurde in anderem Fenster gespeichert. JSON sichern, Panel neu laden.")
             return
@@ -330,11 +340,19 @@ async def ws_model_metadata(hass, connection, msg):
         connection.send_error(msg['id'], 'not_loaded', 'Kein gespeicherter Grundriss')
         return
     async with runtime.lock:
+        if get_runtime(hass) is not runtime:
+            connection.send_error(msg["id"], "not_loaded", "Integration wurde neu geladen. Bitte neu laden.")
+            return
         if msg['revision'] != runtime.revision:
             connection.send_error(msg['id'], 'conflict', 'Grundriss in anderem Fenster geändert. Studio neu laden.')
             return
         try:
             model = patch_model_metadata(runtime.model, msg['patch'])
+            # The patch operation already validated its schema and value. An
+            # identical model cannot change geometry or any room review lock.
+            if model == runtime.model:
+                connection.send_result(msg['id'], {'model': runtime.model, 'revision': runtime.revision, 'unchanged': True})
+                return
             model = await hass.async_add_executor_job(validate, model)
             await hass.async_add_executor_job(assert_room_review_locks, model, runtime.model)
             if model == runtime.model:
@@ -362,6 +380,9 @@ async def ws_studio_get(hass, connection, msg):
         connection.send_error(msg["id"], "not_loaded", "Kein gespeicherter Grundriss")
         return
     async with runtime.lock:
+        if get_runtime(hass) is not runtime:
+            connection.send_error(msg["id"], "not_loaded", "Integration wurde neu geladen. Bitte neu laden.")
+            return
         scope = profil_schluessel(runtime, "bindings")
         profile = runtime.studio_profiles.get(scope)
         try:
@@ -385,6 +406,9 @@ async def ws_studio_save(hass, connection, msg):
         connection.send_error(msg["id"], "not_loaded", "Kein gespeicherter Grundriss")
         return
     async with runtime.lock:
+        if get_runtime(hass) is not runtime:
+            connection.send_error(msg["id"], "not_loaded", "Integration wurde neu geladen. Bitte neu laden.")
+            return
         if msg["model_revision"] != runtime.revision:
             connection.send_error(msg["id"], "conflict", "Grundriss wurde in einem anderen Fenster geändert. Studio neu laden.")
             return

@@ -7,6 +7,19 @@ const format='thermobuilder-zuordnungsprofil',maxBytes=60000;
 const felder=['co2','energy','energyCounters','weather','sun','devices','consumers','markers','radiators','roomSources','notIntended','expectationMode','expectedSensors','measurementSources','contactPolarities','customMeasurements'];
 const labels={co2:'CO2-Sensoren',energy:'Energiemesswerte',energyCounters:'Energiezähler',weather:'Wetter',sun:'Sonnenstand',devices:'Geräte',consumers:'Einzelverbraucher',markers:'Gerätepositionen',radiators:'Heizkörper',roomSources:'HA-Raumfilter',notIntended:'Optionale Funktionen (alt)',expectationMode:'Sensorstandard',expectedSensors:'Vorgesehene Funktionen',measurementSources:'Numerische Quellen',contactPolarities:'Kontaktlogik',customMeasurements:'Freie Messrollen'};
 const bytes=wert=>new TextEncoder().encode(JSON.stringify(wert)).length;
+// HA validates UTF-8 JSON with a space after each structural comma and colon.
+// Profile numbers are integer centimetres; valid strings/booleans use the same
+// JSON encoding in either runtime. Keep file size separate from stored size.
+function serverBytes(wert){
+ function trennzeichen(v){if(Array.isArray(v))return Math.max(0,v.length-1)+v.reduce((n,x)=>n+trennzeichen(x),0);if(v&&typeof v==='object'){const eintraege=Object.values(v);return Math.max(0,eintraege.length-1)+eintraege.length+eintraege.reduce((n,x)=>n+trennzeichen(x),0);}return 0;}
+ return bytes(wert)+trennzeichen(wert);
+}
+// Do not duplicate the server's profile normalization. This preflight uses
+// the same raw JSON byte bound; HA also checks the actual normalized result
+// (including retained detached records) before accepting a Store write.
+function pruefeZuordnungsprofilGroesse(profil){
+ if(serverBytes(profil)>maxBytes)throw Error('Zuordnungsprofil überschreitet 60.000 Byte. Zuordnungen oder Gerätenamen reduzieren.');
+}
 function sichererWert(wert,tiefe=0){
  if(tiefe>16)throw Error('Profil ist zu tief verschachtelt');
  if(wert===null||typeof wert==='string'||typeof wert==='boolean'||typeof wert==='number'&&Number.isFinite(wert))return;
@@ -15,7 +28,7 @@ function sichererWert(wert,tiefe=0){
 }
 function geprueft(profil){
  if(!profil||typeof profil!=='object'||Array.isArray(profil)||Object.keys(profil).some(schluessel=>!felder.includes(schluessel)))throw Error('Unbekannte Zuordnungsfelder');
- sichererWert(profil);if(bytes(profil)>maxBytes)throw Error('Zuordnungsprofil zu groß');return structuredClone(profil);
+ sichererWert(profil);pruefeZuordnungsprofilGroesse(profil);return structuredClone(profil);
 }
 async function projektKennung(modell){
  const daten=JSON.stringify([modell.name??'',(modell.rooms??[]).map(raum=>raum.id).sort()]);const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(daten));return Array.from(new Uint8Array(hash),wert=>wert.toString(16).padStart(2,'0')).join('');

@@ -15,6 +15,13 @@ DEVICE_DOMAINS = {"light": "light", "cover": "cover", "climate": "climate", "fan
                   "window": "binary_sensor", "door": "binary_sensor", "contact": "binary_sensor",
                   "sensor": "sensor", "binary_sensor": "binary_sensor", "schedule": "schedule", "automation": "automation"}
 MAX_PROFILES = 8
+MAX_ZUORDNUNGS_BYTES = 60_000
+
+
+def pruefe_zuordnungsgroesse(bindings):
+    """Use the same UTF-8 representation for incoming and stored profiles."""
+    if len(json.dumps(bindings, ensure_ascii=False).encode("utf-8")) > MAX_ZUORDNUNGS_BYTES:
+        raise ValueError("Zuordnungsprofil überschreitet 60.000 Byte. Zuordnungen oder Gerätenamen reduzieren.")
 
 def project_scope(model):
     """Stable for edits to measurements, exact room identity and project name."""
@@ -65,8 +72,9 @@ def cover_members(model, rid, ids):
     return members
 
 def validate_bindings(raw, model, *, strict_locations=True):
-    if not isinstance(raw, dict) or len(json.dumps(raw, ensure_ascii=False).encode("utf-8")) > 60000:
-        raise ValueError("Ungültige oder zu große Zuordnungen")
+    if not isinstance(raw, dict):
+        raise ValueError("Ungültige Zuordnungen")
+    pruefe_zuordnungsgroesse(raw)
     if set(raw) - {"co2", "energy", "energyCounters", "weather", "sun", "devices", "consumers", "markers", "radiators", "roomSources", "notIntended", "expectationMode", "expectedSensors", "measurementSources", "contactPolarities", "customMeasurements"}:
         raise ValueError("Unbekannte Zuordnungsfelder")
     rooms = {r["id"] for r in model["rooms"]}
@@ -380,6 +388,9 @@ def validate_bindings(raw, model, *, strict_locations=True):
         if strict_locations and any(value not in allowed_slots for value in values):
             raise ValueError("Sensorfunktion nicht im gespeicherten Grundriss")
         output[feld] = sorted(set(values).intersection(allowed_slots))
+    # Defaults (e.g. device labels) can increase the actual stored size. A
+    # successful save must be readable by the very same validator on reload.
+    pruefe_zuordnungsgroesse(output)
     return output
 
 def erhalte_unverfuegbare_zuordnungen(vorher, sichtbar, neu, modell):
