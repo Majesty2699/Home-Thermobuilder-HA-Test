@@ -63,6 +63,14 @@ try{
  await run(`(()=>{const original=File.prototype.text;window.releaseOld=null;window.aRequested=false;File.prototype.text=function(){const result=original.call(this);if(this.name==='corrupt-test.json'){window.aRequested=true;return new Promise(ok=>window.releaseOld=()=>ok(result))}return result};return true})()`);
  await load(corrupt);await bereit('window.aRequested');await load(fA);await bereit('JSON.parse(localStorage.getItem("thermoplan-project-v1")).name==='+JSON.stringify(slow.name));const latest=await current();await run('window.releaseOld();true');await pause(300);assert.deepEqual(await current(),latest);
  console.log('PASS #225 actual CDP latest file choice wins across delayed read, invalid older response and reload.');
+ // #197: a preceding bauteil ID must never become a valid room reference.
+ const roomRefCases=JSON.parse(await fs.readFile(path.join(root,'tests/referenzfaelle/import-raumbezug.fixture'),'utf8'));
+ for(const [i,{accepted,model}] of roomRefCases.entries()){
+  const file=path.join(profile,'room-ref-'+i+'.json'),old=await read();model.name='Neutraler Raumbezug '+i;await fs.writeFile(file,JSON.stringify(model));await load(file);
+  if(accepted){await bereit('JSON.parse(localStorage.getItem("thermoplan-project-v1")).name==='+JSON.stringify(model.name));assert.deepEqual(await read(),model);}
+  else{await bereit('document.querySelector("#status").innerText.includes("Bauteil second: Raumzuordnung")');assert.deepEqual(await read(),old);}
+ }
+ console.log('PASS #197 actual Layout import rejects foreign component IDs as room references in both orders; prior autosave retained.');
  const big=await read();big.name='Neutraler großer Export';big.notes='';big.notes='ä'.repeat(1599990-JSON.stringify(big).length);assert.equal(JSON.stringify(big).length,1599990);assert(JSON.stringify(big,null,2).length>1600000);
  const bigfile=path.join(profile,'large-test.json');await fs.writeFile(bigfile,JSON.stringify(big));await load(bigfile);await bereit('JSON.parse(localStorage.getItem("thermoplan-project-v1")).name==='+JSON.stringify(big.name));
  const saveFolder=path.join(profile,'downloads');await fs.mkdir(saveFolder);await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:saveFolder});
