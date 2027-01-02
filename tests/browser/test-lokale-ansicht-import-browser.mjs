@@ -4,7 +4,7 @@ import path from 'node:path';
 import http from 'node:http';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
-import {serveStudio} from '../studio/serve.mjs';
+import {serveStudio} from '../../studio/serve.mjs';
 const root=path.resolve('.');
 const server=http.createServer(async(req,res)=>{
  if(req.url==='/index.html'){res.setHeader('content-type','text/html; charset=utf-8');return res.end(await fs.readFile(path.join(root,'index.html')));}
