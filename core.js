@@ -1378,13 +1378,20 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function hydraulicDesign(model,roomResult,c){
    const d=model.flow-model.return;
    if(!roomResult||!Number.isFinite(roomResult.load))return {status:'missing-load'};
-   if(!Number.isFinite(d)||d<=0||model.return<=roomResult.T)return {status:'invalid-temperatures'};
+   // Kein Sollvolumenstrom ohne Heizbedarf; eine aktive Spreizung wird erst für
+   // eine positive Last benötigt. Die tatsächliche Kennlinie bleibt unverändert geprüft.
+   const keinHeizbedarf=roomResult.load===0;
+   const abgleichAus=(total,issues=[])=>({status:'off',load:0,designFlow:0,spread:Number.isFinite(d)&&d>=0?d:null,total,valve:{status:'off'},...(issues.length?{issues}:{})});
+   if(!keinHeizbedarf&&(!Number.isFinite(d)||d<=0||model.return<=roomResult.T))return {status:'invalid-temperatures'};
    const rs=model.components.filter(x=>x.type==='radiator'&&x.room===c.room),raum=model.rooms?.find(r=>r.id===c.room)??roomResult.r??{id:c.room},pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raum,rs):[];
-   if(pruefpunkte.length||model.version>=10&&roomResult.thermalReview?.emitterReady===false)return roomResult.load===0?{status:'off',load:0,designFlow:0,spread:d,total:null}:{status:'unconfirmed-emitter',issues:pruefpunkte.length?pruefpunkte:(roomResult.thermalReview.issues??[]).filter(istHeizkoerperPruefpunkt)};
+   if(pruefpunkte.length||model.version>=10&&roomResult.thermalReview?.emitterReady===false){
+     const issues=pruefpunkte.length?pruefpunkte:(roomResult.thermalReview.issues??[]).filter(istHeizkoerperPruefpunkt);
+     return keinHeizbedarf?abgleichAus(null,issues):{status:'unconfirmed-emitter',issues};
+   }
    const p=rs.map(x=>radiatorPower(x,model.flow,model.return,roomResult.T));
-   if(!p.every(Number.isFinite))return {status:'no-capacity'};
+   if(!p.every(Number.isFinite))return keinHeizbedarf?abgleichAus(null):{status:'no-capacity'};
    const total=p.reduce((a,b)=>a+b,0),own=p[rs.findIndex(x=>x.id===c.id)];
-   if(roomResult.load===0)return {status:'off',load:0,designFlow:0,spread:d,total};
+   if(keinHeizbedarf)return abgleichAus(total);
    if(!(total>0)||!(own>0))return {status:'no-capacity'};
    const load=roomResult.load*own/total,designFlow=load/(1.163*d);
    // Flow at target spread is an energy-balance design target only. With surplus
@@ -1404,12 +1411,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   */
  function heiztemperaturAusRaumlast(model,raumlast,optionen){
    const {ruecklaufArt,spreizung,ruecklauf,maxVorlauf=90}=optionen??{},berechnet=ruecklaufArt==='spread';
-   if(!['spread','fixed'].includes(ruecklaufArt)||!heatingNumber(maxVorlauf,10,150)||(berechnet?!heatingNumber(spreizung,.1,60):!heatingNumber(ruecklauf,0,150)))return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
+   if(!['spread','fixed'].includes(ruecklaufArt)||!heatingNumber(maxVorlauf,10,150)||(berechnet?spreizung!==0&&!heatingNumber(spreizung,.1,60):!heatingNumber(ruecklauf,0,150)))return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
    const heated=(raumlast?.rooms??[]).filter(x=>!isSpecial(x.r)),rows=[],heizkoerper=new Map(),raeume=new Map((model.rooms??[]).map(r=>[r.id,r]));
    for(const bauteil of model.components??[])if(bauteil.type==='radiator'){if(!heizkoerper.has(bauteil.room))heizkoerper.set(bauteil.room,[]);heizkoerper.get(bauteil.room).push(bauteil);}
    for(const r of heated){
      if(!Number.isFinite(r.load)||!Number.isFinite(r.T)){rows.push({name:r.r.name,status:'unknown',load:null});continue;}
      if(r.load<=1e-8){rows.push({name:r.r.name,status:'off',load:0,flow:null});continue;}
+     if(berechnet&&spreizung===0)return {status:'invalid',rooms:[],flow:null,return:null,load:raumlast?.total??null};
      const cs=heizkoerper.get(r.r.id)??[];
      const pruefpunkte=model.version>=10?heizkoerperPruefpunkte(raeume.get(r.r.id)??r.r,cs):[];
      if(pruefpunkte.length||model.version>=10&&r.thermalReview?.emitterReady===false||cs.some(c=>!heatingNumber(c.qn,0,1000000)||!heatingNumber(c.n,.1,5))){rows.push({name:r.r.name,status:'unknown',load:r.load,...(pruefpunkte.length?{issues:pruefpunkte}:{})});continue;}
@@ -1425,7 +1433,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    const flow=needed[0].flow;return {status:'ok',rooms:rows,flow,return:berechnet?flow-spreizung:ruecklauf,limiting:needed.filter(r=>Math.abs(r.flow-flow)<.01).map(r=>r.name).join(', '),load:raumlast.total,minReturn:needed[0].minReturn};
  }
  function heatCurve(model,outside,spread,maxFlow=90){
-   if(!heatingNumber(outside,-80,70)||!heatingNumber(spread,.1,60)||!heatingNumber(maxFlow,10,150))return {status:'invalid',rooms:[]};
+   if(!heatingNumber(outside,-80,70)||spread!==0&&!heatingNumber(spread,.1,60)||!heatingNumber(maxFlow,10,150))return {status:'invalid',rooms:[]};
    return heiztemperaturAusRaumlast(model,calc({...model,outside},'design'),{ruecklaufArt:'spread',spreizung:spread,maxVorlauf:maxFlow});
  }
  function modelBounds(model,kontext=null){let bb=[...model.rooms.map(r=>(kontext?kontext.geometrie(r):geometry(r)).bbox),...(model.outdoorAreas??[]).map(flaeche=>geometry({points:flaeche.points}).bbox)];if(!bb.length)return [0,0,8,6];for(const c of model.components.filter(exteriorShutter)){const r=model.rooms.find(r=>r.id===c.room),w=r&&(kontext?kontext.geometrie(r):geometry(r)).walls.find(w=>w.id===c.wall);if(!w)continue;const d=(kontext?.eigenschaften?kontext.eigenschaften(r,w):wallProps(model,r,w,kontext)).thickness+shutterVisualDepth(c),n=normal(w),a=position(w,c.offset).map((v,i)=>v+n[i]*d),b=position(w,c.offset+c.width).map((v,i)=>v+n[i]*d);bb.push([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]);}return [Math.min(...bb.map(x=>x[0]))-.5,Math.min(...bb.map(x=>x[1]))-.5,Math.max(...bb.map(x=>x[2]))+.5,Math.max(...bb.map(x=>x[3]))+.5];}

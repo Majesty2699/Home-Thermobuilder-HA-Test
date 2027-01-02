@@ -365,7 +365,7 @@ def heiztemperatur_aus_raumlast(m, raumlast, optionen):
         return type(wert) in (int, float) and math.isfinite(wert) and lo <= wert <= hi
     def ergebnis(status, rows, **extra):
         return {"status": status, "rooms": rows, "flow": None, "return": None, "load": raumlast.get("total"), **extra}
-    if art not in ("spread", "fixed") or not gueltig(max_vorlauf, 10, 150) or not (gueltig(spreizung, .1, 60) if berechnet else gueltig(ruecklauf, 0, 150)):
+    if art not in ("spread", "fixed") or not gueltig(max_vorlauf, 10, 150) or not ((gueltig(spreizung, 0, 0) or gueltig(spreizung, .1, 60)) if berechnet else gueltig(ruecklauf, 0, 150)):
         return ergebnis("invalid", [])
     heated = [r for r in raumlast.get("rooms", []) if not special(r["r"])]
     heizkoerper = {}
@@ -382,6 +382,8 @@ def heiztemperatur_aus_raumlast(m, raumlast, optionen):
         if load <= 1e-8:
             rows.append({"name": name, "status": "off", "load": 0, "flow": None})
             continue
+        if berechnet and spreizung == 0:
+            return ergebnis("invalid", [])
         cs = heizkoerper.get(r["r"]["id"], [])
         pruefpunkte=heizkoerper_pruefpunkte(raeume.get(r["r"]["id"],r["r"]),cs) if m.get("version",1)>=10 else []
         if pruefpunkte or (m.get("version", 1) >= 10 and r.get("thermalReview", {}).get("emitterReady") is False) or any(not gueltig(c.get("qn"), 0, 1000000) or not gueltig(c.get("n"), .1, 5) for c in cs):
