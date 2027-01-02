@@ -829,7 +829,14 @@ function cameraState(){return {yaw:+$('yaw').value,pitch:+$('pitch').value,...is
   if(punkt.bauteilId)selectComp(punkt.bauteilId,part,pane);else if(punkt.wandId)selectWall(punkt.raumId,punkt.wandId);else if(punkt.raumId)selectRoom(punkt.raumId);
   setLayoutArbeitsansicht(ansicht);
   const ziel=feld?($(feld)??(punkt.feld==='cu'?$('inspector').querySelector('[data-effective-u]'):null)):null;
-  if(ziel){for(let box=ziel.closest('details');box;box=box.parentElement?.closest('details'))box.open=true;ziel.scrollIntoView?.({block:'center'});}
+  // An explicit issue jump reveals its inspector; ordinary selection and manual
+  // sidebar preferences keep their existing behaviour. Navigation never saves data.
+  if(ziel?$('right-sidebar')?.contains(ziel):punkt.raumId)seitenleisteSichtbarSetzen('right',true);
+  if(ziel){
+   for(let box=ziel.closest('details');box;box=box.parentElement?.closest('details'))box.open=true;
+   if(ziel.getClientRects().length&&!ziel.matches(':disabled')){if(ziel.tabIndex<0&&!ziel.hasAttribute('tabindex'))ziel.tabIndex=-1;ziel.focus?.({preventScroll:true});}
+   ziel.scrollIntoView?.({block:'center'});
+  }
  }
  const einrichtungsAssistent=erstelleEinrichtungsassistent({document,core:Core,modellLesen:()=>model,ansichtSetzen:setLayoutArbeitsansicht,ansichtLesen:layoutAnsichten.aktuelleAnsicht,bewertungLesen:layoutBewertungLesen,raumWaehlen:selectRoom,pruefpunktOeffnen:oeffneEinrichtungsPruefpunkt});
  for(const [id,ziel] of [['layout-project-open','project-manager-open'],['layout-building-studio','studio-open'],['layout-ha-studio','studio-open']])if($(id))$(id).onclick=()=>$(ziel)?.click();
@@ -1138,7 +1145,8 @@ for(const [id,type,ext] of [['xlsx','application/vnd.openxmlformats-officedocume
  $('hajs').onclick=()=>{if(!thermalExportReady())return status('Thermischer HA-Kartenexport erst nach vollständiger Freigabe verfügbar.');const exportModel=JSON.parse(JSON.stringify(model));delete exportModel.underlay;const core=/* CORE_STRING */null,card=/* CARD_STRING */null,live=/* LIVE_STRING */null,trend=/* TREND_STRING */null;download('thermoplan-card.js',core+'\n'+live+'\n'+trend+'\nconst THERMOPLAN_MODEL='+JSON.stringify(exportModel)+';\n'+card,'text/javascript');};
  const shortcutPresets={'1':'inside','2':'outside','3':'top','4':'north','5':'east','6':'south','7':'west'};
  $('camera-preset')?.addEventListener('change',e=>choosePreset(e.target.value));
- function toggleSidebar(side){const workspace=$('workspace'),panel=$(side+'-sidebar'),button=$('toggle-'+side);if(!workspace||!panel||!button)return;panel.hidden=!panel.hidden;workspace.classList.toggle('hide-'+side,panel.hidden);button.setAttribute('aria-expanded',String(!panel.hidden));}
+ function seitenleisteSichtbarSetzen(side,sichtbar){const workspace=$('workspace'),panel=$(side+'-sidebar'),button=$('toggle-'+side);if(!workspace||!panel||!button)return;panel.hidden=!sichtbar;workspace.classList.toggle('hide-'+side,!sichtbar);button.setAttribute('aria-expanded',String(sichtbar));}
+ function toggleSidebar(side){const panel=$(side+'-sidebar');if(panel)seitenleisteSichtbarSetzen(side,panel.hidden);}
  for(const side of ['left','right'])$('toggle-'+side)?.addEventListener('click',()=>toggleSidebar(side));
  document.addEventListener('keydown',e=>{const target=e.target,key=e.key.toLowerCase();if(target?.isContentEditable||['INPUT','TEXTAREA','SELECT','BUTTON','A'].includes(target?.tagName)||target?.closest?.('dialog')||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.repeat||drag||touchGesture)return;if(shortcutPresets[key]){e.preventDefault();choosePreset(shortcutPresets[key]);}else if(key==='['||key===']'){e.preventDefault();toggleSidebar(key==='['?'left':'right');}});
  document.addEventListener('keydown',e=>{if(pendingMigration){if(e.key==='Escape'){e.preventDefault();settleMigration(false);}return;}if(e.key==='Escape'){const active=!!roomDraw;cancelRoomDraw();tool=null;renderPalette();status(active?'Raumzeichnung abgebrochen.':'Auswahl beendet.');}if(['poly','outdoor'].includes(roomDraw?.kind)&&!['INPUT','TEXTAREA','SELECT','BUTTON','A'].includes(e.target?.tagName)&&!e.target?.isContentEditable){if(e.key==='Enter'){e.preventDefault();finishRoomDraw();}else if(e.key==='Backspace'){e.preventDefault();letztenKonturpunktEntfernen();}}const key=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(key)&&!['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)&&!e.target?.isContentEditable){e.preventDefault();if(key==='y'||e.shiftKey)$('redo').click();else $('undo').click();}});

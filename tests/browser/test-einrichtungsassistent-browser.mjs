@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import vm from 'node:vm';
 import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
 const profile=await fs.mkdtemp(path.join(os.tmpdir(),'thermobuilder-einrichtung-')),chrome=process.env.CHROME_BIN||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',child=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe'],windowsHide:true});
 let ws;
@@ -42,6 +43,19 @@ try{
  assert.equal(await run('document.querySelector("[data-layout-workspace=objekte]").getAttribute("aria-pressed")'),'true');
  assert.ok(await run('document.getElementById("cconfirmed").getClientRects().length>0'));
  assert.deepEqual(await read(),modell);
+ // #238: an intentional jump from either the status list or assistant must
+ // reopen the manually hidden inspector and focus the real target, without a write.
+ const taste=async selector=>{await run(`(()=>{const b=document.querySelector(${JSON.stringify(selector)});if(!b)throw Error('missing '+${JSON.stringify(selector)});b.focus();return document.activeElement===b})()`).then(x=>assert.equal(x,true));await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32,nativeVirtualKeyCode:32});await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32,nativeVirtualKeyCode:32});};
+ const seitenstand=feld=>run(`(()=>{const e=document.getElementById(${JSON.stringify(feld)});return {hidden:document.querySelector('#right-sidebar').hidden,expanded:document.querySelector('#toggle-right').getAttribute('aria-expanded'),klasse:document.querySelector('#workspace').classList.contains('hide-right'),sichtbar:!!e?.getClientRects().length,fokus:document.activeElement?.id};})()`);
+ const verdecken=async feld=>{await taste('#toggle-right');const vor=await seitenstand(feld);assert.equal(vor.hidden,true);assert.equal(vor.expanded,'false');assert.equal(vor.klasse,true);assert.equal(vor.sichtbar,false);};
+ const zielSichtbar=async feld=>{const nach=await seitenstand(feld);assert.deepEqual(nach,{hidden:false,expanded:'true',klasse:false,sichtbar:true,fokus:feld});};
+ await clickRaw('[data-layout-workspace=grundriss]');await verdecken('rconfirmed');await clickRaw('#layout-stage-hinweise summary');await taste('#layout-stage-hinweise [data-layout-hinweis]');await zielSichtbar('rconfirmed');assert.deepEqual(await read(),modell);
+ await clickRaw('[data-layout-workspace=objekte]');await verdecken('cconfirmed');await taste('#einrichtung-pruefpunkt-oeffnen');await zielSichtbar('cconfirmed');assert.deepEqual(await read(),modell);
+ await clickRaw('[data-layout-workspace=thermo]');const fachCtx=vm.createContext({console,Math});vm.runInContext(await fs.readFile('core.js','utf8')+';this.C=Core;'+await fs.readFile('src/fachlogik/einrichtung/einrichtungsstand.js','utf8')+';this.E=Einrichtungsstand;',fachCtx);const thermoZiel=fachCtx.E.zeige(modell,fachCtx.C).stand.thermo.punkt;assert.equal(thermoZiel.ansicht,'thermo');assert.equal(thermoZiel.feld,'rad-confirm-nominal');assert.equal(thermoZiel.bauteilId,'demo-radiator');assert.ok((await run(`document.querySelector('#einrichtung-pruefpunkt').textContent`)).includes(thermoZiel.text));await verdecken(thermoZiel.feld);await taste('#einrichtung-pruefpunkt-oeffnen');await zielSichtbar(thermoZiel.feld);assert.deepEqual(await read(),modell);
+ // If already open, navigation remains open. Manual hiding still works; an
+ // ordinary navigation does not automatically reopen the panel.
+ await taste('#einrichtung-pruefpunkt-oeffnen');await zielSichtbar(thermoZiel.feld);await verdecken(thermoZiel.feld);await clickRaw('[data-layout-workspace=grundriss]');assert.equal((await seitenstand('rconfirmed')).hidden,true);await taste('#toggle-right');assert.deepEqual(await read(),modell);
+ console.log('PASS keyboard review jumps reopen hidden inspector, focus geometry/object/thermal targets and do not write model; ordinary navigation preserves manual hiding.');
  for(let i=0;i<6;i++)await run('document.querySelectorAll("[data-einrichtung-schritt]")['+i+'].click();true');
  await run('document.getElementById("einrichtung-aktion").click();true');assert.equal(await run('document.querySelector("[data-layout-workspace=pruefung]").getAttribute("aria-pressed")'),'true');assert.deepEqual(await read(),modell);
  await run('document.querySelectorAll("[data-einrichtung-schritt]")[4].click();true');assert.equal(await run('document.getElementById("einrichtung-studio").hidden'),false);assert.equal(await run('document.getElementById("einrichtung-pruefpunkt-oeffnen").hidden'),true);assert.match(await run('document.getElementById("einrichtung-vor").textContent'),/Überspringen/);await run('document.getElementById("einrichtung-vor").click();document.getElementById("einrichtung-vor").click();true');assert.equal(await run('document.getElementById("einrichtungsassistent").hidden'),true);assert.deepEqual(await read(),modell);
