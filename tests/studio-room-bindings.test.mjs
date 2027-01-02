@@ -135,3 +135,28 @@ test('dashboard and scene configuration capabilities share one role projection p
  delete profil.co2.r2;assert.ok(!messansichtUebersicht(model,profil).fuerRaum('r2').has('co2'));assert.ok(projection.fuerRaum('r2').has('co2'));
  console.log('Capability room temperature reads:',vorher,'-> 17 for global and 8 room views, same configured capabilities.');
 });
+
+test('#35 one sensor expectation index per complete role projection',()=>{
+ const rooms=Array.from({length:50},(_,i)=>({id:'r'+i,name:'Neutral '+i})),components=rooms.flatMap(r=>Array.from({length:10},(_,i)=>({id:r.id+'-rad'+i,room:r.id,type:'radiator'}))),modell={rooms,components};
+ const grundrollen=[...raumZuordnungsAufnahme(modell,{}).values()];
+ assert.equal(grundrollen.length,3250);
+ const schluessel=grundrollen.slice(0,1600).map(slotKey),vorgabe=new Set(schluessel);
+ for(const optional of [false,true]){
+  let includes=0,zugriffe=0,indexaufbauten=0;
+  const liste=new Proxy(schluessel,{get(ziel,feld,receiver){if(feld==='includes'){includes++;}if(feld===Symbol.iterator){indexaufbauten++;}if(typeof feld==='string'&&/^\d+$/.test(feld))zugriffe++;return Reflect.get(ziel,feld,receiver);}});
+  const profil=optional?{expectationMode:'optional',expectedSensors:liste}:{notIntended:liste};
+  const erwartet=grundrollen.map(slot=>({...slot,notIntended:optional?!vorgabe.has(slotKey(slot)):vorgabe.has(slotKey(slot))}));
+  const rollen=[...raumZuordnungsAufnahme(modell,profil).values()];
+  assert.deepEqual(rollen,erwartet);
+  console.log('#35',optional?'optional':'legacy','uses:',{includes,zugriffe,indexaufbauten,slots:rollen.length});
+  assert.deepEqual({includes,zugriffe,indexaufbauten},{includes:0,zugriffe:1600,indexaufbauten:1});
+  includes=zugriffe=indexaufbauten=0;
+  const uebersicht=messansichtUebersicht(modell,profil);
+  assert.deepEqual(uebersicht.nichtVorgesehen,erwartet.filter(r=>r.notIntended).map(slotKey).sort());
+  assert.deepEqual({includes,zugriffe,indexaufbauten},{includes:0,zugriffe:1600,indexaufbauten:1});
+  // A new projection after an edit cannot reuse a stale membership set.
+  const key=slotKey(grundrollen[0]);schluessel.shift();assert.notEqual(raumZuordnungsAufnahme(modell,profil).get(key).notIntended,rollen[0].notIntended);schluessel.unshift(key);
+  // A bound, even offline, sensor takes precedence over an optional/excluded slot.
+  rooms[0].sensor='sensor.assigned';assert.equal(raumZuordnungsAufnahme(modell,profil).get(key).notIntended,false);delete rooms[0].sensor;
+ }
+});
