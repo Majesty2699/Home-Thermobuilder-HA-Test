@@ -61,3 +61,28 @@ assert.equal(element('data-himmelsposition','mond').getAttribute('visibility'),'
 assert.equal(element('data-himmelsbeschriftung','sonne').getAttribute('text-anchor'),'end');
 anzeige.ausblenden();assert.equal(svg.hidden,true);
 console.log('PASS independent screen radius, unchanged actual paths/world position, smaller mobile edge fit and label placement');
+
+// #98: actual repeated point projection inside the real sky view. Instrument
+// geometry, not wall-clock timing, on the same twelve-room neutral project.
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {createHash} from 'node:crypto';
+const instrumentiert=fs.readFileSync(new URL('../core.js',import.meta.url),'utf8').replace('function geometry(room){','function geometry(room){globalThis.geometrieAufrufe++;');
+const projektionsKontext=vm.createContext({geometrieAufrufe:0});vm.runInContext(instrumentiert+';this.Core=Core;',projektionsKontext);const C=projektionsKontext.Core;
+const neutral=C.initial();neutral.rooms=Array.from({length:12},(_,i)=>C.freshRoom('Neutral '+i,i%4*7,Math.floor(i/4)*6,4,3));neutral.components=[];
+const neutralBahn=erstelleHimmelsBerechner()({latitude:0,longitude:0,timeZone:'UTC'},23,Date.UTC(2026,11,29,12));
+const zusammenfassung=el=>({tag:el.tag,attrs:[...el.attrs],text:el.textContent,children:el.children.map(zusammenfassung)});
+const zeichne=(batch,yaw,pitch)=>{
+ const host=new NeutralSvgElement('div');host.ownerDocument={createElementNS:(_,tag)=>new NeutralSvgElement(tag)};host.getBoundingClientRect=()=>({width:390,height:300});
+ const anzeige=erstelleHimmelsAnzeige(host,C);projektionsKontext.geometrieAufrufe=0;let punkte=0;
+ const grenzen=batch?C.modelBounds(neutral):null,projektion=batch?C.isoPunktProjektor(grenzen,yaw,pitch):punkt=>C.projectIso(neutral,yaw,pitch,punkt);
+ anzeige.zeichnen(neutralBahn,neutral,punkt=>{punkte++;return projektion(punkt);},{sonne:125,mond:80},grenzen);
+ return {punkte,aufrufe:projektionsKontext.geometrieAufrufe,markup:JSON.stringify(zusammenfassung(host.children[0]))};
+};
+for(const [yaw,pitch] of [[-.65,.63],[0,0],[2.5,Math.PI/2]]){
+ const vorher=zeichne(false,yaw,pitch),nachher=zeichne(true,yaw,pitch);
+ assert.equal(vorher.punkte,586);assert.equal(nachher.punkte,vorher.punkte);assert.equal(vorher.aufrufe,12*(vorher.punkte+1));assert.equal(nachher.aufrufe,12);assert.equal(nachher.markup,vorher.markup);
+ console.log('PASS #98 sky projection:',vorher.aufrufe,'->',nachher.aufrufe,'geometry calls;',nachher.punkte,'points; same markup SHA256',createHash('sha256').update(nachher.markup).digest('hex'));
+}
+const vorher=zeichne(true,-.65,.63);neutral.rooms[11].rects[0][0]+=8;const nachher=zeichne(true,-.65,.63);
+assert.notEqual(nachher.markup,vorher.markup);assert.equal(nachher.markup,zeichne(false,-.65,.63).markup);assert.equal(nachher.aufrufe,12);
