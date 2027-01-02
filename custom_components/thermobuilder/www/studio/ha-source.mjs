@@ -1,14 +1,14 @@
-import {LueftungsMessquelle} from './model/shared/lueftungs-messquelle.mjs?v=1.2.8';
-import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.8';
-import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.2.8';
-import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.2.8';
-import {configuredLeafContacts} from './pane-leaf.mjs?v=1.2.8';
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.2.8';
-import {energyCounters,einzelverbraucherSensorenEindeutig} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.8';
-import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete,rollladenMessstatus} from './model/shared/geraete-messwerte.mjs?v=1.2.8';
-import {vorbereiteteHeizkoerperMessungen,radiatorBindingFields} from './model/heizung/heizkoerper-daten.mjs?v=1.2.8';
-import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.2.8';
-import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.2.8';
+import {LueftungsMessquelle} from './model/shared/lueftungs-messquelle.mjs?v=1.2.9';
+import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.9';
+import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.2.9';
+import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.2.9';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.2.9';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.2.9';
+import {energyCounters,energieLeistungsSchluessel as energyKeys,einzelverbraucherSensorenEindeutig} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.9';
+import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete,rollladenMessstatus} from './model/shared/geraete-messwerte.mjs?v=1.2.9';
+import {vorbereiteteHeizkoerperMessungen,radiatorBindingFields} from './model/heizung/heizkoerper-daten.mjs?v=1.2.9';
+import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.2.9';
+import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.2.9';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
@@ -19,7 +19,6 @@ const nachId=eintraege=>{const index=new Map();for(const eintrag of eintraege??[
 const num=x=>messzahl(x)??NaN;
 const valid=(v,min=-Infinity,max=Infinity)=>Number.isFinite(v)&&v>=min&&v<=max?v:null;
 const timestamp=ThermischeMessquelle.zeitstempel;
-const energyKeys=['solarW','gridW','batteryW','houseW','priceEurKWh'];
 const temperatureDomains=['sensor','climate'];
 const deviceKinds={light:['light'],cover:['cover'],climate:['climate'],fan:['fan'],switch:['switch'],window:['binary_sensor'],door:['binary_sensor'],contact:['binary_sensor'],sensor:['sensor'],binary_sensor:['binary_sensor'],schedule:['schedule'],automation:['automation']};
 const safeText=(x,fallback)=>typeof x==='string'&&x.trim()?x.trim().slice(0,120):fallback;
@@ -175,10 +174,21 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verb
  }));
  return {at,live,co2,energy,energyCounters,energyConsumers,weather,devices,markers,...(Object.keys(radiatorSources).length?{radiatorSources}:{}),...(map.freieMessrollen.length?{customMeasurements:freieMessrollenLesen(map.freieMessrollen,map.modell,r)}:{}),...(Object.keys(radiators).length?{radiators}:{}),schedules:[],events:[]};
 }
+// The caller owns an immutable model/profile revision. The projection retains
+// only its static configuration, never a HA state, connection or credential.
+// Direct callers with editable objects keep the fresh-projection API below.
+export function bereiteHASnapshotVor(thermalModel,extraBindings={}){
+ const projektionskontext=mapping(thermalModel,extraBindings);
+ return (hass,diagnosen={})=>leseHASnapshot(hass,projektionskontext,diagnosen);
+}
 // No HA connection or credentials are passed to the returned plain object.
 export function collectHASnapshot(hass,thermalModel,extraBindings={},diagnosen={}) {
  if(!admin(hass))throw new Error('HA administrator required');
- const at=Date.now(),m=mapping(thermalModel,extraBindings),connected=hass?.connected!==false&&hass?.connection?.connected!==false;
+ return leseHASnapshot(hass,mapping(thermalModel,extraBindings),diagnosen);
+}
+function leseHASnapshot(hass,m,diagnosen){
+ if(!admin(hass))throw new Error('HA administrator required');
+ const at=Date.now(),connected=hass?.connected!==false&&hass?.connection?.connected!==false;
  const aktuell=snapshot(id=>{if(!connected)return null;const roh=own(hass.states,id),q=normalize(roh,at);return q&&ThermischeMessquelle.liveZeitfehler(roh,at)?{state:'unavailable',attributes:{},at:q.at,zeitfehler:true}:q;},m,at,hass?.config?.unit_system?.temperature,true,connected);if(connected){const zugeordnet=Object.fromEntries(m.ids.filter(id=>Array.isArray(own(diagnosen,id))&&diagnosen[id].length).map(id=>[id,diagnosen[id]]));if(Object.keys(zugeordnet).length)aktuell.live.geraeteDiagnosen=zugeordnet;for(const marker of aktuell.markers){const eintrag=m.markers.find(wert=>wert.id===marker.id);if(eintrag?.device&&zugeordnet[eintrag.device])marker.diagnosen=zugeordnet[eintrag.device];}}return aktuell;
 }
 export async function requestHAHistory(hass,thermalModel,extraBindings={},opts={}) {

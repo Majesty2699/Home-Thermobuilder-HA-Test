@@ -1,5 +1,5 @@
 /* Explicit neutral import transformation; no rendering, storage or HA access. */
-import {OUTDOOR_LIMIT,aussenbereichBezeichnungen,checkCore,checkArea} from '../model/gebaeude/aussenbereiche.mjs?v=1.2.8';
+import {OUTDOOR_LIMIT,aussenbereichBezeichnungen,checkCore,checkArea} from '../model/gebaeude/aussenbereiche.mjs?v=1.2.9';
 const own=(o,k)=>Object.hasOwn(o,k);
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;

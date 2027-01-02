@@ -1,5 +1,5 @@
 /* Fachlogik für tageszeitabhängiges Licht. HA-Sonnenstand stammt aus der konfigurierten Position und Zeit. */
-import {validiereHimmelsOrt,himmelsPosition} from './model/shared/himmelsverlauf.mjs?v=1.2.8';
+import {validiereHimmelsOrt,himmelsPosition} from './model/shared/himmelsverlauf.mjs?v=1.2.9';
 const gueltig=(wert,min,max)=>typeof wert==='number'&&Number.isFinite(wert)&&wert>=min&&wert<=max;
 const begrenze=(wert,min,max)=>Math.max(min,Math.min(max,wert));
 // Reine CSS-Ebenen: Tiefe ohne Texturen, Netzwerk oder weitere GPU-Meshes.

@@ -1,9 +1,10 @@
-import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen,raumZuordnungsAufnahme,istHaEntitaet as validId,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs?v=1.2.8';
-export {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,verfuegbareMessansichten} from './model/shared/objekt-sensorrollen.mjs?v=1.2.8';
-import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs?v=1.2.8';
-import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.2.8';
+import {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,rollenZaehlen,raumZuordnungsAufnahme,istHaEntitaet as validId,haGeraeteDomaene} from './model/shared/objekt-sensorrollen.mjs?v=1.2.9';
+export {slotKey,sensorNichtVorgesehen,roomSlots,gueltigeMessquellen,istKontaktRolle,gueltigeKontaktPolaritaeten,verfuegbareMessansichten} from './model/shared/objekt-sensorrollen.mjs?v=1.2.9';
+import {freieMessrollenImRaum,freieMessrollenVorschlag} from './freie-messrollen.mjs?v=1.2.9';
+import {messwertEinheiten,messwertRolle,messquelleValidieren} from './messwerte.mjs?v=1.2.9';
 /* Room-scoped HA recommendations. Registry metadata is read-only; never call device services. */
-import {radiatorBindingFields,validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.8';
+import {radiatorBindingFields,validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.9';
+import {energyCounters,energieLeistungsSchluessel} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.9';
 const clean=x=>String(x??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 const own=(o,k)=>Object.hasOwn(o??{},k)?o[k]:undefined;
 
@@ -148,7 +149,30 @@ export function contactAssignmentConflict(model,bindings,slot,entityId){
 }
 
 export function usedEntityIds(model,bindings){
- const used=new Set();const visit=x=>{if(typeof x==='string'){if(validId(x))used.add(x);}else if(x&&typeof x==='object')for(const v of Object.values(x))visit(v);};visit(model);visit(bindings);return used;
+ // Only explicit sensor roles reserve an entity. Never infer assignments from
+ // labels, project metadata, old source descriptors or review messages.
+ const used=new Set(),add=(id,domaenen=null)=>{if(validId(id)&&(!domaenen||domaenen.includes(id.split('.')[0])))used.add(id);};
+ const rooms=new Set((model?.rooms??[]).map(raum=>raum.id)),components=new Set((model?.components??[]).map(bauteil=>bauteil.id));
+ for(const slot of raumZuordnungsAufnahme(model,bindings).values()){
+  const domaenen=slot.scope==='radiator'?radiatorBindingFields[slot.field]?.domains:slot.scope==='marker'?[haGeraeteDomaene(slot.kind.slice(7))]:slot.kind==='temperature'&&(slot.scope==='room'||slot.scope==='component'&&slot.field==='ventTempSensor')?['sensor','climate']:sensorRollen[slot.kind]?.domains;
+  if(domaenen)add(slot.current,domaenen);
+ }
+ add(model?.outsideSensor,['sensor','climate','weather']);
+ for(const zone of model?.thermalZones??[])if(zone.mode==='sensor')add(zone.sensor,['sensor','climate']);
+ // The legacy component-level contact may coexist with a detailed leaf; both
+ // explicitly configured roles are read. Vent direction is also a real source.
+ for(const bauteil of model?.components??[]){
+  if(!rooms.has(bauteil.room))continue;
+  if(['window','balcony','door'].includes(bauteil.type))add(bauteil.contactSensor,['binary_sensor']);
+  if(bauteil.type==='ventilation')add(bauteil.ventDirectionSensor,['sensor']);
+ }
+ for(const key of energieLeistungsSchluessel)add(own(bindings?.energy,key),['sensor']);
+ for(const key of Object.keys(energyCounters))add(own(bindings?.energyCounters,key),['sensor']);
+ add(bindings?.weather,['weather']);add(bindings?.sun,['sun']);
+ for(const geraet of bindings?.devices??[])if(rooms.has(geraet.room))add(geraet.entity,[haGeraeteDomaene(geraet.kind)]);
+ for(const verbraucher of bindings?.consumers??[])if(rooms.has(verbraucher.room)){add(verbraucher.power,['sensor']);add(verbraucher.counter,['sensor']);}
+ for(const rolle of bindings?.customMeasurements??[])if(rolle.scope==='building'&&rolle.object===''||rolle.scope==='room'&&rooms.has(rolle.object)||rolle.scope==='component'&&components.has(rolle.object))add(rolle.entity,['sensor','number','climate']);
+ return used;
 }
 export function recommendations(model,bindings,rid,area,catalog,labelIds=[]){
  if(!area&&!labelIds.length)return [];const slots=roomSlots(model,bindings,rid).filter(x=>!x.current&&vorschlagErlaubt(bindings,x)),used=usedEntityIds(model,bindings);

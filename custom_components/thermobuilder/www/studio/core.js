@@ -400,6 +400,12 @@ function wandMaterialGrenzeGueltig(modell,raum,wand,kontext){
  const [ri,re]=wandUebergangswiderstaende(art),k=p.uConstruction;
  return k?.ri===ri&&k?.re===re;
 }
+// A thickness-linked material represents the physical wall, not a free layer
+// assumption. Check both wall faces without altering accepted imported values.
+function wandMaterialDickeGueltig(modell,raum,wand,kontext){
+ const gueltig=(r,w)=>{const p=r.walls?.[w.id];if(p?.uThicknessLinked!==true)return true;const dicke=wallProps(modell,r,w,kontext).thickness,cm=p.uConstruction?.layers?.[0]?.cm;return Number.isFinite(dicke)&&Number.isFinite(cm)&&Math.abs(dicke-cm/100)<=.0005+1e-8;};
+ return gueltig(raum,wand)&&kontext.kontakte(raum,wand).every(({r,w})=>gueltig(r,w));
+}
 // A nominal template is an automatic category/nominal-dimension assignment,
 // not an individual manual choice. Keep mismatched imported values available
 // for explicit repair, but never treat them as thermally released.
@@ -551,8 +557,8 @@ function removeWallGroup(model,id){
  function bauteilUwert(model,bauteil,kontext=null){
   const modus=fensterWertMethode(model);
   if(['window','balcony'].includes(bauteil.type)&&kontext?.fensterStatus){
-   if(modus!=='legacy')return kontext.fensterStatus(bauteil,modus).uw;
-   return uw(bauteil,modus,kontext.fensterDetail);
+   if(modus==='legacy')kontext.fensterDetail(bauteil); // invalid geometry still rejected
+   return kontext.fensterStatus(bauteil,modus).uw;
   }
   return uw(bauteil,modus);
  }
@@ -806,7 +812,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const positiv=v=>Number.isFinite(v)&&v>0,rand=v=>Number.isFinite(v)&&v>=0,fehlend=[],pauschal=positiv(c.u)?c.u:null;
   if(!['window','balcony'].includes(c.type))return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null,detail:null};
   if(modus==='pauschal')return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend:pauschal===null?['Uw']:[],freigabefaehig:pauschal!==null,detail:null};
-  let detail=null;try{detail=detailLesen(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');}
+  let detail=null;try{detail=detailLesen(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};}
   if(detail){
    if(detail.Af>1e-8&&!positiv(c.uf))fehlend.push('Uf');
    for(const [index,pane] of detail.panes.entries())if(opaquePane(pane)){if(!positiv(pane.up))fehlend.push('Up Platte '+(index+1));if(!rand(pane.panelPsi))fehlend.push('Ψ Platte '+(index+1));}else{if(!positiv(pane.ug))fehlend.push('Ug Glasfeld '+(index+1));if(!rand(pane.psi))fehlend.push('Ψ Glasfeld '+(index+1));}
@@ -814,7 +820,10 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   }
   if(!c.panes){if(!positiv(c.glassW)||c.glassW>c.width)fehlend.push('Glasbreite');if(!positiv(c.glassH)||c.glassH>c.height)fehlend.push('Glashöhe');}
   if(!positiv(c.ug))fehlend.push('Ug');if(!positiv(c.uf))fehlend.push('Uf');if(!rand(c.psi))fehlend.push('Ψ Glasrand');
-  if(modus==='detail')return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};
+  // Legacy scalar mode remains intact for geometry-only windows; an actual
+  // incomplete thermal detail model must not masquerade as an independent Uw.
+  const detailAngefangen=Number.isFinite(c.glassW)&&Number.isFinite(c.glassH)&&['ug','uf','psi'].some(k=>Object.hasOwn(c,k));
+  if(modus==='detail'||c.panes||detailAngefangen)return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};
   return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null&&!c.panes,detail:null};
  }
  function setWindowPanes(c,panes){
@@ -898,7 +907,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function enableShutterThermal(c){if(!Number.isFinite(c.u)||c.u<=0||1/c.u<.17-1e-9)throw Error('Pauschal-U passt nicht zum Widerstandsmodell mit Rsi 0,13 und Rse 0,04; Herstellerwert beibehalten oder einen passenden Startwert wählen.');return setShutterThermal(c,{rMaterial:Math.max(0,1/c.u-.17),rsi:.13,rse:.04});}
  function disableShutterThermal(c){if(c.shutterThermal){c.u=shutterBreakdown(c).U;delete c.shutterThermal;}return c;}
- function uw(c,modus="legacy",detailLesen=windowBreakdown){if(modus!=="legacy"&&["window","balcony"].includes(c.type))return fensterThermoStatus(c,modus).uw;const b=detailLesen(c);return b?b.U??0:shutterBreakdown(c)?.U??c.u;}
+ function uw(c,modus="legacy",detailLesen=windowBreakdown){if(["window","balcony"].includes(c.type)){if(modus!=="legacy")return fensterThermoStatus(c,modus,detailLesen).uw;const detail=detailLesen(c);return fensterThermoStatus(c,modus,()=>detail).uw;}return shutterBreakdown(c)?.U??c.u;}
  // Logical thermal reference zones are not geometrical rooms. Each room surface
  // assigned to a zone contributes its (net, optionally split) area*U to the balance.
  const thermalZoneTypes={attic:'Dachboden',cellar:'Keller',stairwell:'Treppenhaus',other:'Sonstiger unbeheizter Bereich'};
@@ -964,8 +973,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(!cfg||typeof cfg!=='object'||Array.isArray(cfg)||!profile(cfg.design)||Object.hasOwn(cfg,'actual')&&!profile(cfg.actual))throw Error('Ungültige detaillierte Lüftungswerte.');
  }
  function ventilationDetails(r,volume,T,outside,design=true){
-  const valid=(...x)=>x.every(Number.isFinite),loss=(flow,eta=0)=>valid(flow,T,outside)?0.34*flow*(1-eta/100)*(T-outside):null;
-  if(!Object.hasOwn(r,'ventilation'))return [{id:'air',name:'Lüftung',area:volume,u:null,ref:outside,q:valid(T,outside,r.air)?0.34*volume*r.air*(T-outside):null}];
+  const valid=(...x)=>x.every(Number.isFinite),loss=(flow,eta=0)=>{const effektiv=flow*(1-eta/100);return !valid(effektiv)?null:effektiv===0?0:valid(T,outside)?0.34*flow*(1-eta/100)*(T-outside):null;};
+  if(!Object.hasOwn(r,'ventilation'))return [{id:'air',name:'Lüftung',area:volume,u:null,ref:outside,q:valid(volume,r.air)?loss(volume*r.air):null}];
   try{validateVentilation(r);}catch{return [{id:'air',name:'Lüftung – ungültige Daten',area:volume,u:null,ref:outside,q:null}];}
   const p=design?r.ventilation.design:r.ventilation.actual??r.ventilation.design;
   const rows=[
@@ -1152,7 +1161,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const reference=(id,key)=>{const z=kontext.referenzNachId(id);if(z){if(z.mode==='balance')add('balanced-reference-needs-full-model',key);else if(!Number.isFinite(z.temp))add('reference-temperature-missing',key);return;}const x=kontext.raumNachId(id);if(x){if(!Number.isFinite(x.temp)||isSpecial(x)&&x.zoneTempConfirmed!==true)add('reference-temperature-missing',key);return;}add('boundary-invalid',key);};
   const opening=(c,w,owner)=>{if(c.confirmed!==true)add('opening-geometry-unconfirmed',c.id);if(!w||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>owner.h+.001)add('opening-geometry-invalid',c.id);try{if(['window','balcony'].includes(c.type)?!(kontext.fensterStatus?kontext.fensterStatus(c,fensterWertMethode(model)):fensterThermoStatus(c,fensterWertMethode(model))).freigabefaehig:!positive(bauteilUwert(model,c,kontext)))add('opening-u-missing',c.id);}catch{add('opening-u-missing',c.id);}};
   for(const c of bauteileLesen(model,r,null,kontext).filter(heatOpening))opening(c,g.walls.find(w=>w.id===c.wall),r);
-  for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w,kontext);if(!p)add('wall-input-missing',w.id);if(!wandMaterialGrenzeGueltig(model,r,w,kontext))add('wall-material-boundary-conflict',w.id);if(wandDickenVorlageStatus(model,r,w,kontext)?.gueltig===false)add('wall-thickness-template-conflict',w.id);
+  for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w,kontext);if(!p)add('wall-input-missing',w.id);if(!wandMaterialGrenzeGueltig(model,r,w,kontext))add('wall-material-boundary-conflict',w.id);if(!wandMaterialDickeGueltig(model,r,w,kontext))add('wall-material-thickness-conflict',w.id);if(wandDickenVorlageStatus(model,r,w,kontext)?.gueltig===false)add('wall-thickness-template-conflict',w.id);
    // Only the real opaque residual area needs an opaque-wall U-value. A full-size
    // window/door is still checked separately and keeps its own thermal boundary.
    const wallOpenings=bauteileLesen(model,r,w,kontext).filter(heatOpening);
@@ -2707,15 +2716,15 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // Shared native/dashboard closed and three angular interior versions. Identical
  // surfaces receive one mask rather than duplicate geometry; bit 8 marks exterior.
  function automatischeSchnittFlaechen(model,result,selection={},options={}){
-  const varianten=new Map(),arrows=[],normen=new Map(),bauteile=new Map();
-  for(const r of model.rooms)for(const w of geometry(r).walls)normen.set(r.id+'|'+w.id,normal(w));
+  const varianten=new Map(),arrows=[],normen=new Map(),bauteile=new Map(),kontext=renderKontext(model);
+  for(const r of model.rooms)for(const w of kontext.geometrie(r).walls)normen.set(r.id+'|'+w.id,normal(w));
   for(const c of model.components)bauteile.set(c.id,normen.get(c.room+'|'+c.wall));
   const attr=(s,key)=>String(s.attrs??'').match(new RegExp('(?:^|\\s)data-'+key+'="([^"]*)"'))?.[1];
   for(const [richtung,mask,aussen] of [[undefined,8,true],[-1,1,false],[0,2,false],[1,4,false]]){
    isoFlaechen(model,result,selection,{...options,cut:!aussen,outside:aussen,cutFacingOverride:richtung,onHeatArrow:a=>{if(mask===1)arrows.push(a);},onSurface:s=>{
     const attrs=String(s.attrs??'').replace(/\\sdata-cut-wall="[^"]*"/g,'');const key=JSON.stringify({...s,attrs}),bisher=varianten.get(key);if(bisher){bisher.mask|=mask;return;}
     const norm=bauteile.get(s.component??attr(s,'comp'))??normen.get((s.room??attr(s,'room'))+'|'+attr(s,'wall'));varianten.set(key,{s,norm,mask});
-   }});
+   }},kontext);
   }
   if(varianten.size>22000)return null;
   return {surfaces:[...varianten.values()].map(({s,norm,mask})=>mask===15?s:{...s,cutaway:[norm?.[0]??0,norm?.[1]??0,mask&7,mask&8?1:0]}),arrows};
@@ -2871,10 +2880,12 @@ function ansichtOrbitBox(model,yaw,pitch,zusaetzlichePunkte=[]){
 function renderKontext(model){
  return berechnungsKontext(model);
 }
-function isoFlaechen(model,result,selection={},options={}){
- return isoSVG(model,result,selection,{...options,nurFlaechen:true,labels:false,roomLabels:false});
+// The optional context is owned by a single, synchronous render pass over an
+// unchanged model. Each independent render still creates a fresh context.
+function isoFlaechen(model,result,selection={},options={},kontext=renderKontext(model)){
+ return isoSVG(model,result,selection,{...options,nurFlaechen:true,labels:false,roomLabels:false},kontext);
 }
-function isoSVG(model,result,selection={},options={}){const nurFlaechen=options.nurFlaechen===true,yaw=options.yaw??-.65,pitch=isoPitch(options.pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),all=[],kontext=renderKontext(model);
+function isoSVG(model,result,selection={},options={},kontext=renderKontext(model)){const nurFlaechen=options.nurFlaechen===true,yaw=options.yaw??-.65,pitch=isoPitch(options.pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),all=[];
  // Independent visual opacity, never a building material or thermal input.
  const deckkraftProzent=wert=>Number.isInteger(wert)&&wert>=10&&wert<=100&&wert%10===0?wert/100:null;
  const studioWaermestromAnsicht=options.studioWaermestromAnsicht===true&&options.outside!==true,innenwandBasis=deckkraftProzent(options.studioInnenwandDeckkraft)??(options.studioTransparenteInnenwaende===true?.42:null),innentuerBasis=deckkraftProzent(options.studioInnentuerDeckkraft),studioInnenwandDeckkraft=studioWaermestromAnsicht?Math.max(.55,innenwandBasis??.55):innenwandBasis,studioInnentuerDeckkraft=studioWaermestromAnsicht?Math.max(.55,innentuerBasis??.55):innentuerBasis;

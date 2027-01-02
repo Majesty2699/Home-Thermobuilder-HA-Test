@@ -1,4 +1,5 @@
 /* Gemeinsame Definition der sechs unabhängigen Energiezählerrichtungen. */
+export const energieLeistungsSchluessel=Object.freeze(['solarW','gridW','batteryW','houseW','priceEurKWh']);
 export const energyCounters=Object.freeze({
  solarKWh:['solarW','positive','PV-Ertrag'],houseKWh:['houseW','positive','Hausverbrauch'],
  gridImportKWh:['gridW','positive','Netzbezug'],gridExportKWh:['gridW','negative','Einspeisung'],

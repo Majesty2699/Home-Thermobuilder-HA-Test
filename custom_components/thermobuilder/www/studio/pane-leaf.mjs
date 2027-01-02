@@ -1,4 +1,5 @@
-// Draft of independent facade-leaf semantics, based on public HA 1.1.31.
+import {KontaktMessquelle} from './model/shared/kontakt-messquelle.mjs?v=1.2.9';
+// Independent facade-leaf semantics.
 // This module is deliberately side-effect free: no HA service calls or store writes.
 const ops=new Set(['turnLeft','turnRight','tilt','tiltTurnLeft','tiltTurnRight']);
 const idOk=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(s)&&!['__proto__','prototype','constructor'].includes(s);
@@ -33,8 +34,15 @@ export function leafReadings(c,read){
 // assigned contact in devices but omit the per-leaf reading. Reconcile only an
 // exact binary entity in the same room in this same snapshot, never a guess
 // from the aggregate, UI history, other room, or a stale previous sample.
-export function reconcileLivePaneContacts(snapshot,model){
+export function reconcileLivePaneContacts(snapshot,model,profil={}){
  if(!snapshot||typeof snapshot!=='object'||!snapshot.live||!Array.isArray(model?.components))return snapshot;
+ // Device rows may themselves be inverted (when supplied by a positioned
+ // window/door marker). Explicit extra device rows retain their raw polarity.
+ // Compare in the assigned leaf's polarity, not across distinct presentations.
+ const polaritaeten=profil.contactPolarities??{};
+ const direkteGeraete=new Set((profil.devices??[]).map(d=>d.entity));
+ const markerNachEntitaet=new Map();
+ for(const marker of profil.markers??[])if(['window','door'].includes(marker.kind)&&marker.entity&&!direkteGeraete.has(marker.entity)&&!markerNachEntitaet.has(marker.entity))markerNachEntitaet.set(marker.entity,marker);
  const devices=new Map();
  for(const d of Array.isArray(snapshot.devices)?snapshot.devices:[]){if(!d||!entityOk(d.id)||!d.id)continue;const list=devices.get(d.id)??[];list.push(d);devices.set(d.id,list);}
  let next=null;
@@ -44,7 +52,10 @@ export function reconcileLivePaneContacts(snapshot,model){
   for(const p of c.panes){const l=p.leaf;if(!l)continue;
    const q=own(leaves,l.id),assigned=!!l.contactSensor,valid=q?.status==='valid'&&typeof q.open==='boolean';
    const matches=assigned?(devices.get(l.contactSensor)??[]).filter(d=>d.room===c.room&&['window','door','balcony','contact','binary_sensor'].includes(d.kind)):[];
-   const d=matches.length===1?matches[0]:null,deviceOpen=d?.state==='on'||d?.state==='off'?d.state==='on':null;
+   const d=matches.length===1?matches[0]:null,marker=markerNachEntitaet.get(l.contactSensor);
+   const geraetInvertiert=!!d&&marker?.room===d.room&&marker.kind===d.kind&&KontaktMessquelle.polaritaetGueltig(own(polaritaeten,'marker|'+marker.id+'|entity'),l.contactSensor);
+   const fluegelInvertiert=KontaktMessquelle.polaritaetGueltig(own(polaritaeten,'component|'+c.id+'|leaf:'+l.id),l.contactSensor);
+   const deviceOpen=KontaktMessquelle.offen(d?.state,fluegelInvertiert!==geraetInvertiert);
    let v;
    if(!assigned)v={status:'unbound',open:null};
    else if(valid){v=deviceOpen!==null&&deviceOpen!==q.open?{status:'invalid',open:null}:q;}

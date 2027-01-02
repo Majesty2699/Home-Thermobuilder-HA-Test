@@ -1,8 +1,8 @@
-import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.8';
-import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.2.8';
+import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.9';
+import {ImportPruefung} from './model/shared/import-pruefung.mjs?v=1.2.9';
 const {importKontext,importPruefstatus,offeneImportPruefpunkte}=ImportPruefung;
 export {importPruefstatus,offeneImportPruefpunkte};
-import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.8';
+import {validateOutdoorAreas} from './model/gebaeude/aussenbereiche.mjs?v=1.2.9';
 /** Physical marker positions are stored as integer centimetres from the room's upper-left bounding origin. */
 export const markerKinds=Object.freeze({light:'Leuchte',sensor:'Messsensor',switch:'Schalter / Steckdose',fan:'Lüfter',cover:'Rollladen / Cover',window:'Fensterkontakt',door:'Türkontakt',climate:'Thermostat',consumer:'Elektroverbraucher'});
 const positiveCm=v=>Number.isSafeInteger(v)&&v>=0&&v<=100000;
@@ -30,7 +30,43 @@ export function defaultMarkerPosition(room,core,kind){
 function rejectUnsafe(o,depth=0){if(depth>32)throw Error('Zu tief verschachtelte Projektdaten.');if(!o||typeof o!=='object')return;for(const [k,v] of Object.entries(o)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Ungültiger Projektschlüssel.');rejectUnsafe(v,depth+1);}}
 export function parseProject(text,Core,LiveData){if(typeof text!=='string'||new TextEncoder().encode(text).length>1600000)throw Error('Projektdatei zu groß.');return validateModel(JSON.parse(text),Core,LiveData);}
 export async function projectKey(m){const keys=m.rooms.map(r=>[r.id,r.points??r.rects,r.h]);const components=m.components.map(c=>[c.id,c.room,c.wall,c.type,c.width,c.height,c.offset,c.sill]);const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([keys,components])));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
-export function historyForModel(h,m){const rooms=new Set([...m.rooms,...(m.thermalZones??[])].map(r=>r.id)),components=new Set(m.components.map(c=>c.id));for(const f of h.frames){const l=f.live;if([...Object.keys(f.radiators??{}),...Object.keys(f.radiatorSources??{})].some(k=>!m.components.some(c=>c.id===k&&c.type==='radiator')))throw Error('Verlauf enthält fremde Heizkörper.');for(const a of [l.temps,l.thermostats,l.targets,l.humidity,l.status?.rooms,f.co2,...Object.values(l.sampleTimes||{})])if(Object.keys(a||{}).some(k=>!rooms.has(k)))throw Error('Verlauf enthält fremde Raumdaten.');if((f.markers??[]).some(d=>d.coverOpenings&&!coverMembers(m,d.room,d.coverOpenings)))throw Error('Verlauf enthält fremde oder geänderte Rollladenöffnungen.');for(const ereignis of f.events??[]){const ziel=ereignis.ziel;if(ziel?.kind==='component'&&!m.components.some(bauteil=>bauteil.id===ziel.id&&bauteil.room===ereignis.room))throw Error('Verlauf enthält fremdes Ereignisbauteil.');if(ziel?.kind==='marker'&&!f.markers?.some(marker=>marker.id===ziel.id&&marker.room===ereignis.room))throw Error('Verlauf enthält fremdes Ereignisobjekt.');const wechsel=ereignis.wechsel;if(wechsel?.geraet&&!f.devices.some(geraet=>geraet.id===wechsel.geraet.id&&geraet.kind===wechsel.geraet.kind&&geraet.room===ereignis.room))throw Error('Verlauf enthält fremdes Ereignisgerät.');if(wechsel?.marker&&(ziel?.kind!=='marker'||ziel.id!==wechsel.marker.id||!f.markers.some(marker=>marker.id===wechsel.marker.id&&marker.kind===wechsel.marker.kind&&marker.room===ereignis.room)))throw Error('Verlauf enthält fremdes Zustandsobjekt.');if(wechsel?.lueftung&&(ziel?.kind!=='component'||ziel.id!==wechsel.lueftung.id||!m.components.some(bauteil=>bauteil.id===wechsel.lueftung.id&&bauteil.type==='ventilation'&&bauteil.room===ereignis.room)))throw Error('Verlauf enthält fremdes Lüftungsereignis.');const kontakt=ereignis.kontakt;if(!kontakt)continue;const bauteil=m.components.find(eintrag=>eintrag.id===kontakt.componentId);if(!bauteil||!['window','balcony','door'].includes(bauteil.type)||bauteil.room!==ereignis.room||kontakt.leafId!==null&&!bauteil.panes?.some(feld=>feld.leaf?.id===kontakt.leafId))throw Error('Verlauf enthält fremden oder veränderten Öffnungskontakt.');}for(const rolle of f.customMeasurements??[]){if(rolle.scope==='room'&&!rooms.has(rolle.object)||rolle.scope==='component'&&!m.components.some(bauteil=>bauteil.id===rolle.object&&bauteil.room===rolle.room))throw Error('Verlauf enthält fremde freie Messrollen.');}if(Object.keys(l.components||{}).some(k=>!components.has(k)))throw Error('Verlauf enthält fremde Bauteile.');if([...f.devices,...f.events,...f.schedules,...(f.energyConsumers??[]),...(f.markers??[])].some(d=>d.room&&!rooms.has(d.room)))throw Error('Verlauf enthält fremde Geräte-Räume.');}
+/** Index nur für diese synchrone Archivprüfung: keine veralteten Modellbezüge
+ * über Importe, Geometrie- oder Zuordnungsänderungen hinweg. Die Reihenfolge
+ * je ID bewahrt die bisherigen Suchregeln (auch bei mehrdeutiger Roh-Eingabe). */
+export function historyForModel(h,m){
+ const rooms=new Set([...m.rooms,...(m.thermalZones??[])].map(r=>r.id));
+ const bauteileNachId=new Map(),heizkoerperIds=new Set();
+ for(const bauteil of m.components){
+   const id=bauteil.id;
+   if(!bauteileNachId.has(id))bauteileNachId.set(id,[]);
+   bauteileNachId.get(id).push(bauteil);
+   if(bauteil.type==='radiator')heizkoerperIds.add(id);
+ }
+ const gehoertZuRaum=(id,raum,typ)=>bauteileNachId.get(id)?.some(bauteil=>bauteil.room===raum&&(typ===undefined||bauteil.type===typ));
+ for(const f of h.frames){
+   const l=f.live;
+   if([...Object.keys(f.radiators??{}),...Object.keys(f.radiatorSources??{})].some(k=>!heizkoerperIds.has(k)))throw Error('Verlauf enthält fremde Heizkörper.');
+   for(const a of [l.temps,l.thermostats,l.targets,l.humidity,l.status?.rooms,f.co2,...Object.values(l.sampleTimes||{})])if(Object.keys(a||{}).some(k=>!rooms.has(k)))throw Error('Verlauf enthält fremde Raumdaten.');
+   if((f.markers??[]).some(d=>d.coverOpenings&&!coverMembers(m,d.room,d.coverOpenings,bauteileNachId)))throw Error('Verlauf enthält fremde oder geänderte Rollladenöffnungen.');
+   for(const ereignis of f.events??[]){
+     const ziel=ereignis.ziel;
+     if(ziel?.kind==='component'&&!gehoertZuRaum(ziel.id,ereignis.room))throw Error('Verlauf enthält fremdes Ereignisbauteil.');
+     if(ziel?.kind==='marker'&&!f.markers?.some(marker=>marker.id===ziel.id&&marker.room===ereignis.room))throw Error('Verlauf enthält fremdes Ereignisobjekt.');
+     const wechsel=ereignis.wechsel;
+     if(wechsel?.geraet&&!f.devices.some(geraet=>geraet.id===wechsel.geraet.id&&geraet.kind===wechsel.geraet.kind&&geraet.room===ereignis.room))throw Error('Verlauf enthält fremdes Ereignisgerät.');
+     if(wechsel?.marker&&(ziel?.kind!=='marker'||ziel.id!==wechsel.marker.id||!f.markers.some(marker=>marker.id===wechsel.marker.id&&marker.kind===wechsel.marker.kind&&marker.room===ereignis.room)))throw Error('Verlauf enthält fremdes Zustandsobjekt.');
+     if(wechsel?.lueftung&&(ziel?.kind!=='component'||ziel.id!==wechsel.lueftung.id||!gehoertZuRaum(wechsel.lueftung.id,ereignis.room,'ventilation')))throw Error('Verlauf enthält fremdes Lüftungsereignis.');
+     const kontakt=ereignis.kontakt;
+     if(!kontakt)continue;
+     const bauteil=bauteileNachId.get(kontakt.componentId)?.[0];
+     if(!bauteil||!['window','balcony','door'].includes(bauteil.type)||bauteil.room!==ereignis.room||kontakt.leafId!==null&&!bauteil.panes?.some(feld=>feld.leaf?.id===kontakt.leafId))throw Error('Verlauf enthält fremden oder veränderten Öffnungskontakt.');
+   }
+   for(const rolle of f.customMeasurements??[]){
+     if(rolle.scope==='room'&&!rooms.has(rolle.object)||rolle.scope==='component'&&!gehoertZuRaum(rolle.object,rolle.room))throw Error('Verlauf enthält fremde freie Messrollen.');
+   }
+   if(Object.keys(l.components||{}).some(k=>!bauteileNachId.has(k)))throw Error('Verlauf enthält fremde Bauteile.');
+   if([...f.devices,...f.events,...f.schedules,...(f.energyConsumers??[]),...(f.markers??[])].some(d=>d.room&&!rooms.has(d.room)))throw Error('Verlauf enthält fremde Geräte-Räume.');
+ }
  // The recorded measurement and position remain untouched; only the derived
  // placement flag is projected against the current physical model.
  const raeumeNachId=new Map(m.rooms.map(raum=>[raum.id,raum]));
@@ -114,9 +150,10 @@ export function describeImportIssue(model,issue,core,kontext=importKontext(model
 }
 
 /** Only window/balcony members on the same wall and with aligned heads may share one blind. */
-export function coverMembers(m,room,ids){
+export function coverMembers(m,room,ids,bauteileNachId=null){
  if(!Array.isArray(ids)||ids.length<1||ids.length>16||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!/^[-_a-zA-Z0-9]{1,120}$/.test(id)))return null;
- const members=ids.map(id=>m.components?.find(c=>c.id===id&&c.room===room&&['window','balcony'].includes(c.type)));
+ const passt=c=>c.room===room&&['window','balcony'].includes(c.type);
+ const members=ids.map(id=>bauteileNachId?bauteileNachId.get(id)?.find(passt):m.components?.find(c=>c.id===id&&passt(c)));
  if(members.some(c=>!c||![c.sill,c.height,c.width,c.offset].every(Number.isFinite)||c.height<=0||c.width<=0))return null;
  const first=members[0],top=first.sill+first.height;
  if(members.length>1&&(!first.groupId||members.some(c=>c.wall!==first.wall||c.groupId!==first.groupId||Math.abs(c.sill+c.height-top)>.025)))return null;

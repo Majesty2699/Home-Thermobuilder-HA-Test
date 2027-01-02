@@ -1,5 +1,32 @@
 # ThermoBuilder – Release Notes
 
+## 1.2.9 - Developer / Objektvorlagen, Wärmebilanz und Sensorstruktur, 02.01.2027
+
+15 unabhängige Korrekturen aus bestehenden Issues, davon fünf instrumentierte Code-/Architekturoptimierungen. Vorrang für verlässliche Fachwerte, gemeinsame Quellen und geringeren Renderaufwand. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.
+
+### Zehn Fehlerkorrekturen und gemeinsame Systemverträge
+
+1. Invertierte Flügelkontakte behalten ihren gültigen Öffnungszustand auch bei zusätzlicher Gerätezuordnung; tatsächliche Widersprüche bleiben prüfpflichtig. (#67)
+2. Recorder-Meldungen erscheinen anhand des tatsächlichen Ereigniszeitpunkts statt erst am nächsten Messframe. Im Test Öffnung bei 15 s, Abspielposition 20 s, keine vorzeitige oder doppelte Meldung. (#68)
+3. Direkt gebundene Einzelflügel erzeugen Live-Ereignisse für Öffnung, Schließung, Ausfall und Wiederkehr, ohne zusätzliche doppelte Gerätemeldung. (#69)
+4. Heizkörpervorlagen behalten Bauart, Körpermaße, Wandabstand und Thermostatmontage, auch bei Spiegelung. Keine lokalen Sensorzuweisungen oder Freigaben übernommen; 36 neutrale Kombinationen und Browserablauf geprüft. (#134)
+5. Vorlagen verwenden die gemeinsame geometrische Raumprüfung statt einer pauschalen Überschneidungsregel. Ein Fenster vor einem Heizkörper ist bei zulässiger Tiefenlage möglich; tatsächliche Körper- und Wandkonflikte bleiben gesperrt. (#135)
+6. Beim Vorlageneinsatz bleiben millimetergenaue Lücken und Sollpositionen erhalten, unabhängig vom Ziehraster; exakt 103 mm und 1 mm zu kleine Lücke im echten Browser geprüft. (#136)
+7. Effektiv null Lüftungsvolumenstrom bedeutet 0 W Verlust auch ohne Temperaturmessung. Positive Ströme verlangen weiterhin belegte Temperaturen. Zehn JS/Python-Referenzfälle; vollständiger Live-Raumwert 160 W bei ausschließlich bekannten übrigen Wärmeflüssen. (#147)
+8. Unvollständige Altformat-Fensterdetailwerte ergeben unbekannten Uw und Wärmeverlust statt irreführender 0 W. Explizite Pauschalwerte ohne aktives Detailmodell bleiben zulässig; 13 gemeinsame JS/Python-Fälle. (#148)
+9. Veraltete, explizit dickengebundene Wandschichten blockieren nur die thermische Freigabe. Importwerte bleiben erhalten; normale bestätigte Dickenänderung berechnet U neu. Acht gemeinsame JS/Python-Fälle und echte Layout-Importprüfung. (#149)
+10. Das Sensorinventar wertet ausschließlich ausdrücklich zugeordnete Messrollen statt beliebiger Projekt- und Raumnamen aus. Freitext sperrt keine Sensorvorschläge; globale, Objekt-, Energie- und freie Messrollen bleiben erfasst. (#33)
+
+### Fünf konkret belegte Code-/Architekturoptimierungen
+
+11. Studio-Live nutzt einen vorbereiteten, revisionsgebundenen Quellenkontext. 100 neutrale Zustandsaufnahmen: 100 → 1 statische Sensorprojektionen, identische Snapshot-Ausgaben; Modell-/Profilwechsel erzeugen neuen Kontext. (#31)
+12. Gerätediagnosen indizieren Registry und Zuordnungen je Revision. 4.000 Registry-Einträge × 100 Updates: 401.584 → 4.000 ID-Lesezugriffe am veröffentlichten Ausgangsstand, 9.042 JSON-Bytes identisch; aktuelle Zustände, Registry- und Zuordnungswechsel bleiben wirksam. (#32)
+13. Vier Studio-Schnittvarianten greifen auf denselben kurzlebigen Renderkontext zu. Sechs Räume/24 Wände: 24 → 6 Geometrien und 96 → 24 Abschnittsberechnungen, 292.393 JSON-Bytes identisch; echte Masken/Flächen/Pfeile geprüft. (#40)
+14. Kontakthinweise verwenden die vorhandene Ergebnisgeometrie nur bei Bedarf. 14 Hinweiskomponenten: 14 → 0 zusätzliche Geometrieaufrufe mit Ergebnis, 14 → 6 ohne Ergebnis bei aktiven Warnungen; 3.059 Byte Warnungsdaten identisch, echte WebGL/SVG-Positionen und Wiederkehr geprüft. (#41)
+15. Archivprüfung indiziert Bauteile einmal je Modell statt je Zeitaufnahme. 289 Frames × 50 Heizkörper: 28.900 → 0 vollständige Bauteilsuchen, 737.000 → 50 ID-Lesezugriffe bei 6.686.347 identischen Archivbytes. Fremde Typen, Räume, Flügel und Rollladen-Geometrien bleiben unzulässig. (#44)
+
+Die Aufrufzahlen sind instrumentierte Vergleichsmessungen, keine pauschalen FPS-/Laufzeitversprechen. Modellierte Heizlast bleibt eine Näherung, keine DIN-zertifizierte Berechnung. Die vollständige Release-Prüfung umfasst Browser, JavaScript/Python, Update-Kanal, Datenschutz, reproduzierbaren Build und die sechs GitHub-Workflows. Nur tatsächlich veröffentlichte und geprüfte Fixes schließen ihre passenden Issues; #7 bleibt offen.
+
 ## 1.2.8 - Developer / Studio-Regressionskorrekturen und Datenintegrität, 02.01.2027
 
 15 unabhängige Korrekturen, davon fünf instrumentierte Code-/Architekturoptimierungen. Vorrang für die gemeldeten Studio-Probleme und bestehende offene Fehler. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.

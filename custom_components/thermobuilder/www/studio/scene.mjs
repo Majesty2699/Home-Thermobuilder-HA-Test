@@ -1,11 +1,11 @@
-import {gueltigeLichtfarbe} from './messwerte.mjs?v=1.2.8';
-import {erstelleSzenenEingaben} from './view/shared/szenen-eingaben.mjs?v=1.2.8';
-import {tageslichtModell} from './tageslicht.mjs?v=1.2.8';
-import {erstelleHimmelsAnzeige} from './view/shared/himmelsverlauf-anzeige.mjs?v=1.2.8';
-import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs?v=1.2.8';
-import {outdoorSurfaces} from './outdoor.mjs?v=1.2.8';
-import {nachbarGeschossFlaechen,gebaeudeUmgebungFlaechen} from './gebaeudekontext.mjs?v=1.2.8';
-import {markerKinds,markerPosition,coverMembers,resolveImportIssue,importPruefUebersicht} from './model.mjs?v=1.2.8';
+import {gueltigeLichtfarbe} from './messwerte.mjs?v=1.2.9';
+import {erstelleSzenenEingaben} from './view/shared/szenen-eingaben.mjs?v=1.2.9';
+import {tageslichtModell} from './tageslicht.mjs?v=1.2.9';
+import {erstelleHimmelsAnzeige} from './view/shared/himmelsverlauf-anzeige.mjs?v=1.2.9';
+import {klassifiziereMeldung,meldungsStile} from './statusmeldungen.mjs?v=1.2.9';
+import {outdoorSurfaces} from './outdoor.mjs?v=1.2.9';
+import {nachbarGeschossFlaechen,gebaeudeUmgebungFlaechen} from './gebaeudekontext.mjs?v=1.2.9';
+import {markerKinds,markerPosition,coverMembers,resolveImportIssue,importPruefUebersicht} from './model.mjs?v=1.2.9';
 /* Studio scene adapter. Existing thermal geometry stays the single source of truth. */
 const NS='http://www.w3.org/2000/svg';
 const LIMIT=Math.PI/2-.006;
@@ -15,9 +15,9 @@ const fmt=(n,d=0)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFrac
 const roomId=s=>s.room??String(s.attrs??'').match(/(?:^|\s)data-room="([^"]+)"/)?.[1];
 // Lower floors never occlude the selected floor from the cutaway camera.
 const kontextBleibtImSchnitt=flaeche=>flaeche.points.every(punkt=>punkt[2]<=0);
-import {messwertFarben as colors,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.2.8';
-export {overlayLegends,overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.2.8';
-export {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.2.8';
+import {messwertFarben as colors,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.2.9';
+export {overlayLegends,overlayLegend,studioRoomMetric} from './view/shared/raum-messwertanzeige.mjs?v=1.2.9';
+export {nachbarGeschossFlaechen} from './gebaeudekontext.mjs?v=1.2.9';
 
 /** Resolve each explicitly bound blind to its physical opening, independently of heat calculation. */
 export function coverOverlay(model,snapshot={},previous={}){
@@ -68,16 +68,28 @@ export function deviceAlert(bound,reading,live,notIntended=false,diagnosen=[]){r
 const alertText=a=>meldungsStile[a]?.text??'Prüfen';
 const alertColor=a=>meldungsStile[a]?.farbe??'#ff5368';
 const details=(snapshot,entitaet)=>snapshot?.live?.geraeteDiagnosen?.[entitaet]??[];
-export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visibleDoors=null,notIntended=[]){
+export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visibleDoors=null,notIntended=[],berechnungsRaeume=[]){
+ // Prefer the actual result geometry for the exact original room reference.
+ // If no matching result exists, only rooms with a warning need a projection.
+ // This read-only index is local to the current label update, not persisted.
+ const raeume=new Map(),geometrien=new Map(berechnungsRaeume.map(({r,g})=>[r,g])),waendeJeRaum=new Map();
+ for(const raum of model.rooms)if(!raeume.has(raum.id))raeume.set(raum.id,raum);
+ const wandLesen=(raum,id)=>{
+  if(!waendeJeRaum.has(raum))waendeJeRaum.set(raum,new Map((geometrien.get(raum)??core.geometry(raum)).walls.map(wand=>[wand.id,wand])));
+  return waendeJeRaum.get(raum).get(id);
+ };
  return (model.components??[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)&&(!selectedRoom||c.room===selectedRoom)&&(c.type!=='door'||!visibleDoors||visibleDoors.has(c.id))).flatMap(c=>{
-  const r=model.rooms.find(r=>r.id===c.room),w=r&&core.geometry(r).walls.find(w=>w.id===c.wall);if(!w)return [];
+  const r=raeume.get(c.room);if(!r)return [];
   const leaves=(c.panes??[]).filter(p=>p.leaf);
   const items=leaves.length?leaves.map(p=>{
    const reading=snapshot?.live?.components?.[c.id]?.leaves?.[p.leaf.id];
-   const state=deviceAlert(p.leaf.contactSensor,reading,live,notIntended.includes("component|"+c.id+"|leaf:"+p.leaf.id),details(snapshot,p.leaf.contactSensor)),t=core.tangent(w),n=core.normal(w),reverse=t[0]*n[1]-t[1]*n[0]>0,x=p.left+p.width/2;
-   return {id:'sensor-'+c.id+'-'+p.leaf.id,state,offset:c.offset+(reverse?c.width-x:x),z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel',diagnosen:details(snapshot,p.leaf.contactSensor)};
+   const state=deviceAlert(p.leaf.contactSensor,reading,live,notIntended.includes("component|"+c.id+"|leaf:"+p.leaf.id),details(snapshot,p.leaf.contactSensor));
+   return {id:'sensor-'+c.id+'-'+p.leaf.id,state,fluegelMitte:p.left+p.width/2,z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel',diagnosen:details(snapshot,p.leaf.contactSensor)};
   }):[{id:'sensor-'+c.id,state:deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live,notIntended.includes('component|'+c.id+'|'+(c.type==='ventilation'?'ventStatus':'contactSensor')),details(snapshot,c.type==='ventilation'?c.ventStatus:c.contactSensor)),diagnosen:details(snapshot,c.type==='ventilation'?c.ventStatus:c.contactSensor),offset:c.offset+c.width/2,z:c.sill+c.height/2,label:core.types[c.type]?.label||c.type}];
-  return items.filter(q=>q.state).map(q=>({id:q.id,room:r.id,component:c.type==="door"?c.id:undefined,marker:true,deviceAlert:q.state,color:alertColor(q.state),name:alertText(q.state),title:q.label+' · '+alertText(q.state)+(q.diagnosen?.length?' · '+q.diagnosen.map(meldung=>meldung.text).join(' · '):''),position:[...core.position(w,q.offset),Math.min(r.h,q.z)]}));
+  const hinweise=items.filter(q=>q.state);if(!hinweise.length)return [];
+  const w=wandLesen(r,c.wall);if(!w)return [];
+  let reverse=false;if(leaves.length){const t=core.tangent(w),n=core.normal(w);reverse=t[0]*n[1]-t[1]*n[0]>0;}
+  return hinweise.map(q=>({id:q.id,room:r.id,component:c.type==="door"?c.id:undefined,marker:true,deviceAlert:q.state,color:alertColor(q.state),name:alertText(q.state),title:q.label+' · '+alertText(q.state)+(q.diagnosen?.length?' · '+q.diagnosen.map(meldung=>meldung.text).join(' · '):''),position:[...core.position(w,leaves.length?c.offset+(reverse?c.width-q.fluegelMitte:q.fluegelMitte):q.offset),Math.min(r.h,q.z)]}));
  });
 }
 /** Create a responsive 3D viewport with a functional local SVG fallback. No HA write APIs. */
@@ -137,7 +149,8 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
   }
   function surfaces(){
     const items=[],arrows=[],metrics=metricMap(),issues=issueHighlights(),sichtVarianten=new Map();
-    const wandNormalen=new Map(),bauteilNormalen=new Map();for(const raum of current.model.rooms){for(const wand of core.geometry(raum).walls){const norm=core.normal(wand);wandNormalen.set(raum.id+"|"+wand.id,norm);}}for(const bauteil of current.model.components)bauteilNormalen.set(bauteil.id,wandNormalen.get(bauteil.room+"|"+bauteil.wall));
+    const renderKontext=core.berechnungsKontext(current.model);
+    const wandNormalen=new Map(),bauteilNormalen=new Map();for(const raum of current.model.rooms){for(const wand of renderKontext.geometrie(raum).walls){const norm=core.normal(wand);wandNormalen.set(raum.id+"|"+wand.id,norm);}}for(const bauteil of current.model.components)bauteilNormalen.set(bauteil.id,wandNormalen.get(bauteil.room+"|"+bauteil.wall));
     let teilflaechen=[],dynamisch=!!current.autoExterior||!current.exterior;
     function sammleFlaechen(richtung,mask,aussen=current.exterior){teilflaechen=[];core.isoFlaechen(current.model,current.result,{component:current.selectedComponent}, {...options(),cut:!aussen,outside:aussen,cutFacingOverride:richtung,onSurface:s=>{
       const issue=s.attrs?.includes('data-part="thermostat"')?null:importIssueForSurface(s,issues);
@@ -148,7 +161,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
       }
       if(current.selectedComponent&&s.attrs?.includes('data-comp="'+current.selectedComponent+'"')&&(!current.selectedLeaf||s.attrs?.includes('data-facade-leaf="'+current.selectedLeaf+'"'))){teilflaechen.push({...s,stroke:'#6af2ff',attrs:s.attrs+' data-studio-selected="true"',motion:{...s.motion,pulse:true}});return;}
       teilflaechen.push(s);
-    },onHeatArrow:a=>{if(mask===1)arrows.push(a);}});
+    },onHeatArrow:a=>{if(mask===1)arrows.push(a);}},renderKontext);
     for(const flaeche of teilflaechen){const bauteil=surfaceAttr(flaeche,"comp"),wand=surfaceAttr(flaeche,"wall"),norm=bauteil?bauteilNormalen.get(bauteil):wand?wandNormalen.get(roomId(flaeche)+"|"+wand):null;const attrs=String(flaeche.attrs??"").replace(/\sdata-cut-wall="[^"]*"/g,"");const key=JSON.stringify({...flaeche,attrs});const bisher=sichtVarianten.get(key);if(bisher)bisher.mask|=mask;else sichtVarianten.set(key,{flaeche,norm,mask});}}
     if(current.autoExterior){sammleFlaechen(undefined,8,true);for(const [richtung,mask] of [[-1,1],[0,2],[1,4]])sammleFlaechen(richtung,mask,false);
       for(const {flaeche,norm,mask} of sichtVarianten.values())items.push(mask===15?flaeche:{...flaeche,cutaway:[norm?.[0]??0,norm?.[1]??0,mask&7,mask&8?1:0]});}
@@ -217,7 +230,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
       for(const node of svg.querySelectorAll('[data-studio-marker],[data-room-label]'))node.remove();
       fallbackLabelEbene=doc.createElementNS(NS,'g');svg.append(fallbackLabelEbene);fallbackLabelEintraege=new Map();
     }
-    const beschriftungen=typeof core.projectIso==='function'?[...(current.exterior&&!current.autoExterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp'))),current.notIntended??[]):[])]),...issueLabels(issues),...(current.exterior&&!current.autoExterior&&current.raumlabelModus!=='auswahl'?[]:labels(m))]:[];
+    const beschriftungen=typeof core.projectIso==='function'?[...(current.exterior&&!current.autoExterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp'))),current.notIntended??[],rows()):[])]),...issueLabels(issues),...(current.exterior&&!current.autoExterior&&current.raumlabelModus!=='auswahl'?[]:labels(m))]:[];
     const naechste=new Map(),haeufigkeiten=new Map();let knotenIndex=0;
     for(const label of beschriftungen){
       const basis=JSON.stringify([!!label.marker,label.id,label.room]),nummer=haeufigkeiten.get(basis)??0;
@@ -270,7 +283,7 @@ const tageslicht=current.theme==='tageslauf'?(current.tageslicht??tageslichtMode
   }
   function aktualisiereWebGLLabels(data){
       const tuerSichtregeln=new Map();for(const flaeche of data.items.filter(s=>surfaceAttr(s,"part")==="door-leaf")){const id=surfaceAttr(flaeche,"comp"),regel=flaeche.cutaway;if(!tuerSichtregeln.has(id))tuerSichtregeln.set(id,regel??null);else{const bisher=tuerSichtregeln.get(id);tuerSichtregeln.set(id,bisher&&regel?[bisher[0],bisher[1],bisher[2]|regel[2]]:null);}}
-      const kontaktHinweise=current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(tuerSichtregeln.keys()),current.notIntended??[]).map(hinweis=>({...hinweis,cutaway:hinweis.component?tuerSichtregeln.get(hinweis.component):undefined})):[];
+      const kontaktHinweise=current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(tuerSichtregeln.keys()),current.notIntended??[],rows()).map(hinweis=>({...hinweis,cutaway:hinweis.component?tuerSichtregeln.get(hinweis.component):undefined})):[];
       const innenLabel=label=>current.autoExterior?{...label,cutaway:label.cutaway?[...label.cutaway.slice(0,3),0]:[0,0,7,0]}:label;
       renderer.setRoomLabels([...(current.exterior&&!current.autoExterior&&current.raumlabelModus!=='auswahl'?[]:labels(data.metrics).map(label=>label.kompakt?label:innenLabel(label))),...issueLabels(data.issues),...(current.exterior&&!current.autoExterior?[]:[...markerLabels(),...kontaktHinweise].map(innenLabel))]);
   }
@@ -367,7 +380,7 @@ const tageslicht=current.theme==='tageslauf'?(current.tageslicht??tageslichtMode
 
   async function init(){
     try{
-      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.2.8')).createScene3D;if(disposed)return;
+      const factory=rendererFactory||(await import('../scene-3d.mjs?v=1.2.9')).createScene3D;if(disposed)return;
       // The WebGL canvas must have a laid-out parent to calculate initial dimensions.
       setVisible(true);
       renderer=factory(host,{presentation:'dashboard',heatArrowAnimation:true,schnittAnteilBerechnen:core.automatischerSchnittAnteil,roomActivation,componentActivation,onRoomPreview,onImportIssueSelect,onComponentSelect,onHeatArrowSelect,style:current?.theme||'neon',onRoomSelect:id=>{focused=id==null?null:String(id);onRoomSelect(id);},onFocusChange:id=>{focused=id==null?null:String(id);},onBenutzerZoom:benutzerZoom,onViewChange:v=>{view={...view,...v};queueViewDraw();},onProjectionChange:zeichneHimmel,onError:err});

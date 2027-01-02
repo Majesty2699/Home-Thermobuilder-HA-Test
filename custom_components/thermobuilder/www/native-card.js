@@ -400,6 +400,12 @@ function wandMaterialGrenzeGueltig(modell,raum,wand,kontext){
  const [ri,re]=wandUebergangswiderstaende(art),k=p.uConstruction;
  return k?.ri===ri&&k?.re===re;
 }
+// A thickness-linked material represents the physical wall, not a free layer
+// assumption. Check both wall faces without altering accepted imported values.
+function wandMaterialDickeGueltig(modell,raum,wand,kontext){
+ const gueltig=(r,w)=>{const p=r.walls?.[w.id];if(p?.uThicknessLinked!==true)return true;const dicke=wallProps(modell,r,w,kontext).thickness,cm=p.uConstruction?.layers?.[0]?.cm;return Number.isFinite(dicke)&&Number.isFinite(cm)&&Math.abs(dicke-cm/100)<=.0005+1e-8;};
+ return gueltig(raum,wand)&&kontext.kontakte(raum,wand).every(({r,w})=>gueltig(r,w));
+}
 // A nominal template is an automatic category/nominal-dimension assignment,
 // not an individual manual choice. Keep mismatched imported values available
 // for explicit repair, but never treat them as thermally released.
@@ -551,8 +557,8 @@ function removeWallGroup(model,id){
  function bauteilUwert(model,bauteil,kontext=null){
   const modus=fensterWertMethode(model);
   if(['window','balcony'].includes(bauteil.type)&&kontext?.fensterStatus){
-   if(modus!=='legacy')return kontext.fensterStatus(bauteil,modus).uw;
-   return uw(bauteil,modus,kontext.fensterDetail);
+   if(modus==='legacy')kontext.fensterDetail(bauteil); // invalid geometry still rejected
+   return kontext.fensterStatus(bauteil,modus).uw;
   }
   return uw(bauteil,modus);
  }
@@ -806,7 +812,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const positiv=v=>Number.isFinite(v)&&v>0,rand=v=>Number.isFinite(v)&&v>=0,fehlend=[],pauschal=positiv(c.u)?c.u:null;
   if(!['window','balcony'].includes(c.type))return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null,detail:null};
   if(modus==='pauschal')return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend:pauschal===null?['Uw']:[],freigabefaehig:pauschal!==null,detail:null};
-  let detail=null;try{detail=detailLesen(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');}
+  let detail=null;try{detail=detailLesen(c);}catch{fehlend.push('Glas-/Feldgeometrie prüfen');return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};}
   if(detail){
    if(detail.Af>1e-8&&!positiv(c.uf))fehlend.push('Uf');
    for(const [index,pane] of detail.panes.entries())if(opaquePane(pane)){if(!positiv(pane.up))fehlend.push('Up Platte '+(index+1));if(!rand(pane.panelPsi))fehlend.push('Ψ Platte '+(index+1));}else{if(!positiv(pane.ug))fehlend.push('Ug Glasfeld '+(index+1));if(!rand(pane.psi))fehlend.push('Ψ Glasfeld '+(index+1));}
@@ -814,7 +820,10 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   }
   if(!c.panes){if(!positiv(c.glassW)||c.glassW>c.width)fehlend.push('Glasbreite');if(!positiv(c.glassH)||c.glassH>c.height)fehlend.push('Glashöhe');}
   if(!positiv(c.ug))fehlend.push('Ug');if(!positiv(c.uf))fehlend.push('Uf');if(!rand(c.psi))fehlend.push('Ψ Glasrand');
-  if(modus==='detail')return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};
+  // Legacy scalar mode remains intact for geometry-only windows; an actual
+  // incomplete thermal detail model must not masquerade as an independent Uw.
+  const detailAngefangen=Number.isFinite(c.glassW)&&Number.isFinite(c.glassH)&&['ug','uf','psi'].some(k=>Object.hasOwn(c,k));
+  if(modus==='detail'||c.panes||detailAngefangen)return {quelle:'detail-offen',uw:null,fehlend,freigabefaehig:false,detail:null};
   return {quelle:pauschal===null?'offen':'pauschal',uw:pauschal,fehlend,freigabefaehig:pauschal!==null&&!c.panes,detail:null};
  }
  function setWindowPanes(c,panes){
@@ -898,7 +907,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function enableShutterThermal(c){if(!Number.isFinite(c.u)||c.u<=0||1/c.u<.17-1e-9)throw Error('Pauschal-U passt nicht zum Widerstandsmodell mit Rsi 0,13 und Rse 0,04; Herstellerwert beibehalten oder einen passenden Startwert wählen.');return setShutterThermal(c,{rMaterial:Math.max(0,1/c.u-.17),rsi:.13,rse:.04});}
  function disableShutterThermal(c){if(c.shutterThermal){c.u=shutterBreakdown(c).U;delete c.shutterThermal;}return c;}
- function uw(c,modus="legacy",detailLesen=windowBreakdown){if(modus!=="legacy"&&["window","balcony"].includes(c.type))return fensterThermoStatus(c,modus).uw;const b=detailLesen(c);return b?b.U??0:shutterBreakdown(c)?.U??c.u;}
+ function uw(c,modus="legacy",detailLesen=windowBreakdown){if(["window","balcony"].includes(c.type)){if(modus!=="legacy")return fensterThermoStatus(c,modus,detailLesen).uw;const detail=detailLesen(c);return fensterThermoStatus(c,modus,()=>detail).uw;}return shutterBreakdown(c)?.U??c.u;}
  // Logical thermal reference zones are not geometrical rooms. Each room surface
  // assigned to a zone contributes its (net, optionally split) area*U to the balance.
  const thermalZoneTypes={attic:'Dachboden',cellar:'Keller',stairwell:'Treppenhaus',other:'Sonstiger unbeheizter Bereich'};
@@ -964,8 +973,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   if(!cfg||typeof cfg!=='object'||Array.isArray(cfg)||!profile(cfg.design)||Object.hasOwn(cfg,'actual')&&!profile(cfg.actual))throw Error('Ungültige detaillierte Lüftungswerte.');
  }
  function ventilationDetails(r,volume,T,outside,design=true){
-  const valid=(...x)=>x.every(Number.isFinite),loss=(flow,eta=0)=>valid(flow,T,outside)?0.34*flow*(1-eta/100)*(T-outside):null;
-  if(!Object.hasOwn(r,'ventilation'))return [{id:'air',name:'Lüftung',area:volume,u:null,ref:outside,q:valid(T,outside,r.air)?0.34*volume*r.air*(T-outside):null}];
+  const valid=(...x)=>x.every(Number.isFinite),loss=(flow,eta=0)=>{const effektiv=flow*(1-eta/100);return !valid(effektiv)?null:effektiv===0?0:valid(T,outside)?0.34*flow*(1-eta/100)*(T-outside):null;};
+  if(!Object.hasOwn(r,'ventilation'))return [{id:'air',name:'Lüftung',area:volume,u:null,ref:outside,q:valid(volume,r.air)?loss(volume*r.air):null}];
   try{validateVentilation(r);}catch{return [{id:'air',name:'Lüftung – ungültige Daten',area:volume,u:null,ref:outside,q:null}];}
   const p=design?r.ventilation.design:r.ventilation.actual??r.ventilation.design;
   const rows=[
@@ -1152,7 +1161,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   const reference=(id,key)=>{const z=kontext.referenzNachId(id);if(z){if(z.mode==='balance')add('balanced-reference-needs-full-model',key);else if(!Number.isFinite(z.temp))add('reference-temperature-missing',key);return;}const x=kontext.raumNachId(id);if(x){if(!Number.isFinite(x.temp)||isSpecial(x)&&x.zoneTempConfirmed!==true)add('reference-temperature-missing',key);return;}add('boundary-invalid',key);};
   const opening=(c,w,owner)=>{if(c.confirmed!==true)add('opening-geometry-unconfirmed',c.id);if(!w||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>owner.h+.001)add('opening-geometry-invalid',c.id);try{if(['window','balcony'].includes(c.type)?!(kontext.fensterStatus?kontext.fensterStatus(c,fensterWertMethode(model)):fensterThermoStatus(c,fensterWertMethode(model))).freigabefaehig:!positive(bauteilUwert(model,c,kontext)))add('opening-u-missing',c.id);}catch{add('opening-u-missing',c.id);}};
   for(const c of bauteileLesen(model,r,null,kontext).filter(heatOpening))opening(c,g.walls.find(w=>w.id===c.wall),r);
-  for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w,kontext);if(!p)add('wall-input-missing',w.id);if(!wandMaterialGrenzeGueltig(model,r,w,kontext))add('wall-material-boundary-conflict',w.id);if(wandDickenVorlageStatus(model,r,w,kontext)?.gueltig===false)add('wall-thickness-template-conflict',w.id);
+  for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w,kontext);if(!p)add('wall-input-missing',w.id);if(!wandMaterialGrenzeGueltig(model,r,w,kontext))add('wall-material-boundary-conflict',w.id);if(!wandMaterialDickeGueltig(model,r,w,kontext))add('wall-material-thickness-conflict',w.id);if(wandDickenVorlageStatus(model,r,w,kontext)?.gueltig===false)add('wall-thickness-template-conflict',w.id);
    // Only the real opaque residual area needs an opaque-wall U-value. A full-size
    // window/door is still checked separately and keeps its own thermal boundary.
    const wallOpenings=bauteileLesen(model,r,w,kontext).filter(heatOpening);
@@ -2707,15 +2716,15 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  // Shared native/dashboard closed and three angular interior versions. Identical
  // surfaces receive one mask rather than duplicate geometry; bit 8 marks exterior.
  function automatischeSchnittFlaechen(model,result,selection={},options={}){
-  const varianten=new Map(),arrows=[],normen=new Map(),bauteile=new Map();
-  for(const r of model.rooms)for(const w of geometry(r).walls)normen.set(r.id+'|'+w.id,normal(w));
+  const varianten=new Map(),arrows=[],normen=new Map(),bauteile=new Map(),kontext=renderKontext(model);
+  for(const r of model.rooms)for(const w of kontext.geometrie(r).walls)normen.set(r.id+'|'+w.id,normal(w));
   for(const c of model.components)bauteile.set(c.id,normen.get(c.room+'|'+c.wall));
   const attr=(s,key)=>String(s.attrs??'').match(new RegExp('(?:^|\\s)data-'+key+'="([^"]*)"'))?.[1];
   for(const [richtung,mask,aussen] of [[undefined,8,true],[-1,1,false],[0,2,false],[1,4,false]]){
    isoFlaechen(model,result,selection,{...options,cut:!aussen,outside:aussen,cutFacingOverride:richtung,onHeatArrow:a=>{if(mask===1)arrows.push(a);},onSurface:s=>{
     const attrs=String(s.attrs??'').replace(/\\sdata-cut-wall="[^"]*"/g,'');const key=JSON.stringify({...s,attrs}),bisher=varianten.get(key);if(bisher){bisher.mask|=mask;return;}
     const norm=bauteile.get(s.component??attr(s,'comp'))??normen.get((s.room??attr(s,'room'))+'|'+attr(s,'wall'));varianten.set(key,{s,norm,mask});
-   }});
+   }},kontext);
   }
   if(varianten.size>22000)return null;
   return {surfaces:[...varianten.values()].map(({s,norm,mask})=>mask===15?s:{...s,cutaway:[norm?.[0]??0,norm?.[1]??0,mask&7,mask&8?1:0]}),arrows};
@@ -2871,10 +2880,12 @@ function ansichtOrbitBox(model,yaw,pitch,zusaetzlichePunkte=[]){
 function renderKontext(model){
  return berechnungsKontext(model);
 }
-function isoFlaechen(model,result,selection={},options={}){
- return isoSVG(model,result,selection,{...options,nurFlaechen:true,labels:false,roomLabels:false});
+// The optional context is owned by a single, synchronous render pass over an
+// unchanged model. Each independent render still creates a fresh context.
+function isoFlaechen(model,result,selection={},options={},kontext=renderKontext(model)){
+ return isoSVG(model,result,selection,{...options,nurFlaechen:true,labels:false,roomLabels:false},kontext);
 }
-function isoSVG(model,result,selection={},options={}){const nurFlaechen=options.nurFlaechen===true,yaw=options.yaw??-.65,pitch=isoPitch(options.pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),all=[],kontext=renderKontext(model);
+function isoSVG(model,result,selection={},options={},kontext=renderKontext(model)){const nurFlaechen=options.nurFlaechen===true,yaw=options.yaw??-.65,pitch=isoPitch(options.pitch),ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),all=[];
  // Independent visual opacity, never a building material or thermal input.
  const deckkraftProzent=wert=>Number.isInteger(wert)&&wert>=10&&wert<=100&&wert%10===0?wert/100:null;
  const studioWaermestromAnsicht=options.studioWaermestromAnsicht===true&&options.outside!==true,innenwandBasis=deckkraftProzent(options.studioInnenwandDeckkraft)??(options.studioTransparenteInnenwaende===true?.42:null),innentuerBasis=deckkraftProzent(options.studioInnentuerDeckkraft),studioInnenwandDeckkraft=studioWaermestromAnsicht?Math.max(.55,innenwandBasis??.55):innenwandBasis,studioInnentuerDeckkraft=studioWaermestromAnsicht?Math.max(.55,innentuerBasis??.55):innentuerBasis;
@@ -3152,7 +3163,18 @@ const LiveData=(()=>{
    return {outsideSensor:m?.outsideSensor||'',rooms:[...(m?.rooms||[]).map(r=>({id:r.id,sensor:r.sensor,thermostat:r.thermostat,targetSensor:r.targetSensor,humiditySensor:r.humiditySensor})),...(m?.thermalZones||[]).filter(z=>z.mode==='sensor').map(z=>({id:z.id,sensor:z.sensor,profilUnabhaengig:true}))],components:(m?.components||[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)).map(c=>({id:c.id,type:c.type,contactSensor:c.contactSensor,...(c.panes?.some(p=>p.leaf)?{panes:c.panes.filter(p=>p.leaf).map(p=>({leaf:{id:p.leaf.id,contactSensor:p.leaf.contactSensor}}))}:{}),ventStatus:c.ventStatus,ventDirectionSensor:c.ventDirectionSensor,ventDirection:c.ventDirection,ventTempSensor:c.ventTempSensor}))};
  }
  const keyOk=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id);
- function mappedIds(m){const ids=new Set(),scan=obj=>{if(typeof obj==='string'&&Object.keys(domains).some(k=>validEntity(obj,k)))ids.add(obj);else if(obj&&typeof obj==='object')Object.values(obj).forEach(scan);};scan(m);return ids;}
+ function mappedIds(m){
+   // This compact mapping has the same explicit fields as collect(). Metadata
+   // such as room IDs, labels and fixed ventilation directions is not a role.
+   const ids=new Set(),add=(id,k)=>{if(validEntity(id,k))ids.add(id);};
+   add(m?.outsideSensor,'outsideTemperature');
+   for(const r of m?.rooms??[]){if(!keyOk(r?.id))continue;add(r.sensor,'temperature');add(r.thermostat,'temperature');add(r.targetSensor,'temperature');add(r.humiditySensor,'humidity');}
+   for(const c of m?.components??[]){if(!keyOk(c?.id))continue;
+     if(['window','balcony','door'].includes(c.type)){add(c.contactSensor,'contact');for(const p of c.panes??[])if(p.leaf&&keyOk(p.leaf.id))add(p.leaf.contactSensor,'contact');}
+     else if(c.type==='ventilation'){add(c.ventStatus,'running');add(c.ventDirectionSensor,'direction');add(c.ventTempSensor,'temperature');}
+   }
+   return ids;
+ }
  function collect(hass,m,kontaktProfil={},diagnosen={},zugeordneteEntitaeten=null){
    const jetzt=Date.now(),lesen=(id,kind,attribut,quelle)=>read(hass,id,kind,attribut,quelle,jetzt);
    // A null binding profile means the explicit attribute source is not known
@@ -3352,7 +3374,7 @@ class ThermoplanCard extends HTMLElement {
   this._feed=[];this._events=null;this._feedAnsichtZuletzt=null;this._pointers=new Map();this._raf=null;this._gestureFrame=null;this._scene=null;
  }
  connectedCallback(){this._connected=true;this._webglRetried=false;clearInterval(this._timer);if(this._native){this._loadModel();this._timer=setInterval(()=>this._loadModel(),60000);}this._refresh(true);}
- disconnectedCallback(){if(this._renderer){try{this._resume3DView=this._renderer.getView();}catch(e){}}this._dispose3D();this._shell=null;this._connected=false;this._generation++;clearInterval(this._timer);this._loading=false;this._stopAnimation();this._pointers.clear();}
+ disconnectedCallback(){this._warnungsLeser=null;if(this._renderer){try{this._resume3DView=this._renderer.getView();}catch(e){}}this._dispose3D();this._shell=null;this._connected=false;this._generation++;clearInterval(this._timer);this._loading=false;this._stopAnimation();this._pointers.clear();}
  setConfig(config){this._startPerspektiveAngewendet=false;this._dispose3D();this._resume3DView=null;this._webglRetried=false;this._config=config||{};this._appearance=this._config.appearance==='architectural'?'architectural':'neon';if(!this._native){this._model=JSON.parse(JSON.stringify(THERMOPLAN_MODEL));this._startPerspektiveAnwenden();this._room=this._model.rooms[0]?.id;this._events=null;this._feed=[];}this._signature='';this._shell=null;this._refresh(true);if(this._native&&this._connected)this._loadModel();}
  set hass(hass){
   const previousUser=this._hass?.user?.id;this._hass=hass;
@@ -3360,10 +3382,10 @@ class ThermoplanCard extends HTMLElement {
   if(this._native&&!this._model&&this._connected&&hass?.user?.is_admin&&Date.now()-(this._lastLoad||0)>5000)this._loadModel();
   this._refresh();
  }
- _clearModel(){this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._feedAnsichtZuletzt=null;this._liveData={};this._previousLive=null;this._signature='';this._room=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._cut=false;this._interiorMode='auto';this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
+ _clearModel(){this._warnungsLeser=null;this._startPerspektiveAngewendet=false;this._projectId=null;this._studioDeckkraft=null;this._dispose3D();this._resume3DView=null;this._model=null;this._modellKontextCache=null;this._waermeCache=null;this._result=null;this._normWaermeCache=null;this._schaetzCache=null;this._waermestromSchaetzungen=null;this._szenenModell=null;this._szenenDaten=null;this._revision=null;this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._warnungsRegistry=[];this._warnungsRegistryAt=0;this._events=null;this._feed=[];this._feedAnsichtZuletzt=null;this._liveData={};this._previousLive=null;this._signature='';this._room=null;this._focus=null;this._zoom=1;this._pan=[0,0];this._cut=false;this._interiorMode='auto';this._pointers.clear();this._stopAnimation();this._shell=null;this._scene=null;}
  _startPerspektiveAnwenden(profil){if(this._startPerspektiveAngewendet||!this._model)return;this._startPerspektiveAngewendet=true;let p=Core.startPerspektiveStandard;try{p=Core.startPerspektiveAusQuelle(this._native,profil,this._native?null:localStorage);}catch{}const k=Core.startPerspektiveKamera(p,this._model.northAzimuthDegrees);this._yaw=k.yaw;this._pitch=k.pitch;}
 
- _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.2.8");}
+ _loadSensorExpectations(){return import("/thermobuilder-assets/studio/room-bindings.mjs?v=1.2.9");}
  async _loadModel(){
   if(!this._native||!this._connected||!this._hass?.user?.is_admin||this._loading)return;
   this._lastLoad=Date.now();this._loading=true;const generation=++this._generation,user=this._hass.user.id;
@@ -3395,7 +3417,7 @@ class ThermoplanCard extends HTMLElement {
     if(!this._profileReady||this._profileRevision!==profil.profile_revision||JSON.stringify(notIntended)!==JSON.stringify(this._notIntended)){
       const nextKontakt=profil.bindings??{};if(JSON.stringify(this._kontaktProfil?.contactPolarities??{})!==JSON.stringify(nextKontakt.contactPolarities??{}))this._events=null;this._kontaktProfil=nextKontakt;this._profileReady=true;this._profileRevision=profil.profile_revision;this._notIntended=notIntended;this._refresh(true);
     }
-    if(Date.now()-(this._warnungsRegistryAt||0)>300000){this._warnungsRegistryAt=Date.now();try{const regeln=await import('/thermobuilder-assets/studio/statusmeldungen.mjs?v=1.2.8');if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegeln=regeln;this._refresh(true);const registry=await this._hass.callWS({type:'config/entity_registry/list'});if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegistry=Array.isArray(registry)?registry:[];this._refresh(true);}catch{/* old or unavailable HA registry: no invented diagnostics */}}
+    if(Date.now()-(this._warnungsRegistryAt||0)>300000){this._warnungsRegistryAt=Date.now();try{const regeln=await import('/thermobuilder-assets/studio/statusmeldungen.mjs?v=1.2.9');if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegeln=regeln;this._refresh(true);const registry=await this._hass.callWS({type:'config/entity_registry/list'});if(generation!==this._generation||!this._connected||this._hass?.user?.is_admin!==true||user!==this._hass.user.id)return;this._warnungsRegistry=Array.isArray(registry)?registry:[];this._refresh(true);}catch{/* old or unavailable HA registry: no invented diagnostics */}}
    }catch(error){if(generation===this._generation&&this._profileReady){this._profileReady=false;this._kontaktProfil=null;this._profileRevision=null;this._notIntended=[];this._refresh(true);}}
   }catch(error){if(generation===this._generation){this._clearModel();this._error='HA-Modell nicht verfügbar. Bitte Integrationsstatus prüfen.';this._render();}}
   finally{if(generation===this._generation)this._loading=false;}
@@ -3417,7 +3439,8 @@ class ThermoplanCard extends HTMLElement {
   // not a device outage. Preserve actual prior events without displaying stale measurements.
   const zustandsdatenFehlen=!this._hass?.states&&this._hass?.connected!==false&&this._hass?.connection?.connected!==false;
   if(zustandsdatenFehlen){if(force||this._signature!=='ha-zustandsdaten-warten'){this._signature='ha-zustandsdaten-warten';this._previousLive=this._liveData;this._liveData={status:{outside:{status:'pending',reason:'HA-Messdaten werden geladen'}}};this._render(true);}return;}
-  const {mapping,entitaeten}=this._modellKontext(),diag=this._warnungsRegeln?.geraeteDiagnosen(this._warnungsRegistry,this._hass?.states,entitaeten)??{},live=LiveData.collect(this._hass,mapping,this._native?(this._profileReady?this._kontaktProfil:null):{},diag,entitaeten),signature=JSON.stringify(live);
+  const {mapping,entitaeten}=this._modellKontext();if(!this._warnungsLeser&&this._warnungsRegeln)this._warnungsLeser=this._warnungsRegeln.erstelleGeraeteDiagnoseLeser();
+  const diag=this._warnungsLeser?.(this._warnungsRegistry,this._hass?.states,entitaeten)??{},live=LiveData.collect(this._hass,mapping,this._native?(this._profileReady?this._kontaktProfil:null):{},diag,entitaeten),signature=JSON.stringify(live);
   if(force||signature!==this._signature){this._signature=signature;this._previousLive=this._liveData;this._liveData=live;if(!this._thermal)this._collectEvents();this._render(force);}
  }
  _live(){return this._liveData;}
@@ -3507,7 +3530,7 @@ class ThermoplanCard extends HTMLElement {
   if(!this._connected||!this._native||this._config?.renderer==='svg'||this._thermal||this._rendererAttempted||typeof document!=='object')return;
   const host=this.shadowRoot.getElementById('webgl'),svg=this._scene;if(!host||!svg)return;
   this._rendererAttempted=true;this._rendererLoading=true;const generation=(this._rendererGeneration||0)+1;this._rendererGeneration=generation;
-  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.2.8'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.2.8').catch(()=>null)]).then(([module,outdoor])=>{
+  Promise.all([import('/thermobuilder-assets/scene-3d.mjs?v=1.2.9'),import('/thermobuilder-assets/studio/outdoor.mjs?v=1.2.9').catch(()=>null)]).then(([module,outdoor])=>{
    if(generation!==this._rendererGeneration||!this._connected||!this._model||host!==this.shadowRoot.getElementById('webgl'))return;
    try{
     const startBlick={yaw:this._yaw,pitch:this._pitch};this._outdoorSurfaces=outdoor?.outdoorSurfaces;host.hidden=false;this._renderer=module.createScene3D(host,{style:this._appearance,presentation:'dashboard',heatArrowOverlay:true,schnittAnteilBerechnen:Core.automatischerSchnittAnteil,onHeatArrowSelect:ziel=>this._waermestromAnzeigen(ziel),onRoomSelect:id=>{if(!this._model)return;this._focus=id||null;const warInnen=this._cut;if(id){this._room=id;this._cut=true;this._interiorMode='auto';this._renderer?.setCutawayMode?.('auto');}if(this._heat||id&&!warInnen)this._renderScene(false);this._setFocusLabel();},onFocusChange:id=>{this._focus=id||null;this._setFocusLabel();},onViewChange:v=>{if(!this._renderer||!this._model)return;this._yaw=v.yaw;this._pitch=Core.roomPitch(v.pitch);const key=this._cutSignature();if(key!==this._cutKey)this._renderScene(false);},onError:()=>this._fallback3D(true)});
@@ -3625,7 +3648,7 @@ class ThermoBuilderDashboardCard extends HTMLElement {
  connectedCallback(){this._mount();}
  disconnectedCallback(){this._mounted=false;this.shadowRoot.replaceChildren();}
  set hass(value){this._hass=value;if(this._panel)this._panel.hass=value;}
- async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.2.8');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
+ async _mount(){if(this._mounted||!this.isConnected)return;this._mounted=true;this.shadowRoot.innerHTML='<style>:host{display:block;width:100%;min-height:320px}p{padding:16px}</style><p>ThermoBuilder Studio wird geladen.</p>';try{await import('/thermobuilder-assets/panel.js?v=1.2.9');if(!this.isConnected||!this._mounted)return;const panel=document.createElement('thermobuilder-panel');panel.setAttribute('studio-dashboard','');this._panel=panel;panel.hass=this._hass;this.shadowRoot.replaceChildren(panel);}catch(error){if(this.isConnected){this._mounted=false;this.shadowRoot.querySelector('p').textContent='Studio konnte nicht geladen werden. Integration und Browser-Ressourcen pruefen.';}}}
  getCardSize(){return 12;}
  static getStubConfig(){return {};}
 }
