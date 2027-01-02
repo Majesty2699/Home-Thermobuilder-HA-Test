@@ -2293,8 +2293,12 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  const other=moveOne(model,c.r,c.w,delta*dot(axisNormal(w),axisNormal(c.w)));if(!other.ok)return {...other,reason:c.r.name+': '+other.reason};changes.push(other);for(const wand of wandgruppe(c.r,c.w)){seen.add(c.r.id+'|'+wand.id);queue.push({r:c.r,w:wand});}
  }}}
 
- const changedRoom=r=>{const c=changes.find(a=>a.rid===r.id);return c?{...r,rects:c.rects,points:c.points}:r;};
- for(let i=0;i<model.rooms.length;i++)for(let j=i+1;j<model.rooms.length;j++){const a=model.rooms[i],b=model.rooms[j];if(changes.some(c=>c.rid===a.id||c.rid===b.id)&&roomsOverlap(changedRoom(a),changedRoom(b)))return {ok:false,reason:'Wand würde '+(isSpecial(a)||isSpecial(b)?'eine feste Referenzzone ('+(isSpecial(a)?a.name:b.name)+')':'einen anderen Raum')+' überlappen.'};}
+ // Each room has one prospective identity per command. Use the existing
+ // short-lived geometry reader only for this immutable overlap projection.
+ const aenderungenJeRaum=new Map(changes.map(aenderung=>[aenderung.rid,aenderung]));
+ const vorschauRaeume=model.rooms.map(raum=>{const aenderung=aenderungenJeRaum.get(raum.id);return aenderung?{...raum,rects:aenderung.rects,points:aenderung.points}:raum;});
+ const {geometrie}=berechnungsKontext(model);
+ for(let i=0;i<model.rooms.length;i++)for(let j=i+1;j<model.rooms.length;j++){const a=model.rooms[i],b=model.rooms[j];if((aenderungenJeRaum.has(a.id)||aenderungenJeRaum.has(b.id))&&roomsOverlap(vorschauRaeume[i],vorschauRaeume[j],geometrie))return {ok:false,reason:'Wand würde '+(isSpecial(a)||isSpecial(b)?'eine feste Referenzzone ('+(isSpecial(a)?a.name:b.name)+')':'einen anderen Raum')+' überlappen.'};}
  return {...main,neighbors:changes.slice(1)};
  }
 
