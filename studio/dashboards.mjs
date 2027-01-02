@@ -105,18 +105,25 @@ function messages(parent,c,limit=Infinity){const events=(c.feed??c.snapshot?.eve
 function navTile(c,title,value,desc,view,icon){const b=el('button','td-nav-tile');b.type='button';b.dataset.goto=view;b.addEventListener('click',()=>c.onNavigate?.(view));add(b,el('span','td-tile-icon',icon),add(el('span','td-tile-body'),el('strong','',title)),el('strong','td-tile-value',value),el('small','td-tile-caption',desc),el('span','td-tile-arrow','›'));return b;}
 
 
-/** Bounded measured series for the selected moment; never bridge missing readings or use later samples. */
-export function homeTrendSegments(frames,at,current,extract){
+// One short-lived time context per visible chart view, shared by every series.
+function grafikZeitfenster(frames,at,current){
  if(!Number.isFinite(at))return [];
  const map=new Map();for(const f of frames??[])if(Number.isFinite(f?.at)&&f.at>=at-86400000&&f.at<=at)map.set(f.at,f);
  if(current?.at===at)map.set(at,current);
+ return [...map.values()].sort((a,b)=>a.at-b.at);
+}
+function grafikSegmente(zeitfenster,extract){
  const segments=[];let segment=[],previous=null;
- for(const f of [...map.values()].sort((a,b)=>a.at-b.at)){
+ for(const f of zeitfenster){
   const value=extract(f);
   if(!Number.isFinite(value)||previous!==null&&f.at-previous>900000){if(segment.length)segments.push(segment);segment=[];}
   if(Number.isFinite(value)){segment.push({at:f.at,value});previous=f.at;}else previous=null;
  }
  if(segment.length)segments.push(segment);return segments;
+}
+/** Bounded measured series for the selected moment; never bridge missing readings or use later samples. */
+export function homeTrendSegments(frames,at,current,extract){
+ return grafikSegmente(grafikZeitfenster(frames,at,current),extract);
 }
 
 /** The chosen HA tariff sensor is already normalized to EUR/kWh. Display ct/kWh.
@@ -159,8 +166,8 @@ function priceHistory(c){
  return p;
 }
 
-function homeGraph(c,title,unit,specs,view,{zero=false,digits=1}={}){
- const p=panel(title);p.classList.add('td-home-panel','td-home-graph');const at=c.at??c.snapshot?.at,lines=specs.map(a=>({...a,segments:homeTrendSegments(c.historyFrames,at,c.snapshot,a.read)})),values=lines.flatMap(a=>a.segments.flatMap(b=>b.map(q=>q.value)));
+function homeGraph(c,zeitfenster,title,unit,specs,view,{zero=false,digits=1}={}){
+ const p=panel(title);p.classList.add('td-home-panel','td-home-graph');const at=c.at??c.snapshot?.at,lines=specs.map(a=>({...a,segments:grafikSegmente(zeitfenster,a.read)})),values=lines.flatMap(a=>a.segments.flatMap(b=>b.map(q=>q.value)));
  if(values.length){
   const w=380,h=154,b={l:51,r:12,t:12,b:25},bottom=h-b.b,low=Math.min(...values, ...(zero?[0]:[])),high=Math.max(...values,...(zero?[0]:[])),padding=high-low<1?(unit==='°C'?.5:1):0,lo=low-padding,hi=high+padding,span=Math.max(1e-6,hi-lo);
   const x=t=>b.l+(t-(at-86400000))/86400000*(w-b.l-b.r),y=v=>b.t+(hi-v)/span*(bottom-b.t),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -176,9 +183,10 @@ function homeGraph(c,title,unit,specs,view,{zero=false,digits=1}={}){
 }
 function homeCharts(c){
  const n=el('div','td-stack td-home-summary'),colors=['#64d6ed','#ffbb77','#a6e8aa','#d9acff','#ff8a9c','#91adff','#e1df8d','#60c8a9'];
+ const zeitfenster=grafikZeitfenster(c.historyFrames,c.at??c.snapshot?.at,c.snapshot);
  const rooms=(c.model?.rooms??[]).filter(r=>(!r.kind||r.kind==='heated')&&ansichtErlaubt(c,'temperature',r.id)),shown=rooms.slice(0,8),specs=shown.map((r,i)=>({key:r.id,label:r.name??r.id,color:colors[i],read:f=>f.live?.temps?.[r.id]}));
- if(c.chartStatus==='loading'||c.chartStatus==='idle')n.append(el('p','td-caption','24-Stunden-Verlauf wird aus Home Assistant geladen …'));if(c.chartStatus==='error'){const retry=el('button','td-all-events','HA-Verlauf erneut laden');retry.type='button';retry.onclick=()=>c.onChartRetry?.();n.append(el('p','td-empty','HA-Verlauf konnte nicht geladen werden.'),retry);}const climate=homeGraph(c,'Raumtemperaturen','°C',specs,'climate');if(rooms.length>shown.length)climate.append(el('p','td-caption',shown.length+' von '+rooms.length+' Räumen · vollständige Liste unter Klima.'));
- if(specs.length)n.append(climate);const strom=[{key:'house',label:'Verbrauch',color:'#ffbb77',read:f=>f.energy?.houseW},{key:'solar',label:'PV',color:'#64e5bd',read:f=>f.energy?.solarW},{key:'grid',label:'Netz (+/−)',color:'#86adff',read:f=>f.energy?.gridW}].filter(a=>ansichtErlaubt(c,a.key+'Power'));if(strom.length)n.append(homeGraph(c,'Stromleistung','W',strom,'energy',{zero:true,digits:0}));n.append(el('p','td-caption','24 h bis zum ausgewählten Zeitpunkt. Lücken werden nicht verbunden; keine Schätzung oder Hochrechnung.'));
+ if(c.chartStatus==='loading'||c.chartStatus==='idle')n.append(el('p','td-caption','24-Stunden-Verlauf wird aus Home Assistant geladen …'));if(c.chartStatus==='error'){const retry=el('button','td-all-events','HA-Verlauf erneut laden');retry.type='button';retry.onclick=()=>c.onChartRetry?.();n.append(el('p','td-empty','HA-Verlauf konnte nicht geladen werden.'),retry);}const climate=homeGraph(c,zeitfenster,'Raumtemperaturen','°C',specs,'climate');if(rooms.length>shown.length)climate.append(el('p','td-caption',shown.length+' von '+rooms.length+' Räumen · vollständige Liste unter Klima.'));
+ if(specs.length)n.append(climate);const strom=[{key:'house',label:'Verbrauch',color:'#ffbb77',read:f=>f.energy?.houseW},{key:'solar',label:'PV',color:'#64e5bd',read:f=>f.energy?.solarW},{key:'grid',label:'Netz (+/−)',color:'#86adff',read:f=>f.energy?.gridW}].filter(a=>ansichtErlaubt(c,a.key+'Power'));if(strom.length)n.append(homeGraph(c,zeitfenster,'Stromleistung','W',strom,'energy',{zero:true,digits:0}));n.append(el('p','td-caption','24 h bis zum ausgewählten Zeitpunkt. Lücken werden nicht verbunden; keine Schätzung oder Hochrechnung.'));
  const recent=panel('Meldungen');messages(recent,c,2);const all=el('button','td-all-events','Alle Ereignisse ansehen ›');all.type='button';all.onclick=()=>c.onNavigate?.('messages');recent.append(all);n.append(recent);return n;
 }
 function home(c){
