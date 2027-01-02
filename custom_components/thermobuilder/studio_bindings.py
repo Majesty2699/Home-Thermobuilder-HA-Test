@@ -58,11 +58,10 @@ def marker_position(room, cm):
             inside = not inside
     return inside
 
-def cover_members(model, rid, ids):
+def cover_members(oeffnungsindex, rid, ids):
     if not isinstance(ids, list) or not 1 <= len(ids) <= 16 or any(not isinstance(i, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", i) for i in ids) or len(set(ids)) != len(ids):
         return None
-    components = {c.get("id"): c for c in model.get("components", []) if c.get("room") == rid and c.get("type") in ("window", "balcony")}
-    members = [components.get(i) for i in ids]
+    members = [oeffnungsindex.get((rid, i)) for i in ids]
     if any(c is None or any(type(c.get(k)) not in (int, float) or not math.isfinite(c[k]) for k in ("sill", "height", "width", "offset")) or c["height"] <= 0 or c["width"] <= 0 for c in members):
         return None
     first = members[0]
@@ -244,6 +243,7 @@ def validate_bindings(raw, model, *, strict_locations=True):
     marker_entities = set()
     marker_consumers = set()
     covered = set()
+    oeffnungsindex = None
     # Optional: retain pre-marker profiles without schema migration.
     if "markers" in raw:
         output["markers"] = []
@@ -284,7 +284,13 @@ def validate_bindings(raw, model, *, strict_locations=True):
         if target is not None:
             if kind != "cover" or not isinstance(target, list) or not 1 <= len(target) <= 16 or any(not isinstance(i, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", i) for i in target) or len(set(target)) != len(target):
                 raise ValueError("Ungültige Rollladenöffnung")
-            members = cover_members(model, rid, target)
+            # Build the room-qualified opening index only when needed and
+            # share it across all cover markers in this validation snapshot.
+            if oeffnungsindex is None:
+                oeffnungsindex = {(c.get("room"), c.get("id")): c
+                                  for c in model.get("components", [])
+                                  if c.get("type") in ("window", "balcony")}
+            members = cover_members(oeffnungsindex, rid, target)
             if (not members or any(i in covered for i in target)) and strict_locations:
                 raise ValueError("Rollladenöffnung fehlt oder ist bereits zugeordnet")
             covered.update(target)

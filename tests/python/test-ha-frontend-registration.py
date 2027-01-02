@@ -866,3 +866,59 @@ async def test_veralteter_modellstand_ohne_validierung():
 
 
 asyncio.run(test_veralteter_modellstand_ohne_validierung())
+
+
+def test_rollladenoeffnungs_index():
+    vorlage = neutraler_waermeraum()
+    raum = vorlage['rooms'][0]
+    raeume = [{**raum, 'id': f'r{i}', 'rects': [[(i%10)*25,(i//10)*6,20,3]]} for i in range(50)]
+    fenster = [{'id':f'w{i}_{j}', 'room':f'r{i}', 'wall':'n0', 'type':'window', 'offset':j*1.5,
+                'width':1, 'height':1, 'sill':1, 'u':1.5} for i in range(50) for j in range(10)]
+    modell = mod.validate({**vorlage, 'rooms':raeume, 'components':fenster})
+    class Zaehlliste(list):
+        durchlaeufe = besuche = 0
+        def __iter__(self):
+            self.durchlaeufe += 1
+            for element in super().__iter__():
+                self.besuche += 1
+                yield element
+    bauteile = Zaehlliste(modell['components'])
+    modell = {**modell, 'components':bauteile}
+    marker = [{'id':f'rollo{i}', 'room':f'r{i//10}', 'kind':'cover', 'label':f'Rollo {i}',
+               'positionCm':[100,100,120], 'entity':'', 'consumer':'',
+               'coverOpenings':[f'w{i//10}_{i%10}']} for i in range(80)]
+    roh = {'markers':marker}
+    erwartet = {'co2':{}, 'energy':{}, 'energyCounters':{}, 'devices':[], 'consumers':[], 'markers':marker}
+    assert mod.validate_bindings(roh, modell) == erwartet
+    print(f'#160 {bauteile.durchlaeufe} opening scans, {bauteile.besuche} visits for 80 markers.')
+    assert (bauteile.durchlaeufe, bauteile.besuche) == (1,500)
+    # No opening-index scan when none of the markers specifies an opening.
+    bauteile.durchlaeufe = bauteile.besuche = 0
+    assert mod.validate_bindings({'markers':[{k:v for k,v in marker[0].items() if k != 'coverOpenings'}]}, modell)['markers'][0]['id'] == 'rollo0'
+    assert (bauteile.durchlaeufe, bauteile.besuche) == (0,0)
+    # The complete exact room/type/group/wall/top selection contract remains.
+    gruppenfenster = [dict(c, groupId='g') if c['id'] in ('w0_0','w0_1') else c for c in fenster]
+    gruppe = {**marker[0], 'coverOpenings':['w0_1','w0_0']}
+    ziel = {**modell, 'components':gruppenfenster}
+    assert mod.validate_bindings({'markers':[gruppe]}, ziel)['markers'] == [gruppe]
+    def ablehnen(markers, projekt):
+        try:
+            mod.validate_bindings({'markers':markers}, projekt)
+        except ValueError:
+            return
+        raise AssertionError('Invalid cover selection accepted')
+    for ids in [['w1_0'], ['missing'], ['w0_0','w0_2'], ['w0_0','w0_0']]:
+        ablehnen([{**gruppe,'coverOpenings':ids}], ziel)
+    ablehnen([gruppe,{**marker[0],'id':'double'}], ziel)
+    for aenderung in ({'wall':'s0'}, {'height':1.1}, {'type':'door'}):
+        neu = {**ziel, 'components':[dict(c,**aenderung) if c['id']=='w0_1' else c for c in gruppenfenster]}
+        ablehnen([gruppe],neu)
+    # A model change must never reuse the previous request's room/opening index.
+    ohne = {**ziel, 'components':[c for c in gruppenfenster if c['id']!='w0_1']}
+    ablehnen([gruppe],ohne)
+    assert mod.validate_bindings({'markers':[gruppe]}, ohne, strict_locations=False)['markers'] == [gruppe]
+    assert mod.validate_bindings({'markers':[gruppe]}, ziel)['markers'] == [gruppe]
+    print('PASS #160 80 -> 1 scans, 40,000 -> 500 visits; room/group/wall/height, double assignment, detached read and fresh index verified.')
+
+
+test_rollladenoeffnungs_index()
