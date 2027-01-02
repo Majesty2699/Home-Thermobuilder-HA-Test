@@ -26,6 +26,11 @@ try{
  const distinct=await run(`Array.from(document.querySelectorAll('.tb-timeline-events option')).filter(o=>o.value).map(o=>[o.value,o.dataset.at])`);assert.equal(distinct.length,2);assert.notEqual(distinct[0][0],distinct[1][0]);assert.equal(distinct[0][1],distinct[1][1]);
  await run(`(()=>{const l=document.querySelector('.tb-timeline-events');l.value=l.options[1].value;l.dispatchEvent(new Event('change'));return true;})()`);assert.equal(await run(`jumps.at(-1).id`),'door');assert.equal(await run(`api.getState().snapshot.live.components.door.open`),true);assert.equal(await run(`api.getState().snapshot.live.temps.room`),20);assert.equal(await run(`api.getState().requestedAt===t-480000`),true);
  await run(`document.querySelector('[data-event-key^="lamp@"]').click();true`);assert.equal(await run(`jumps.at(-1).id`),'lamp');assert.equal(await run(`api.getState().requestedAt===t-480000`),true);assert.equal(await run(`api.selectEvent({id:'missing',at:t})`),false);
+ // Context remains in the archive, but cannot advertise an impossible jump.
+ await run(`(()=>{const first=t-60000;api.setHistory({version:1,source:'history',frames:[{at:t-86400001,events:[]},{at:first,events:[{id:'early',at:first-1000,label:'Context',severity:'info'},{id:'first',at:first,label:'First',severity:'info'}]},{at:t,events:[{id:'middle',at:first+30000,label:'Middle',severity:'info'}]}]});return true;})()`);
+ assert.deepEqual(await run(`[api.getState().historyCount,api.hasEvent({id:'early',at:t-61000}),api.selectEvent('early@'+(t-61000)),api.getState().requestedAt===t,document.querySelectorAll('.tb-timeline-marker').length]`),[2,false,false,true,2]);
+ assert.equal(await run(`api.hasEvent({id:'first',at:t-60000})&&api.selectEvent('first@'+(t-60000))&&api.getState().requestedAt===t-60000&&jumps.at(-1).id==='first'`),true);
+ assert.equal(await run(`api.hasEvent({id:'middle',at:t-30000})&&api.selectEvent('middle@'+(t-30000))&&api.getState().requestedAt===t-30000&&jumps.at(-1).id==='middle'`),true);
  assert.equal(await run(`(()=>{const a=document.querySelector('.tb-timeline-markers').getBoundingClientRect(),b=document.querySelector('.tb-timeline input').getBoundingClientRect();return a.bottom<=b.top})()`),true);
  await run('api.setHistory({version:1,source:"demo",frames:[f(t-3600000),f(t-600000),f(t)]});api.setLive({...f(t),source:"demo"});api.seek(t-1800000);true');
 

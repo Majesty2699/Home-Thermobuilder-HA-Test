@@ -1,5 +1,5 @@
 /* View: Zeitregler und Wiedergabe. Fachliche Archivvalidierung liegt im Model. */
-import {DAY_MS,MAX_GAP_MS,TIMELINE_SPANS,normalisiereZeitaufnahme,normalisiereArchiv,messungZumZeitpunkt,liveDiagnosen,sichtbarerZeitraum} from '../../model/archiv/zeitaufnahme.mjs';
+import {DAY_MS,MAX_GAP_MS,TIMELINE_SPANS,normalisiereZeitaufnahme,normalisiereArchiv,messungZumZeitpunkt,liveDiagnosen,sichtbarerZeitraum,archivEreignisIndex} from '../../model/archiv/zeitaufnahme.mjs';
 export function createTimeline({host,onChange,onEvent=()=>{}}){
  if(!host?.ownerDocument||typeof onChange!=='function')throw Error('Timeline host and callback required');
  const dokument=host.ownerDocument,root=dokument.createElement('section');root.className='tb-timeline';root.setAttribute('aria-label','24-Stunden-Zeitleiste');
@@ -13,14 +13,14 @@ export function createTimeline({host,onChange,onEvent=()=>{}}){
  function stop(){if(timer!==null){clearInterval(timer);timer=null;}lastTick=null;}
  function mark(){
    const {first,last}=visible;track.replaceChildren();ereignisAuswahl.replaceChildren();const platzhalter=dokument.createElement('option');platzhalter.value='';platzhalter.textContent='Zeitmarke auswählen …';ereignisAuswahl.append(platzhalter);ereignisAuswahl.disabled=true;if(first===undefined)return;
-   const width=Math.max(1,last-first),seen=new Set();
+   const width=Math.max(1,last-first);
    history.frames.forEach((f,i)=>{
      if(i&&f.at-history.frames[i-1].at>MAX_GAP_MS){
        const left=Math.max(first,history.frames[i-1].at+MAX_GAP_MS),right=Math.min(last,f.at);
        if(right>left){const gap=dokument.createElement('span');gap.className='tb-timeline-gap';gap.style.left=((left-first)/width*100)+'%';gap.style.width=((right-left)/width*100)+'%';track.append(gap);}
      }
-     for(const event of f.events??[]){const key=event.id+'@'+event.at;if(event.at<first||event.at>last||seen.has(key))continue;seen.add(key);const marker=dokument.createElement('button');marker.type='button';marker.tabIndex=-1;marker.className='tb-timeline-marker';marker.dataset.eventKey=key;marker.style.left=((event.at-first)/width*100)+'%';marker.title=fmt(event.at)+' · '+(event.label??'Ereignis');marker.setAttribute('aria-label',marker.title);marker.onclick=()=>selectEvent(key);track.append(marker);const option=dokument.createElement('option');option.value=key;option.dataset.at=String(event.at);option.textContent=marker.title;ereignisAuswahl.append(option);ereignisAuswahl.disabled=false;}
    });
+   for(const [key,event] of ereignisIndex){if(event.at<first||event.at>last)continue;const marker=dokument.createElement('button');marker.type='button';marker.tabIndex=-1;marker.className='tb-timeline-marker';marker.dataset.eventKey=key;marker.style.left=((event.at-first)/width*100)+'%';marker.title=fmt(event.at)+' · '+(event.label??'Ereignis');marker.setAttribute('aria-label',marker.title);marker.onclick=()=>selectEvent(key);track.append(marker);const option=dokument.createElement('option');option.value=key;option.dataset.at=String(event.at);option.textContent=marker.title;ereignisAuswahl.append(option);ereignisAuswahl.disabled=false;}
    ereignisAuswahl.value=aktivesEreignis??'';
  }
  function setWindow(options={},force=false){
@@ -103,7 +103,7 @@ export function createTimeline({host,onChange,onEvent=()=>{}}){
  });
  liveBtn.addEventListener('click',goLive);
  function setHistory(raw,{liveBleibt=false}={}){
-   const next=normalisiereArchiv(raw??{version:1,source:'history',frames:[]});stop();history=next;ereignisIndex=new Map(history.frames.flatMap(frame=>frame.events??[]).map(event=>[event.id+'@'+event.at,event]));aktivesEreignis=null;if(!liveBleibt){live=null;liveSource='live';}mode=liveBleibt?'live':history.frames.length?'replay':'live';requestedAt=liveBleibt?null:history.frames.at(-1)?.at??null;
+   const next=normalisiereArchiv(raw??{version:1,source:'history',frames:[]});stop();history=next;ereignisIndex=archivEreignisIndex(history);aktivesEreignis=null;if(!liveBleibt){live=null;liveSource='live';}mode=liveBleibt?'live':history.frames.length?'replay':'live';requestedAt=liveBleibt?null:history.frames.at(-1)?.at??null;
    zoomMs=DAY_MS;spanEl.value=String(zoomMs);setWindow({},true);publish();
  }
  function setLive(frame,{source=frame?.source??'history'}={}){

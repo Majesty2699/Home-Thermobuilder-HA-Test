@@ -164,6 +164,18 @@ export function normalisiereArchiv(raw,{now=Date.now()}={}){
  const newest=frames.at(-1)?.at??now;
  return {version:1,source:raw.source,frames:frames.filter(v=>v.at>=newest-DAY_MS)};
 }
+/** Context messages may precede the retained archive, but only timestamps
+ * inside its actual interval can be selected. Keep context messages intact. */
+export function archivEreignisIndex(archiv){
+ const frames=archiv?.frames??[],erster=frames[0]?.at,letzter=frames.at(-1)?.at,index=new Map();
+ if(erster===undefined)return index;
+ for(const frame of frames)for(const ereignis of frame.events??[]){
+   if(ereignis.at<erster||ereignis.at>letzter)continue;
+   const schluessel=ereignis.id+'@'+ereignis.at;
+   if(!index.has(schluessel))index.set(schluessel,ereignis);
+ }
+ return index;
+}
 export function messungZumZeitpunkt(history,at){
  const frames=history?.frames??[];if(!Number.isFinite(at)||!frames.length||at<frames[0].at||at>frames.at(-1).at)return null;
  let lo=0,hi=frames.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(frames[mid].at<=at)lo=mid+1;else hi=mid-1;}
