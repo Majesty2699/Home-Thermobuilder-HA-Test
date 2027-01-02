@@ -33,7 +33,7 @@ try{
 
  const click=selector=>run('document.querySelector('+JSON.stringify(selector)+').click();true');
  const workspace=mode=>click('[data-layout-workspace='+mode+']');
- const selectComponent=async(id)=>{await workspace('objekte');await click('#roomlist [data-id=demo]');await click('[data-compid="'+id+'"]');await workspace('grundriss');await bereit('!document.querySelector("#layout-templates-area").classList.contains("layout-ausgeblendet")&&document.querySelector("#templates").innerText.includes("Auswahl: Heizkörper")');};
+ const selectComponent=async(id,label='Heizkörper')=>{await workspace('objekte');await click('#roomlist [data-id=demo]');await click('[data-compid="'+id+'"]');await workspace('grundriss');await bereit('!document.querySelector("#layout-templates-area").classList.contains("layout-ausgeblendet")&&document.querySelector("#templates").innerText.includes('+JSON.stringify("Auswahl: "+label)+')');};
  const modelFromCore=()=>run('Core.initial()');
  const importModel=async model=>{const file=path.join(profile,'plan.json');await fs.writeFile(file,JSON.stringify(model));await load(file);await waitName(model.name);await bereit('!!document.querySelector("#roomlist [data-id=demo]")');};
  const quelle=await modelFromCore();quelle.name='Neutrale Heizkörpervorlage';quelle.version=4;quelle.components=quelle.components.filter(c=>c.type==='radiator');
@@ -50,5 +50,22 @@ try{
  kopie=(await read()).components.at(-1);assert.deepEqual(kopie.thermostatMount,{side:'left',level:'bottom',axis:'room'});assert.equal(kopie.visualDepth,.105);assert.equal(kopie.visualWallOffset,.22);assert.deepEqual((await read()).components[0],radiator);
  const final=await read();await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.deepEqual(await read(),final);
  console.log('PASS #134 actual browser saves template, duplicates and mirrors radiator physical geometry, leaves source unchanged, reload persists.');
+
+ // #135 Window template is allowed across a full-length radiator's wall projection.
+ const fensterQuelle=await modelFromCore();fensterQuelle.name='Neutrale Fenstervorlage';fensterQuelle.components=fensterQuelle.components.filter(c=>c.type==='window');
+ Object.assign(fensterQuelle.components[0],{offset:1,width:1,height:1.2,sill:.2});
+ await importModel(fensterQuelle);await selectComponent('demo-window','Fenster');
+ await run('document.querySelector("#template-name").value="Neutrales Fenster";document.querySelector("#template-save").click();true');
+ const fensterVorlage=(await run('JSON.parse(localStorage.getItem("thermobuilder-templates-v1"))')).find(t=>t.name==='Neutrales Fenster');assert.ok(fensterVorlage);
+ const ziel=await modelFromCore();ziel.name='Neutraler Zielraum';ziel.components=ziel.components.filter(c=>c.type==='radiator');Object.assign(ziel.components[0],{offset:0,width:4,sill:.1,height:.6});
+ await importModel(ziel);await workspace('grundriss');await click('#roomlist [data-id=demo]');await click('[data-wid="n0"]');await click('[data-template-insert="'+fensterVorlage.id+'"]');
+ await bereit('JSON.parse(localStorage.getItem("thermoplan-project-v1")).components.length===2');
+ let eingefuegt=await read();assert.equal(eingefuegt.components[1].offset,1);assert.equal(eingefuegt.components[1].type,'window');assert.deepEqual(eingefuegt.components[0],ziel.components[0]);
+ assert.equal(await run('(()=>{const m=JSON.parse(localStorage.getItem("thermoplan-project-v1"));return Core.roomObjectIssues(m,m.rooms[0]).filter(i=>i.code.endsWith("-conflict")).length;})()'),0);
+ // A genuinely occupied opening plane must still reject with no changes.
+ const belegt=structuredClone(ziel);belegt.name='Neutraler belegter Zielraum';belegt.components=[{...fensterQuelle.components[0],offset:0,width:4}];
+ await importModel(belegt);await workspace('grundriss');await click('#roomlist [data-id=demo]');await click('[data-wid="n0"]');await click('[data-template-insert="'+fensterVorlage.id+'"]');
+ await bereit('document.querySelector("#status").innerText.includes("Kein freier Platz")');assert.deepEqual(await read(),belegt);
+ console.log('PASS #135 actual saved template insertion within radiator depth plane, true window collision rejected without mutation.');
  assert.deepEqual(errors,[]);
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-vorlagen-'))await fs.rm(real,{recursive:true,force:true});}catch{}}

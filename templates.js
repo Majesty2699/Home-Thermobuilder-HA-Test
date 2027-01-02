@@ -124,10 +124,31 @@ const TemplateTools=(()=>{
  function freeOffset(model,r,w,c,desired=0){
   if(c.width>w.len+.00001||c.height+c.sill>r.h+.00001||c.width<=0||c.height<=0||c.sill<0)throw Error('Vorlage passt nicht an diese Wand.');
   if(['radiator','ventilation'].includes(c.type)&&Core.isSpecial(r))throw Error('Keine Heizkörper oder Lüftung in Referenzzonen.');
-  const limit=w.len-c.width,obstacles=model.components.filter(a=>a.room===r.id&&a.wall===w.id&&Core.exteriorShutter(a)===Core.exteriorShutter(c)&&Math.min(a.sill+a.height,c.sill+c.height)-Math.max(a.sill,c.sill)>.0005);
-  const valid=t=>t>=-1e-9&&t<=limit+1e-9&&!obstacles.some(a=>Math.min(a.offset+a.width,t+c.width)-Math.max(a.offset,t)>.0005);
-  const candidates=[desired,0,limit,...obstacles.flatMap(a=>[a.offset-c.width,a.offset+a.width])].flatMap(t=>[Math.floor(t*100+1e-8)/100,Math.ceil(t*100-1e-8)/100]);
-  const result=candidates.filter(valid).sort((a,b)=>Math.abs(a-desired)-Math.abs(b-desired)||b-a)[0];
+  const limit=w.len-c.width,bauteile=model.components.filter(a=>a.room===r.id),obstacles=bauteile.filter(a=>a.wall===w.id);
+  // Candidate boundaries merely propose positions. The room's existing object
+  // review decides whether a candidate is physically valid (including depth,
+  // other walls, and transverse wall junctions), not a second 2D collision rule.
+  const grenzen=obstacles.flatMap(a=>[a.offset-c.width,a.offset+a.width]);
+  for(const z of Core.wallJunctions(model,r,w))grenzen.push(z.lo-c.width,z.hi);
+  if(c.type==='radiator'){
+   grenzen.push(...Core.radiatorOffsetIntervals(model,r,w,c).flat());
+   const waende=Core.geometry(r).walls;
+   for(const a of bauteile.filter(a=>a.type==='radiator'&&a.wall!==w.id)){
+    const wand=waende.find(v=>v.id===a.wall);if(!wand)continue;
+    const {near,far}=Core.radiatorFootprint(a),normal=Core.normal(wand);
+    const projektion=[a.offset,a.offset+a.width].flatMap(x=>[near,far].map(d=>{
+     const p=Core.position(wand,x);return Core.wallOffset(w,p[0]-d*normal[0],p[1]-d*normal[1]);
+    }));
+    grenzen.push(Math.min(...projektion)-c.width,Math.max(...projektion));
+   }
+  }
+  const kandidaten=[desired,0,limit,...grenzen].flatMap(t=>[Math.floor(t*100+1e-8)/100,Math.ceil(t*100-1e-8)/100]);
+  const valid=t=>{
+   if(t< -1e-9||t>limit+1e-9)return false;
+   const candidate={...c,offset:t},modell={...model,components:[...model.components,candidate]};
+   return !Core.roomObjectIssues(modell,r,[]).some(i=>i.id===candidate.id&&!i.code.endsWith('-unconfirmed'));
+  };
+  const result=[...new Set(kandidaten)].sort((a,b)=>Math.abs(a-desired)-Math.abs(b-desired)||b-a).find(valid);
   if(result===undefined)throw Error('Kein freier Platz an dieser Wand. Bitte andere Wand wählen.');
   return Core.round(result,2);
  }
@@ -138,8 +159,8 @@ const TemplateTools=(()=>{
   if(!w)throw Error('Bitte zuerst die Zielwand auswählen.');
   const c=cleanComponent(template.component),desired=mirror?w.len-c.width-c.offset:c.offset;
   if(mirror)mirrorFrame(c);
-  c.offset=freeOffset(model,r,w,c,desired);
-  const result={...c,id:id(),room:r.id,wall:w.id};model.components.push(result);return result;
+  const result={...c,id:id(),room:r.id,wall:w.id};
+  result.offset=freeOffset(model,r,w,result,desired);model.components.push(result);return result;
  }
  const validTemplate=t=>t&&typeof t.id==='string'&&/^[a-z0-9_-]+$/i.test(t.id)&&typeof t.name==='string'&&t.name.length>0&&t.name.length<=80&&safeTypes.has(t.type)&&(t.type==='room'?!!t.room&&Array.isArray(t.components):!!t.component);
  const v11Template=t=>t.type==='room'&&(t.room?.ceilRef==='outside'||t.room?.floorRef==='outside');
