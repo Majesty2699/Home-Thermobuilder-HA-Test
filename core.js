@@ -696,11 +696,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
   return setWindowPanes(c,panes);
  }
  function validateOpeningThermal(c){
+ // Optional single- and multi-pane values use the same storage bounds as HA.
+ for(const [feld,maximum] of [['glassW',100],['glassH',100],['glassLeft',100],['glassBottom',100],['ug',20],['uf',20],['psi',5]])if(Object.hasOwn(c,feld)&&(!Number.isFinite(c[feld])||c[feld]<0||c[feld]>maximum))throw Error('Ungültiger Fensterwert '+feld+' (0–'+maximum+').');
  if(Object.hasOwn(c,'windowWings')&&(!['window','balcony'].includes(c.type)||!Array.isArray(c.windowWings)||c.windowWings.length<1||c.windowWings.length>3||c.windowWings.some(a=>typeof a!=='string'||!Object.hasOwn(windowOperations,a))))throw Error('Ungültige Fensterflügel.');
  if(Object.hasOwn(c,'shutterVariant')&&(c.type!=='shutter'||typeof c.shutterVariant!=='string'||!Object.hasOwn(shutterVariants,c.shutterVariant)))throw Error('Ungültige Rollladenkasten-Bauart.');
  if(Object.hasOwn(c,'shutterDepth')&&(c.type!=='shutter'||!['aufsatz','vorbau'].includes(c.shutterVariant)||!Number.isFinite(c.shutterDepth)||c.shutterDepth<.01||c.shutterDepth>.8))throw Error('Montagetiefe des Rollladenkastens: 1–80 cm; nur Aufsatz oder Vorbau.');
  if(c.panes!==undefined){
-  if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24||[['ug',20],['uf',20],['psi',5]].some(([feld,high])=>Object.hasOwn(c,feld)&&(!Number.isFinite(c[feld])||c[feld]<0||c[feld]>high)))throw Error('Ungültige Mehrscheiben-Fensterdaten.');
+  if(!['window','balcony'].includes(c.type)||!Array.isArray(c.panes)||c.panes.length<1||c.panes.length>24)throw Error('Ungültige Mehrscheiben-Fensterdaten.');
   for(const [i,p] of c.panes.entries()){
    if(!p||![p.left,p.bottom,p.width,p.height].every(Number.isFinite)||p.left<0||p.bottom<0||p.width<.01-1e-8||p.height<.01-1e-8||p.left+p.width>c.width+1e-8||p.bottom+p.height>c.height+1e-8||p.ug!==undefined&&(!Number.isFinite(p.ug)||p.ug<0||p.ug>20)||p.psi!==undefined&&(!Number.isFinite(p.psi)||p.psi<0||p.psi>5))throw Error('Glasfläche '+(i+1)+' muss vollständig im Fenster liegen (mind. 1 cm).');
    if(opaquePane(p)){if((Object.hasOwn(p,'up')&&(!Number.isFinite(p.up)||p.up<0||p.up>20))||(Object.hasOwn(p,'panelPsi')&&(!Number.isFinite(p.panelPsi)||p.panelPsi<0||p.panelPsi>5))||Object.hasOwn(p,'ug')||Object.hasOwn(p,'psi'))throw Error('Opake Platte benötigt eigene Up- und Ψp-Werte, keine Glaswerte.');}
@@ -720,11 +722,11 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  }
  function windowBreakdown(c){
   const A=c.width*c.height;if(!['window','balcony'].includes(c.type)||!Number.isFinite(A)||A<=0)return null;
+  validateOpeningThermal(c);
   let panes=c.panes;
-  if(panes!==undefined)validateOpeningThermal(c);
-  else if([c.glassW,c.glassH,c.ug,c.uf,c.psi].every(Number.isFinite)&&c.glassW>0&&c.glassH>0&&c.glassW<=c.width&&c.glassH<=c.height){
+  if(panes===undefined&&[c.glassW,c.glassH,c.ug,c.uf,c.psi].every(Number.isFinite)&&c.glassW>0&&c.glassH>0&&c.glassW<=c.width&&c.glassH<=c.height){
    const f=windowGeometry(c);panes=[{left:f.left,bottom:f.bottom,width:f.gw,height:f.gh}];
-  }else return null;
+  }else if(panes===undefined)return null;
   const perPane=panes.map(p=>{const area=p.width*p.height,length=2*(p.width+p.height);
    if(opaquePane(p))return {...p,area,length,hGlass:0,hPanel:area*p.up,hEdge:length*p.panelPsi};
    const ug=p.ug??c.ug,psi=p.psi??c.psi;return {...p,area,length,ug,psi,hGlass:area*ug,hPanel:0,hEdge:length*psi};});

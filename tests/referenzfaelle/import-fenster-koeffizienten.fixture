@@ -1,0 +1,28 @@
+{
+  "detail": {"glassW": 2.4, "glassH": 2.3, "ug": 2.7, "uf": 1.5, "psi": 0.03},
+  "faelle": [
+    {"feld":"ug","wert":-1,"gueltig":false},
+    {"feld":"uf","wert":-1,"gueltig":false},
+    {"feld":"psi","wert":-0.01,"gueltig":false},
+    {"feld":"ug","wert":20.001,"gueltig":false},
+    {"feld":"uf","wert":20.001,"gueltig":false},
+    {"feld":"psi","wert":5.001,"gueltig":false},
+    {"feld":"ug","wert":"2.7","gueltig":false},
+    {"feld":"uf","wert":null,"gueltig":false},
+    {"feld":"psi","wert":true,"gueltig":false},
+    {"feld":"glassW","wert":-1,"gueltig":false},
+    {"feld":"glassH","wert":101,"gueltig":false},
+    {"feld":"glassLeft","wert":-0.01,"gueltig":false},
+    {"feld":"glassBottom","wert":101,"gueltig":false},
+    {"feld":"ug","wert":0,"gueltig":true},
+    {"feld":"ug","wert":20,"gueltig":true},
+    {"feld":"uf","wert":0,"gueltig":true},
+    {"feld":"uf","wert":20,"gueltig":true},
+    {"feld":"psi","wert":0,"gueltig":true},
+    {"feld":"psi","wert":5,"gueltig":true},
+    {"feld":"ug","fehlt":true,"gueltig":true},
+    {"feld":"uf","fehlt":true,"gueltig":true},
+    {"feld":"psi","fehlt":true,"gueltig":true},
+    {"feld":"ug","wert":2.7,"gueltig":true}
+  ]
+}

@@ -237,8 +237,6 @@ def validate(m):
         seen.add(c["id"])
         for k,lo,hi,default in [("width",.01,100,None),("height",.01,100,None),("offset",-100,100,None),("sill",0,100,None),("u",0,20,0),("qn",0,100000,0),("n",.1,5,1)]:
             num(c,k,lo,hi,default)
-        for k,hi in [("glassW",100),("glassH",100),("glassLeft",100),("glassBottom",100),("ug",20),("uf",20),("psi",5)]:
-            if k in c:num(c,k,0,hi)
         validate_opening_thermal(c)
         if (m["version"]<13 or fenstermodus=="legacy") and any(p.get("kind")=="panel" and ("up" not in p or "panelPsi" not in p) for p in c.get("panes",[])):
             raise ValueError("Incomplete panel coefficients require explicit window calculation method in project format 13")
@@ -567,6 +565,9 @@ def uses_independent_leaves(model):
     return any("leaf" in p for c in model.get("components",[]) for p in c.get("panes",[]))
 
 def validate_opening_thermal(c):
+    for key, maximum in (("glassW",100),("glassH",100),("glassLeft",100),("glassBottom",100),("ug",20),("uf",20),("psi",5)):
+        if key in c and (not finite(c[key]) or not 0<=c[key]<=maximum):
+            raise ValueError("Invalid "+key)
     if "windowWings" in c:
         wings=c["windowWings"]
         if c["type"] not in ("window","balcony") or not isinstance(wings,list) or not 1<=len(wings)<=3 or any(not isinstance(a,str) or a not in ("unknown","fixed","turnLeft","turnRight","tilt","tiltTurnLeft","tiltTurnRight") for a in wings):
@@ -577,7 +578,7 @@ def validate_opening_thermal(c):
         raise ValueError("Invalid shutter mounting depth")
     if "panes" in c:
         panes=c["panes"]
-        if c["type"] not in ("window","balcony") or not isinstance(panes,list) or not 1<=len(panes)<=24 or any(k in c and (not finite(c[k]) or not 0<=c[k]<=high) for k,high in (("ug",20),("uf",20),("psi",5))):
+        if c["type"] not in ("window","balcony") or not isinstance(panes,list) or not 1<=len(panes)<=24:
             raise ValueError("Invalid multi-pane window data")
         for i,p in enumerate(panes):
             if not isinstance(p,dict) or not finite(*(p.get(k) for k in ("left","bottom","width","height"))):
@@ -639,8 +640,8 @@ def fenster_waermestatus(c, modus):
     try:
         A=c["width"]*c["height"]
         if not positiv(A):raise ValueError("Invalid window area")
+        validate_opening_thermal(c)
         if "panes" in c:
-            validate_opening_thermal(c)
             Af=A-sum(p["width"]*p["height"] for p in c["panes"])
             gueltig=Af<=1e-8 or positiv(c.get("uf"))
             for p in c["panes"]:
@@ -662,8 +663,8 @@ def uw(c, modus="legacy"):
     if modus!="legacy" and c["type"] in ("window","balcony"):
         return fenster_waermestatus(c,modus)["uw"]
     A=c["width"]*c["height"]
+    if c["type"] in ("window","balcony") or "panes" in c:validate_opening_thermal(c)
     if "panes" in c:
-        validate_opening_thermal(c)
         glass_panes=[p for p in c["panes"] if p.get("kind")!="panel"]
         panels=[p for p in c["panes"] if p.get("kind")=="panel"]
         ag=sum(p["width"]*p["height"] for p in glass_panes)

@@ -71,6 +71,15 @@ try{
   else{await bereit('document.querySelector("#status").innerText.includes("Bauteil second: Raumzuordnung")');assert.deepEqual(await read(),old);}
  }
  console.log('PASS #197 actual Layout import rejects foreign component IDs as room references in both orders; prior autosave retained.');
+ // #198: the real JSON input must reject negative single-field thermal values before persistence.
+ const fensterBasis=await read(),fensterVor=JSON.stringify(fensterBasis);Object.assign(fensterBasis.components[0],{glassW:.6,glassH:1,ug:2.7,uf:1.5,psi:.03});
+ for(const [feld,wert] of [['ug',-1],['uf',-1],['psi',-.01]]){
+  const model=JSON.parse(JSON.stringify(fensterBasis));model.components[0][feld]=wert;const file=path.join(profile,'window-'+feld+'.json');await fs.writeFile(file,JSON.stringify(model));await load(file);
+  await bereit('document.querySelector("#status").innerText.includes('+JSON.stringify('Ungültiger Fensterwert '+feld)+')');assert.equal(JSON.stringify(await read()),fensterVor);
+ }
+ const validFensterFile=path.join(profile,'window-valid.json');await fs.writeFile(validFensterFile,JSON.stringify(fensterBasis));await load(validFensterFile);
+ await bereit('JSON.parse(localStorage.getItem("thermoplan-project-v1")).components[0].ug===2.7');assert.deepEqual(await read(),fensterBasis);
+ console.log('PASS #198 actual Layout import refuses all three negative coefficients, valid detail window persists.');
  const big=await read();big.name='Neutraler großer Export';big.notes='';big.notes='ä'.repeat(1599990-JSON.stringify(big).length);assert.equal(JSON.stringify(big).length,1599990);assert(JSON.stringify(big,null,2).length>1600000);
  const bigfile=path.join(profile,'large-test.json');await fs.writeFile(bigfile,JSON.stringify(big));await load(bigfile);await bereit('JSON.parse(localStorage.getItem("thermoplan-project-v1")).name==='+JSON.stringify(big.name));
  const saveFolder=path.join(profile,'downloads');await fs.mkdir(saveFolder);await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:saveFolder});
