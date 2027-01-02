@@ -37,20 +37,50 @@ import {stateLabel,rollladenMessstatus} from './model/shared/geraete-messwerte.m
 const geraeteStatusText=d=>d.kind==='cover'&&rollladenMessstatus(d).status==='invalid'?'Nicht verfügbar':stateLabel(d.kind,d.state,d.activity);
 function showLabel(obj){return String(obj?.label??obj?.name??obj?.id??'Gerät').slice(0,115);}
 function event(id,room,label,severity,at){return {id,room:room??null,label:label.slice(0,240),severity,at};}
+// Only explicit leaf observations are comparable; an unknown/unassigned reading
+// is not a measured outage or closed state. Canonical readings already include
+// the leaf's own contact polarity.
+const fluegelLesestatus=lesung=>lesung?.status==='valid'&&typeof lesung.open==='boolean'?'valid':['invalid','unavailable'].includes(lesung?.status)?'invalid':null;
+const kontaktGeraetearten=new Set(['window','door','balcony','contact','binary_sensor']);
+const kontaktGeraeteSchluessel=(raum,entitaet)=>raum+'|'+entitaet;
+function beobachteteFluegel(model,vorher,nachher){
+ const kontakte=new Set(),fluegel=[];
+ for(const bauteil of model?.components??[]){
+   if(!['window','balcony'].includes(bauteil.type))continue;
+   const a=vorher[bauteil.id]?.leaves,b=nachher[bauteil.id]?.leaves;
+   if(!a||!b)continue;
+   const name=bauteil.name??(bauteil.type==='balcony'?'Balkontür':'Fenster');
+   for(const [index,feld] of (bauteil.panes??[]).filter(feld=>feld.leaf).entries()){
+     const l=feld.leaf;if(!l.contactSensor)continue;
+     const x=Object.hasOwn(a,l.id)?a[l.id]:null,y=Object.hasOwn(b,l.id)?b[l.id]:null,alt=fluegelLesestatus(x),neu=fluegelLesestatus(y);
+     if(!alt||!neu)continue;
+     // An additional device row for this same entity/room represents the very
+     // same physical contact (potentially with another display polarity).
+     kontakte.add(kontaktGeraeteSchluessel(bauteil.room,l.contactSensor));
+     if(alt===neu&&(neu==='invalid'||x.open===y.open))continue;
+     const kontakt={componentId:bauteil.id,leafId:l.id,status:neu,open:neu==='valid'?y.open:null},titel=name+' · Flügel '+(index+1);
+     const label=neu==='invalid'?titel+': Nicht verfügbar':alt==='invalid'?titel+': Wieder verfügbar · '+(y.open?'geöffnet':'geschlossen'):titel+(y.open?' geöffnet':' geschlossen');
+     const severity=neu==='invalid'?'error':alt==='invalid'?'success':y.open?'warning':'info';
+     fluegel.push({room:bauteil.room,label,severity,kontakt});
+   }
+ }
+ return {kontakte,fluegel};
+}
 /** Compare snapshots actually observed, not command intent. First observation wins no event. */
 export function observedEvents(previous,next,model,{prefix='obs',max=200}={}){
  if(!previous||!next||!finite(previous.at)||!finite(next.at)||next.at<=previous.at||next.at-previous.at>GAP)return [];
- const events=[],push=(room,label,severity)=>{if(events.length<max)events.push(event(prefix+'-'+next.at+'-'+events.length,room,label,severity,next.at));};
+ const events=[],push=(room,label,severity,kontakt=null)=>{if(events.length<max)events.push({...event(prefix+'-'+next.at+'-'+events.length,room,label,severity,next.at),...(kontakt?{kontakt}:{})});};
+ const bc=previous.live?.components??{},nc=next.live?.components??{},blatt=beobachteteFluegel(model,bc,nc);
  const before=new Map((previous.devices??[]).map(d=>[d.id,d]));
  const seen=new Set();
- for(const d of next.devices??[]){const old=before.get(d.id);if(!old||d.kind==='sensor')continue;seen.add(d.id);const a=geraeteStatusText(old),b=geraeteStatusText(d);if(a!==b)push(d.room,showLabel(d)+': '+a+' → '+b,b==='Nicht verfügbar'?'error':a==='Nicht verfügbar'?'success':'info');}
- const bc=previous.live?.components??{},nc=next.live?.components??{};
+ for(const d of next.devices??[]){const old=before.get(d.id);if(!old||d.kind==='sensor'||kontaktGeraetearten.has(d.kind)&&blatt.kontakte.has(kontaktGeraeteSchluessel(d.room,d.id)))continue;seen.add(d.id);const a=geraeteStatusText(old),b=geraeteStatusText(d);if(a!==b)push(d.room,showLabel(d)+': '+a+' → '+b,b==='Nicht verfügbar'?'error':a==='Nicht verfügbar'?'success':'info');}
  for(const c of model?.components??[]){if(seen.has(c.id))continue;const a=bc[c.id],b=nc[c.id];if(!a||!b)continue;const label=c.name??({window:'Fenster',door:'Tür',balcony:'Balkontür',ventilation:'Lüftung'}[c.type]??'Bauteil');
  if(a.status!==b.status&&['valid','invalid','unavailable'].includes(a.status)&&['valid','invalid','unavailable'].includes(b.status)){push(c.room,label+': '+(b.status==='valid'?'Wieder verfügbar':'Nicht verfügbar'),b.status==='valid'?'success':'error');continue;}
  if(a.status!=='valid'||b.status!=='valid')continue;
  if(typeof a.open==='boolean'&&typeof b.open==='boolean'&&a.open!==b.open)push(c.room,label+(b.open?' geöffnet':' geschlossen'),b.open?'warning':'info');
  if(typeof a.running==='boolean'&&typeof b.running==='boolean'&&a.running!==b.running)push(c.room,label+(b.running?' eingeschaltet':' ausgeschaltet'),'info');
  }
+ for(const {room,label,severity,kontakt} of blatt.fluegel)push(room,label,severity,kontakt);
  const pr=previous.live?.status?.rooms??{},nr=next.live?.status?.rooms??{};
  for(const r of model?.rooms??[]){const a=pr[r.id],b=nr[r.id];if(!a||!b)continue;for(const [k,name] of [['temps','Raumtemperatursensor'],['thermostats','Thermostat'],['targets','Sollwertsensor'],['humidity','Feuchtesensor']]){const x=a[k]?.status,y=b[k]?.status;if(x===y||!['valid','invalid','unavailable'].includes(x)||!['valid','invalid','unavailable'].includes(y))continue;push(r.id,name+': '+(y==='valid'?'Wieder verfügbar':'Nicht verfügbar'),y==='valid'?'success':'error');}}
  const aw=previous.weather??{},bw=next.weather??{};if(typeof aw.condition==='string'&&typeof bw.condition==='string'&&aw.condition!==bw.condition)push(null,'Wetter: '+aw.condition+' → '+bw.condition,'info');if(finite(aw.sunElevation)&&finite(bw.sunElevation)&&(aw.sunElevation>=0)!==(bw.sunElevation>=0))push(null,bw.sunElevation>=0?'Sonne über dem Horizont':'Sonne unter dem Horizont','info');

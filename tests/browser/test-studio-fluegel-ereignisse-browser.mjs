@@ -54,6 +54,20 @@ try{
  await run('update("on","off");true');await until(leaf('leaf-neutral','closed'),'inverted contact closes again');
  await run('fd().querySelector("[data-view=devices]").click();true');
  await until('fd().querySelector("[data-object=demo-window]")?.closest(".td-device-line")?.textContent.includes("0 / 2 Flügel offen")','independent device dashboard agrees with renderer');
+ // Live feed observes canonical leaf targets, not a duplicate generic contact row.
+ await run('fd().querySelector("[data-view=messages]").click();true');
+ const liveFeed=()=>run('Array.from(fd().querySelectorAll("#dashboard .td-event-text")).map(e=>e.textContent)');
+ assert.deepEqual((await liveFeed()).filter(t=>t.includes('Flügel 1')).sort(),['Neutrales Fenster · Flügel 1 geschlossen','Neutrales Fenster · Flügel 1 geöffnet'].sort());
+ assert.equal((await liveFeed()).some(t=>t.includes('Neutraler Zusatzkontakt')),false,'no duplicate generic device event');
+ await run('fd().querySelector("[data-view=overview]").click();update("on","on");true');
+ await until(leaf('leaf-other','open'),'unlisted direct leaf opens');
+ await run('update("on","off");true');await until(leaf('leaf-other','closed'),'unlisted direct leaf closes');
+ await run('update("on","unavailable");true');await until(leaf('leaf-other','unknown'),'unlisted direct leaf unavailable');
+ await run('update("on","on");true');await until(leaf('leaf-other','open'),'unlisted direct leaf recovers open');
+ await run('fd().querySelector("[data-view=messages]").click();true');
+ const leafEvents=(await liveFeed()).filter(t=>t.includes('Flügel 2'));
+ assert.deepEqual(leafEvents.sort(),['Neutrales Fenster · Flügel 2 geöffnet','Neutrales Fenster · Flügel 2 geschlossen','Neutrales Fenster · Flügel 2: Nicht verfügbar','Neutrales Fenster · Flügel 2: Wieder verfügbar · geöffnet'].sort());
+ console.log('PASS actual live feed: direct leaf opens/closes/unavailable/recovery, no duplicate generic contact, correct physical SVG.');
  // The opening occurs 15 s into a Recorder interval, before the next 5-minute sample.
  await run('fd().querySelector("[data-view=overview]").click();fd().querySelector("#timeline-toggle").click();true');
  await until('Number(fd().querySelector(".tb-timeline input")?.max)>300000&&!!Array.from(fd().querySelectorAll(".tb-timeline-events option")).find(o=>o.textContent.includes("Flügel 1")&&o.textContent.includes("Offen"))','actual Recorder contact event available');
