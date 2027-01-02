@@ -1,9 +1,9 @@
-import {PlanerAnsichtsvertrag} from './planer-ansichtsvertrag.mjs?v=1.2.4';
-import {validiereGebaeudeKontext} from '../gebaeude/umgebung.mjs?v=1.2.4';
+import {PlanerAnsichtsvertrag} from './planer-ansichtsvertrag.mjs?v=1.2.5';
+import {validiereGebaeudeKontext} from '../gebaeude/umgebung.mjs?v=1.2.5';
 /** Independent private view preferences, never planning data. */
-import {validiereMesswertSkala,sichereMesswertSkala} from './messwert-farbskala.mjs?v=1.2.4';
-import {validiereTemperaturSkala,sichereTemperaturSkala} from '../../temperatur-farbskala.mjs?v=1.2.4';
-import {messansichtArten} from './ansicht-zustand.mjs?v=1.2.4';
+import {validiereMesswertSkala,sichereMesswertSkala} from './messwert-farbskala.mjs?v=1.2.5';
+import {validiereTemperaturSkala,sichereTemperaturSkala} from '../../temperatur-farbskala.mjs?v=1.2.5';
+import {messansichtArten} from './ansicht-zustand.mjs?v=1.2.5';
 
 export function validiereThermostatpfad(pfad){
  if(typeof pfad!=='string'||pfad.length>180||!/^\/(?:lovelace|[a-z0-9]+(?:-[a-z0-9]+)+)\/[a-zA-Z0-9_-]+$/.test(pfad)||/^\/(?:api|auth|config|developer-tools|hassio|history|logbook|energy)\//.test(pfad))throw Error('Internen HA-Dashboardpfad mit Ansicht eingeben, z. B. /lovelace/raum');
@@ -38,7 +38,18 @@ export function sichereStudioAnzeige(roh){try{
  if(roh&&typeof roh==='object'&&!Array.isArray(roh)&&Object.keys(roh).length===6&&!Object.hasOwn(roh,'wallOpacity')&&!Object.hasOwn(roh,'doorOpacity'))return validiereStudioAnzeige({...roh,wallOpacity:standardStudioAnzeige.wallOpacity,doorOpacity:standardStudioAnzeige.doorOpacity});
  return validiereStudioAnzeige(roh);
  }catch{return {...standardStudioAnzeige};}}
-export function lokaleStudioAnzeige(speicher){try{const roh=speicher.getItem(studioAnzeigeSchluessel);if(roh!==null)return sichereStudioAnzeige(JSON.parse(roh));const theme=speicher.getItem('thermobuilder-studio-ansicht-v1');return {...standardStudioAnzeige,theme:studioAnzeigePruefer.theme(theme)?theme:'neon',presentation:speicher.getItem('thermobuilder-praesentation-v1')!=='aus',skyPaths:speicher.getItem('thermobuilder-himmelsbahn-v1')!=='aus'};}catch{return {...standardStudioAnzeige};}}
+// Strict read on edit: corrupted stored values must not silently become defaults.
+export function lokaleStudioAnzeigeLesen(speicher){
+ const roh=speicher.getItem(studioAnzeigeSchluessel);
+ if(roh!==null){
+  const profil=JSON.parse(roh);
+  if(profil&&typeof profil==='object'&&!Array.isArray(profil)&&Object.keys(profil).length===6&&!Object.hasOwn(profil,'wallOpacity')&&!Object.hasOwn(profil,'doorOpacity'))return validiereStudioAnzeige({...profil,wallOpacity:standardStudioAnzeige.wallOpacity,doorOpacity:standardStudioAnzeige.doorOpacity});
+  return validiereStudioAnzeige(profil);
+ }
+ const theme=speicher.getItem('thermobuilder-studio-ansicht-v1');
+ return {...standardStudioAnzeige,theme:studioAnzeigePruefer.theme(theme)?theme:'neon',presentation:speicher.getItem('thermobuilder-praesentation-v1')!=='aus',skyPaths:speicher.getItem('thermobuilder-himmelsbahn-v1')!=='aus'};
+}
+export function lokaleStudioAnzeige(speicher){try{return lokaleStudioAnzeigeLesen(speicher);}catch{return {...standardStudioAnzeige};}}
 // HA profiles are the sole source in HA, including an empty/new project profile.
 // Local preferences never leak into a Home Assistant project or another project.
 export function studioAnzeigeAusQuelle(ha,profil,speicher){return ha?sichereStudioAnzeige(profil?.studioDisplay):lokaleStudioAnzeige(speicher);}

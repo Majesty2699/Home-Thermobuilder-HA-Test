@@ -1,7 +1,7 @@
-import {KontaktMessquelle} from './kontakt-messquelle.mjs?v=1.2.4';
+import {KontaktMessquelle} from './kontakt-messquelle.mjs?v=1.2.5';
 /* Gemeinsame, rein fachliche Projektion von Geräte-, Kontakt-, Licht- und Zeitplanwerten.
  * Kein DOM, HA-Aufruf, Speicherzugriff oder Modelländerung. */
-import {messzahl,lichtfarbeAusRgb} from './messwerte.mjs?v=1.2.4';
+import {messzahl,lichtfarbeAusRgb} from './messwerte.mjs?v=1.2.5';
 const TAG_MS=86400000;
 const attribut=(objekt,key)=>objekt&&Object.hasOwn(objekt,key)?objekt[key]:undefined;
 const begrenzt=(wert,min,max)=>Number.isFinite(wert)&&wert>=min&&wert<=max?wert:null;

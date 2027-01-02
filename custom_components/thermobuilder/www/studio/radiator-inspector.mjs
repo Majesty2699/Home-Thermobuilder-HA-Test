@@ -1,9 +1,9 @@
-import {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.2.4';
-export {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.2.4';
-import {messwertEinheiten} from './model/shared/messwerte.mjs?v=1.2.4';
-import {radiatorKinds as kinds,radiatorBindingFields,radiatorDraft,validateRadiatorPatch,validateRadiatorBinding,pruefeHeizkoerper,gueltigeHeizkoerperEntitaet,istBadheizkoerperReihe,istKlimamodus,passendeHeizkoerperReferenz} from './model/heizung/heizkoerper-daten.mjs?v=1.2.4';
+import {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.2.5';
+export {estimateRadiatorOutput} from './model/shared/heizkoerper-leistung.mjs?v=1.2.5';
+import {messwertEinheiten} from './model/shared/messwerte.mjs?v=1.2.5';
+import {radiatorKinds as kinds,radiatorBindingFields,radiatorDraft,validateRadiatorPatch,validateRadiatorBinding,pruefeHeizkoerper,gueltigeHeizkoerperEntitaet,istBadheizkoerperReihe,istKlimamodus,passendeHeizkoerperReferenz} from './model/heizung/heizkoerper-daten.mjs?v=1.2.5';
 // Compatibility entry for earlier callers; services now import the data model directly.
-export {radiatorKinds,radiatorBindingFields,radiatorDraft,validateRadiatorPatch,applyRadiatorPatch,applyStudioRadiatorNominal,validateRadiatorBinding,validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs?v=1.2.4';
+export {radiatorKinds,radiatorBindingFields,radiatorDraft,validateRadiatorPatch,applyRadiatorPatch,applyStudioRadiatorNominal,validateRadiatorBinding,validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs?v=1.2.5';
 const finite=Number.isFinite;
 const units=messwertEinheiten.temperatur;
 function catalogOptions(field,catalog,{roomClimate,areaId}={}){

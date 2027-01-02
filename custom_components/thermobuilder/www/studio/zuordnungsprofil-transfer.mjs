@@ -1,11 +1,25 @@
-import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs?v=1.2.4';
-import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.2.4';
-import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.2.4';
+import {markerPosition,coverMembers,validateCoverMarkers} from './model.mjs?v=1.2.5';
+import {roomSlots,slotKey,gueltigeMessquellen,gueltigeKontaktPolaritaeten} from './room-bindings.mjs?v=1.2.5';
+import {validiereFreieMessrollen} from './freie-messrollen.mjs?v=1.2.5';
+import {validateRadiatorBinding} from './model/heizung/heizkoerper-daten.mjs?v=1.2.5';
 /* Fachlogik für private Zuordnungsprofil-Dateien. Keine Modell-, Speicher- oder HA-Schreibbefehle. */
 const format='thermobuilder-zuordnungsprofil',maxBytes=60000;
 const felder=['co2','energy','energyCounters','weather','sun','devices','consumers','markers','radiators','roomSources','notIntended','expectationMode','expectedSensors','measurementSources','contactPolarities','customMeasurements'];
 const labels={co2:'CO2-Sensoren',energy:'Energiemesswerte',energyCounters:'Energiezähler',weather:'Wetter',sun:'Sonnenstand',devices:'Geräte',consumers:'Einzelverbraucher',markers:'Gerätepositionen',radiators:'Heizkörper',roomSources:'HA-Raumfilter',notIntended:'Optionale Funktionen (alt)',expectationMode:'Sensorstandard',expectedSensors:'Vorgesehene Funktionen',measurementSources:'Numerische Quellen',contactPolarities:'Kontaktlogik',customMeasurements:'Freie Messrollen'};
 const bytes=wert=>new TextEncoder().encode(JSON.stringify(wert)).length;
+// HA validates UTF-8 JSON with a space after each structural comma and colon.
+// Profile numbers are integer centimetres; valid strings/booleans use the same
+// JSON encoding in either runtime. Keep file size separate from stored size.
+function serverBytes(wert){
+ function trennzeichen(v){if(Array.isArray(v))return Math.max(0,v.length-1)+v.reduce((n,x)=>n+trennzeichen(x),0);if(v&&typeof v==='object'){const eintraege=Object.values(v);return Math.max(0,eintraege.length-1)+eintraege.length+eintraege.reduce((n,x)=>n+trennzeichen(x),0);}return 0;}
+ return bytes(wert)+trennzeichen(wert);
+}
+// Do not duplicate the server's profile normalization. This preflight uses
+// the same raw JSON byte bound; HA also checks the actual normalized result
+// (including retained detached records) before accepting a Store write.
+function pruefeZuordnungsprofilGroesse(profil){
+ if(serverBytes(profil)>maxBytes)throw Error('Zuordnungsprofil überschreitet 60.000 Byte. Zuordnungen oder Gerätenamen reduzieren.');
+}
 function sichererWert(wert,tiefe=0){
  if(tiefe>16)throw Error('Profil ist zu tief verschachtelt');
  if(wert===null||typeof wert==='string'||typeof wert==='boolean'||typeof wert==='number'&&Number.isFinite(wert))return;
@@ -14,7 +28,7 @@ function sichererWert(wert,tiefe=0){
 }
 function geprueft(profil){
  if(!profil||typeof profil!=='object'||Array.isArray(profil)||Object.keys(profil).some(schluessel=>!felder.includes(schluessel)))throw Error('Unbekannte Zuordnungsfelder');
- sichererWert(profil);if(bytes(profil)>maxBytes)throw Error('Zuordnungsprofil zu groß');return structuredClone(profil);
+ sichererWert(profil);pruefeZuordnungsprofilGroesse(profil);return structuredClone(profil);
 }
 async function projektKennung(modell){
  const daten=JSON.stringify([modell.name??'',(modell.rooms??[]).map(raum=>raum.id).sort()]);const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(daten));return Array.from(new Uint8Array(hash),wert=>wert.toString(16).padStart(2,'0')).join('');
@@ -45,7 +59,22 @@ export function profilAufAndereStruktur(modell,aktuell,eingang,{raeume={},bautei
  const mergeMap=(feld,werte)=>{if(Object.keys(werte).length)ergebnis[feld]={...(ergebnis[feld]??{}),...werte};};
  const mapGruppe=(feld,abbildung)=>{const werte={};for(const [id,wert] of Object.entries(quelle[feld]??{})){const target=abbildung(id);if(!target){skip(feld,id);continue;}werte[target]=wert;}mergeMap(feld,werte);};
  for(const feld of ['energy','energyCounters'])mergeMap(feld,quelle[feld]??{});for(const feld of ['weather','sun'])if(quelle[feld])ergebnis[feld]=quelle[feld];
- for(const feld of ['co2','roomSources'])mapGruppe(feld,room);mapGruppe('radiators',component);
+ for(const feld of ['co2','roomSources'])mapGruppe(feld,room);
+ // Only supplied radiator roles are transferred. An explicit empty role removes
+ // that one assignment; absent roles and their measurement sources stay intact.
+ for(const [id,werte] of Object.entries(quelle.radiators??{})){
+  const target=component(id);if(!target||!ziel.bauteile.some(c=>c.id===target&&c.typ==='radiator')){skip('radiators',id);continue;}
+  const eingehendeRollen=validateRadiatorBinding(werte),vorher=ergebnis.radiators?.[target]??{},neu={...vorher};
+  for(const rolle of Object.keys(werte??{})){
+   if(Object.hasOwn(eingehendeRollen,rolle))neu[rolle]=eingehendeRollen[rolle];else delete neu[rolle];
+   // A previous attribute bound to a different sensor is no longer applicable.
+   // Deletion appears separately in the measurementSources comparison and must
+   // be selected together with the radiator group before accepting the draft.
+   const key='radiator|'+target+'|'+rolle;
+   if(Object.hasOwn(ergebnis.measurementSources??{},key)&&vorher[rolle]!==neu[rolle]&&ergebnis.measurementSources[key].entitaet!==neu[rolle])delete ergebnis.measurementSources[key];
+  }
+  if(Object.keys(neu).length)mergeMap('radiators',{[target]:neu});else if(ergebnis.radiators)delete ergebnis.radiators[target];
+ }
  const mergeRows=(feld,rows,idFunktion)=>{if(!rows.length)return;const neue=new Map((ergebnis[feld]??[]).map(row=>[idFunktion(row),row]));for(const row of rows){const id=idFunktion(row),vorher=neue.get(id);if(vorher&&vorher.room&&row.room&&vorher.room!==row.room){skip(feld,id,'ID / Entität im Ziel bereits einem anderen Raum zugeordnet');continue;}neue.set(id,row);}ergebnis[feld]=[...neue.values()];};
  for(const feld of ['devices','consumers']){const rows=[];for(const row of quelle[feld]??[]){const rid=room(row.room);if(!rid){skip(feld,row.id??row.entity);continue;}rows.push({...row,room:rid});}mergeRows(feld,rows,feld==='devices'?row=>row.entity:row=>row.id);}
  const markerIds=new Set(),markerRows=[];

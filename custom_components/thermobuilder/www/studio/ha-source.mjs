@@ -1,14 +1,14 @@
-import {LueftungsMessquelle} from './model/shared/lueftungs-messquelle.mjs?v=1.2.4';
-import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.4';
-import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.2.4';
-import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.2.4';
-import {configuredLeafContacts} from './pane-leaf.mjs?v=1.2.4';
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.2.4';
-import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.4';
-import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs?v=1.2.4';
-import {validateRadiatorBindings,normaliseRadiatorReadings} from './model/heizung/heizkoerper-daten.mjs?v=1.2.4';
-import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.2.4';
-import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.2.4';
+import {LueftungsMessquelle} from './model/shared/lueftungs-messquelle.mjs?v=1.2.5';
+import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.5';
+import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.2.5';
+import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.2.5';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.2.5';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.2.5';
+import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.5';
+import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs?v=1.2.5';
+import {vorbereiteteHeizkoerperMessungen,radiatorBindingFields} from './model/heizung/heizkoerper-daten.mjs?v=1.2.5';
+import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.2.5';
+import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.2.5';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
@@ -56,7 +56,8 @@ function mapping(m,x) {
    const label=safeText(item.label,markerKinds[item.kind]),coverRequested=item.kind==='cover'&&item.coverOpenings!=null,targets=coverRequested?coverMembers(m,item.room,item.coverOpenings):null,coverValid=!!targets&&!targets.some(c=>covered.has(c.id));if(coverValid)for(const c of targets)covered.add(c.id);markers.push({id:item.id,kind:item.kind,room:item.room,label,positionCm:cm,placementValid:!!markerPosition(room,cm),device,invertiert:invertiert('marker|'+item.id+'|entity',device),consumer,coverRequested,coverOpenings:coverValid?targets.map(c=>c.id):null});
    if(device&&!mappedDevices.has(device)){mappedDevices.add(device);devices.push({id:device,room:item.room,kind:item.kind,label,invertiert:invertiert('marker|'+item.id+'|entity',device)});}
  }
- const radiators=Object.fromEntries(Object.entries(validateRadiatorBindings(x?.radiators??{},m)).map(([id,b])=>[id,Object.fromEntries(Object.entries(b).map(([field,value])=>[field,pick(value,field==='climate'?['climate']:field==='valvePosition'?['sensor','number']:['sensor'])]).filter(([,v])=>v))]));
+ const radiators=vorbereiteteHeizkoerperMessungen(x?.radiators??{},m);
+ for(const {bindung} of Object.values(radiators))for(const [field,value] of Object.entries(bindung))pick(value,radiatorBindingFields[field].domains);
  const freieMessrollen=validiereFreieMessrollen(x?.customMeasurements,m,{veralteteEntfernen:true});for(const rolle of freieMessrollen)if(rolle.entity)pick(rolle.entity,['sensor','number','climate']);
  return {ids:[...ids],rooms,outside,components,energy,counters,consumers,weather,sun,devices,markers,radiators,quellen:gueltigeMessquellen(m,x,rollen),freieMessrollen,modell:m,bauteileNachId:nachId(m?.components),raeumeNachId:nachId(rooms)};
 }
@@ -165,9 +166,9 @@ function snapshot(get,map,at,defaultTemperatureUnit,allowWeatherConfig=true,verb
  const devices=map.devices.map(geraet=>geraeteMessung(geraet,r(geraet.id),at));
  const geraeteNachId=nachId(devices),verbraucherNachId=nachId(energyConsumers);
  const markers=map.markers.map(marker=>markerMessung(marker,r(marker.device),geraeteNachId.get(marker.device),verbraucherNachId.get(marker.consumer)));
- const radiators=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>[id,normaliseRadiatorReadings(b,r,{temperatureUnit:defaultTemperatureUnit,messquellen:Object.fromEntries(Object.keys(b).map(f=>[f,own(map.quellen,`radiator|${id}|${f}`)]))})]));
+ const radiators=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,{bindung,lesen}])=>[id,lesen(r,{temperatureUnit:defaultTemperatureUnit,messquellen:Object.fromEntries(Object.keys(bindung).map(f=>[f,own(map.quellen,`radiator|${id}|${f}`)]))})]));
  const quelle=(entitaet,slot,standardAttribut='')=>{if(!entitaet)return null;const explizit=own(map.quellen,slot);return {entity:entitaet,attribute:explizit?.entitaet===entitaet?explizit.attribut:standardAttribut,unit:explizit?.entitaet===entitaet?explizit.einheit:null};};
- const radiatorSources=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,b])=>{
+ const radiatorSources=Object.fromEntries(Object.entries(map.radiators??{}).map(([id,{bindung:b}])=>{
    const bauteil=map.bauteileNachId.get(id),raum=map.raeumeNachId.get(bauteil?.room);
    return [id,{supply:quelle(b.supply,'radiator|'+id+'|supply'),return:quelle(b.return,'radiator|'+id+'|return'),flowRate:quelle(b.flowRate,'radiator|'+id+'|flowRate'),roomTemp:quelle(raum?.sensor,'room|'+raum?.id+'|sensor',raum?.sensor?.startsWith('climate.')?'current_temperature':'')}];
  }));

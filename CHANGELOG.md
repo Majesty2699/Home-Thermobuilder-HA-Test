@@ -1,5 +1,34 @@
 # ThermoBuilder – Release Notes
 
+## 1.2.5 - Developer / Datenintegrität und Struktur, 02.01.2027
+
+15 unabhängige Korrekturen aus den Code-Audits, davon fünf instrumentierte Code-/Architekturoptimierungen. Schwerpunkt Speichern, Import und verlässliche gemeinsame Datenquellen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.
+
+### Zehn Fehlerkorrekturen und gemeinsame Systemverträge
+
+1. HA-Speicherung wird an die aktive Runtime gebunden: bereits begonnene Store-Schreibvorgänge werden vor Wiederverwendung des Speichers abgeschlossen; verspätete Modell-/Metadaten-/Profilanfragen der entladenen Runtime werden abgewiesen. Interleavte Saves, wieder geladener Store und aktive Runtime geprüft. (#208)
+2. Gemeinsames UTF-8-Größenlimit für HA-Zuordnungsprofile vor und nach Normalisierung und beim Erhalt inaktiver Zuordnungen. 59.999/60.000 Byte bleiben lesbar, 60.001 Byte und die Normalisierung von 33.413 auf 60.077 Byte werden vor dem Speichern konkret abgewiesen. (#209)
+3. Teilimport desselben Projekts prüft zusammengehörige Sensor-ID und Attributquelle vor dem Entwurf; inkonsistente Auswahl bleibt blockiert. Im echten Browser mit neutralem HA-Mock nach bestätigtem Save und Reload 844 statt 701 ppm aus der beabsichtigten Quelle. (#214)
+4. Projektübergreifender Heizkörperimport führt einzelne Rollen zusammen. Fehlende Rücklauf-/Volumenstromzuweisungen bleiben erhalten; ausdrücklich leere Rollen entfernt der Anwender gezielt. Zugehörige alte Attributquellen werden als eigene Änderung angezeigt. (#215)
+5. Gemeinsamer lokaler Speichervertrag für Planer und Studio trennt Wunsch und bestätigten Stand, zeigt Speicherfehler überall an und erlaubt erneutes Speichern derselben Auswahl. Echter Schreibfehler, Wiederholung, Readback und F5 in beiden Oberflächen geprüft. (#220)
+6. Lokale Studio-Instanzen speichern Feldänderungen auf der zuletzt gespeicherten Fassung und aktualisieren sich bei Storage-Ereignissen. Abendbeleuchtung und 40 % Wanddeckkraft aus zwei Instanzen bleiben gemeinsam erhalten. Keine verteilte atomare Transaktion für exakt gleichzeitige lokale Browserprozesse behauptet. (#221)
+7. Überholte asynchrone Modellimporte dürfen weder einen neueren Import überschreiben noch dessen Status oder Autosave verändern. Verzögertes Lesen per Chromium CDP, ungültige ältere Datei, Reload und HA-Identitätsdialog geprüft. (#225)
+8. JSON-Export aus beiden Layout-Exportwegen fällt auf die kompakte Darstellung zurück, wenn Formatierung die Importgrenze überschreitet. Neutrales Projekt mit 1.599.990 Unicode-Zeichen als tatsächlich heruntergeladene Datei erneut erfolgreich importiert; Übergrenze weiterhin abgewiesen. (#226)
+9. Thermische Ergebniskennungen trennen Komponenten-IDs von synthetischen Decken-, Boden-, Lüftungs- und Wandzeilen. Zulässige Projekt-IDs bleiben unverändert, auch bei Kollision; JS/Python-Gesamtberechnung und Bericht stimmen überein. (#204)
+10. Thermische Gegenseite wird anhand ihres Typs aufgelöst statt zuerst eine Raum-ID zu suchen. Räume mit Namen/IDs wie neighbor, outside oder adiabatic ändern keine unbeteiligte feste Bezugstemperatur; echte Verbindungen bleiben berücksichtigt. Mit #204 insgesamt 18 neutrale Import-/Reload-/Norm-/Live-Paritätsfälle. (#205)
+
+### Fünf konkret belegte Code-/Architekturoptimierungen
+
+11. HA-Wärmesnapshot liest Rohzustände pro Entity-ID nur einmal je Messaufnahme, während Rollen ihre eigene Attribut-/Einheiten-/Statusauswertung behalten. 201 → 2 State-Abfragen, identische 201 Messwert-/Statusdatensätze; spätere Ausfälle und Wiederkehr bleiben frisch erkannt. (#159)
+12. Recorder bereitet validierte Heizkörperzuordnungen einmal pro Anfrage vor, statt jeden Zeitframe erneut zu prüfen. Bei 2/289 Frames 4 → 2 bzw. 291 → 2 Zuordnungsscans, vollständiges Messwert-JSON 2.607 bzw. 369.987 Byte byteidentisch. (#173)
+13. Ein bereits berechneter Wärmedetail-Datensatz transportiert die aufgelöste Grenzseite zum Report. 180 → 0 zusätzliche Wandprojektionen, 240 Zeilen und kompletter Report 75.109 Byte byteidentisch; auch Teilwand-/Live-/Referenzfall gleich. (#230)
+14. Raumüberschneidung wird pro ungeordnetem Raumpaar im kurzlebigen Berechnungskontext nur einmal geprüft. 50 Räume: 2.450 → 1.225 exakte Paarprüfungen, gleiches Ergebnis 6.450,2 W; Rechtecke, Polygone und Berührungsfälle geprüft. (#231)
+15. Identische HA-Metadaten-Patches vermeiden vollständige Modell- und Lock-Prüfungen nach gültiger Patch-/Revisionsprüfung. 20 → 0 vollständige Prüfungen für 20 identische Patches, eine vollständige Prüfung bei Änderung. Ungültige und veraltete Anfragen bleiben abgewiesen. (#232)
+
+**Zusätzliche QA-Korrektur (#240, nicht zu den 15 Produktpunkten gezählt):** GitHub Quality Gate nutzt den von setup-python tatsächlich bereitgestellten Interpreter und verlangt die konfigurierte Version 3.13. Fehlerhafte Versionsserie blockiert den Gate; der explizite lokale Interpreter-Override bleibt erhalten.
+
+Die Zahlen sind instrumentierte Aufruf-/Datenvergleiche, keine pauschalen FPS-/Laufzeitversprechen. Modellierte Heizlast bleibt eine Näherung, keine DIN-zertifizierte Berechnung. Die vollständige Release-Prüfung umfasst Browser, JavaScript/Python, Update-Kanal, Datenschutz, reproduzierbaren Build und die sechs GitHub-Workflows. Nur tatsächlich veröffentlichte und geprüfte Fixes schließen ihre passenden Issues; #7 bleibt offen.
+
 ## 1.2.4 - Developer / Struktur- und Fehlerkorrekturen, 01.01.2027
 
 15 eigenständige Korrekturen aus den zwei Code-Audits, davon fünf instrumentierte Code-/Architekturoptimierungen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung. Die übrigen Auditbefunde bleiben offen.
