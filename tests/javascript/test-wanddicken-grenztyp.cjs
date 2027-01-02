@@ -1,0 +1,24 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const ctx=vm.createContext({console,Math});vm.runInContext(fs.readFileSync('core.js','utf8')+';this.C=Core;'+fs.readFileSync('src/fachlogik/waerme/wanddicken-vorgaben.js','utf8')+';this.V=WanddickenVorgaben;'+fs.readFileSync('src/fachlogik/einrichtung/pruefvorschlaege.js','utf8')+';this.P=PruefVorschlaege;',ctx);const {C,V,P}=ctx,cp=x=>JSON.parse(JSON.stringify(x));
+const rows=[{kind:'outside',mm:250,u:.55},{kind:'neighbor',mm:250,u:1.55}];
+const fixture=()=>{const m=C.initial(),r=m.rooms[0];m.version=13;r.confirmed=true;r.review={geometry:true,objects:true,thermal:false,noRadiator:true};m.components=[];for(const w of C.geometry(r).walls)r.walls[w.id]={u:0,boundary:'outside',neighborT:5,thickness:.25};V.anwenden(m,rows,C,{bestand:true});return m;};
+const issue=(m,rid='demo',id='n0')=>C.roomThermalIssues(m,m.rooms.find(r=>r.id===rid)).some(x=>x.code==='wall-thickness-template-conflict'&&x.id===id);
+const status=(m,id='n0')=>C.wandDickenVorlageStatus(m,m.rooms[0],C.geometry(m.rooms[0]).walls.find(w=>w.id===id));
+const basis=fixture();assert.equal(issue(basis),false);assert.equal(status(basis).gueltig,true);
+const alt=cp(basis);alt.rooms[0].walls.n0.boundary='neighbor';C.assertWallGroups(alt);assert.equal(alt.rooms[0].walls.n0.u,.55);assert.equal(issue(alt),true);assert.match(status(alt).aktuell,/Außenwand/);assert.match(status(alt).passend,/Nachbar/);
+const altGesperrt=cp(alt);altGesperrt.rooms[0].review.thermal=true;C.assertWallGroups(altGesperrt);assert.equal(C.calc(altGesperrt).rooms[0].thermalReview.released,false);assert.equal(C.calc(altGesperrt).total,null);assert.throws(()=>C.assertNewRoomReviews(altGesperrt,alt),/wärmedaten/i);
+const bewertung=m=>({raumPruefungen:m.rooms.map(r=>({raum:r,freigabe:C.raumFreigabeStatus(m,r)}))});
+assert.equal(P.erzeuge(C,altGesperrt,bewertung(altGesperrt),V).length,0);
+const repariert=cp(alt),v=P.erzeuge(C,repariert,bewertung(repariert),V).find(x=>x.art==='wand'&&x.zielId==='n0');assert.equal(v.u,1.55);assert.equal(v.gruppe,'wg-standard-dicke-neighbor-250');
+P.uebernehmen(C,repariert,v,bewertung(repariert),V);assert.equal(issue(repariert),false);assert.equal(repariert.rooms[0].walls.n0.u,1.55);
+const normal=cp(basis);C.setWallProperty(normal,normal.rooms[0],C.geometry(normal.rooms[0]).walls.find(w=>w.id==='n0'),'boundary','neighbor');V.nachGeometrie(normal,basis,C);assert.equal(issue(normal),false);assert.equal(normal.rooms[0].walls.n0.u,1.55);
+const unklar=cp(basis);unklar.rooms[0].walls.n0.boundary='unbekannt';assert.equal(issue(unklar),true);assert.equal(status(unklar).passend,null);
+const dickenFehler=cp(basis);dickenFehler.rooms[0].walls.n0.thickness=.248;assert.equal(issue(dickenFehler),true);assert.equal(status(dickenFehler).passend,null);
+const toleranz=cp(basis);toleranz.rooms[0].walls.n0.thickness=.249;assert.equal(issue(toleranz),false);
+const mehrdeutig=cp(toleranz);mehrdeutig.wallGroups.push({id:'wg-standard-dicke-outside-249',name:'Außen 249 mm',u:.6});C.assertWallGroups(mehrdeutig);assert.equal(issue(mehrdeutig),true);assert.equal(status(mehrdeutig).mehrdeutig,true);
+const manuell=cp(alt),r=manuell.rooms[0],w=C.geometry(r).walls.find(w=>w.id==='n0'),gruppe=C.addWallGroup(manuell,'Neutral individuell',.55);C.assignWallGroup(manuell,r,w,gruppe.id);assert.equal(issue(manuell),false);assert.equal(status(manuell),null);assert.equal(r.walls.n0.u,.55);
+// A stored category on a now partially adjoining real wall is ambiguous, not exterior.
+const nah=cp(basis),gegner=C.freshRoom('Neutral B',4.25,.5,2,2);gegner.id='neutral-b';gegner.confirmed=true;nah.rooms.push(gegner);assert.equal(issue(nah,'demo','e0'),true);assert.equal(status(nah,'e0').passend,null);
+const cases=[basis,alt,altGesperrt,repariert,normal,unklar,dickenFehler,toleranz,mehrdeutig,manuell,nah];
+if(process.argv.includes('--fixture'))console.log(JSON.stringify(cases.map(m=>({m,issues:m.rooms.map(r=>C.roomThermalIssues(m,r))}))));
+else console.log('PASS #207 unique nominal category, explicit existing repair proposal, locked stale import pauses release, actual boundary edit, uncertain contact, 1mm tolerance, ambiguity and manual groups.');

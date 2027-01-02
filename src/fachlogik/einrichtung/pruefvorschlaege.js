@@ -25,7 +25,7 @@ const PruefVorschlaege=(()=>{
       add({schluessel:'radiator:'+c.id,art:'radiator',raumId:raum.id,zielId:c.id,typ,qn:ref.qn,n:ref.n,hoehe:c.height,breite:c.width,quelle,text:'QN '+core.fmt(ref.qn,1)+' W, n '+core.fmt(ref.n,4)+' für '+core.fmt(c.height*1000,0)+' × '+core.fmt(c.width*1000,0)+' mm. '+quelle+(bezug.length?' · übereinstimmende bestätigte Referenzen in '+bezug.join(', '):'')+'. Nur übernehmen, wenn diese Referenz zum vorhandenen Heizkörper passt.'});
      }catch{}
     }
-    if(['wall-u-missing','shared-wall-u-missing'].includes(problem.code)&&wandvorgaben){
+    if(['wall-u-missing','shared-wall-u-missing','wall-thickness-template-conflict'].includes(problem.code)&&wandvorgaben){
      try{
       if(wandplan===null)wandplan=wandvorgaben.vorschau(modell,wandvorgaben.vorlagen(modell),core);
       const x=wandplan.treffer.find(a=>a.u>0&&a.seiten.some(([rid,wid])=>rid===p.raum.id&&wid===problem.id));

@@ -1295,6 +1295,30 @@ def wand_material_grenze_gueltig(modell,raum,wand,kontext):
     return art==p['uMaterialGroup'] and art!='review' and k.get('ri')==.13 and k.get('re')==(.04 if art=='outside' else .13)
 
 
+def wand_dicken_vorlage_gueltig(modell,raum,wand,kontext):
+    aktuelle_id=raum['walls'].get(wand['id'],{}).get('wallGroup')
+    muster=r'wg-standard-dicke-(inside|outside|neighbor)-([0-9]+)'
+    if not aktuelle_id or not re.fullmatch(muster,aktuelle_id):return True
+    art=wand_grenzart(modell,raum,wand,kontext)
+    if art=='review':return False
+    offen=[(raum,wand)];gesehen=set();dicken=[]
+    while offen:
+        seite,segment=offen.pop()
+        schluessel=(seite['id'],segment['id'])
+        if schluessel in gesehen:continue
+        gesehen.add(schluessel)
+        if wand_grenzart(modell,seite,segment,kontext)!=art:return False
+        dicke=seite['walls'].get(segment['id'],{}).get('thickness')
+        if finite(dicke):dicken.append(dicke*1000)
+        offen.extend((andere,gegenwand) for _,_,andere,gegenwand in kontext.kontakte(seite,segment))
+    if not dicken or max(dicken)-min(dicken)>1+1e-8:return False
+    passend=[]
+    for gruppe in modell.get('wallGroups',[]):
+        treffer=re.fullmatch(muster,gruppe['id'])
+        if treffer and treffer.group(1)==art and all(abs(d-int(treffer.group(2)))<=1+1e-8 for d in dicken):passend.append(gruppe['id'])
+    return len(passend)==1 and passend[0]==aktuelle_id
+
+
 def room_thermal_issues(m,r,geos=None,rooms=None,kontext=None):
     kontext=kontext or BerechnungsKontext(m,geos,rooms)
     geos,rooms=kontext.geometrien,kontext.raeume
@@ -1344,6 +1368,7 @@ def room_thermal_issues(m,r,geos=None,rooms=None,kontext=None):
         wid=w['id'];p=r['walls'].get(wid)
         if p is None:add('wall-input-missing',wid)
         if not wand_material_grenze_gueltig(m,r,w,kontext):add('wall-material-boundary-conflict',wid)
+        if not wand_dicken_vorlage_gueltig(m,r,w,kontext):add('wall-thickness-template-conflict',wid)
         sections=kontext.abschnitte(r,w)
         openings=[c for c in kontext.bauteile(r,w) if heat_opening(c)]
         if p is not None and not any(q.get('contact') for q in sections):
