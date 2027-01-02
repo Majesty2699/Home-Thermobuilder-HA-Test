@@ -892,7 +892,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None,kontext=None):
         if scope=='objects':return {'components':[objekt(c) for c in components],'sharedOpenings':ordered(list(gegen_objekte.values()))}
         reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
         zones={x['id']:x for x in m.get('thermalZones',[])}
-        references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
+        references=[[id,pick(({} if id in ('outside','neighbor','adiabatic','unbekannt') else rooms.get(id,zones.get(id,{}))),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
         return {'references':references,'gruppenMaterial':gruppen_material,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'sharedContacts':ordered(list(kontakt_daten.values())),'sharedOpenings':ordered(list(gegen_thermo.values())),'components':[thermo(c) for c in components]}
     for w in walls:
         out=[]
@@ -925,7 +925,7 @@ def room_review_shape(m,r,scope,rooms=None,geos=None,kontext=None):
         return {'room':pick(r,'points rects h kind'+(' confirmed' if scope=='geometry' else '')),'walls':keyed(r['walls'],'thickness'),'boundaries':boundaries,'components':[dict(pick(c,'id type wall offset width height sill confirmed visualDepth visualWallOffset doorMount hinge openDirection shutterVariant shutterDepth glassW glassH glassLeft glassBottom windowWings'+(' thermostatMount radiatorKind distanceConstraints groupId groupLocked groupDetached groupWidthConstraint' if scope=='objects' else '')),panes=[dict(pick(p,'left bottom width height kind'),leaf=pick(p['leaf'],'id role operation direction') if 'leaf' in p else None) for p in c['panes']] if 'panes' in c else None) for c in components]}
     reference_ids=sorted(set(x for x in [r.get('ceilRef'),r.get('floorRef'),*(r['walls'].get(w['id'],{}).get('boundary') for w in walls)] if x))
     zones={x['id']:x for x in m.get('thermalZones',[])}
-    references=[[id,pick(rooms.get(id,zones.get(id,{})),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
+    references=[[id,pick(({} if id in ('outside','neighbor','adiabatic','unbekannt') else rooms.get(id,zones.get(id,{}))),'temp kind zoneTempConfirmed mode')] for id in reference_ids]
     return {'references':references,'gruppenMaterial':gruppen_material,'noRadiator':r.get('review',{}).get('noRadiator') is True,'designOutside':m['outside'],'room':pick(r,'temp air ventilation ceilU ceilT ceilRef ceilConstruction ceilPatches floorU floorT floorRef floorConstruction floorPatches'),'walls':keyed(r['walls'],'u boundary neighborT uConstruction patches wallGroup uProvenance uThicknessLinked uMaterialGroup'),'boundaries':boundaries,'components':[dict(pick(c,'id u ug uf psi glassW glassH glassLeft glassBottom uConstruction shutterThermal qn n radiatorNominalConfirmed radiatorReference badheizkoerperReferenz fanCurve hydraulic'),**fenster_wert_signatur(m,c),panes=[pick(p,'kind ug psi up panelPsi') for p in c['panes']] if 'panes' in c else None) for c in components]}
 
 
@@ -1310,6 +1310,7 @@ def room_thermal_issues(m,r,geos=None,rooms=None,kontext=None):
                 if any(s.get('contact') for s in sections) and net>1e-8 and p['boundary']!='adiabatic' and not positive(p.get('u')):add('wall-u-missing',wid)
                 if p['boundary']=='neighbor':
                     if not finite(p.get('neighborT')):add('reference-temperature-missing',wid)
+                elif p['boundary']=='unbekannt':add('boundary-invalid',wid)
                 elif p['boundary'] not in ('outside','adiabatic'):reference(p['boundary'],wid)
     for k in ('ceil','floor'):
         try:
@@ -1348,7 +1349,7 @@ def calculate(m,temps,thermostats,outside):
             parts=[max(0,p["width"]*p["height"]-sum(rectangle_intersection(patch_rect(p),h) for h in holes)) for p in patches]
             residual=net-sum(parts);invalid=invalid or residual< -1e-6
             details[key]=heat(max(0,residual),u,ref,zone,invalid)
-            for i,(p,a) in enumerate(zip(patches,parts)):details[key+"-patch-"+str(i)]=heat(a,p["u"],ref,zone,invalid)
+            for i,(p,a) in enumerate(zip(patches,parts)):details[(key[0],key[1]+"-patch-"+str(i))]=heat(a,p["u"],ref,zone,invalid)
         for w in walls:
             adjacent=None
             for other in m["rooms"]:
@@ -1360,7 +1361,13 @@ def calculate(m,temps,thermostats,outside):
             if defaults.get("wg-standard-dicke-offen")==0:inside=outside=neighbor=0
             wall_data=r["walls"].get(w["id"],{})
             props={"u":inside if adjacent else neighbor if wall_data.get("boundary") not in (None,"outside") else outside,"boundary":adjacent or "outside","neighborT":20}|wall_data
-            b=props["boundary"];zone=b if b in zones else None;ref=ext if b=="outside" else ts.get(b) if b in rooms else refs.get(b) if zone else T if b=="adiabatic" else props["neighborT"]
+            b=props["boundary"]
+            # Fixed symbolic boundaries take precedence over identically named
+            # room IDs. Only an automatically detected physical neighbour may
+            # use one of these IDs as a room reference.
+            raum_grenze=(adjacent if "boundary" not in wall_data else b if b not in ("outside","neighbor","adiabatic","unbekannt") and b in rooms else None)
+            zone=b if raum_grenze is None and b in zones else None
+            ref=ts.get(raum_grenze) if raum_grenze is not None else ext if b=="outside" else T if b=="adiabatic" else None if b=="unbekannt" else refs.get(zone) if zone else props["neighborT"]
             cs=[c for c in kontext.bauteile(r,w) if heat_opening(c)]
             bad=any(c["offset"]<-.001 or c["offset"]+c["width"]>w["length"]+.001 or c["sill"]<0 or c["sill"]+c["height"]>r["h"]+.001 for c in cs)
             for i,a in enumerate(cs):
@@ -1373,8 +1380,8 @@ def calculate(m,temps,thermostats,outside):
                 if -1e-8<=net<0:net=0.0
                 bad=bad or net<0
                 patches=r["walls"].get(w["id"],{}).get("patches",[])
-                heat_parts(w["id"],net,props["u"],ref,zone,patches,[(c["offset"],c["sill"],c["width"],c["height"]) for c in cs],bad)
-                for c in cs:details[c["id"]]=heat(c["width"]*c["height"],bauteil_uwert(m,c),ref,zone,bad)
+                heat_parts(("wall",w["id"]),net,props["u"],ref,zone,patches,[(c["offset"],c["sill"],c["width"],c["height"]) for c in cs],bad)
+                for c in cs:details[("opening",c["id"])]=heat(c["width"]*c["height"],bauteil_uwert(m,c),ref,zone,bad)
             else:
                 for i,s in enumerate(sections):
                     openings,conflict=kontext.oeffnungen(r,w,s)
@@ -1387,18 +1394,24 @@ def calculate(m,temps,thermostats,outside):
                     invalid=bad or s.get("conflict",False) or conflict or net<-.001 or mixed
                     target_zone=zone if not contact else None
                     suffix="@"+str(i) if len(sections)>1 else ""
-                    details[w["id"]+suffix]=heat(max(0,net),u,target,target_zone,invalid)
-                    for c in openings:details[c["id"]+suffix+"@"+w["id"]]=heat(c["area"],bauteil_uwert(m,c),target,target_zone,invalid)
+                    details[("wall",w["id"]+suffix)]=heat(max(0,net),u,target,target_zone,invalid)
+                    for c in openings:details[("opening",c["id"]+suffix+"@"+w["id"])]=heat(c["area"],bauteil_uwert(m,c),target,target_zone,invalid)
         if not special(r):
             for key in ("ceil","floor"):
                 zuordnung=r.get(key+"Ref") or None
                 aussenluft=zuordnung=="outside" and m["version"]>=11
                 zone=None if aussenluft else zuordnung
                 ref=ext if aussenluft else refs.get(zone) if zone else r[key+"T"]
-                heat_parts(key,area,r[key+"U"],ref,zone,r.get(key+"Patches",[]),[])
-            details.update(ventilation_details(r,area*r["h"],T,ext,design))
+                heat_parts(("surface",key),area,r[key+"U"],ref,zone,r.get(key+"Patches",[]),[])
+            details.update({("air",key):q for key,q in ventilation_details(r,area*r["h"],T,ext,design).items()})
         total=sum(details.values()) if finite(*details.values()) else None
         return total,details
+    def komponenten_werte(details):
+        # Preserve ordinary API keys. Only previously ambiguous names need a
+        # qualified representation (JSON array, impossible as an imported ID).
+        anzahl={}
+        for _,id in details:anzahl[id]=anzahl.get(id,0)+1
+        return {(id if anzahl[id]==1 else json.dumps([art,id],ensure_ascii=False,separators=(",",":"))):round(q,2) if q is not None else None for (art,id),q in details.items()}
     def reference_temps(ts,ext,design):
         refs={};links={}
         for zid,z in zones.items():
@@ -1421,7 +1434,7 @@ def calculate(m,temps,thermostats,outside):
         current,details=one(r,temps,outside,current_refs);design,_=one(r,setpoints,m["outside"],design_refs,design=True)
         rad_values=[radiator_power(c,m["flow"],m["return"],temps[rid]) for c in kontext.bauteile(r) if c["type"]=="radiator"] if not special(r) and finite(temps.get(rid)) else None
         rad_power=sum(rad_values) if rad_values is not None and all(finite(q) for q in rad_values) else None
-        result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"design_net_w":round(design,2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":{k:round(v,2) if v is not None else None for k,v in details.items()}}
+        result[rid]={"radiator_power_w":round(rad_power,2) if rad_power is not None else None,"name":r["name"],"reference_zone":special(r),"load":round(max(0,current),2) if current is not None and not special(r) else None,"net_w":round(current,2) if current is not None else None,"design_w":round(max(0,design),2) if design is not None and not special(r) else None,"design_net_w":round(design,2) if design is not None and not special(r) else None,"room_temperature":temps.get(rid) if finite(temps.get(rid)) else None,"thermostat_temperature":thermostats.get(rid) if finite(thermostats.get(rid)) else None,"outdoor_temperature":outside if finite(outside) else None,"area_m2":geos[rid][0],"confirmed":bool(r.get("confirmed")),"components_w":komponenten_werte(details)}
     if m.get("geometryOnly") is True and m["version"]<10:
         for row in result.values():
             for k in ("radiator_power_w","load","net_w","design_w","design_net_w"):row[k]=None

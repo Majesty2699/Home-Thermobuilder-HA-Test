@@ -23,13 +23,10 @@ const Reports=(()=>{
    if(v.status==='off')return 'Kein Durchfluss erforderlich';
    return 'Passende Herstellerkennlinie fehlt';
  }
- function thermalRef(model,rr,d){
+ function thermalRef(model,d){
    if(d.refZone)return model.thermalZones?.find(z=>z.id===d.refZone)?.name??'Referenzbereich';
    if(d.section?.contact)return d.section.contact.r.name;
-   if(d.w){const p=Core.wallProps(model,rr.r,d.w),r=model.rooms.find(x=>x.id===p.boundary);
-     if(d.section&&!d.section.contact&&!rr.r.walls[d.w.id]?.boundary)return 'Außen / nicht überdeckte Teilfläche';
-     return p.boundary==='outside'?'Außen':p.boundary==='adiabatic'?'Kein Wärmeaustausch':r?.name??'Feste Nachbartemperatur';
-   }
+   if(d.w)return d.gegenName;
    if(d.id.startsWith('air'))return 'Außenluft';
    return 'Feste Referenztemperatur';
  }
@@ -74,18 +71,18 @@ const Reports=(()=>{
      const ti=mode==='live'?live.status?.rooms?.[r.id]?.temps:null;
      const roomSource=mode==='design'?'Norm-Sollwert':mode==='sim'?'Manueller Istwert':Core.isSpecial(r)&&!r.sensor?'Manuelle Referenz':Number.isFinite(rr.T)?'HA-Temperatur (verfügbar)':'HA-Temperatur fehlt';
      roomRows.push([room,Core.isSpecial(r)?Core.zoneLabel(r)+' – Referenz':'Beheizter Raum',shape,g.bbox[2]-g.bbox[0],g.bbox[3]-g.bbox[1],r.h,g.area,g.area*r.h,nr.T,finite(rr.T),roomSource,ti?.at&&Number.isFinite(rr.T)?new Date(ti.at).toISOString():'',nr.total,nr.load,rr.total,rr.load,nr.power,rr.power,r.confirmed?'Geometrie bestätigt':'Geometrie vorläufig',status||'Keine Modellwarnung (keine Prüfung vor Ort)']);
-     const nd=new Map(nr.details.map(d=>[d.id,d]));
+     const nd=new Map(nr.details.map(d=>[Core.waermeDetailSchluessel(d),d]));
      // Design and selected modes share geometry and detail keys. Never use design
      // reference/heat as a fallback for an unavailable live sensor.
      for(const d of rr.details){
-       const n=nd.get(d.id),roomWall=d.w?d.w.id:'',unit=d.unit??(d.id==='air'?'m³':'m²'),component=d.c;
+       const n=nd.get(Core.waermeDetailSchluessel(d)),roomWall=d.w?d.w.id:'',unit=d.unit??(!d.c&&d.id==='air'?'m³':'m²'),component=d.c;
        const section=d.section,patch=d.patch;
        const w=component?component.width:patch?patch.width:section?section.hi-section.lo:d.w?.len;
        const h=component?component.height:patch?patch.height:section?section.z1-section.z0:d.w?r.h:null;
        const label=component?partLabel.get(component.id)??d.name:d.name;
        const record=component?.uConstruction??(d.w?r.walls[d.w.id]?.uConstruction:d.id.startsWith('ceil')?r.ceilConstruction:d.id.startsWith('floor')?r.floorConstruction:null);
        const material=unit==='m²'?patch?'Eigener U-Wert Teilfläche':fensterBerichtsquelle(component)?.annahme??(component&&Core.shutterBreakdown(component)?'Widerstandsmodell Rollladenkasten':construction(record,d.u)):'Lüftungsansatz im Modell';
-       surfaceRows.push([room,label,roomWall,unit,finite(w),finite(h),finite(d.area),finite(d.u),clean(thermalRef(model,rr,d)),finite(n?.ref),finite(d.ref),finite(n?.q),finite(d.q),material,Number.isFinite(d.q)&&Number.isFinite(n?.q)?(component&&!component.confirmed?'Position vorläufig':'Berechnet'):'Fehlende/ungültige Angaben']);
+       surfaceRows.push([room,label,roomWall,unit,finite(w),finite(h),finite(d.area),finite(d.u),clean(thermalRef(model,d)),finite(n?.ref),finite(d.ref),finite(n?.q),finite(d.q),material,Number.isFinite(d.q)&&Number.isFinite(n?.q)?(component&&!component.confirmed?'Position vorläufig':'Berechnet'):'Fehlende/ungültige Angaben']);
      }
      for(const c of model.components.filter(c=>c.room===r.id)){
        if(c.type==='radiator'){
