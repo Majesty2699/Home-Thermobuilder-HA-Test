@@ -278,7 +278,12 @@ const Core=(()=>{
    if(!jeModus.has(modus))jeModus.set(modus,fensterThermoStatus(bauteil,modus,fensterDetail));
    return jeModus.get(modus);
   };
-  const kontext={geometrie,kontakte,bauteile,abschnitte,eigenschaften,oeffnungen,raeumeUeberlappen,fensterDetail,fensterStatus};
+  // Lazily indexed original references, shared by calculation and release checks.
+  // Keep the index local to this immutable operation, not to the stored model.
+  let raumIndex,referenzIndex;
+  const raumNachId=id=>(raumIndex??=new Map(model.rooms.map(raum=>[raum.id,raum]))).get(id);
+  const referenzNachId=id=>(referenzIndex??=new Map((model.thermalZones??[]).map(zone=>[zone.id,zone]))).get(id);
+  const kontext={geometrie,kontakte,bauteile,abschnitte,eigenschaften,oeffnungen,raeumeUeberlappen,fensterDetail,fensterStatus,raumNachId,referenzNachId};
   return kontext;
  }
  const bauteileLesen=(model,raum,wand,kontext)=>kontext?.bauteile?kontext.bauteile(raum,wand):model.components.filter(c=>c.room===raum.id&&(!wand||c.wall===wand.id));
@@ -1099,13 +1104,13 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  function roomThermalIssues(model,r,kontext=null){
   kontext??=berechnungsKontext(model);
   const issues=new Map(),add=(code,id)=>issues.set(code+'|'+id,{code,id}),positive=v=>Number.isFinite(v)&&v>0;
-  const g=kontext?kontext.geometrie(r):geometry(r),byId=new Map(model.rooms.map(x=>[x.id,x])),zones=new Map((model.thermalZones??[]).map(x=>[x.id,x]));
+  const g=kontext.geometrie(r);
   if(isSpecial(r))add('reference-room',r.id);
   if(r.confirmed!==true)add('room-geometry-unconfirmed',r.id);
   if(!positive(g.area)||!positive(r.h)||model.rooms.some(x=>x.id!==r.id&&(kontext.raeumeUeberlappen?kontext.raeumeUeberlappen(r,x):roomsOverlap(r,x,kontext.geometrie??geometry))))add('room-geometry-invalid',r.id);
   if(!Number.isFinite(r.temp))add('design-temperature-missing',r.id);
   if(!Number.isFinite(model.outside))add('outdoor-design-temperature-missing',r.id);
-  const reference=(id,key)=>{if(zones.has(id)){const z=zones.get(id);if(z.mode==='balance')add('balanced-reference-needs-full-model',key);else if(!Number.isFinite(z.temp))add('reference-temperature-missing',key);return;}const x=byId.get(id);if(x){if(!Number.isFinite(x.temp)||isSpecial(x)&&x.zoneTempConfirmed!==true)add('reference-temperature-missing',key);return;}add('boundary-invalid',key);};
+  const reference=(id,key)=>{const z=kontext.referenzNachId(id);if(z){if(z.mode==='balance')add('balanced-reference-needs-full-model',key);else if(!Number.isFinite(z.temp))add('reference-temperature-missing',key);return;}const x=kontext.raumNachId(id);if(x){if(!Number.isFinite(x.temp)||isSpecial(x)&&x.zoneTempConfirmed!==true)add('reference-temperature-missing',key);return;}add('boundary-invalid',key);};
   const opening=(c,w,owner)=>{if(c.confirmed!==true)add('opening-geometry-unconfirmed',c.id);if(!w||c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>owner.h+.001)add('opening-geometry-invalid',c.id);try{if(['window','balcony'].includes(c.type)?!(kontext.fensterStatus?kontext.fensterStatus(c,fensterWertMethode(model)):fensterThermoStatus(c,fensterWertMethode(model))).freigabefaehig:!positive(bauteilUwert(model,c,kontext)))add('opening-u-missing',c.id);}catch{add('opening-u-missing',c.id);}};
   for(const c of bauteileLesen(model,r,null,kontext).filter(heatOpening))opening(c,g.walls.find(w=>w.id===c.wall),r);
   for(const w of g.walls){const p=r.walls?.[w.id],ss=wallSections(model,r,w,kontext);if(!p)add('wall-input-missing',w.id);
@@ -1193,8 +1198,8 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  const festeWandGrenze=id=>['outside','neighbor','adiabatic','unbekannt'].includes(id);
  function wandGegenbereich(model,r,w,pr,kontext){
   const id=pr.boundary,explizit=r.walls[w.id]?.boundary;
-  const raum=model.rooms.find(x=>x.id===id),other=festeWandGrenze(id)?(!explizit&&raum?nearWall(model,r,w,kontext):null):raum;
-  const zone=!other&&!festeWandGrenze(id)?thermalZone(model,id):null;
+  const raum=kontext.raumNachId(id),other=festeWandGrenze(id)?(!explizit&&raum?nearWall(model,r,w,kontext):null):raum;
+  const zone=!other&&!festeWandGrenze(id)?kontext.referenzNachId(id):null;
   const art=other?'room':zone?'zone':id==='outside'?'outside':id==='adiabatic'?'adiabatic':id==='unbekannt'?'unknown':'fixed';
   return {other,zone,art};
  }
@@ -1203,7 +1208,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
  const finite=(...x)=>x.every(Number.isFinite);
  for(const r of model.rooms){const g=kontext.geometrie(r),T=tf(r),details=[],warnings=[];if(isSpecial(r)&&!r.zoneTempConfirmed)warnings.push('Referenztemperatur vorläufig');if(!r.confirmed)warnings.push('Raumgeometrie nicht bestätigt');
   if(actual&&!finite(T,...(isSpecial(r)?[]:[outside])))warnings.push('Temperatursensor fehlt oder nicht verfügbar');
-  for(const w of g.walls){const pr=wallProps(model,r,w,kontext),{other,zone:referenzZone,art}=wandGegenbereich(model,r,w,pr,kontext),refZone=referenzZone?.id,to=art==='outside'?outside:other?tf(other):refZone?refTemps[refZone]:art==='adiabatic'?T:art==='unknown'?null:pr.neighborT,gegenName=art==='outside'?'Außen':art==='adiabatic'?'Kein Wärmeaustausch':art==='unknown'?'Nicht festgelegt – prüfen':other?.name??'Feste Nachbartemperatur'; if(refZone&&!finite(to))warnings.push('Referenzbereich '+thermalZone(model,refZone).name+': Temperatur fehlt');
+  for(const w of g.walls){const pr=wallProps(model,r,w,kontext),{other,zone:referenzZone,art}=wandGegenbereich(model,r,w,pr,kontext),refZone=referenzZone?.id,to=art==='outside'?outside:other?tf(other):refZone?refTemps[refZone]:art==='adiabatic'?T:art==='unknown'?null:pr.neighborT,gegenName=art==='outside'?'Außen':art==='adiabatic'?'Kein Wärmeaustausch':art==='unknown'?'Nicht festgelegt – prüfen':other?.name??'Feste Nachbartemperatur'; if(refZone&&!finite(to))warnings.push('Referenzbereich '+referenzZone.name+': Temperatur fehlt');
    if(other&&isSpecial(other)&&!other.zoneTempConfirmed)warnings.push(zoneLabel(other)+': Referenztemperatur vorläufig');let cs=kontext.bauteile(r,w).filter(heatOpening),bad=false;for(const c of cs){if(c.offset<-.001||c.offset+c.width>w.len+.001||c.sill<0||c.sill+c.height>r.h+.001){bad=true;warnings.push(types[c.type].label+' außerhalb der Wand');}if(!c.confirmed)warnings.push(types[c.type].label+': Position vorläufig');if(isOpening(c)&&junctionOverlap(model,c,kontext)>.001)warnings.push(types[c.type].label+': Öffnung überlappt Wandanschluss');}
    for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++){let a=cs[i],b=cs[j];if(Math.min(a.offset+a.width,b.offset+b.width)-Math.max(a.offset,b.offset)>.001&&Math.min(a.sill+a.height,b.sill+b.height)-Math.max(a.sill,b.sill)>.001){bad=true;warnings.push('Öffnungen überlappen sich');}}
    const sections=wallSections(model,r,w,kontext),shared=sections.some(s=>s.contact);if(sections.some(s=>s.contact&&s.contact.gap<.001&&(thickness(r,w)!==null||thickness(s.contact.r,s.contact.w)!==null)))warnings.push('Gemeinsame Wand: lichte Flächen berühren sich; Wandstärke im Plan nur symbolisch. Abstand anhand der Wandstärke einrichten.');
@@ -1226,7 +1231,7 @@ const hasPaneLeaves=c=>!!c.panes?.some(p=>p.leaf);
    }
   }
   for(const c of kontext.bauteile(r).filter(c=>!g.walls.some(w=>w.id===c.wall)))warnings.push(types[c.type]?.label+': Wandzuordnung prüfen');
-  if(!isSpecial(r))for(const [id,name,u,legacy] of [['ceil','Decke',r.ceilU,r.ceilT],['floor','Boden',r.floorU,r.floorT]]){const zuordnung=r[id+'Ref'],aussenluft=zuordnung==='outside'&&model.version>=11,zone=aussenluft?undefined:zuordnung,ref=aussenluft?outside:zone?refTemps[zone]:legacy,p=r[id+'Patches'];let invalid=false;try{checkPatchList(p,g,r);}catch(e){invalid=true;warnings.push(e.message);}if(aussenluft&&!finite(ref))warnings.push(name+' · Außenluft: Temperatur fehlt');if(zone&&!finite(ref))warnings.push('Referenzbereich '+(thermalZone(model,zone)?.name??zone)+': Temperatur fehlt');details.push(...thermalDetails({id,name:aussenluft?name+' · Außenluft':name,area:g.area,u,ref,refZone:zone||undefined},p,[],T,invalid));}
+  if(!isSpecial(r))for(const [id,name,u,legacy] of [['ceil','Decke',r.ceilU,r.ceilT],['floor','Boden',r.floorU,r.floorT]]){const zuordnung=r[id+'Ref'],aussenluft=zuordnung==='outside'&&model.version>=11,zone=aussenluft?undefined:zuordnung,ref=aussenluft?outside:zone?refTemps[zone]:legacy,p=r[id+'Patches'];let invalid=false;try{checkPatchList(p,g,r);}catch(e){invalid=true;warnings.push(e.message);}if(aussenluft&&!finite(ref))warnings.push(name+' · Außenluft: Temperatur fehlt');if(zone&&!finite(ref))warnings.push('Referenzbereich '+(kontext.referenzNachId(zone)?.name??zone)+': Temperatur fehlt');details.push(...thermalDetails({id,name:aussenluft?name+' · Außenluft':name,area:g.area,u,ref,refZone:zone||undefined},p,[],T,invalid));}
   if(!isSpecial(r)){details.push(...ventilationDetails(r,g.area*r.h,T,outside,design));if(!design&&actual&&r.ventilation)warnings.push('Lüftung: angenommene Betriebswerte, kein gemessener Luftstrom');}
   let total=details.every(a=>Number.isFinite(a.q))?details.reduce((s,a)=>s+a.q,0):null;let radiators=kontext.bauteile(r).filter(c=>c.type==='radiator'),radiatorPowers=radiators.map(c=>radiatorPower(c,model.flow,model.return,T)),power=finite(T)&&radiatorPowers.every(Number.isFinite)?radiatorPowers.reduce((s,q)=>s+q,0):null;if(radiators.length&&power===null&&finite(T))warnings.push('Heizkörperleistung nicht berechenbar: Vorlauf/Rücklauf im Heizbetrieb prüfen.');for(const c of radiators){if(!heizkoerperReferenzPasst(c))warnings.push('Heizkörperreferenz weicht von Bauart, Maßen oder Nennwerten ab: QN und n neu übernehmen oder korrigieren.');if(c.fanCurve?.enabled&&!heizkoerperLuefterFreigegeben(c))warnings.push('Zusätzliche Lüfterleistung unbestätigt: Quelle fehlt oder Kennlinie ungültig. Auslegung ohne Lüfterzuschlag.');}
   out.push({r,g,T,details,total,load:isSpecial(r)||total===null?null:Math.max(0,total),power:isSpecial(r)?null:power,thermostat:actual&&!isSpecial(r)?live.thermostats?.[r.id]:null,warnings:[...new Set(warnings)]});
