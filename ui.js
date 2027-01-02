@@ -279,7 +279,7 @@
   root.innerHTML='<div class="heading">Kopieren &amp; Vorlagen</div><p class="small">Auswahl: '+esc(title)+'</p>'+
    '<div class="inspector-actions"><button id="template-duplicate" '+(!r?'disabled':'')+'>Duplizieren</button><button id="template-mirror" '+(!r?'disabled':'')+'>Gespiegelte Kopie</button></div>'+
    (r?str('template-name','Vorlagenname',title)+ '<button id="template-save">Als Vorlage speichern</button>':'')+
-   '<p class="small">Vorlagen bleiben in diesem Browser/Kanal. Sensoren, Nachbarverweise, Sperren und Gruppen werden nicht übernommen; Kopien sind unbestätigt.</p>'+
+   '<p class="small">Vorlagen bleiben in diesem Browser/Kanal. Sensoren, lokale Nachbar-/Referenzzonen, Sperren und Gruppen werden nicht übernommen; die Außenluftreferenz für Decke und Boden bleibt erhalten. Kopien sind unbestätigt.</p>'+
    '<div class="roomlist">'+templates.map(t=>'<div class="rect"><b>'+esc(t.name)+'</b><p class="small">'+(t.type==='room'?'Raum':'Bauteil')+'</p><div class="inspector-actions"><button data-template-insert="'+esc(t.id)+'">Einsetzen</button><button data-template-mirror="'+esc(t.id)+'">Spiegeln</button><button class="danger" data-template-delete="'+esc(t.id)+'" aria-label="Vorlage entfernen">Entfernen</button></div></div>').join('')+'</div>'+
    (templates.length?'<p class="small">Raumvorlagen werden rechts neben dem Plan eingesetzt; für Bauteile zuerst eine Zielwand auswählen.</p>':'<p class="small">Noch keine gespeicherten Vorlagen.</p>');
   const apply=(t,mirror=false)=>{

@@ -53,7 +53,9 @@ const TemplateTools=(()=>{
   constructionMeta(r,out,['ceilConstruction','floorConstruction']);
   if(r.ventilation!==undefined){Core.validateVentilation(r);out.ventilation=copy(r.ventilation);}
   if(r.kind!==undefined)out.kind=r.kind;
-  if(Core.isSpecial(r))out.zoneTempConfirmed=false;for(const key of ['ceilPatches','floorPatches'])if(Array.isArray(r[key]))out[key]=copy(r[key]); // No ceilRef/floorRef or zone sensors in templates.
+  if(Core.isSpecial(r))out.zoneTempConfirmed=false;for(const key of ['ceilPatches','floorPatches'])if(Array.isArray(r[key]))out[key]=copy(r[key]);
+  // Format 11: outside is a project-independent physical reference, not a local zone or sensor ID.
+  for(const key of ['ceilRef','floorRef'])if(r[key]==='outside')out[key]='outside';
   // Geometry versions may add an explicit point outline. Copy only structural data, never HA IDs.
   for(const key of ['vertices','polygon','points','outline'])if(Array.isArray(r[key]))out[key]=copy(r[key]);
   return out;
@@ -112,6 +114,7 @@ const TemplateTools=(()=>{
   // Copies are always outside the current plan; existing objects are not moved or changed.
   if(Array.isArray(r.points)&&r.points.length>=3)model.version=Math.max(model.version??1,3);
   model.rooms.push(r);model.components.push(...components);
+  if(r.ceilRef==='outside'||r.floorRef==='outside')Core.upgradeProjectVersion(model);
   return r;
  }
  function mirrorFrame(c){if(['window','balcony'].includes(c.type)&&Number.isFinite(c.glassW)&&Number.isFinite(c.glassLeft))c.glassLeft=Core.round(c.width-c.glassW-c.glassLeft,9);if(c.panes)c.panes=c.panes.map(p=>({...p,left:Math.max(0,c.width-p.width-p.left),...(p.leaf?{leaf:{...p.leaf,operation:({turnLeft:'turnRight',turnRight:'turnLeft',tiltTurnLeft:'tiltTurnRight',tiltTurnRight:'tiltTurnLeft'}[p.leaf.operation]??p.leaf.operation),contactSensor:''}}:{})}));if(c.windowWings)c.windowWings=c.windowWings.slice().reverse().map(v=>({turnLeft:'turnRight',turnRight:'turnLeft',tiltTurnLeft:'tiltTurnRight',tiltTurnRight:'tiltTurnLeft'}[v]??v));if(['window','balcony','door'].includes(c.type)&&c.hinge!==undefined)c.hinge=c.hinge==='left'?'right':'left';return c;}
@@ -136,17 +139,24 @@ const TemplateTools=(()=>{
   const result={...c,id:id(),room:r.id,wall:w.id};model.components.push(result);return result;
  }
  const validTemplate=t=>t&&typeof t.id==='string'&&/^[a-z0-9_-]+$/i.test(t.id)&&typeof t.name==='string'&&t.name.length>0&&t.name.length<=80&&safeTypes.has(t.type)&&(t.type==='room'?!!t.room&&Array.isArray(t.components):!!t.component);
+ const v11Template=t=>t.type==='room'&&(t.room?.ceilRef==='outside'||t.room?.floorRef==='outside');
  const v9Template=t=>(t.type==='room'?t.components:[t.component]).some(c=>c?.panes?.some(p=>p.leaf));
  const v8Template=t=>(t.type==='room'?t.components:[t.component]).some(c=>c&&Object.hasOwn(c,'doorMount'));
  const v7Template=t=>(t.type==='room'?t.components:[t.component]).some(c=>c?.panes?.some(Core.opaquePane));
  const v5Template=t=>(t.type==='room'?t.components:[t.component]).some(c=>c&&['shutterVariant','shutterDepth','windowWings'].some(k=>Object.hasOwn(c,k)));
+ // Isolate outside-reference templates from older readers that would silently discard their reference.
+ const speicherVersionen=[[11,v11Template],[9,v9Template],[8,v8Template],[7,v7Template],[5,v5Template],[1,()=>true]];
+ const vorlagenSchluessel=version=>'thermobuilder-templates-v'+version;
  function readTemplates(storage){
   const read=k=>{try{const a=JSON.parse(storage.getItem(k)||'[]');return Array.isArray(a)?a.filter(validTemplate):[];}catch{return [];}};
-  return [...read('thermobuilder-templates-v1'),...read('thermobuilder-templates-v5'),...read('thermobuilder-templates-v7'),...read('thermobuilder-templates-v8'),...read('thermobuilder-templates-v9')].slice(0,40);
+  return [...speicherVersionen].reverse().flatMap(([version])=>read(vorlagenSchluessel(version))).slice(0,40);
  }
  function writeTemplates(storage,templates){
   if(!Array.isArray(templates)||templates.length>40||!templates.every(validTemplate))throw Error('Höchstens 40 gültige Vorlagen erlaubt.');
-  storage.setItem('thermobuilder-templates-v9',JSON.stringify(templates.filter(v9Template)));storage.setItem('thermobuilder-templates-v8',JSON.stringify(templates.filter(t=>!v9Template(t)&&v8Template(t))));storage.setItem('thermobuilder-templates-v7',JSON.stringify(templates.filter(t=>!v9Template(t)&&!v8Template(t)&&v7Template(t))));storage.setItem('thermobuilder-templates-v5',JSON.stringify(templates.filter(t=>!v9Template(t)&&!v8Template(t)&&!v7Template(t)&&v5Template(t))));storage.setItem('thermobuilder-templates-v1',JSON.stringify(templates.filter(t=>!v9Template(t)&&!v8Template(t)&&!v7Template(t)&&!v5Template(t))));return templates;
+  const gruppen=new Map(speicherVersionen.map(([version])=>[version,[]]));
+  for(const template of templates){const [version]=speicherVersionen.find(([,passt])=>passt(template));gruppen.get(version).push(template);}
+  for(const [version] of speicherVersionen)storage.setItem(vorlagenSchluessel(version),JSON.stringify(gruppen.get(version)));
+  return templates;
  }
  return {parseLength,editedLength,captureRoom,captureComponent,capture,newTemplate,createRoom,createComponent,readTemplates,writeTemplates};
 })();

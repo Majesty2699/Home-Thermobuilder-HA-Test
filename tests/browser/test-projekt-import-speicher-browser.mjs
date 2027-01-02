@@ -88,5 +88,24 @@ try{
  await select('camera-preset','outside');assert.equal(await run('document.querySelector("#side-view").value'),'outside');assert.equal((await viewRead()).side,'inside');assert.match(await run('document.querySelector("#planer-ansicht-status").textContent'),/nicht gespeichert/);
  await run('window.restoreViewWrite();document.querySelector("#planer-ansicht-wiederholen").click();true');assert.equal((await viewRead()).side,'outside');await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.equal(await run('document.querySelector("#side-view").value'),'outside');assert.equal(JSON.stringify(await read()),vorAnsicht);
  console.log('PASS #224 local camera preset, fit, keyboard, top view, failed write/retry/reload; temporary radiator focus and cardinal camera preserve preference, model untouched.');
+
+ // #202: save an outside-reference room template, reload it, and insert into a legacy project.
+ const aussenQuelle={...structuredClone(A),name:'Neutraler Vorlagenraum',version:11,components:[]};
+ Object.assign(aussenQuelle.rooms[0],{ceilRef:'outside',floorRef:'outside',ceilU:1,floorU:1,ceilT:20,floorT:20});
+ const aussenDatei=path.join(profile,'plan-aussenreferenz.json');await fs.writeFile(aussenDatei,JSON.stringify(aussenQuelle));await load(aussenDatei);await waitName(aussenQuelle.name);
+ await run('document.querySelector("[data-layout-workspace=grundriss]").click();document.querySelector("#roomlist [data-id=demo]").click();true');
+ await bereit('!!document.querySelector("#template-name")&&!document.querySelector("#layout-templates-area").hidden');
+ await run('document.querySelector("#template-name").value="Neutrale Außenreferenz";document.querySelector("#template-save").click();true');
+ const storedTemplates=await run('JSON.parse(localStorage.getItem("thermobuilder-templates-v11"))');assert.equal(storedTemplates.length,1);assert.equal(storedTemplates[0].room.ceilRef,'outside');assert.equal(storedTemplates[0].room.floorRef,'outside');
+ const legacy={...structuredClone(A),name:'Neutraler leerer Altplan',rooms:[],components:[]};
+ const altDatei=path.join(profile,'plan-legacy.json');await fs.writeFile(altDatei,JSON.stringify(legacy));await load(altDatei);await waitName(legacy.name);
+ await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');await run('document.querySelector("[data-layout-workspace=grundriss]").click();true');
+ const einfuegen='[data-template-insert="'+storedTemplates[0].id+'"]';await bereit('!!document.querySelector('+JSON.stringify(einfuegen)+')');await run('document.querySelector('+JSON.stringify(einfuegen)+').click();true');
+ await bereit('document.querySelector("#format-migration-dialog")?.open');assert.match(await run('document.querySelector("#format-migration-text").textContent'),/Projektformat 1 → 11/);assert.deepEqual(await read(),legacy);
+ await run('document.querySelector("#format-migration-cancel").click();true');assert.deepEqual(await read(),legacy);
+ await run('document.querySelector('+JSON.stringify(einfuegen)+').click();true');await bereit('document.querySelector("#format-migration-dialog")?.open');await run('document.querySelector("#format-migration-accept").click();true');
+ await bereit('JSON.parse(localStorage.getItem("thermoplan-project-v1"))?.version===11');const neuerPlan=await read();assert.equal(neuerPlan.rooms.length,1);assert.equal(neuerPlan.rooms[0].ceilRef,'outside');assert.equal(neuerPlan.rooms[0].floorRef,'outside');assert.equal(neuerPlan.rooms[0].confirmed,false);assert.equal(neuerPlan.rooms[0].review,undefined);
+ await send('Page.reload');await bereit('!!document.querySelector("#file")?.onchange');assert.deepEqual(await read(),neuerPlan);
+ console.log('PASS #202 actual Layout template save, reload, legacy insert with explicit migration cancellation/confirmation, persistent outside references and unconfirmed room.');
  assert.deepEqual(errors,[]);
 }finally{ws?.close();child.kill();server.close();await pause(500);try{const real=await fs.realpath(profile),base=await fs.realpath(os.tmpdir());if(path.dirname(real)===base&&path.basename(real).startsWith('thermobuilder-projekt-import-speicher-'))await fs.rm(real,{recursive:true,force:true});}catch{}}
