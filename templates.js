@@ -29,6 +29,9 @@ const TemplateTools=(()=>{
   for(const key of ['offset','width','height','sill'])if(!Number.isFinite(out[key]))throw Error('Ungültige Bauteilmaße.');
   numeric(c,out,['u','qn','n','glassW','glassH','glassLeft','glassBottom','ug','uf','psi']);if(c.panes!==undefined)out.panes=copy(c.panes).map(p=>p.leaf?{...p,leaf:{...p.leaf,contactSensor:''}}:p);if(c.windowWings!==undefined)out.windowWings=copy(c.windowWings);if(c.shutterThermal!==undefined)out.shutterThermal=copy(c.shutterThermal);for(const k of ['shutterVariant','shutterDepth'])if(Object.hasOwn(c,k))out[k]=c[k];Core.validateOpeningThermal(out);
   if(c.type==='radiator'){
+   // Physical body and mounting belong to the reusable object, not its local sensor assignment.
+   for(const key of ['radiatorKind','visualDepth','visualWallOffset'])if(Object.hasOwn(c,key))out[key]=c[key];
+   if(Object.hasOwn(c,'thermostatMount'))Core.setThermostatMount(out,c.thermostatMount);
    if(c.radiatorReference){const {type,height,length}=c.radiatorReference;out.radiatorReference={type,height,length};}if(c.badheizkoerperReferenz){const {type,height,length}=c.badheizkoerperReferenz;out.badheizkoerperReferenz={type,height,length};}
    if(c.fanCurve){const {enabled,extraQN,n,source}=c.fanCurve;out.fanCurve={enabled,extraQN,n,source};}
    // A copied valve keeps its manufacturer curve, never the pressure of its original location.
@@ -117,7 +120,7 @@ const TemplateTools=(()=>{
   if(r.ceilRef==='outside'||r.floorRef==='outside')Core.upgradeProjectVersion(model);
   return r;
  }
- function mirrorFrame(c){if(['window','balcony'].includes(c.type)&&Number.isFinite(c.glassW)&&Number.isFinite(c.glassLeft))c.glassLeft=Core.round(c.width-c.glassW-c.glassLeft,9);if(c.panes)c.panes=c.panes.map(p=>({...p,left:Math.max(0,c.width-p.width-p.left),...(p.leaf?{leaf:{...p.leaf,operation:({turnLeft:'turnRight',turnRight:'turnLeft',tiltTurnLeft:'tiltTurnRight',tiltTurnRight:'tiltTurnLeft'}[p.leaf.operation]??p.leaf.operation),contactSensor:''}}:{})}));if(c.windowWings)c.windowWings=c.windowWings.slice().reverse().map(v=>({turnLeft:'turnRight',turnRight:'turnLeft',tiltTurnLeft:'tiltTurnRight',tiltTurnRight:'tiltTurnLeft'}[v]??v));if(['window','balcony','door'].includes(c.type)&&c.hinge!==undefined)c.hinge=c.hinge==='left'?'right':'left';return c;}
+ function mirrorFrame(c){if(c.type==='radiator'&&c.thermostatMount)Core.setThermostatMount(c,{...c.thermostatMount,side:c.thermostatMount.side==='left'?'right':'left'});if(['window','balcony'].includes(c.type)&&Number.isFinite(c.glassW)&&Number.isFinite(c.glassLeft))c.glassLeft=Core.round(c.width-c.glassW-c.glassLeft,9);if(c.panes)c.panes=c.panes.map(p=>({...p,left:Math.max(0,c.width-p.width-p.left),...(p.leaf?{leaf:{...p.leaf,operation:({turnLeft:'turnRight',turnRight:'turnLeft',tiltTurnLeft:'tiltTurnRight',tiltTurnRight:'tiltTurnLeft'}[p.leaf.operation]??p.leaf.operation),contactSensor:''}}:{})}));if(c.windowWings)c.windowWings=c.windowWings.slice().reverse().map(v=>({turnLeft:'turnRight',turnRight:'turnLeft',tiltTurnLeft:'tiltTurnRight',tiltTurnRight:'tiltTurnLeft'}[v]??v));if(['window','balcony','door'].includes(c.type)&&c.hinge!==undefined)c.hinge=c.hinge==='left'?'right':'left';return c;}
  function freeOffset(model,r,w,c,desired=0){
   if(c.width>w.len+.00001||c.height+c.sill>r.h+.00001||c.width<=0||c.height<=0||c.sill<0)throw Error('Vorlage passt nicht an diese Wand.');
   if(['radiator','ventilation'].includes(c.type)&&Core.isSpecial(r))throw Error('Keine Heizkörper oder Lüftung in Referenzzonen.');
