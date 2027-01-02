@@ -1,6 +1,6 @@
 /* Datenmodell: validierte Archivmessungen und zeitliche Abfrage. Keine DOM-, API- oder Speicherabhängigkeit. */
-import {gueltigeLichtfarbe,messwertEinheiten} from '../shared/messwerte.mjs?v=1.2.6';
-import {energyCounters as counterTypes} from '../shared/energie-zaehlerrollen.mjs?v=1.2.6';
+import {gueltigeLichtfarbe,messwertEinheiten} from '../shared/messwerte.mjs?v=1.2.7';
+import {energyCounters as counterTypes,einzelverbraucherSensorenEindeutig} from '../shared/energie-zaehlerrollen.mjs?v=1.2.7';
 // Independent, read-only timeline. No network, HA calls, or storage.
 export const DAY_MS=86_400_000, MAX_GAP_MS=15*60_000;
 const maxFrames=2880, maxBytes=8*1024*1024;
@@ -150,6 +150,7 @@ export function normalisiereZeitaufnahme(f,now){
  for(const k of Object.keys(counterTypes)){if(counterInput[k]==null)continue;const c=rec(counterInput[k],'Energy counter');if(typeof c.entity!=='string'||!/^sensor\.[a-z0-9_]{1,248}$/.test(c.entity))throw Error('Invalid energy counter entity');energyCounters[k]={entity:c.entity,value:num(c.value,0,1e12)};}
  const sensorId=v=>{if(typeof v!=='string'||!/^sensor\.[a-z0-9_]{1,248}$/.test(v))throw Error('Invalid energy sensor entity');return v;};
  const consumerIds=new Set(),energyConsumers=array(f.energyConsumers,v=>{v=rec(v,'Consumer');const key=id(v.id);if(consumerIds.has(key))throw Error('Duplicate consumer ID');consumerIds.add(key);const counter=v.counter==null?null:rec(v.counter,'Consumer counter');return {id:key,room:id(v.room),label:str(v.label,120),powerEntity:v.powerEntity==null?null:sensorId(v.powerEntity),powerW:v.powerEntity==null?null:num(v.powerW,0,1e9),counter:counter==null?null:{entity:sensorId(counter.entity),value:num(counter.value,0,1e12)}};},40);
+ if(!einzelverbraucherSensorenEindeutig(energyConsumers.map(d=>[d.powerEntity,d.counter?.entity])))throw Error('Ein Energie- oder Leistungssensor darf nur einem Einzelverbraucher zugeordnet werden.');
  const markerIds=new Set(),covered=new Set(),markers=array(f.markers,v=>{v=rec(v,'Marker');const key=id(v.id);if(markerIds.has(key))throw Error('Duplicate marker ID');markerIds.add(key);if(!Array.isArray(v.positionCm)||v.positionCm.length!==3||v.positionCm.some(n=>!Number.isSafeInteger(n)||n<0||n>100000))throw Error('Invalid marker position');return {id:key,room:id(v.room),kind:choice(v.kind,['light','sensor','switch','fan','cover','window','door','climate','consumer']),label:str(v.label,120),positionCm:v.positionCm.slice(),status:status(v.status),reading:str(v.reading,120),placementValid:bool(v.placementValid),...lichtdetailsNormalisieren(v,true),...(v.coverOpenings!=null?(()=>{if(v.kind!=='cover'||!Array.isArray(v.coverOpenings)||!v.coverOpenings.length||v.coverOpenings.length>16)throw Error('Invalid cover targets');const ids=v.coverOpenings.map(id);if(ids.some(k=>covered.has(k)||!covered.add(k)))throw Error('Duplicate cover target');const p=num(v.coverPosition,0,100);if(p!==null&&v.status!=='valid')throw Error('Invalid cover reading');return {coverOpenings:ids,coverPosition:p};})():{})};},80);
  const messrollenIds=new Set(),customMeasurements=array(f.customMeasurements,roh=>{const rolle=rec(roh,'Free measurement'),key=id(rolle.id),scope=choice(rolle.scope,['building','room','component']),zustand=choice(rolle.status,['valid','invalid','unbound']);if(messrollenIds.has(key)||!scope||!zustand)throw Error('Invalid free measurement');messrollenIds.add(key);const object=scope==='building'?'':id(rolle.object),room=scope==='building'?null:rolle.room==null?null:id(rolle.room),entity=rolle.entity??'',label=str(rolle.label,80),unit=str(rolle.unit,24)??'',value=num(rolle.value,-Infinity,Infinity);if(scope==='building'&&(rolle.object!==''||rolle.room!=null)||scope==='room'&&room!==object||typeof entity!=='string'||entity&&(!/^(sensor|number|climate)\.[a-z0-9_]+$/.test(entity)||entity.length>250||entity.startsWith('sensor.thermobuilder_'))||!label?.trim()||(zustand==='valid')!==(value!==null)||(zustand==='unbound')!==!entity)throw Error('Invalid free measurement');return {id:key,scope,object,room,label,entity,value,unit,status:zustand};},80);
  const live={outside:temp(l.outside),temps:map(l.temps,temp),thermostats:map(l.thermostats,temp),targets:map(l.targets,temp),humidity:map(l.humidity,v=>num(v,0,100)),components:map(l.components,component,800),status:{outside:s.outside==null?null:reading(s.outside),rooms:map(s.rooms,v=>{v=rec(v,'Room status');return Object.fromEntries(['temps','thermostats','targets','humidity'].map(k=>[k,v[k]==null?null:reading(v[k])]));})},sampleTimes:Object.fromEntries(['temps','thermostats','targets','humidity'].map(k=>[k,map(st[k],v=>v==null?null:stamp(v,at))]))};
@@ -163,6 +164,18 @@ export function normalisiereArchiv(raw,{now=Date.now()}={}){
  if(frames.some((v,i)=>i>0&&v.at===frames[i-1].at))throw Error('Duplicate recording timestamp');
  const newest=frames.at(-1)?.at??now;
  return {version:1,source:raw.source,frames:frames.filter(v=>v.at>=newest-DAY_MS)};
+}
+/** Context messages may precede the retained archive, but only timestamps
+ * inside its actual interval can be selected. Keep context messages intact. */
+export function archivEreignisIndex(archiv){
+ const frames=archiv?.frames??[],erster=frames[0]?.at,letzter=frames.at(-1)?.at,index=new Map();
+ if(erster===undefined)return index;
+ for(const frame of frames)for(const ereignis of frame.events??[]){
+   if(ereignis.at<erster||ereignis.at>letzter)continue;
+   const schluessel=ereignis.id+'@'+ereignis.at;
+   if(!index.has(schluessel))index.set(schluessel,ereignis);
+ }
+ return index;
 }
 export function messungZumZeitpunkt(history,at){
  const frames=history?.frames??[];if(!Number.isFinite(at)||!frames.length||at<frames[0].at||at>frames.at(-1).at)return null;

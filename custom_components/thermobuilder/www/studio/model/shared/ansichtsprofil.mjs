@@ -1,9 +1,9 @@
-import {PlanerAnsichtsvertrag} from './planer-ansichtsvertrag.mjs?v=1.2.6';
-import {validiereGebaeudeKontext} from '../gebaeude/umgebung.mjs?v=1.2.6';
+import {PlanerAnsichtsvertrag} from './planer-ansichtsvertrag.mjs?v=1.2.7';
+import {validiereGebaeudeKontext} from '../gebaeude/umgebung.mjs?v=1.2.7';
 /** Independent private view preferences, never planning data. */
-import {validiereMesswertSkala,sichereMesswertSkala} from './messwert-farbskala.mjs?v=1.2.6';
-import {validiereTemperaturSkala,sichereTemperaturSkala} from '../../temperatur-farbskala.mjs?v=1.2.6';
-import {messansichtArten} from './ansicht-zustand.mjs?v=1.2.6';
+import {validiereMesswertSkala,sichereMesswertSkala} from './messwert-farbskala.mjs?v=1.2.7';
+import {validiereTemperaturSkala,sichereTemperaturSkala} from '../../temperatur-farbskala.mjs?v=1.2.7';
+import {messansichtArten} from './ansicht-zustand.mjs?v=1.2.7';
 
 export function validiereThermostatpfad(pfad){
  if(typeof pfad!=='string'||pfad.length>180||!/^\/(?:lovelace|[a-z0-9]+(?:-[a-z0-9]+)+)\/[a-zA-Z0-9_-]+$/.test(pfad)||/^\/(?:api|auth|config|developer-tools|hassio|history|logbook|energy)\//.test(pfad))throw Error('Internen HA-Dashboardpfad mit Ansicht eingeben, z. B. /lovelace/raum');

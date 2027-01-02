@@ -1,8 +1,9 @@
 /* Gemeinsame, rein darstellungsbezogene Messwertklassifikation. Kein Renderer, Netzwerk oder Speicher. */
-import {standardTemperaturSkala,temperaturFarbe,temperaturLegende} from '../../temperatur-farbskala.mjs?v=1.2.6';
-import {messwertSkalenDefinitionen,messwertSkalenFarbe,messwertSkalenLegende} from '../../model/shared/messwert-farbskala.mjs?v=1.2.6';
-import {leafState} from '../../pane-leaf.mjs?v=1.2.6';
-import {activityMetric} from '../../insights.mjs?v=1.2.6';
+import {standardTemperaturSkala,temperaturFarbe,temperaturLegende} from '../../temperatur-farbskala.mjs?v=1.2.7';
+import {messwertSkalenDefinitionen,messwertSkalenFarbe,messwertSkalenLegende} from '../../model/shared/messwert-farbskala.mjs?v=1.2.7';
+import {leafState} from '../../pane-leaf.mjs?v=1.2.7';
+import {activityMetric} from '../../insights.mjs?v=1.2.7';
+import {rollladenMessstatus} from '../../model/shared/geraete-messwerte.mjs?v=1.2.7';
 const finite=wert=>typeof wert==='number'&&Number.isFinite(wert),fmt=(wert,stellen=0)=>wert.toLocaleString('de-DE',{minimumFractionDigits:stellen,maximumFractionDigits:stellen});
 export const messwertFarben=Object.freeze({invalid:'#ff647c',unbound:'#8799a6'});const colors=messwertFarben;
 function reading(raw,binding,status,min,max) {
@@ -35,11 +36,11 @@ function lightMetric(snapshot,id){
 function openingMetric(snapshot,id,model){
  const comps=(model.components??[]).filter(c=>c.room===id&&['window','door','balcony'].includes(c.type)),exclude=new Set(comps.flatMap(c=>[c.id,c.contactSensor,...(c.panes??[]).map(p=>p.leaf?.contactSensor)]).filter(Boolean));
  const contacts=[...comps.filter(c=>c.contactSensor||(c.panes??[]).some(p=>p.leaf?.contactSensor)).flatMap(c=>openingStates(c,snapshot)),...additional(snapshot,id,['window','door','contact'],exclude).map(d=>validState(d.state,['on','off'])?{status:'valid',value:d.state==='on'}:{status:'invalid'})];
- const covers=additional(snapshot,id,['cover']).map(d=>validState(d.state,['open','closed','opening','closing','stopped'])?{status:'valid',value:d.state,position:finite(d.position)&&d.position>=0&&d.position<=100?d.position:null}:{status:'invalid'});
- const all=[...contacts,...covers],counts=countStatus(all.map(d=>d.status));if(!all.length)return {...fallbackMetric(false,false,'Nicht verknüpft'),color:null};if(!counts.valid)return {...fallbackMetric(counts.invalid,counts.invalid,counts.invalid?'Öffnungszustand unbekannt':'Nicht verknüpft'),color:null};
- const open=contacts.filter(d=>d.status==='valid'&&d.value).length,coverOpen=covers.filter(d=>d.status==='valid'&&(finite(d.position)?d.position>0:d.value==='open')).length,moving=covers.filter(d=>['opening','closing'].includes(d.value)).length,unknownPosition=covers.filter(d=>d.status==='valid'&&!finite(d.position)&&d.value==='stopped').length,positions=covers.map(d=>d.position).filter(finite);
- const extra=(covers.length?' · '+coverOpen+' Rollos offen'+(positions.length?' · Ø '+fmt(positions.reduce((a,b)=>a+b,0)/positions.length)+' % offen':''):'')+(moving?' · '+moving+' in Bewegung':'')+(unknownPosition?' · '+unknownPosition+' Position unbekannt':'')+(counts.invalid?' · '+counts.invalid+' unbekannt':'')+(counts.unbound?' · '+counts.unbound+' ohne Sensor':'');
- return {status:counts.invalid||unknownPosition?'invalid':counts.unbound?'unbound':'valid',value:open,text:(contacts.some(d=>d.status==='valid')?open+' Fenster/Türen offen':contacts.length?'Fenster/Türen: unbekannt':'Keine Fensterkontakte')+extra,color:null};
+ const covers=additional(snapshot,id,['cover']).map(d=>rollladenMessstatus(d));
+ const all=[...contacts,...covers],counts=countStatus(all.map(d=>d.status)),positionsPruefen=covers.some(d=>d.positionFehler);if(!all.length)return {...fallbackMetric(false,false,'Nicht verknüpft'),color:null};if(!counts.valid)return {...fallbackMetric(counts.invalid,counts.invalid,counts.invalid?(positionsPruefen?'Rolloposition fehlt / widersprüchlich':'Öffnungszustand unbekannt'):'Nicht verknüpft'),color:null};
+ const open=contacts.filter(d=>d.status==='valid'&&d.value).length,coverOpen=covers.filter(d=>d.status==='valid'&&(finite(d.position)?d.position>0:d.value==='open')).length,moving=covers.filter(d=>['opening','closing'].includes(d.value)).length,positions=covers.map(d=>d.position).filter(finite);
+ const extra=(covers.some(d=>d.status==='valid')?' · '+coverOpen+' Rollos offen'+(positions.length?' · Ø '+fmt(positions.reduce((a,b)=>a+b,0)/positions.length)+' % offen':''):covers.length?' · Rollos: unbekannt':'')+(moving?' · '+moving+' in Bewegung':'')+(positionsPruefen?' · Rolloposition fehlt / widersprüchlich':'')+(counts.invalid?' · '+counts.invalid+' unbekannt':'')+(counts.unbound?' · '+counts.unbound+' ohne Sensor':'');
+ return {status:counts.invalid?'invalid':counts.unbound?'unbound':'valid',value:open,text:(contacts.some(d=>d.status==='valid')?open+' Fenster/Türen offen':contacts.length?'Fenster/Türen: unbekannt':'Keine Fensterkontakte')+extra,color:null};
 }
 function ventilationMetric(snapshot,id,model){
  const comps=(model.components??[]).filter(c=>c.room===id&&c.type==='ventilation'),exclude=new Set(comps.flatMap(c=>[c.id,c.ventStatus]).filter(Boolean));
@@ -60,7 +61,7 @@ function sensorMetric(row,snapshot,model){
  if(Object.hasOwn(snapshot.co2??{},id)){const c=snapshot.co2[id];states.push(reading(typeof c==='object'?c?.value:c,true,typeof c==='object'?c:null,250,100000).status);}
  for(const c of comps){if(['window','door','balcony'].includes(c.type))states.push(...openingStates(c,snapshot).map(s=>s.status));if(c.type==='ventilation')states.push(componentState(c,snapshot,'ventStatus').status);}
  const exclude=new Set(comps.flatMap(c=>[c.id,c.contactSensor,c.ventStatus]).filter(Boolean));if(r.thermostat)exclude.add(r.thermostat);
- for(const d of additional(snapshot,id,['light','cover','fan','switch','sensor','binary_sensor','window','door','contact','climate'],exclude))states.push(d.state==null||['unknown','unavailable','offline'].includes(d.state)?'invalid':'valid');
+ for(const d of additional(snapshot,id,['light','cover','fan','switch','sensor','binary_sensor','window','door','contact','climate'],exclude))states.push(d.kind==='cover'?rollladenMessstatus(d).status:d.state==null||['unknown','unavailable','offline'].includes(d.state)?'invalid':'valid');
  for(const d of (snapshot.energyConsumers??[]).filter(d=>d.room===id)){if(d.powerEntity)states.push(finite(d.powerW)?'valid':'invalid');if(d.counter)states.push(finite(d.counter.value)?'valid':'invalid');}
  const c=countStatus(states);return {status:c.invalid?'invalid':c.unbound?'unbound':'valid',value:c.valid,text:c.valid+' verfügbar · '+c.invalid+' unbekannt · '+c.unbound+' ohne Sensor',color:c.invalid?colors.invalid:c.unbound?colors.unbound:tones.active};
 }

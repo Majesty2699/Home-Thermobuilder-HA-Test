@@ -1,6 +1,6 @@
 /* Local NeoPlan3D backup -> ThermoBuilder clear-room geometry. No HA/device binding, thermal inference or network access. */
-import {validateModel} from './model.mjs?v=1.2.6';
-import {importOutdoorAreas} from './services/aussenbereich-import.mjs?v=1.2.6';
+import {validateModel} from './model.mjs?v=1.2.7';
+import {importOutdoorAreas} from './services/aussenbereich-import.mjs?v=1.2.7';
 const EPS=1e-8,MAX_FLOORS=30,MAX_ROOMS=100,MAX_ITEMS=800;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
@@ -142,7 +142,8 @@ export function importNeonGeometry(raw,Core,{floorId}={}){
  for(const [i,o] of sourceFurniture.entries()){
   if(o.type!=='radiator'){otherFurniture++;continue;}
   const nr=i+1,center=[o.x,o.z],rooms=point(center)?[...byRoom.values()].filter(e=>contains(e.r.points,center)):[],skip=reason=>{issue('error','Heizkörper (Objekt '+nr+'): '+reason+'; nicht übernommen.',rooms.length===1?{room:rooms[0].r.id}:{});skipped++;};
-  if(!point(center)||!finite(o.w,.01,100)||!finite(o.h,.01,20)||!finite(o.d,.01,3)||!finite(o.rotation,-360000,360000)||o.scale!=null&&(!finite(o.scale,0,100)||Math.abs(o.scale-1)>EPS)||o.tilt!=null&&(!finite(o.tilt,-360000,360000)||Math.abs(o.tilt)>EPS)){skip('ungültige oder nicht unterstützte Abmessungen, Skalierung oder Ausrichtung');continue;}
+  if(!point(center)||!finite(o.w,.01,100)||!finite(o.h,.01,20)||!finite(o.rotation,-360000,360000)||o.scale!=null&&(!finite(o.scale,0,100)||Math.abs(o.scale-1)>EPS)||o.tilt!=null&&(!finite(o.tilt,-360000,360000)||Math.abs(o.tilt)>EPS)){skip('ungültige oder nicht unterstützte Abmessungen, Skalierung oder Ausrichtung');continue;}
+  try{Core.radiatorFootprint({visualDepth:o.d});}catch(error){skip(error.message+(typeof o.d==='number'&&Number.isFinite(o.d)?' Importmaß: '+o.d+' m.':''));continue;}
   const theta=o.rotation*Math.PI/180,dir=[Math.cos(theta),Math.sin(theta)];
   const candidates=rooms.flatMap(e=>e.geometry.walls.map(w=>({...wallCandidate(Core,w,center,dir),r:e.r})).filter(x=>
    x.parallel>1-1e-6&&x.normalDistance<=EPS&&x.normalDistance>=-.6-EPS&&x.centerAlong-o.w/2>=-EPS&&x.centerAlong+o.w/2<=x.w.len+EPS));
@@ -162,8 +163,16 @@ export function importNeonGeometry(raw,Core,{floorId}={}){
  if(model.components.length>MAX_ITEMS)throw Error('NeoPlan3D: maximal '+MAX_ITEMS+' übernommene Bauteile.');
  const boundedWarnings=max=>warnings.length<=max?[...warnings]:[...warnings.slice(0,max-1),(warnings.length-max+1)+' weitere Hinweise aus Platzgründen nicht einzeln aufgeführt; Zähler enthalten alle Elemente.'];
  model.geometryImportNotes=boundedWarnings(200);
- const boundedIssues=max=>{if(issues.length<=max)return [...issues];const ordered=[...issues].sort((a,b)=>Number(!!b.room)-Number(!!a.room)||Number(b.severity==='error')-Number(a.severity==='error'));return [...ordered.slice(0,max-1),{id:'import-issue-summary',severity:'info',message:(issues.length-max+1)+' weitere Hinweise nicht einzeln aufgeführt; Zähler enthalten alle Elemente.'}];};
+ const boundedIssues=max=>{
+  if(issues.length<=max)return [...issues];
+  const ordered=[...issues].sort((a,b)=>Number(!!b.room)-Number(!!a.room)||Number(b.severity==='error')-Number(a.severity==='error'));
+  const ausgelassen=ordered.slice(max-1),fehler=ausgelassen.filter(i=>i.severity==='error').length,warnungen=ausgelassen.filter(i=>i.severity==='warning').length,infos=ausgelassen.length-fehler-warnungen;
+  const offen=fehler+warnungen,schwere=fehler?'error':warnungen?'warning':'info';
+  // Truncation must never convert missing geometry or pending reviews into completed information.
+  const meldung=ausgelassen.length+' weitere Hinweise nicht einzeln aufgeführt: '+fehler+' Konflikte, '+warnungen+' Warnungen, '+infos+' Informationen.'+(offen?' '+offen+' offene Prüfpunkte bleiben bestehen. Vollständigen Importbericht und Originalplanung prüfen; bei korrigierter Quelldatei erneut importieren.':' Keine zusätzlichen offenen Prüfpunkte.');
+  return [...ordered.slice(0,max-1),{id:'import-issue-summary',severity:schwere,message:meldung}];
+ };
  model.geometryImportIssues=boundedIssues(200);
  validateModel(model,Core,{validEntity:()=>false});
- return {model,report:{floorName,counts:{rooms:model.rooms.length,openings:openingCount,radiators:radiatorCount,skipped,...(model.outdoorAreas?.length?{outdoors:model.outdoorAreas.length}:{})},warnings:boundedWarnings(1000),issues:boundedIssues(1000)}};
+ return {model,report:{floorName,counts:{rooms:model.rooms.length,openings:openingCount,radiators:radiatorCount,skipped,...(model.outdoorAreas?.length?{outdoors:model.outdoorAreas.length}:{})},warnings:boundedWarnings(1000),issues:boundedIssues(1000),...(issues.length>200?{vollstaendigePruefpunkte:[...issues]}:{})}};
 }

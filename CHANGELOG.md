@@ -1,5 +1,32 @@
 # ThermoBuilder – Release Notes
 
+## 1.2.7 - Developer / Importintegrität, Messstatus und Struktur, 02.01.2027
+
+15 unabhängige Korrekturen aus den Code-Audits, davon fünf instrumentierte Code-/Architekturoptimierungen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.
+
+### Zehn Fehlerkorrekturen und gemeinsame Systemverträge
+
+1. Importierte Heizkörper-Bautiefe und Mittelpunktabstand benutzen die gleichen Grenzen wie die native Geometrie, Kollisionsprüfung und HA-Validierung. Ein explizit unzulässiger Wert wird nicht mehr still mit 13 cm Geometrie dargestellt. 19 gemeinsame JS/Python-Grenzfälle und echter Dateiimport mit Reload geprüft. (#200)
+2. Überschreitet der NeoPlan-Import die gespeicherte Hinweisgrenze, bleibt eine Zusammenfassung offener Konflikte/Warnungen als Prüfpunkt erhalten. 205 nicht übernommene Öffnungen: 199 Einzelkonflikte plus Sammelpunkt mit sechs verbleibenden Konflikten und zwei Informationen. Vollständiger Importbericht (auch über 1.000 Hinweisen) vor Übernahme lokal sicherbar; reine Info-Kürzung blockiert nicht. (#201)
+3. Raumvorlagen behalten die projektunabhängige Außenluftreferenz für Decke und Boden (kein Kopieren lokaler Zonen, Sensoren oder Freigaben). 24 JS/Python-Fälle; −10/20 °C ergibt weiterhin je 360 W. Alte Projektformate nur mit vorhandener ausdrücklicher Formatfreigabe erweitern; Vorlage/Einfügen/Abbruch/Reload real geprüft. (#202)
+4. Archivereignisse vor dem tatsächlich verfügbaren ersten Messpunkt bleiben erkennbar, haben jedoch keinen irreführenden Zeitsprung. Ereignisse innerhalb des vorhandenen Intervalls bleiben anwählbar. Echte Zeitachse und Dateieingabe geprüft. (#217)
+5. Historische Gerätepositionen werden gegen die aktuelle Raumgeometrie geprüft, sodass außerhalb liegende Positionen ausdrücklich als ungültig gekennzeichnet sind. Aufgezeichnete Messwerte bleiben erhalten; ein bisher ungültiger Standort ist nicht mit einem fehlenden Messwert gleichzusetzen. (#218)
+6. Einzelverbraucher verwenden im Live-Modell, Zuordnungsdialog und Archiv denselben Identitätsvertrag pro Messaufnahme: ein Leistungssensor oder Zähler darf nicht mehrfach zugeordnet sein. Widersprüchliche Archivdatei wird ohne Verlust des vorherigen Archivs abgewiesen; historische Umbindungen bleiben möglich. (#219)
+7. Die HA-Gesamtheizlast und Netto-Wärmebilanz summieren ungerundete Raumresultate und runden erst die Ausgabe. 50 Räume mit 129,004 W: 6.450,20 W statt 6.450,00 W; bei 129,006 W: 6.450,30 W statt 6.450,50 W. Einzelraumdarstellung, unbekannte Werte und Vorzeichen bleiben erhalten. (#229)
+8. Der gemeinsame Geräte-Messwertvertrag meldet widersprüchliche Rollladenpositionen in Raumübersicht, Marker und Verlauf einheitlich als ungültig. Sechs reale Zustands-/Positionskombinationen; keine erfundene Stellung bei fehlender Position. (#233)
+9. Ein expliziter Prüfpunktsprung öffnet die ausgeblendete Eigenschaftenleiste und fokussiert das tatsächliche Eingabefeld. Grundriss, Objekte und Thermo mit realer Tastatur geprüft; manuelles Ausblenden bleibt unabhängig, Projekt unverändert. (#238)
+10. Die 2D-/3D-Ansichtsauswahl meldet genau einen aktiven Modus an assistive Technik; Auswahl und sichtbare Paneele bleiben synchron, auch nach erneutem Laden. (#239)
+
+### Fünf konkret belegte Code-/Architekturoptimierungen
+
+11. Wandbewegung baut pro Raum nur eine unveränderliche Vorschaugeometrie auf. 50 getrennte Räume: 101 → 53 Geometrieberechnungen; 960 tatsächliche Vorher-/Nachher-Vorschauen byteidentisch, einschließlich gekoppelter Wände, Sperren und Kollisionen. (#142)
+12. Objektfreigabe prüft generische Wandprojektionen in Wandgruppen und Heizkörperkörper weiterhin wandübergreifend. 100 Fenster: 4.950 → 1.200 Paarprüfungen, 800 Vergleichsausgaben byteidentisch; echte Eckkollision und Freigabe/Reload geprüft. (#143)
+13. Vorlaufauslegung nutzt identische Potenzterme pro Berechnungsschritt und Exponent wieder. 50 Räume/10 Heizkörper je Raum: 31.000 → 3.100 Potenzauswertungen in JS und Python bei exakt gleichen Ergebnissen je Laufzeit; gemischte Exponenten, belegte Lüfterkennlinien, fixe Rücklauftemperatur und Grenzfälle geprüft. (#152)
+14. Fensterdetail und Validierung werden im kurzlebigen Wärmeberechnungskontext gemeinsam gelesen. 24 Scheiben: 2 → 1 Detailbewertungen, 48 → 24 Scheibenauswertungen; zehn Fenster 20 → 10 Bewertungen, 480 → 240 Scheibenauswertungen bei bytegleicher Wärmeausgabe. Pauschal-, Detail-, Altformat-, geteilte Wand- und frische Editierfälle geprüft. (#153)
+15. SVG-Raumbeschriftungen behalten ihre DOM-Knoten und unveränderte Projektion bei reinem Messzeitstempelwechsel. 20 Updates: 20 → 0 Knotenaustausche und 20 → 0 Projektionsaufrufe, bei identischen Labelinhalten. Temperatur, Markerposition, Ansicht und Kamera invalidieren die passende Darstellung. (#175)
+
+Die Aufrufzahlen sind instrumentierte Vergleichsmessungen, keine pauschalen FPS-/Laufzeitversprechen. Modellierte Heizlast bleibt eine Näherung, keine DIN-zertifizierte Berechnung. Die vollständige Release-Prüfung umfasst Browser, JavaScript/Python, Update-Kanal, Datenschutz, reproduzierbaren Build und die sechs GitHub-Workflows. Nur tatsächlich veröffentlichte und geprüfte Fixes schließen ihre passenden Issues; #7 bleibt offen.
+
 ## 1.2.6 - Developer / Datenintegrität, Ansichtsspeicherung und Struktur, 02.01.2027
 
 15 unabhängige Korrekturen aus den Code-Audits, davon fünf instrumentierte Code-/Architekturoptimierungen. Schwerpunkt Datenintegrität, nachvollziehbare Importe und dauerhaft bestätigte Einstellungen. Main (Stable-Zweig) und Beta 1.2.0 bleiben unverändert. Kein neues Projektformat, keine automatische Migration, keine Gerätesteuerung.

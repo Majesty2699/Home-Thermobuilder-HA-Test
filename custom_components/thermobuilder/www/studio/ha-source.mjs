@@ -1,14 +1,14 @@
-import {LueftungsMessquelle} from './model/shared/lueftungs-messquelle.mjs?v=1.2.6';
-import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.6';
-import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.2.6';
-import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.2.6';
-import {configuredLeafContacts} from './pane-leaf.mjs?v=1.2.6';
-import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.2.6';
-import {energyCounters} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.6';
-import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete} from './model/shared/geraete-messwerte.mjs?v=1.2.6';
-import {vorbereiteteHeizkoerperMessungen,radiatorBindingFields} from './model/heizung/heizkoerper-daten.mjs?v=1.2.6';
-import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.2.6';
-import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.2.6';
+import {LueftungsMessquelle} from './model/shared/lueftungs-messquelle.mjs?v=1.2.7';
+import {ThermischeMessquelle} from './model/shared/thermische-messquelle.mjs?v=1.2.7';
+import {leseHaRecorderHistorie,leseHaEnergieStatistik} from './services/ha-recorder-dienst.mjs?v=1.2.7';
+import {validiereFreieMessrollen,freieMessrollenLesen} from './freie-messrollen.mjs?v=1.2.7';
+import {configuredLeafContacts} from './pane-leaf.mjs?v=1.2.7';
+import {markerKinds,markerPosition,coverMembers} from './model.mjs?v=1.2.7';
+import {energyCounters,einzelverbraucherSensorenEindeutig} from './model/shared/energie-zaehlerrollen.mjs?v=1.2.7';
+import {stateLabel,klimaAktivitaeten as climateActivity,kontaktOffen,verfuegbarerDatensatz as available,geraeteMessung,markerMessung,diskreteGeraete,rollladenMessstatus} from './model/shared/geraete-messwerte.mjs?v=1.2.7';
+import {vorbereiteteHeizkoerperMessungen,radiatorBindingFields} from './model/heizung/heizkoerper-daten.mjs?v=1.2.7';
+import {messzahl,normalisiereMesswert,numerischerEntitaetswert,messquellenwert} from './messwerte.mjs?v=1.2.7';
+import {gueltigeMessquellen,gueltigeKontaktPolaritaeten,raumZuordnungsAufnahme} from './model/shared/objekt-sensorrollen.mjs?v=1.2.7';
 // Read-only Home Assistant bridge for Studio. Only explicitly mapped entity IDs are requested.
 const MAX_ENTITIES=512, STEP=60000, DAY=86400000;
 const roomKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k);
@@ -34,15 +34,15 @@ function mapping(m,x) {
  const energy=Object.fromEntries(energyKeys.map(k=>[k,pick(own(x?.energy,k),['sensor'])]));
  const counters=Object.fromEntries(Object.keys(energyCounters).map(k=>[k,pick(own(x?.energyCounters,k),['sensor'])]));
  const selectedCounters=Object.values(counters).filter(Boolean);if(new Set(selectedCounters).size!==selectedCounters.length)throw new RangeError('Energy counter cannot be assigned twice');
- const consumers=[],consumerIds=new Set(),consumerSensors=new Set();
+ const consumers=[],consumerIds=new Set();
  for(const item of arr(x?.consumers,40)){
    if(!roomKey(item?.id)||!roomKey(item.room)||!Array.isArray(m?.rooms)||!m.rooms.some(r=>r.id===item.room))throw new RangeError('Invalid consumer room or ID');
    if(consumerIds.has(item.id))throw new RangeError('Duplicate consumer ID');consumerIds.add(item.id);
    const power=pick(item.power,['sensor']),counter=pick(item.counter,['sensor']);
    if(!power&&!counter)continue;
-   for(const sensor of [power,counter].filter(Boolean)){if(consumerSensors.has(sensor))throw new RangeError('Energy sensor cannot be assigned twice to consumers');consumerSensors.add(sensor);}
    consumers.push({id:item.id,room:item.room,label:safeText(item.label,'Verbraucher'),power,counter});
  }
+ if(!einzelverbraucherSensorenEindeutig(consumers.map(d=>[d.power,d.counter])))throw new RangeError('Energy sensor cannot be assigned twice to consumers');
  const weather=pick(x?.weather,['weather']),sun=pick(x?.sun,['sun']);
  const seen=new Set(),devices=arr(x?.devices,200).filter(d=>roomKey(d?.room)&&roomList.some(r=>r.id===d.room)&&Object.hasOwn(deviceKinds,d.kind)).map(d=>({id:pick(d.entity,deviceKinds[d.kind]),room:d.room,kind:d.kind,label:safeText(d.label,d.entity)})).filter(d=>d.id&&!seen.has(d.id)&&seen.add(d.id));
  for(const r of rooms){if(r.thermostat?.startsWith('climate.')&&!seen.has(r.thermostat)){seen.add(r.thermostat);devices.push({id:r.thermostat,room:r.id,kind:'climate',label:'Thermostat'});}}
@@ -70,6 +70,7 @@ function described(record,kind,invertiert=false){
  const a=record.attributes,act=kind==='climate'&&climateActivity.has(a.hvac_action)?a.hvac_action:null;
  const permitted={light:['on','off'],cover:['open','closed','opening','closing','stopped'],climate:['off','heat','cool','heat_cool','auto','dry','fan_only'],fan:['on','off'],switch:['on','off'],schedule:['on','off'],automation:['on','off'],window:['on','off'],door:['on','off'],balcony:['on','off'],binary_sensor:['on','off'],contact:['on','off']};
  if(!permitted[kind]?.includes(record.state))return 'Nicht verfügbar';
+ if(kind==='cover'&&rollladenMessstatus({state:record.state,position:valid(num(a.current_position),0,100)}).status==='invalid')return 'Nicht verfügbar';
  return stateLabel(kind,invertiert&&['door','window','balcony','contact'].includes(kind)?(record.state==='on'?'off':'on'):record.state,act);
 }
 function recordedEvents(lists,map,start,end){
