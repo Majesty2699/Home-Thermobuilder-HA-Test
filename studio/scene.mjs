@@ -68,16 +68,28 @@ export function deviceAlert(bound,reading,live,notIntended=false,diagnosen=[]){r
 const alertText=a=>meldungsStile[a]?.text??'Prüfen';
 const alertColor=a=>meldungsStile[a]?.farbe??'#ff5368';
 const details=(snapshot,entitaet)=>snapshot?.live?.geraeteDiagnosen?.[entitaet]??[];
-export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visibleDoors=null,notIntended=[]){
+export function contactAlerts(model,snapshot,core,live,selectedRoom=null,visibleDoors=null,notIntended=[],berechnungsRaeume=[]){
+ // Prefer the actual result geometry for the exact original room reference.
+ // If no matching result exists, only rooms with a warning need a projection.
+ // This read-only index is local to the current label update, not persisted.
+ const raeume=new Map(),geometrien=new Map(berechnungsRaeume.map(({r,g})=>[r,g])),waendeJeRaum=new Map();
+ for(const raum of model.rooms)if(!raeume.has(raum.id))raeume.set(raum.id,raum);
+ const wandLesen=(raum,id)=>{
+  if(!waendeJeRaum.has(raum))waendeJeRaum.set(raum,new Map((geometrien.get(raum)??core.geometry(raum)).walls.map(wand=>[wand.id,wand])));
+  return waendeJeRaum.get(raum).get(id);
+ };
  return (model.components??[]).filter(c=>['window','balcony','door','ventilation'].includes(c.type)&&(!selectedRoom||c.room===selectedRoom)&&(c.type!=='door'||!visibleDoors||visibleDoors.has(c.id))).flatMap(c=>{
-  const r=model.rooms.find(r=>r.id===c.room),w=r&&core.geometry(r).walls.find(w=>w.id===c.wall);if(!w)return [];
+  const r=raeume.get(c.room);if(!r)return [];
   const leaves=(c.panes??[]).filter(p=>p.leaf);
   const items=leaves.length?leaves.map(p=>{
    const reading=snapshot?.live?.components?.[c.id]?.leaves?.[p.leaf.id];
-   const state=deviceAlert(p.leaf.contactSensor,reading,live,notIntended.includes("component|"+c.id+"|leaf:"+p.leaf.id),details(snapshot,p.leaf.contactSensor)),t=core.tangent(w),n=core.normal(w),reverse=t[0]*n[1]-t[1]*n[0]>0,x=p.left+p.width/2;
-   return {id:'sensor-'+c.id+'-'+p.leaf.id,state,offset:c.offset+(reverse?c.width-x:x),z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel',diagnosen:details(snapshot,p.leaf.contactSensor)};
+   const state=deviceAlert(p.leaf.contactSensor,reading,live,notIntended.includes("component|"+c.id+"|leaf:"+p.leaf.id),details(snapshot,p.leaf.contactSensor));
+   return {id:'sensor-'+c.id+'-'+p.leaf.id,state,fluegelMitte:p.left+p.width/2,z:c.sill+p.bottom+p.height/2,label:p.leaf.role==='door'?'Balkontür':'Fensterflügel',diagnosen:details(snapshot,p.leaf.contactSensor)};
   }):[{id:'sensor-'+c.id,state:deviceAlert(c.type==='ventilation'?c.ventStatus:c.contactSensor,snapshot?.live?.components?.[c.id],live,notIntended.includes('component|'+c.id+'|'+(c.type==='ventilation'?'ventStatus':'contactSensor')),details(snapshot,c.type==='ventilation'?c.ventStatus:c.contactSensor)),diagnosen:details(snapshot,c.type==='ventilation'?c.ventStatus:c.contactSensor),offset:c.offset+c.width/2,z:c.sill+c.height/2,label:core.types[c.type]?.label||c.type}];
-  return items.filter(q=>q.state).map(q=>({id:q.id,room:r.id,component:c.type==="door"?c.id:undefined,marker:true,deviceAlert:q.state,color:alertColor(q.state),name:alertText(q.state),title:q.label+' · '+alertText(q.state)+(q.diagnosen?.length?' · '+q.diagnosen.map(meldung=>meldung.text).join(' · '):''),position:[...core.position(w,q.offset),Math.min(r.h,q.z)]}));
+  const hinweise=items.filter(q=>q.state);if(!hinweise.length)return [];
+  const w=wandLesen(r,c.wall);if(!w)return [];
+  let reverse=false;if(leaves.length){const t=core.tangent(w),n=core.normal(w);reverse=t[0]*n[1]-t[1]*n[0]>0;}
+  return hinweise.map(q=>({id:q.id,room:r.id,component:c.type==="door"?c.id:undefined,marker:true,deviceAlert:q.state,color:alertColor(q.state),name:alertText(q.state),title:q.label+' · '+alertText(q.state)+(q.diagnosen?.length?' · '+q.diagnosen.map(meldung=>meldung.text).join(' · '):''),position:[...core.position(w,leaves.length?c.offset+(reverse?c.width-q.fluegelMitte:q.fluegelMitte):q.offset),Math.min(r.h,q.z)]}));
  });
 }
 /** Create a responsive 3D viewport with a functional local SVG fallback. No HA write APIs. */
@@ -218,7 +230,7 @@ export function createStudioScene({host,fallback,core,roomActivation='single',co
       for(const node of svg.querySelectorAll('[data-studio-marker],[data-room-label]'))node.remove();
       fallbackLabelEbene=doc.createElementNS(NS,'g');svg.append(fallbackLabelEbene);fallbackLabelEintraege=new Map();
     }
-    const beschriftungen=typeof core.projectIso==='function'?[...(current.exterior&&!current.autoExterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp'))),current.notIntended??[]):[])]),...issueLabels(issues),...(current.exterior&&!current.autoExterior&&current.raumlabelModus!=='auswahl'?[]:labels(m))]:[];
+    const beschriftungen=typeof core.projectIso==='function'?[...(current.exterior&&!current.autoExterior?[]:[...markerLabels(),...(current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set([...svg.querySelectorAll('[data-part="door-leaf"]')].map(e=>e.getAttribute('data-comp'))),current.notIntended??[],rows()):[])]),...issueLabels(issues),...(current.exterior&&!current.autoExterior&&current.raumlabelModus!=='auswahl'?[]:labels(m))]:[];
     const naechste=new Map(),haeufigkeiten=new Map();let knotenIndex=0;
     for(const label of beschriftungen){
       const basis=JSON.stringify([!!label.marker,label.id,label.room]),nummer=haeufigkeiten.get(basis)??0;
@@ -271,7 +283,7 @@ const tageslicht=current.theme==='tageslauf'?(current.tageslicht??tageslichtMode
   }
   function aktualisiereWebGLLabels(data){
       const tuerSichtregeln=new Map();for(const flaeche of data.items.filter(s=>surfaceAttr(s,"part")==="door-leaf")){const id=surfaceAttr(flaeche,"comp"),regel=flaeche.cutaway;if(!tuerSichtregeln.has(id))tuerSichtregeln.set(id,regel??null);else{const bisher=tuerSichtregeln.get(id);tuerSichtregeln.set(id,bisher&&regel?[bisher[0],bisher[1],bisher[2]|regel[2]]:null);}}
-      const kontaktHinweise=current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(tuerSichtregeln.keys()),current.notIntended??[]).map(hinweis=>({...hinweis,cutaway:hinweis.component?tuerSichtregeln.get(hinweis.component):undefined})):[];
+      const kontaktHinweise=current.alertsEnabled?contactAlerts(current.model,current.snapshot,core,current.radiatorLive,current.selectedRoom,new Set(tuerSichtregeln.keys()),current.notIntended??[],rows()).map(hinweis=>({...hinweis,cutaway:hinweis.component?tuerSichtregeln.get(hinweis.component):undefined})):[];
       const innenLabel=label=>current.autoExterior?{...label,cutaway:label.cutaway?[...label.cutaway.slice(0,3),0]:[0,0,7,0]}:label;
       renderer.setRoomLabels([...(current.exterior&&!current.autoExterior&&current.raumlabelModus!=='auswahl'?[]:labels(data.metrics).map(label=>label.kompakt?label:innenLabel(label))),...issueLabels(data.issues),...(current.exterior&&!current.autoExterior?[]:[...markerLabels(),...kontaktHinweise].map(innenLabel))]);
   }
