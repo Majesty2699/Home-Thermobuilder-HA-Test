@@ -16,6 +16,12 @@ export function markerPosition(room,cm){
  else inside=rects.some(([rx,ry,w,h])=>x>=rx-eps&&x<=rx+w+eps&&y>=ry-eps&&y<=ry+h+eps);
  return inside?[x,y,cm[2]/100]:null;
 }
+/** An unchanged, structurally valid saved position may be kept for geometry undo.
+ * Never grant that exception to a new marker, another room or new coordinates. */
+export function markerPositionUnveraendert(marker,bestand){
+ const cm=marker?.positionCm;
+ return !!bestand&&marker.id===bestand.id&&marker.room===bestand.room&&Array.isArray(cm)&&cm.length===3&&cm.every(positiveCm)&&Array.isArray(bestand.positionCm)&&bestand.positionCm.length===3&&cm.every((wert,i)=>wert===bestand.positionCm[i]);
+}
 export function defaultMarkerPosition(room,core,kind){
  const g=core.geometry(room),[x,y]=g.bbox,z=Math.max(0,Math.floor(Math.min(room.h,kind==='light'?Math.max(0,room.h-.1):1.2)*100));
  const cell=g.cells?.reduce((a,b)=>a[2]*a[3]>=b[2]*b[3]?a:b,[0,0,0,0]),p=g.polygon?g.anchor:[cell[0]+cell[2]/2,cell[1]+cell[3]/2],cm=[Math.round((p[0]-x)*100),Math.round((p[1]-y)*100),z];

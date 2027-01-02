@@ -1063,3 +1063,72 @@ async def test_thermostatverweise_budget_und_neustart():
 
 
 asyncio.run(test_thermostatverweise_budget_und_neustart())
+
+
+async def test_bestandsmarker_nach_raumverkleinerung():
+    hass = SimpleNamespace(data={}, http=SimpleNamespace(async_register_static_paths=static_paths),
+                           config_entries=SimpleNamespace(async_forward_entry_setups=forward, async_unload_platforms=unload))
+    entry = SimpleNamespace(entry_id='marker-position-fixture')
+    verbindung = ProfilVerbindung()
+    async def executor(fn, *args):
+        return fn(*args)
+    hass.async_add_executor_job = executor
+    assert await mod.async_setup(hass, {})
+    assert await mod.async_setup_entry(hass, entry)
+    original = neutraler_waermeraum()
+    klein = {**original, 'rooms': [{**original['rooms'][0], 'rects': [[0,0,3,3]]}]}
+    async def modell_speichern(projekt):
+        rev = mod.get_runtime(hass).revision
+        await mod.ws_save(hass, verbindung, {'id': 1, 'revision': rev, 'model': projekt})
+        assert verbindung.antworten[-1][:2] == ('result', 1)
+    async def lesen():
+        await mod.ws_studio_get(hass, verbindung, {'id': 3})
+        antwort = verbindung.antworten[-1]
+        assert antwort[:2] == ('result', 3)
+        return antwort[2]
+    async def speichern(bindungen, revision):
+        runtime = mod.get_runtime(hass)
+        await mod.ws_studio_save(hass, verbindung, {'id':2, 'model_revision': runtime.revision,
+                                                   'profile_revision':revision, 'bindings':bindungen})
+        return verbindung.antworten[-1]
+    marker = {'id':'marker-neutral', 'room':'one', 'kind':'sensor', 'label':'Neutral',
+              'positionCm':[350,100,100], 'entity':'sensor.room', 'consumer':''}
+    await modell_speichern(original)
+    assert (await speichern({'markers':[marker]}, 0))[:2] == ('result', 2)
+    await modell_speichern(klein)
+    runtime = mod.get_runtime(hass)
+    assert sys.modules[mod.__name__+".studio_bindings"].marker_position(runtime.model['rooms'][0], marker['positionCm']) is False
+    vorher = await lesen()
+    assert vorher['bindings']['markers'] == [marker]
+    nachher = {**vorher['bindings'], 'co2':{'one':'sensor.co2'}}
+    antwort = await speichern(nachher, vorher['profile_revision'])
+    assert antwort[:2] == ('result', 2), antwort
+    assert antwort[2]['bindings'] == nachher
+    assert await mod.async_unload_entry(hass, entry)
+    assert await mod.async_setup_entry(hass, entry)
+    assert (await lesen())['bindings'] == nachher
+    version = (await lesen())['profile_revision']
+    vor_writes = Store.writes
+    for neu in ([{**marker,'positionCm':[351,100,100]}],
+                [{**marker,'id':'marker-other'}],
+                [{**marker,'positionCm':[350,100,99999]}],
+                [{**marker,'positionCm':[350.0,100,100]}]):
+        abgewiesen = await speichern({**nachher,'markers':neu}, version)
+        assert abgewiesen[:3] == ('error',2,'invalid_bindings'), abgewiesen
+        assert Store.writes == vor_writes
+    # Undoing the room geometry recovers the original unchanged position.
+    await modell_speichern(original)
+    assert sys.modules[mod.__name__+".studio_bindings"].marker_position(mod.get_runtime(hass).model['rooms'][0], marker['positionCm'])
+    assert (await lesen())['bindings'] == nachher
+    await modell_speichern(klein)
+    # Explicit correction and removal both work, without changing CO2.
+    korrigiert = {**nachher,'markers':[{**marker,'positionCm':[250,100,100]}]}
+    assert (await speichern(korrigiert, version))[:2] == ('result',2)
+    assert (await lesen())['bindings'] == korrigiert
+    assert (await speichern({**korrigiert,'markers':[]}, version+1))[:2] == ('result',2)
+    assert (await lesen())['bindings'] == {**korrigiert,'markers':[]}
+    assert await mod.async_unload_entry(hass, entry)
+    print('PASS #155 old out-of-room marker retained through unrelated save/restart, new invalid coordinates rejected, Undo/correction/removal work.')
+
+
+asyncio.run(test_bestandsmarker_nach_raumverkleinerung())

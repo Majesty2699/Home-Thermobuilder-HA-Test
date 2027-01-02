@@ -89,7 +89,7 @@ def kontakt_slots(modell, marker):
     return slots
 
 
-def validate_bindings(raw, model, *, strict_locations=True):
+def validate_bindings(raw, model, *, strict_locations=True, bestandsmarker=None):
     if not isinstance(raw, dict):
         raise ValueError("Ungültige Zuordnungen")
     pruefe_zuordnungsgroesse(raw)
@@ -258,6 +258,10 @@ def validate_bindings(raw, model, *, strict_locations=True):
                 meters.add(meter)
         output["consumers"].append({"id": did, "room": rid, "label": label(d.get("label"), "Verbraucher"),
                                     "power": power or "", "counter": counter or ""})
+    # Only the previous authoritative, already validated projection may
+    # retain a now geometrically invalid position for later correction/undo.
+    # This never relaxes validation of a newly authored position.
+    alte_positionen = {d["id"]: (d["room"], d["positionCm"]) for d in (bestandsmarker or [])}
     marker_ids = set()
     marker_entities = set()
     marker_consumers = set()
@@ -278,7 +282,7 @@ def validate_bindings(raw, model, *, strict_locations=True):
         marker_ids.add(mid)
         r = next(r for r in model["rooms"] if r["id"] == rid)
         cm = d.get("positionCm")
-        if not marker_position(r, cm) and strict_locations:
+        if not marker_position(r, cm) and strict_locations and alte_positionen.get(mid) != (rid, cm):
             raise ValueError("Geräteposition außerhalb des Raums")
         link = None
         consumer = None

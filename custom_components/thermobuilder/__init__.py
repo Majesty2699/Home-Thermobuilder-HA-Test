@@ -434,14 +434,15 @@ async def ws_studio_save(hass, connection, msg):
         if previous is None and len(runtime.studio_profiles) >= MAX_PROFILES:
             connection.send_error(msg["id"], "profile_limit", "Profilgrenze erreicht; keine bestehenden Zuordnungen überschrieben.")
             return
+        berechnungsbindungen_vorher = runtime._berechnungsbindungen(previous, runtime.model)
+        bestandsmarker = berechnungsbindungen_vorher.get("markers", []) if isinstance(berechnungsbindungen_vorher, dict) else []
         try:
-            bindings = validate_bindings(msg["bindings"], runtime.model)
+            bindings = validate_bindings(msg["bindings"], runtime.model, bestandsmarker=bestandsmarker)
         except (ValueError, TypeError, KeyError) as error:
             connection.send_error(msg["id"], "invalid_bindings", str(error))
             return
         gespeichert = bindings
         sichtbar = None
-        berechnungsbindungen_vorher = runtime._berechnungsbindungen(previous, runtime.model)
         if previous is not None:
             if berechnungsbindungen_vorher is not UNGUELTIGES_MESSPROFIL:
                 sichtbar = berechnungsbindungen_vorher

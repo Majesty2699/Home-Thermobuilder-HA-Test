@@ -39,6 +39,36 @@ try{let p='';for(let i=0;i<80;i++){try{p=await fs.readFile(path.join(profile,'De
  await run('window.previousFrameDoc=frameDoc();frameDoc().defaultView.location.reload();true');await until('frameDoc()!==previousFrameDoc&&frameDoc()?.querySelector("#source-badge")?.textContent.includes("Live-Daten")','cover plan authoritative reload');
  await run('frameDoc().querySelector("#ha-config").click();true');await until('!!frameDoc().querySelector(".binding-marker-row")','cover restored');assert.equal(await run(coverSelection),'');await run(`(()=>{const d=frameDoc(),b=[...d.querySelectorAll('.binding-marker-row button')].find(e=>e.textContent==='Objekt entfernen');b.click();d.querySelector('#save-binding-profile').click();return true;})()`);await until('savedProfile.bindings.markers.length===0&&!frameDoc().querySelector("#bindings-dialog").open','cleanup neutral cover fixture before other sensor tests');
  console.log('PASS #216 legacy cover file preserves opening, explicit removal preview/draft/save/reload omits physical opening and preserves HA entity.');
+ // A previously saved marker can fall outside after a geometry edit. It is
+ // still returned by the authority, and may not be silently moved or erased.
+ await run('savedProfile.bindings.markers=[{id:"marker-neutral-outside",room:"demo",kind:"sensor",label:"Neutral",positionCm:[450,100,100],entity:"",consumer:""}];savedProfile.profile_revision++;window.previousFrameDoc=frameDoc();frameDoc().defaultView.location.reload();true');
+ await until('frameDoc()!==previousFrameDoc&&frameDoc()?.querySelector("#source-badge")?.textContent.includes("Live-Daten")','detached position authoritative reload');
+ const markerRev=await run('savedProfile.profile_revision');
+ await run('frameDoc().querySelector("#ha-config").click();true');await until('!!frameDoc().querySelector(".binding-marker-row[data-valid=false]")','invalid position warning');
+ assert.match(await run('frameDoc().querySelector(".binding-marker-row .marker-invalid").textContent'),/Bestandsposition.*Andere Zuordnungen/);
+ assert.equal(await run('frameDoc().querySelector(".binding-marker-row circle").style.display'),'none');
+ const markerX=wert=>run(`(()=>{const d=frameDoc(),s=d.querySelector(".marker-coordinates input");s.value="${wert}";s.dispatchEvent(new Event("change",{bubbles:true}));return true;})()`);
+ await markerX(451);await run('frameDoc().querySelector("#save-binding-profile").click();true');
+ await until('frameDoc().querySelector("#binding-profile-info").textContent.includes("Gerätepositionen prüfen")','changed invalid coordinate rejected');
+ assert.equal(await run('savedProfile.profile_revision'),markerRev);
+ assert.deepEqual(await run('savedProfile.bindings.markers[0].positionCm'),[450,100,100]);
+ await markerX(450);
+ const co2Auswahl=wert=>run(`(()=>{const d=frameDoc(),s=[...d.querySelectorAll(".binding-room label")].find(x=>x.textContent.startsWith("CO₂")).querySelector("select");s.value="${wert}";s.dispatchEvent(new Event("change",{bubbles:true}));return true;})()`);
+ await co2Auswahl('sensor.co2');await run('frameDoc().querySelector("#save-binding-profile").click();true');
+ await until('savedProfile.bindings?.co2?.demo==="sensor.co2"&&!frameDoc().querySelector("#bindings-dialog").open','independent CO2 saved despite invalid existing position');
+ assert.equal(await run('savedProfile.profile_revision'),markerRev+1);assert.deepEqual(await run('savedProfile.bindings.markers[0].positionCm'),[450,100,100]);
+ await run('window.previousFrameDoc=frameDoc();frameDoc().defaultView.location.reload();true');
+ await until('frameDoc()!==previousFrameDoc&&frameDoc()?.querySelector("#source-badge")?.textContent.includes("Live-Daten")','reopen saved independent source');
+ await run('frameDoc().querySelector("#ha-config").click();true');await until('!!frameDoc().querySelector(".binding-marker-row[data-valid=false]")','position warning survives');
+ await markerX(250);assert.equal(await run('frameDoc().querySelector(".binding-marker-row").dataset.valid'),'true');
+ await run('frameDoc().querySelector("#save-binding-profile").click();true');
+ await until('savedProfile.bindings.markers[0].positionCm[0]===250&&!frameDoc().querySelector("#bindings-dialog").open','explicit correction saved');
+ assert.equal(await run('savedProfile.bindings.co2.demo'),'sensor.co2');
+ await run('frameDoc().querySelector("#ha-config").click();true');await until('!!frameDoc().querySelector(".binding-marker-row")','corrected marker present');await co2Auswahl('');
+ await run(`(()=>{const d=frameDoc();[...d.querySelectorAll(".binding-marker-row button")].find(e=>e.textContent==="Objekt entfernen").click();d.querySelector("#save-binding-profile").click();return true;})()`);
+ await until('savedProfile.bindings.markers.length===0&&!frameDoc().querySelector("#bindings-dialog").open','cleanup neutral detached fixture');
+ console.log('PASS #155 actual Studio dialog: old invalid position and warning retained, unrelated CO2 save/reload OK, changed invalid position rejected, correction and removal OK.');
+
 
  await run('frameDoc().querySelector("#theme").value="daylight";frameDoc().querySelector("#theme").dispatchEvent(new Event("change",{bubbles:true}));true');await until('savedView.studioDisplay?.theme==="daylight"&&!frameDoc().querySelector("#start-perspektive-speichern").disabled','HA view preference acknowledged');
  assert.equal(await run('JSON.parse(localStorage.getItem("thermobuilder-studio-display-v1")).theme'),'evening','HA never overwrites browser-local preference');
